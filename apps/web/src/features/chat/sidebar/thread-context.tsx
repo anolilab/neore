@@ -2,8 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
-import cn from "@neore/ui/utils/cn";
-import type { Icon } from "@phosphor-icons/react";
 import {
     BookOpenIcon,
     BrainIcon,
@@ -17,7 +15,7 @@ import {
     TargetIcon,
 } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import type { FC, ReactNode } from "react";
+import type { FC } from "react";
 import { useRef, useState } from "react";
 
 import { formatTokenCount } from "@/components/model-picker/utilities";
@@ -25,6 +23,8 @@ import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
 import { agentName } from "@/features/chat/host/agent-name";
 import HostGuidance from "@/features/chat/host/host-guidance";
+import ContextRow from "@/features/chat/sidebar/context-row";
+import { HostBranchRow, LatestChangesRow, PlanLeftRow, SideQuestionsRow } from "@/features/chat/sidebar/host-context-rows";
 import type { KeepAfterMergeMark } from "@/features/chat/sidebar/keep-after-merge";
 import KeepAfterMerge from "@/features/chat/sidebar/keep-after-merge";
 import ThreadIssues from "@/features/chat/sidebar/thread-issues";
@@ -47,20 +47,11 @@ export interface ThreadContextRecord {
     runner?: string;
 }
 
-const Row: FC<{ children: ReactNode; className?: string; icon: Icon; label: string }> = ({ children, className, icon: Icon, label }) => (
-    <div className={cn("flex min-w-0 items-start gap-2.5 px-3 py-2 not-first:border-border/50 not-first:border-t", className)}>
-        <Icon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-        <div className="min-w-0 flex-1">
-            <div className="text-muted-foreground text-xs">{label}</div>
-            <div className="min-w-0 text-sm break-words">{children}</div>
-        </div>
-    </div>
-);
-
 /**
  * Where the thread runs and what it is set to, at the top of the Thread tab: the computer, folder and agent of a thread that
- * runs on your computer, its linked pull requests and issues, the goal, the model or Auto, the permission mode, the project
- * and the tokens it used. Only the rows that apply are drawn.
+ * runs on your computer, the branch it works on, what it changed last, its linked pull requests, the side questions asked and what
+ * is left of the agent's plan, its issues, the goal, the model or Auto, the permission mode, the project and the tokens it used.
+ * Only the rows that apply are drawn.
  */
 const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ thread, threadId }) => {
     const { i18n, t } = useLingui();
@@ -110,7 +101,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
             tabIndex={-1}
         >
             {hostSession && (
-                <Row icon={MonitorIcon} label={t`Computer`}>
+                <ContextRow icon={MonitorIcon} label={t`Computer`}>
                     {/* A device revoked since keeps its session readable: say so rather than show the folder as the computer. */}
                     {deviceName !== undefined && <span className="me-1.5 font-medium">{deviceName}</span>}
                     <span className="text-muted-foreground font-mono text-xs">{hostSession.folderLabel}</span>
@@ -124,26 +115,40 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
                             </>
                         )}
                     </span>
-                </Row>
+                </ContextRow>
             )}
 
-            {/* What the agent on that computer is told of the owner's account; theirs alone, like the computer. */}
-            {hostSession && access?.isOwner === true && (
-                <Row icon={BookOpenIcon} label={t`Told to the agent`}>
-                    <HostGuidance key={threadId} threadId={threadId} />
-                </Row>
+            {hostSession && (
+                <>
+                    <HostBranchRow ended={hostSession.status === "ended"} worktree={hostSession.worktree} />
+                    <LatestChangesRow />
+                </>
             )}
 
             {/* Linked pull requests and the Link button, as in the header; keyed so a thread switch starts fresh. Owner only, as there. */}
             {access?.isOwner === true && (
-                <Row icon={GitPullRequestIcon} label={requestTitles}>
+                <ContextRow icon={GitPullRequestIcon} label={requestTitles}>
                     <ThreadPullRequests key={threadId} threadId={threadId} />
                     <KeepAfterMerge key={`keep-${threadId}`} mark={thread.keepAfterMerge} threadId={threadId} />
-                </Row>
+                </ContextRow>
+            )}
+
+            {hostSession && (
+                <>
+                    <SideQuestionsRow threadId={threadId} />
+                    <PlanLeftRow agentKey={hostSession.agentKey} deviceId={hostSession.deviceId} />
+                </>
+            )}
+
+            {/* What the agent on that computer is told of the owner's account; theirs alone, like the computer. */}
+            {hostSession && access?.isOwner === true && (
+                <ContextRow icon={BookOpenIcon} label={t`Told to the agent`}>
+                    <HostGuidance key={threadId} threadId={threadId} />
+                </ContextRow>
             )}
 
             {(issues.isError || (issues.data?.length ?? 0) > 0) && (
-                <Row icon={RadioButtonIcon} label={t`Issues`}>
+                <ContextRow icon={RadioButtonIcon} label={t`Issues`}>
                     {issues.isError ? (
                         <p className="text-destructive text-xs" role="alert">
                             {t`Could not load the linked issues.`}
@@ -161,42 +166,42 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
                             }
                         />
                     )}
-                </Row>
+                </ContextRow>
             )}
 
             {goal && (
-                <Row icon={TargetIcon} label={t`Goal`}>
+                <ContextRow icon={TargetIcon} label={t`Goal`}>
                     <span className="line-clamp-2">{goal.text}</span>
                     <span className="text-muted-foreground block font-mono text-xs tabular-nums">
                         {/* `round` counts finished rounds: an active goal is on the next one, as the goal note says. */}
                         {goal.status === "active" ? Math.min(goal.round + 1, goal.maxRounds) : goal.round}/{goal.maxRounds}
                     </span>
-                </Row>
+                </ContextRow>
             )}
 
             {/* A thread on your computer runs the coding agent's own model; the agent row above says which. */}
             {!isHostRun && (model || isAuto) && (
-                <Row icon={isAuto ? SparkleIcon : BrainIcon} label={t`Model`}>
+                <ContextRow icon={isAuto ? SparkleIcon : BrainIcon} label={t`Model`}>
                     {isAuto ? t`Auto` : (modelName ?? model)}
-                </Row>
+                </ContextRow>
             )}
 
             {permissionMode && (
-                <Row icon={ShieldCheckIcon} label={t`Permission mode`}>
+                <ContextRow icon={ShieldCheckIcon} label={t`Permission mode`}>
                     {permissionLabels[permissionMode]}
-                </Row>
+                </ContextRow>
             )}
 
             {project && (
-                <Row icon={FolderSimpleIcon} label={t`Project`}>
+                <ContextRow icon={FolderSimpleIcon} label={t`Project`}>
                     {project.title}
-                </Row>
+                </ContextRow>
             )}
 
             {totalTokens > 0 && (
-                <Row icon={CoinsIcon} label={t`Tokens`}>
+                <ContextRow icon={CoinsIcon} label={t`Tokens`}>
                     <span className="font-mono tabular-nums">{formatTokenCount(totalTokens, i18n.locale)}</span>
-                </Row>
+                </ContextRow>
             )}
             {/* Here and not in the issues row: the row goes away with its last issue. */}
             <span className="sr-only" role="status">

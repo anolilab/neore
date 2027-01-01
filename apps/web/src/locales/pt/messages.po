@@ -420,9 +420,11 @@ msgstr "{0, plural, one {# ficheiro não tem diff para pesquisar.} other {# fich
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, one {# arquivo não foi lido desta vez} other {# arquivos não foram lidos desta vez}}: importe novamente para adicionar o restante."
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# arquivo} other {# arquivos}}"
@@ -2406,6 +2408,7 @@ msgstr "{path}, linha {0}"
 msgid "{path}, old file, line {0}"
 msgstr "{path}, ficheiro antigo, linha {0}"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -8249,6 +8252,7 @@ msgstr "Brainstorming"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -24564,6 +24568,10 @@ msgstr "Os campos não podem ser usados: {problem}"
 msgid "Its folder was not removed."
 msgstr "A pasta dele não foi removida."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "A sua própria cópia da pasta"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "O proprietário editou este procedimento, então ele não pode ser editado nem excluído enquanto você age como essa pessoa."
@@ -25268,6 +25276,10 @@ msgstr "mais recente"
 msgid "Latest and most capable from Kling"
 msgstr "O mais recente e mais capaz da Kling"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "Últimas alterações"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "Geração mais recente do Codex com recursos aprimorados"
@@ -25543,6 +25555,10 @@ msgstr "Esquerda"
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "Se ficar vazio, vale hoje."
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "Disponível no plano do seu agente"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
@@ -32642,6 +32658,7 @@ msgstr "Abrir URL atual"
 msgid "Open device settings"
 msgstr "Abrir as configurações do dispositivo"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Abrir diff"
@@ -40904,6 +40921,10 @@ msgstr "Servidores via SSH"
 msgid "Service"
 msgstr "Serviço"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "Sessão"
+
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
 msgstr "Limites de sessão e de endereço"
@@ -41380,6 +41401,10 @@ msgstr "Mostrar ações para o texto selecionado"
 msgid "Show all"
 msgstr "Mostrar tudo"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "Mostrar tudo ({count})"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "Mostrar todas as {changes}"
@@ -41668,6 +41693,10 @@ msgstr "Painel lateral"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
 msgstr "Pergunta paralela"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "Perguntas paralelas"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
@@ -54035,6 +54064,10 @@ msgstr "Token do WeChat"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "Qua"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "Semana"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
