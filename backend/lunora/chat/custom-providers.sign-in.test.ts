@@ -33,9 +33,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 // eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { signedIn, signedInNotOwn } from "../../test/signed-in";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import schema from "../schema";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { deleteCustomProvider, listCustomProviders, saveCustomProvider } from "./custom-providers";
 
 const USER = "user-a";

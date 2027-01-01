@@ -318,7 +318,7 @@ export const CompareChanges: FC<{ isWorking: boolean; threadId: string }> = ({ i
                 {t`Compare changes`}
             </Button>
             <Dialog onOpenChange={setIsOpen} open={isOpen}>
-                <DialogContent className="max-w-[min(96rem,calc(100vw-2rem))]">
+                <DialogContent className="ph-no-capture max-w-[min(96rem,calc(100vw-2rem))]">
                     <DialogHeader>
                         <DialogTitle>{t`Changes of the agents of this message`}</DialogTitle>
                         <DialogDescription>{t`Open a file to see what each of them made of it.`}</DialogDescription>

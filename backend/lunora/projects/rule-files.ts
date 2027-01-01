@@ -244,13 +244,13 @@ const WHITESPACE_RUN = /\s+/gu;
 /** `text` on one line, each run of white space one space: a name in the one-line list ({@link renderInstructionList}). */
 export const oneLine = (text: string): string => text.replaceAll(WHITESPACE_RUN, " ").trim();
 
-/** One `auto` file's line in that list. */
 /**
  * The name a run shows for `file`, on one line: a name opening the id form (one saved before a save refused such names)
  * shows as the file's own `id:<id>`, since `instruction_read` reads that form as an id only, never as a name.
  */
 export const listedName = (file: Pick<RuleFile, "id" | "title">): string => (isRuleTitleReserved(file.title) ? `id:${file.id}` : oneLine(file.title));
 
+/** One `auto` file's line in that list. */
 const instructionLine = (file: Pick<RuleFile, "description" | "id" | "title">): string =>
     `- ${listedName(file)} (id: ${file.id}): ${oneLine(file.description ?? "")}`;
 

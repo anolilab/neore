@@ -76,7 +76,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   can be in it now (`isDeviceEligibleThread`), one a person types into (`isTypedChatKind`: no helper-agent, task, trigger, eval, pull
   request, messenger or untagged chat such as a copy, import, branch or side chat), its first row is a prompt the owner typed, not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
   project scope; anything else reads as missing. `read_chat` returns only `quotableTypedText` of the owner's own successful user rows,
-  never a reply, and names a chat by the start of that first prompt, never by its stored title (a grantee may have renamed it, a
+  never a reply (the lead model's replies only of a chat that holds the owner's words alone, `agent/others-words.ts`), and names a chat by the start of that first prompt, never by its stored title (a grantee may have renamed it, a
   model may have written it from someone else's words); whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
   sensitive terms before they are cut: the reads cut `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that
   margin (`finishCut`). The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.

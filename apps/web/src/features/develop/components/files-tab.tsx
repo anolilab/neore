@@ -849,7 +849,7 @@ const FilesTabContent = ({
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
         return (
-            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+            <div className="ph-no-capture space-y-3" ref={listRoot} tabIndex={-1}>
                 {apartSection}
                 <FailureNotice label={hostLabel} status={failure} />
                 {retryButton}
@@ -914,7 +914,7 @@ const FilesTabContent = ({
     const hiddenCount = listed.length - shown.length;
 
     return (
-        <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+        <div className="ph-no-capture space-y-3" ref={listRoot} tabIndex={-1}>
             {/* Screen readers hear the start and the final count only; the running count below is for the eye. */}
             <p className="sr-only" role="status">
                 {loading ? t`Loading files…` : <Plural one="# file" other="# files" value={listed.length} />}
