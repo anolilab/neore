@@ -18,15 +18,11 @@ export {
 export { findHiddenText, hasHiddenText, showHidden, stripHiddenText } from "./hidden-text";
 export { beginsWithCommand, namesCodexSkill, withoutCodexNames } from "./named-command";
 
-/**
- * Utility exports
- */
+// Utility exports
 export { getRegionFromHeaders, isEURegion, isEURequest } from "./region";
 export { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME } from "./removed-server";
 
-/**
- * The one secret detector, shared by the backend and the clients. The import-only helpers stay on `./secret-redaction`.
- */
+// The one secret detector, shared by the backend and the clients. The import-only helpers stay on `./secret-redaction`.
 export { containsSecret, mayBecomeSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
 export type { SecretSpan } from "./secret-spans";
 export { removeSecretSpans, secretSpans } from "./secret-spans";
