@@ -414,6 +414,11 @@ export const updateThread = internalMutation
             }
         }
 
+        // Text typed in its box was kept under the rules of where it was (`drafts/`); the device that typed it keeps its copy.
+        if (args.patch.isTemporary === true || refiled) {
+            await deleteDraftsOfThread(ctx, args.threadId);
+        }
+
         const newThread = (await ctx.db.get("threads", args.threadId))!;
 
         // Update aggregates

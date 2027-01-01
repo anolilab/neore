@@ -32,6 +32,8 @@ it("leaves the table to the files that keep, end and erase drafts", () => {
         "drafts/module.ts",
         "drafts/policy.ts",
         "drafts/store.ts",
+        // Names it only to leave it out of a guest's rows that move to the new account.
+        "lib/account-merge.ts",
         "lib/rls/policies.ts",
         "schema.ts",
     ]);

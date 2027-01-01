@@ -31,9 +31,12 @@ export const findDraft = async (ctx: Reader, userId: string, draftId: string): P
 
 /** The open drafts of one box, newest first: at most one in a chat, a few in the box for a new chat. An expired one counts as gone. */
 export const openDrafts = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, slot: string): Promise<DraftRow[]> => {
-    const { page: rows } = await ctx.db.composerDrafts.findMany({ limit: MAX_NEW_CHAT_DRAFTS + 1, where: { slot, state: "open", userId } });
+    const { page: rows } = await ctx.db.composerDrafts.findMany({
+        limit: MAX_NEW_CHAT_DRAFTS + 1,
+        where: { expiresOn: { gt: ctx.now }, slot, state: "open", userId },
+    });
 
-    return rows.filter((row) => row.expiresOn > ctx.now).toSorted((a, b) => b.updatedAt - a.updatedAt);
+    return rows.toSorted((a, b) => b.updatedAt - a.updatedAt);
 };
 
 /** What the person chose; `userSettings` is on their shard, so a switch-off and a save are decided one after the other. */

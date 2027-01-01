@@ -45,16 +45,17 @@ export const unsentTextPolicy = async (
 
 /**
  * Deletes a batch of the person's drafts of one organization's space and notes it, so that they are told once
- * (`acknowledgeDraftsRemoved`). Whether more are left.
+ * (`acknowledgeDraftsRemoved`). Whether more are left. Ended ones stay until their day: they hold no text, and without them a save that
+ * comes late would bring back what was sent.
  */
 export const removeDraftsOfOrganization = async (ctx: MutationCtx, userId: string, organizationId: string): Promise<boolean> => {
-    const { page } = await ctx.db.composerDrafts.findMany({ limit: DELETE_BATCH, where: { organizationId, userId } });
+    const { page } = await ctx.db.composerDrafts.findMany({ limit: DELETE_BATCH, where: { organizationId, state: "open", userId } });
 
     for (const row of page) {
         await ctx.db.delete("composerDrafts", row._id);
     }
 
-    if (page.some((row) => row.state === "open")) {
+    if (page.length > 0) {
         await setDraftNotice(ctx, userId, ctx.now);
     }
 
@@ -94,7 +95,10 @@ export const fanOutDraftRemoval = internalMutation
         return null;
     });
 
-/** Scheduled with the transaction that saved the policy, so a save that is rolled back removes nothing and one that stands cannot lose it. */
+/**
+ * Scheduled in the mutation that saves the policy. The policy's row is in D1, outside that transaction: should the mutation fail after it,
+ * the policy stands without this job. Nothing is read or saved under it all the same, and each member's next refused save removes theirs.
+ */
 export const scheduleDraftRemoval = async (ctx: Pick<MutationCtx, "scheduler">, organizationId: string): Promise<void> => {
     if (DRAFT_SYNC) {
         await runAfterOnShard(ctx.scheduler, 0, internal.drafts.policy.fanOutDraftRemoval, { organizationId }, ROOT_SHARD_KEY);

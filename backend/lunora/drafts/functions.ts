@@ -18,11 +18,13 @@ import { callerSignInStanding } from "../auth/lib/caller-session";
 import { setDraftNotice } from "../auth/lib/draft-notice";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
 import type { SessionUser } from "../auth/functions";
+import { type CallerPlace, callerPlace } from "../auth/session-organization";
 import { DRAFT_SYNC } from "../env";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { onOwnShard } from "../lib/own-shard";
 import { patchRow } from "../lib/patch";
+import { noteShardActivity } from "../lib/shard-housekeeping";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
@@ -52,25 +54,37 @@ const vOff = v.union(v.literal("organization"), v.literal("person"), v.literal("
 type Off = Infer<typeof vOff>;
 type Caller = { user: SessionUser };
 
-/** Whether the caller may use it in `organizationId`'s space, and why not. */
-const offReason = async (ctx: Caller & QueryCtx, organizationId: string | null | undefined): Promise<Off | undefined> => {
-    const { isOn } = await readDraftChoice(ctx, ctx.user.userId);
+/** The space a box is in. `notKept`: a chat whose text stays on the device. */
+type Place = CallerPlace | { kind: "notKept" };
 
-    if (!DRAFT_SYNC || !isOn) {
+const organizationOf = (place: Place): string | undefined => (place.kind === "organization" ? place.organizationId : undefined);
+
+/** Whether the caller may use it in the space `place`, and why not. The sign-in is judged before the person's choice: another's learns neither. */
+const offReason = async (ctx: Caller & QueryCtx, place: Place): Promise<Off | undefined> => {
+    if (!DRAFT_SYNC) {
         return "person";
     }
 
-    if ((await callerSignInStanding(ctx)) !== "own") {
+    if (place.kind === "unknown" || (await callerSignInStanding(ctx)) !== "own") {
         return "signIn";
     }
 
-    return (await unsentTextPolicy(ctx, ctx.user.userId, organizationId)) === "allowed" ? undefined : "organization";
+    const { isOn } = await readDraftChoice(ctx, ctx.user.userId);
+
+    if (!isOn) {
+        return "person";
+    }
+
+    return (await unsentTextPolicy(ctx, ctx.user.userId, organizationOf(place))) === "allowed" ? undefined : "organization";
 };
 
-/** The space a box is in: the chat's, or for a new chat the one the person is working in. `undefined`: a chat whose text stays on the device. */
-const spaceOfSlot = async (ctx: Caller & QueryCtx, slot: string): Promise<string | null | undefined> => {
+/**
+ * The space of a box: the chat's, or for a new chat the one the person is working in. That one comes from the request's own sign-in, never
+ * from `ctx.user.activeOrganization`, which reads the desktop app's and the phone's as personal.
+ */
+const placeOfSlot = async (ctx: Caller & QueryCtx, slot: string): Promise<Place> => {
     if (slot === NEW_CHAT_SLOT) {
-        return ctx.user.activeOrganization?.id ?? null;
+        return await callerPlace(ctx, ctx.user.userId);
     }
 
     const thread = await ctx.db.get("threads", slot as Id<"threads">);
@@ -83,7 +97,29 @@ const spaceOfSlot = async (ctx: Caller & QueryCtx, slot: string): Promise<string
         !isHostRunThread(thread) &&
         !(await isWorkerThread(ctx, slot));
 
-    return isKept ? policyOrganizationOf(thread) : undefined;
+    if (!isKept) {
+        return { kind: "notKept" };
+    }
+
+    const organizationId = policyOrganizationOf(thread);
+
+    return organizationId ? { kind: "organization", organizationId } : { kind: "personal" };
+};
+
+/** Without the drafts of a space whose organization does not allow them now: the box for a new chat shows those of every space. */
+const allowedDrafts = async (ctx: Caller & QueryCtx, place: Place, rows: ReadonlyArray<DraftRow>): Promise<DraftRow[]> => {
+    const checked = await Promise.all(
+        rows.map(async (row) => {
+            const isAllowed =
+                row.organizationId === undefined ||
+                row.organizationId === organizationOf(place) ||
+                (await unsentTextPolicy(ctx, ctx.user.userId, row.organizationId)) === "allowed";
+
+            return isAllowed ? [row] : [];
+        }),
+    );
+
+    return checked.flat();
 };
 
 const assertOwnShard = (userId: string): void => {
@@ -149,17 +185,17 @@ export const getDrafts = authQuery
     )
     .query(async ({ args: { deviceId, known = [], slot }, ctx }) => {
         const { userId } = ctx.user;
-        const space = await spaceOfSlot(ctx, slot);
-        const off = await offReason(ctx, space);
+        const place = await placeOfSlot(ctx, slot);
+        const off = await offReason(ctx, place);
         const { settings } = await readDraftChoice(ctx, userId);
-        const removedAt = off === "signIn" ? undefined : settings?.draftsRemovedByOrganizationAt;
+        const removedAt = !DRAFT_SYNC || off === "signIn" ? undefined : settings?.draftsRemovedByOrganizationAt;
         const notice = removedAt === undefined ? {} : { removedByOrganizationAt: removedAt };
 
-        if (off !== undefined || space === undefined) {
+        if (off !== undefined || place.kind === "notKept") {
             return { drafts: [], ended: [], follow: false, ...(off !== undefined && { off }), ...notice };
         }
 
-        const open = await openDrafts(ctx, userId, slot);
+        const open = await allowedDrafts(ctx, place, await openDrafts(ctx, userId, slot));
         const held = await Promise.all(known.map(async (draftId) => await findDraft(ctx, userId, draftId)));
 
         return {
@@ -181,9 +217,10 @@ export const getDraftText = authQuery
             return null;
         }
 
-        const space = await spaceOfSlot(ctx, row.slot);
+        const place = await placeOfSlot(ctx, row.slot);
+        const typedIn: Place = row.organizationId === undefined ? place : { kind: "organization", organizationId: row.organizationId };
 
-        if (space === undefined || (await offReason(ctx, row.organizationId ?? space)) !== undefined) {
+        if (place.kind === "notKept" || (await offReason(ctx, typedIn)) !== undefined) {
             return null;
         }
 
@@ -251,19 +288,20 @@ export const saveDraft = authMutation
 
         assertOwnShard(userId);
 
-        const space = await spaceOfSlot(ctx, slot);
-        const off = await offReason(ctx, space);
+        const place = await placeOfSlot(ctx, slot);
+        const off = await offReason(ctx, place);
+        const organizationId = organizationOf(place);
 
         if (off !== undefined) {
             // A second way for the removal to happen, should its job have been lost.
-            if (off === "organization" && space && (await unsentTextPolicy(ctx, userId, space)) === "off") {
-                await removeDraftsOfOrganization(ctx, userId, space);
+            if (off === "organization" && organizationId && (await unsentTextPolicy(ctx, userId, organizationId)) === "off") {
+                await removeDraftsOfOrganization(ctx, userId, organizationId);
             }
 
             return { reason: off, status: "off" as const };
         }
 
-        if (space === undefined) {
+        if (place.kind === "notKept") {
             return { status: "notKept" as const };
         }
 
@@ -274,13 +312,22 @@ export const saveDraft = authMutation
             throw new LunoraError("BAD_REQUEST", "An emptied draft is ended, not saved");
         }
 
-        const stored = await findDraft(ctx, userId, draftId);
+        const found = await findDraft(ctx, userId, draftId);
 
-        if (stored?.state === "ended") {
+        if (found?.state === "ended") {
             return { status: "ended" as const };
         }
 
-        if (stored && !isBaseOf(stored, { revision, unanswered })) {
+        // Past its day it is gone for every reader, swept or not: nothing is there to be in conflict with.
+        const isExpired = found !== null && found.expiresOn <= ctx.now;
+        const stored = isExpired ? null : found;
+
+        if (isExpired) {
+            await ctx.db.delete("composerDrafts", found._id);
+        }
+
+        // The same save once more is its own base.
+        if (stored && stored.saveId !== saveId && !isBaseOf(stored, { revision, unanswered })) {
             // The same words typed or taken on both sides are no conflict.
             return !isHeld && (await readDraftBody(stored)) === text
                 ? { revision: stored.revision, status: "saved" as const }
@@ -304,7 +351,7 @@ export const saveDraft = authMutation
             expiresOn: draftExpiry("open", ctx.now),
             held: isHeld ? (true as const) : undefined,
             left,
-            organizationId: space ?? undefined,
+            organizationId,
             // A draft whose row is gone starts from the clock, past every revision a device may remember of it.
             revision: stored ? stored.revision + 1 : ctx.now,
             saveId,
@@ -320,6 +367,9 @@ export const saveDraft = authMutation
             await makeRoom(ctx, userId, slot, open);
             await ctx.db.insert("composerDrafts", { ...written, draftId, userId });
         }
+
+        // The sweep that deletes it on its day visits only shards that were active lately, and nothing else of typing says so.
+        await noteShardActivity(ctx, userId);
 
         ctx.log.event("drafts.save", { held: isHeld, isNew: stored === null });
 

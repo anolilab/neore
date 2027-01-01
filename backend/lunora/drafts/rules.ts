@@ -21,11 +21,15 @@ export const MAX_OPEN_DRAFTS = 200;
 
 /**
  * Days after its last change an open draft may still be read. The sweep that deletes it comes at least once a day while its person was here
- * in the last 30 days, so with 29 it is gone from the server within the 30 days people are told.
+ * in the last 30 days, and a save counts as being here (`noteShardActivity`), so with 29 it is gone from the server within the 30 days
+ * people are told.
  */
 export const OPEN_DRAFT_DAYS = 29;
 
-/** Days the server remembers that a draft has ended (no text), so a device that was away for long learns of it. */
+/**
+ * Days the server remembers that a draft has ended (no text), so a device that was away for long learns of it. The row of a person who does
+ * not come back is deleted at their next visit, or with their account.
+ */
 export const ENDED_DRAFT_DAYS = 90;
 
 /** How much of a draft for a new chat another device is offered before the person takes it. */

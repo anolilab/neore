@@ -28,13 +28,14 @@ export const deleteUserDrafts = internalMutation
 
 /**
  * The person switched it off, which is a promise that what is there goes. Only rows from before that moment: switched on again while
- * batches are still to come, what was typed since stays.
+ * batches are still to come, what was typed since stays. Ended rows stay until their day: they hold no text, and keep a save that comes late
+ * from another device from bringing back what was sent.
  */
 export const eraseDraftsBefore = internalMutation
     .input({ before: v.number(), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { before, userId }, ctx }) => {
-        const { page } = await ctx.db.composerDrafts.findMany({ limit: DELETE_BATCH, where: { updatedAt: { lte: before }, userId } });
+        const { page } = await ctx.db.composerDrafts.findMany({ limit: DELETE_BATCH, where: { state: "open", updatedAt: { lte: before }, userId } });
 
         for (const row of page) {
             await ctx.db.delete("composerDrafts", row._id);

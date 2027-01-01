@@ -71,6 +71,7 @@ vi.mock("../lib/job-queue", async (importOriginal) => {
 });
 
 const { default: schema } = await import("../schema");
+const { updateThread } = await import("../agent/threads");
 const { updateUserSettings } = await import("../auth/functions");
 const { setOrganizationPolicy } = await import("../auth/organization-policy");
 const { acknowledgeDraftsRemoved, endDraft, getDrafts, getDraftText, saveDraft } = await import("./functions");
@@ -202,6 +203,32 @@ describe("a draft of a chat", () => {
             drafts: [{ draftId: "from-phone", text: "phone" }],
             ended: [{ as: "replaced", draftId: "from-laptop" }],
         });
+    });
+
+    it("takes the same save twice: the second is its own base", async () => {
+        const first = await save({ saveId: "sent-twice", text: "one" });
+
+        await expect(save({ saveId: "sent-twice", text: "one, and more" })).resolves.toStrictEqual({ revision: first.revision + 1, status: "saved" });
+    });
+
+    it("past its day is no conflict, and takes no room, before the sweep has come", async () => {
+        const first = await save({ text: "one" });
+
+        for (let index = 0; index < MAX_NEW_CHAT_DRAFTS; index += 1) {
+            await save({ draftId: `old-draft-${String(index)}`, slot: NEW_CHAT_SLOT, text: "old" });
+        }
+
+        vi.setSystemTime(NOW + 30 * DAY_MS);
+
+        await expect(save({ device: PHONE, text: "one, a month later" })).resolves.toMatchObject({ status: "saved" });
+        expect((await read()).drafts).toMatchObject([{ text: "one, a month later" }]);
+        expect((await read()).drafts[0].revision).toBeGreaterThan(first.revision);
+
+        for (const draftId of ["new-draft-0", "new-draft-1", "new-draft-2"]) {
+            await save({ draftId, slot: NEW_CHAT_SLOT, text: "new" });
+        }
+
+        expect((await read({ slot: NEW_CHAT_SLOT })).drafts).toHaveLength(3);
     });
 
     it("whose row is gone is saved again, past every revision a device remembers", async () => {
@@ -360,6 +387,7 @@ describe("switched off", () => {
         const saved = await save({ text: "one" });
         const admin = await signedInNotOwn(harness, OWNER, "impersonating");
 
+        await send({ id: "was-sent" }, NEW_CHAT_SLOT);
         await as().mutation(updateUserSettings as never, { draftSyncEnabled: false } as never);
         await expect(save({ revision: saved.revision, text: "late" })).resolves.toStrictEqual({ reason: "person", status: "off" });
         await expect(admin.mutation(updateUserSettings as never, { draftSyncEnabled: true } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -370,7 +398,23 @@ describe("switched off", () => {
         await save({ draftId: "since-then", slot: NEW_CHAT_SLOT, text: "typed since" });
         await run(async (ctx) => await ctx.runMutation(gdpr.eraseDraftsBefore, { before: NOW, userId: OWNER }));
 
-        expect((await rows()).map((row) => row.draftId)).toStrictEqual(["since-then"]);
+        expect((await rows()).filter((row) => row.state === "open").map((row) => row.draftId)).toStrictEqual(["since-then"]);
+        // What was sent before stays sent for a device that was away.
+        await expect(save({ draftId: "was-sent", slot: NEW_CHAT_SLOT, text: "late" })).resolves.toStrictEqual({ status: "ended" });
+    });
+
+    it("tells an admin acting as the person nothing of what their organization removed", async () => {
+        await run(async (ctx) => {
+            const row = await ctx.db.userSettings.findFirst({ where: { userId: OWNER } });
+
+            await ctx.db.patch("userSettings", row._id, { draftsRemovedByOrganizationAt: 1, draftSyncEnabled: false });
+        });
+
+        const admin = await signedInNotOwn(harness, OWNER, "impersonating");
+        const asked = { deviceId: PHONE.id, slot: threadId } as never;
+
+        await expect(read()).resolves.toMatchObject({ off: "person", removedByOrganizationAt: 1 });
+        await expect(admin.query(getDrafts as never, asked)).resolves.toStrictEqual({ drafts: [], ended: [], follow: false, off: "signIn" });
     });
 
     it("by default, and for everybody without the deployment's switch", async () => {
@@ -390,6 +434,7 @@ describe("an organization", () => {
 
     it("that turns it off has its members' drafts deleted, their own kept, and each told once", async () => {
         await save({ text: "work" });
+        await send({ id: "work-sent" });
         world.organization = null;
         await save({ draftId: "private-one", slot: NEW_CHAT_SLOT, text: "private" });
         await setPolicy(OFF_POLICY);
@@ -399,7 +444,7 @@ describe("an organization", () => {
         expect(world.queued.map(({ shardKey }) => shardKey).toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual([OTHER, OWNER]);
         await run(async (ctx) => await ctx.runMutation(policy.removeOrganizationDrafts, { organizationId: ORG, userId: OWNER }));
 
-        expect((await rows()).map((row) => row.draftId)).toStrictEqual(["private-one"]);
+        expect((await rows()).map((row) => row.draftId)).toStrictEqual(["work-sent", "private-one"]);
         await expect(read()).resolves.toMatchObject({ off: "organization", removedByOrganizationAt: NOW });
         await as().mutation(acknowledgeDraftsRemoved as never, {} as never);
         await expect(read()).resolves.not.toHaveProperty("removedByOrganizationAt");
@@ -413,6 +458,62 @@ describe("an organization", () => {
         await expect(save({ revision: saved.revision, text: "more work" })).resolves.toStrictEqual({ reason: "organization", status: "off" });
         expect(await rows()).toStrictEqual([]);
         expect(await settings()).toMatchObject({ draftsRemovedByOrganizationAt: NOW, draftSyncEnabled: true });
+    });
+
+    /** The desktop app's or the phone's sign-in, working in the organization: `ctx.user.activeOrganization` is empty for it. */
+    const onDesktop = async () => {
+        const signIn = await run(
+            async (ctx) =>
+                (await ctx.db.insert("session", {
+                    activeOrganizationId: ORG,
+                    clientGrant: "desktop",
+                    createdAt: 1,
+                    expiresAt: NOW + 90 * DAY_MS,
+                    token: "desktop-token",
+                    updatedAt: 1,
+                    userId: OWNER,
+                })) as string,
+        );
+
+        return harness.withIdentity({ grantSessionId: signIn, userId: OWNER } as never);
+    };
+    const newChatDraft = { device: LAPTOP, draftId: "on-desktop", saveId: "desktop-save", slot: NEW_CHAT_SLOT, text: "typed at work" } as never;
+
+    it("is asked for the box of a new chat on the desktop and the phone too", async () => {
+        world.organization = null;
+
+        const desktop = await onDesktop();
+
+        await expect(desktop.mutation(saveDraft as never, newChatDraft)).resolves.toMatchObject({ status: "saved" });
+        expect(await rows()).toMatchObject([{ organizationId: ORG }]);
+        await setPolicy(OFF_POLICY);
+        await expect(desktop.mutation(saveDraft as never, newChatDraft)).resolves.toStrictEqual({ reason: "organization", status: "off" });
+        expect(await rows()).toStrictEqual([]);
+    });
+
+    it("whose policy nobody can read has what was typed in its space offered in no other", async () => {
+        const desktop = await onDesktop();
+
+        await desktop.mutation(saveDraft as never, newChatDraft);
+        world.organization = null;
+        await expect(read({ slot: NEW_CHAT_SLOT })).resolves.toMatchObject({ drafts: [{ excerpt: "typed at work" }] });
+        await setPolicy('{"schemaVersion":1,"nonsense":1}');
+
+        await expect(read({ slot: NEW_CHAT_SLOT })).resolves.toMatchObject({ drafts: [] });
+        await expect(as().query(getDraftText as never, { draftId: "on-desktop" } as never)).resolves.toBeNull();
+        expect(await rows()).toHaveLength(1);
+    });
+
+    it.each([
+        ["filed under another organization", { organizationId: "org-2" }],
+        ["made temporary", { isTemporary: true }],
+    ])("keeps nothing of a chat that is %s, and keeps it over any other change", async (_name, patch) => {
+        await save({ text: "work" });
+        await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId: ORG }, threadId } as never));
+        expect(await rows()).toHaveLength(1);
+        await run(async (ctx) => await ctx.runMutation(updateThread, { patch, threadId } as never));
+
+        expect(await rows()).toStrictEqual([]);
     });
 
     it("queues the removal with the policy that turns it off, and with no other", async () => {
@@ -468,6 +569,19 @@ describe("what is left of drafts", () => {
         await expect(sweep(28)).resolves.toHaveLength(2);
         await expect(sweep(29)).resolves.toStrictEqual(["sent-long-ago"]);
         await expect(sweep(90)).resolves.toStrictEqual([]);
+    });
+
+    it("is swept for a person who only typed: a save keeps their shard on the list", async () => {
+        const typist = "only-typed";
+
+        await run(async (ctx) => {
+            await ctx.db.insert("userSettings", { draftSyncEnabled: true, userId: typist });
+        });
+        await save({ slot: NEW_CHAT_SLOT, text: "never sent" }, typist);
+
+        await expect(run(async (ctx) => await ctx.db.shardActivity.findFirst({ where: { shardKey: typist } }))).resolves.toMatchObject({
+            lastActiveAt: NOW,
+        });
     });
 
     it("is in the person's own export with its text, and goes with the account, more than a batch of it", async () => {

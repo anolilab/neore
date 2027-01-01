@@ -13,6 +13,8 @@ organization says so. The device's own copy is always the truth of that device.
 - **A send ends its draft in the transaction that saves the message** (`store.ts#endSentDraft`, from `createThreadWithInitialMessage` and
   `saveStartPrompt`), and only the version it was written from: what another device added since was not sent. A draft the server never saw is noted as
   ended too, since its first save can still be on the way.
+- **A switch-off and a removal by an organization take the open rows only.** Without the ended ones, a save that comes late from a device that was away
+  would bring back what was sent.
 - A chat's box has one open draft. The box for a new chat has a few beside each other, and other devices are OFFERED them, never filled with them.
 
 ## WHO READS IT
@@ -36,6 +38,8 @@ organization says so. The device's own copy is always the truth of that device.
 
 - `unsentText: "off"` in the policy, not a managed setting: those can be locked ON, and nobody may turn this on for a person. A policy that cannot be read
   stops saves and reads, and deletes nothing.
+- The space of the box for a new chat comes from `callerPlace`, never from `ctx.user.activeOrganization`: that one is empty for the desktop app and the
+  phone. The box shows drafts of every space, so each row is judged by the organization it was typed in.
 - Saving such a policy removes what members have in its space (`policy.ts#fanOutDraftRemoval`; a refused save removes the rest), and each is told once
   (`userSettings.draftsRemovedByOrganizationAt`).
 
