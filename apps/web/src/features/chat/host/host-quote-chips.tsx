@@ -10,6 +10,7 @@ import { isDocumentOpen, useChatUIStore } from "@/features/chat/core/stores/chat
 import { quoteExcerpt } from "@/features/chat/core/utils/quote-selection";
 import { scrollToMessage } from "@/features/chat/core/utils/scroll-to-message";
 import type { FileQuoteSource } from "@/features/chat/files/file-quote";
+import { isMaskedMessage } from "@/features/chat/files/file-quote";
 import { BLOCKED_PDF_NOTICE_ID } from "@/features/chat/use-blocked-pdf-notice";
 import { showWarning } from "@/lib/toast";
 
@@ -99,7 +100,7 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                     <li
                         className={cn(
                             "bg-muted text-muted-foreground flex flex-wrap items-center gap-x-2 rounded-md border px-2 py-1 text-xs",
-                            (file !== undefined || quote.fileText === true || label !== undefined) && "ph-no-capture",
+                            (file !== undefined || quote.fileText === true || label !== undefined || isMaskedMessage(quote.text)) && "ph-no-capture",
                         )}
                         key={quote.id}
                     >
