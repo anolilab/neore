@@ -140,6 +140,10 @@ msgstr "Odrzucono „{truncatedName}” i {moreCount} innych"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "Odrzucono „{truncatedName}”"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "„<0>{chat}</0>” zmienił te same pliki w tym folderze. Sprawdź, czy żadna praca nie została nadpisana."
+
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
 msgstr "“Also by webhooks, with text others wrote” jest wyłączone. Włącz je w oknie Neore na tamtym komputerze, w Coding agents → Agents, poniżej “May be started without me”."
@@ -6104,6 +6108,10 @@ msgstr "analityka"
 #: src/routes/admin/gateway.tsx
 msgid "Analytics"
 msgstr "Analityka"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "i jeszcze {more}"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
@@ -26636,6 +26644,7 @@ msgid "Locked"
 msgstr "Zablokowana"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -52146,6 +52155,7 @@ msgstr "Bez tytułu"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
