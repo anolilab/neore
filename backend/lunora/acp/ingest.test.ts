@@ -1373,8 +1373,8 @@ describe("a host turn", () => {
         const tool = (id: string, title: string, toolKind: string) => {
             return { id, kind: "tool", status: "completed", title, toolKind };
         };
-        const ran = (id: string, code: number) => {
-            return { exit: { code }, id, kind: "tool_output", output: "" };
+        const ran = (id: string, code: number, exitOfTitle: boolean | undefined = true) => {
+            return { exit: { code }, exitOfTitle, id, kind: "tool_output", output: "" };
         };
         const ended = { kind: "turn_end", reason: "finished", summary: { files: [{ added: 1, path: "a.ts", removed: 0 }] } };
 
@@ -1383,6 +1383,9 @@ describe("a host turn", () => {
         await turn(device, threadId, "t2", 0, [START("two"), tool("e", "Edit a.ts", "edit"), ended]);
         // A turn that changed no file has no line.
         await turn(device, threadId, "t3", 0, [START("three"), tool("c", "pnpm test", "execute"), ran("c", 0), { kind: "turn_end", reason: "finished" }]);
+        // A computer that does not say the terminal ran the title, and one that dropped events.
+        await turn(device, threadId, "t4", 0, [START("four"), tool("e", "Edit a.ts", "edit"), tool("c", "pnpm test", "execute"), ran("c", 0, false), ended]);
+        await turn(device, threadId, "t5", 0, [START("five"), tool("e", "Edit a.ts", "edit"), { ...ended, dropped: true }]);
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader }),
@@ -1397,13 +1400,19 @@ describe("a host turn", () => {
         };
         const owned = await repliesOf(ownerId);
 
-        expect(owned.map((message) => message.hostCheck)).toEqual([{ labels: ["pnpm test"], result: "failed" }, { labels: [], result: "none" }, undefined]);
+        expect(owned.map((message) => message.hostCheck)).toEqual([
+            { labels: ["pnpm test"], result: "failed" },
+            { labels: [], result: "none" },
+            undefined,
+            { labels: ["pnpm test"], result: "unknown" },
+            undefined,
+        ]);
         // No part of a message carries it either.
         expect(JSON.stringify(owned.flatMap((message) => message.parts))).not.toContain("hostCheck");
 
         const read = await repliesOf(reader);
 
-        expect(read.map((message) => message.hostChanges !== undefined)).toEqual([true, true, false]);
+        expect(read.map((message) => message.hostChanges !== undefined)).toEqual([true, true, false, true, true]);
         expect(JSON.stringify(read)).not.toContain("hostCheck");
         expect(JSON.stringify(read)).not.toContain("pnpm test");
     });

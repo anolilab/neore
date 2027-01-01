@@ -175,6 +175,8 @@ interface HostTurnEnd {
     askingMode?: string;
     changes?: HostChanges;
     error?: string;
+    /** The computer dropped events of the turn (`turn_end.dropped`). */
+    missedEvents?: boolean;
     /**
      * It is known that the agent never got the prompt: its computer says so, or nobody ever claimed the call that carried it. Never a guess: a claimed call whose
      * answer is missing may have been carried out.
@@ -197,7 +199,7 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, error, reason, stop, usageLimit }: HostTurnEnd,
+    { changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -235,6 +237,7 @@ const saveHostReply = async (
         changes,
         error,
         hostStop,
+        missedEvents,
         questions,
         quietIfEmpty: isOwnTurn,
         reason,

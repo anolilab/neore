@@ -12,8 +12,15 @@ const run = (title: string, id = title, status = "completed"): Event => {
     return { id, kind: "tool", status: status as "completed", title, toolKind: "execute" };
 };
 
-const exit = (id: string, code: number | undefined, signal?: string): Event => {
-    return { exit: { ...(code !== undefined && { code }), ...(signal !== undefined && { signal }) }, id, kind: "tool_output", output: "" };
+/** What a terminal that ran the call's title ended with. */
+const exit = (id: string, code: number | undefined, signal?: string, exitOfTitle: boolean | null = true): Event => {
+    return {
+        exit: { ...(code !== undefined && { code }), ...(signal !== undefined && { signal }) },
+        ...(exitOfTitle !== null && { exitOfTitle }),
+        id,
+        kind: "tool_output",
+        output: "",
+    };
 };
 
 const checkOf = (...events: Event[]) => {
@@ -30,10 +37,151 @@ const checkOf = (...events: Event[]) => {
 const after = (command: string, code?: number, status = "completed") =>
     checkOf(edit(), run(command, "c", status), ...(code === undefined ? [] : [exit("c", code)]));
 
+/** An edit, a check that passed, and then `command`, which ended well. */
+const passedThen = (command: string) => checkOf(edit(), run("pnpm test", "t"), exit("t", 0), run(command, "x"), exit("x", 0));
+
+describe("a check is said to have passed only when that is certain", () => {
+    it.each([
+        "pnpm test",
+        "`cd apps/web && pnpm test`",
+        "pnpm test 2>/dev/null",
+        "pnpm test -- --reporter=dot",
+        "CI=1 timeout 600 pnpm run lint:types 2>&1",
+        "timeout -k 5 600 pnpm test",
+        "npx -y vitest run",
+        "npx --yes tsc",
+        "yarn workspace web test",
+        "./gradlew clean test",
+        "./node_modules/.bin/eslint .",
+        'bash -lc "pnpm build"',
+        "cargo test",
+        "go test ./...",
+        "prettier --check .",
+        "pnpm lint && pnpm test",
+        "git status && pnpm test",
+    ])("%s with exit 0 passed", (command) => {
+        expect(after(command, 0)?.result).toBe("passed");
+    });
+
+    it.each([
+        // Handed to a shell beside other commands.
+        'bash -c "pnpm test --run" || echo "failed"',
+        "bash -c 'pnpm test --run' | tee 'log'",
+        "sh -c 'cd web && pnpm vitest run' ; echo 'done'",
+        // A comment and a here-string are not understood.
+        "true # && pnpm test",
+        "pnpm test <<< y\ntrue",
+        // Arguments with which nothing is checked, or which are not known.
+        "pnpm --help test",
+        "turbo run test --dry",
+        "turbo run test --dry=json",
+        "make -n test",
+        "gradle test -m",
+        "tsc -b --dry",
+        "vitest list",
+        "pytest --co",
+        "go test -list .",
+        "jest -v",
+        "eslint -v",
+        "tsc --build --clean",
+        "jest --clearCache",
+        "mvn test -DskipTests",
+        "jest --passWithNoTests",
+        "vitest run --passWithNoTests",
+        "pnpm test --passWithNoTests",
+        "pnpm --if-present test",
+        "pnpm run --if-present test",
+        "make -C build clean",
+        "tsc --version",
+        "cargo test --no-run",
+        "pnpm test --help",
+        "pnpm run test:watch",
+        "PYTEST_ADDOPTS=--collect-only pytest",
+        "pnpm test | tail -20",
+        "pnpm test; echo done",
+        "pnpm test || true",
+        "pnpm test &",
+        "! pnpm test",
+        "pnpm test > out.log",
+        "pnpm test $EXTRA",
+        "(pnpm test)",
+        "npm vitest",
+        "./scripts/test",
+        "pnpm install && pnpm test",
+        `pnpm test ${"x".repeat(500)}`,
+    ])("%s with exit 0 did not", (command) => {
+        expect(after(command, 0)?.result).not.toBe("passed");
+    });
+
+    it.each([
+        "git stash pop",
+        "cat > src/a.ts <<'EOF'\nexport const a = 1;\nEOF",
+        "echo x >> f",
+        "git apply fix.patch",
+        "git checkout -- src",
+        "rm src/a.ts",
+        "mv a.ts b.ts",
+        "prettier -w .",
+        "gofmt -w .",
+        "black .",
+        "cargo fix",
+        "cargo fmt",
+        "jest -u",
+        "biome check --apply",
+        "sed -i s/a/b/ src/a.ts",
+        "pnpm format",
+        "pnpm lint --fix",
+        "pnpm run lint:eslint:fix",
+        "pnpm install",
+        "git commit -m done",
+        "find . -name '*.tmp' -delete",
+        "sed -n -e 1w out a.ts",
+        "./ls",
+    ])("a check before `%s` is not known any more", (command) => {
+        expect(passedThen(command)?.result).toBe("unknown");
+    });
+
+    it.each(["git stash && pnpm test && git stash pop", "pnpm test && pnpm format", "pnpm format && pnpm test", "pnpm test 2>&1 | tee log"])(
+        "%s did not pass",
+        (command) => {
+            expect(after(command, 0)?.result).toBe("unknown");
+        },
+    );
+
+    it("is not known after a command before the check that may have changed files", () => {
+        expect(checkOf(edit(), run("git stash", "s"), exit("s", 0), run("pnpm test", "t"), exit("t", 0))?.result).toBe("unknown");
+    });
+
+    it.each([
+        "git status",
+        "git diff --stat HEAD~1",
+        "ls -la src",
+        "cat package.json",
+        "rg -n TODO src",
+        "sed -n 1,40p src/a.ts",
+        "git log -5 --oneline | head -n 3",
+    ])("a check before `%s` stays passed", (command) => {
+        expect(passedThen(command)?.result).toBe("passed");
+    });
+
+    it("takes a call of an unknown kind after the edit as one that may have changed files, and a reading one not", () => {
+        const call = (toolKind: string): Event => {
+            return { id: "o", kind: "tool", status: "completed", title: "Something", toolKind };
+        };
+
+        expect(checkOf(edit(), run("pnpm test", "t"), exit("t", 0), call("other"))?.result).toBe("unknown");
+        expect(checkOf(edit(), run("pnpm test", "t"), exit("t", 0), call("read"), call("think"))?.result).toBe("passed");
+    });
+});
+
 describe("the check line of a coding agent's turn", () => {
-    it("says a check passed only for an exit code of 0, and failed for another one", () => {
+    it("names the check, and failed for an exit code of the check's own", () => {
         expect(after("pnpm test", 0)).toEqual({ labels: ["pnpm test"], result: "passed" });
         expect(after("pnpm run typecheck", 2)).toEqual({ labels: ["pnpm typecheck"], result: "failed" });
+    });
+
+    it.each([124, 126, 127, 130, 137])("reads exit %i as not known: the shell's or a limit's, not the check's", (code) => {
+        expect(after("pnpm test", code)?.result).toBe("unknown");
     });
 
     it("never takes a call without an exit code as passed", () => {
@@ -45,13 +193,27 @@ describe("the check line of a coding agent's turn", () => {
         expect(after("pnpm test", 0, "failed")?.result).toBe("unknown");
     });
 
-    it("drops the exit when a later output of the same call has none", () => {
+    it("reads an exit code only where the computer says its terminal ran the title", () => {
+        for (const code of [0, 1]) {
+            expect(checkOf(edit(), run("pnpm test", "c"), exit("c", code, undefined, false))?.result).toBe("unknown");
+            // A computer of an older build says nothing of the title.
+            expect(checkOf(edit(), run("pnpm test", "c"), exit("c", code, undefined, null))?.result).toBe("unknown");
+        }
+    });
+
+    it("drops an exit that a later report of the same call does not carry over", () => {
         expect(checkOf(edit(), run("pnpm test", "c"), exit("c", 0), { id: "c", kind: "tool_output", output: "…" })?.result).toBe("unknown");
+        // The exit was compared with the title it came beside.
+        expect(checkOf(edit(), run("pnpm test | tail", "c"), exit("c", 0), run("pnpm test", "c"))?.result).toBe("unknown");
     });
 
     it("does not count a check that ran before the last edit", () => {
         expect(checkOf(edit("e1"), run("pnpm test", "c"), exit("c", 0), edit("e2"))).toEqual({ labels: [], result: "none" });
         expect(checkOf(run("pnpm test", "c"), exit("c", 0), edit())).toEqual({ labels: [], result: "none" });
+    });
+
+    it.each(["pending", "in_progress"])("counts an edit still %s as later than every check", (status) => {
+        expect(checkOf(edit("e1"), edit("e2", status), run("pnpm test", "c"), exit("c", 0))).toEqual({ labels: [], result: "none" });
     });
 
     it("cannot tell the result of a check that was begun before the edit ended", () => {
@@ -67,76 +229,58 @@ describe("the check line of a coding agent's turn", () => {
         expect(hostCheckOf(undefined)).toBeUndefined();
     });
 
-    it("reads a command that ran no check as none", () => {
-        for (const command of [
-            "git status",
-            "cat vitest.config.ts",
-            'git commit -m "x; pnpm test"',
-            "echo 'pnpm lint'",
-            "pnpm add vitest",
-            "pnpm test --help",
-            "pnpm run test:watch",
-            "tsc --version",
-            "cargo test --no-run",
-            "cat > notes.md <<'EOF'\npnpm test\nEOF",
-        ]) {
-            expect(after(command, 0), command).toEqual({ labels: [], result: "none" });
-        }
-
-        expect(checkOf(edit(), run("pnpm test", "c", "declined"))?.result).toBe("none");
+    it.each([
+        "git status",
+        "cat vitest.config.ts",
+        'git commit -m "x; pnpm test"',
+        "echo 'pnpm lint'",
+        "pnpm add vitest",
+        "cat > notes.md <<'EOF'\npnpm test\nEOF",
+    ])("reads `%s` as no check", (command) => {
+        expect(after(command, 0)).toEqual({ labels: [], result: "none" });
     });
 
-    it("knows checks behind wrappers, filters and task runners", () => {
-        const labels: [string, string][] = [
-            ["`cd apps/web && pnpm test`", "pnpm test"],
-            ["CI=1 timeout 600 pnpm --filter @neore/web run lint:types 2>&1", "pnpm lint:types"],
-            ["pnpm vis run test --projects=@neore/web", "vis test"],
-            ["npx vitest run src/a.test.ts", "vitest"],
-            ["pnpm exec tsc --noEmit", "tsc"],
-            ["cargo test -p core", "cargo test"],
-            ["python -m pytest -q", "pytest"],
-            ["(cd x && go test ./...)", "go test"],
-            ['bash -lc "pnpm build"', "pnpm build"],
-            ["prettier --check .", "prettier --check"],
-        ];
-
-        for (const [command, label] of labels) {
-            expect(after(command, 0), command).toEqual({ labels: [label], result: "passed" });
-        }
+    // Each starts a line with a word every object has.
+    it.each([
+        "cat > a.ts <<\\EOF\nclass A {\n    constructor(private x: number) {}\n}\nEOF",
+        "constructor x",
+        "toString x",
+        "valueOf",
+        "cargo constructor",
+        "constructor run test",
+        "pnpm toString",
+    ])("reads `%s` without throwing", (command) => {
+        expect(after(command, 0)?.result).toBe("none");
     });
 
-    it("cannot tell the exit of a check in a pipe, a list or a cut title", () => {
-        for (const command of ["pnpm test 2>&1 | tail -20", "pnpm test; echo done", "pnpm test || true", `pnpm test ${"x".repeat(500)}`]) {
-            expect(after(command, 0), command.slice(0, 40)).toEqual({ labels: ["pnpm test"], result: "unknown" });
-        }
+    it.each([
+        ["vitest run src/a.test.ts -t one", "vitest …"],
+        ["pnpm exec tsc --noEmit -p tsconfig.json", "tsc …"],
+        ["pnpm --filter @neore/web run lint:types", "pnpm lint:types …"],
+        ["pnpm vis run test --projects=@neore/web", "vis test …"],
+        ["cargo test -p core", "cargo test …"],
+        ["python -m pytest -q tests", "pytest …"],
+        ["yarn workspace web test", "yarn test …"],
+        ["pnpm test", "pnpm test"],
+        ["go test ./...", "go test"],
+        ["./gradlew clean test", "gradlew test"],
+    ])("labels `%s` as %s", (command, label) => {
+        expect(after(command, 0)).toEqual({ labels: [label], result: "passed" });
     });
 
     it("reads an && chain: passed as a whole, failed only when every command in it is a check", () => {
         expect(after("pnpm lint && pnpm test", 0)).toEqual({ labels: ["pnpm lint && pnpm test"], result: "passed" });
         expect(after("pnpm lint && pnpm test", 1)?.result).toBe("failed");
-        expect(after("pnpm install && pnpm test", 0)?.result).toBe("passed");
-        expect(after("pnpm install && pnpm test", 1)?.result).toBe("unknown");
+        expect(after("git status && pnpm test", 1)?.result).toBe("unknown");
     });
 
-    it("takes a command that rewrites files as a change", () => {
-        for (const command of ["prettier --write .", "sed -i s/a/b/ src/a.ts", "pnpm format", "cargo fmt", "pnpm test && pnpm format"]) {
-            expect(checkOf(edit(), run("pnpm test", "c"), exit("c", 0), run(command, "w"), exit("w", 0)), command).toEqual({ labels: [], result: "none" });
-        }
-
-        // A fixing check judges what it leaves, and makes what ran before it old.
-        expect(checkOf(edit(), run("pnpm test", "t"), exit("t", 1), run("pnpm lint --fix", "f"), exit("f", 0))).toEqual({
-            labels: ["pnpm lint"],
-            result: "passed",
-        });
-        expect(after("pnpm format && pnpm test", 0)?.result).toBe("passed");
-    });
-
-    it("shows the worst result, and judges a command run again by its last run", () => {
+    it("shows the worst result of every run after the last edit, a command run again included", () => {
         expect(checkOf(edit(), run("eslint .", "l"), exit("l", 0), run("tsc", "t"), exit("t", 2), run("pnpm test | tail", "p"))).toEqual({
             labels: ["tsc"],
             result: "failed",
         });
-        expect(checkOf(edit(), run("pnpm test", "a"), exit("a", 1), run("pnpm test", "b"), exit("b", 0))?.result).toBe("passed");
+        // The same words may have run in another folder.
+        expect(checkOf(edit(), run("pnpm test", "a"), exit("a", 1), run("cd ../b", "d"), run("pnpm test", "b"), exit("b", 0))?.result).toBe("failed");
     });
 
     it("counts the calls of the agent's own sub-agents, which have no exit code", () => {
@@ -148,10 +292,14 @@ describe("the check line of a coding agent's turn", () => {
         expect(checkOf(run("pnpm test", "c"), exit("c", 0), child("Edit a", "edit"))?.result).toBe("none");
     });
 
-    it("stores no argument of a command", () => {
-        expect(after("API_KEY=sk-live-abcdefghijklmnopqrstuvwxyz123456 vitest run --token=hunter2 secret/path", 0)).toEqual({
-            labels: ["vitest"],
-            result: "passed",
-        });
+    it("stores no word of a command but those it knows itself", () => {
+        const token = ["ghp", "a1B2c3".repeat(6)].join("_");
+
+        for (const command of [`make test:${token}`, `pnpm run test:${token}`, `vitest run --token=${token} src/${token}.ts`, `API_KEY=${token} vitest run`]) {
+            const check = after(command, 0);
+
+            expect(check?.result, command).not.toBe("passed");
+            expect(check?.labels.join(" "), command).not.toContain("ghp");
+        }
     });
 });

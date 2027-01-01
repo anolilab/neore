@@ -32,10 +32,10 @@ import { logger } from "../../lib/logger";
 import { patchById } from "../../lib/patch";
 import { redactSecrets } from "../../lib/secret-redaction";
 import { holdsBareSecret, looksLikePassword } from "./bare-secret";
+import { commandOf, TITLE_CUT_AT } from "./command-title";
 import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { newestHostStream } from "./host-streams";
 import { hasOpenRestoreApply } from "./open-calls";
-import { BACKTICKED, LEADING_CD, REDIRECTION_AMPERSAND, TITLE_CUT_AT } from "./reply-check";
 import { sessionOfThread } from "./sessions";
 
 type Checkpoint = NonNullable<Doc<"acpSessions">["checkpoint"]>;
@@ -51,6 +51,10 @@ const SCAN_ROWS = 20;
 /** Longest one word of a command's short form may be; a longer one ends it, never cut. */
 const WORD_MAX_CHARACTERS = 40;
 
+// A leading `cd dir &&` changes where the command runs, not which command the exit code is of.
+const LEADING_CD = /^cd\s+[^\s;&|]+\s*&&\s*/;
+// The `&` of a redirection (`2>&1`, `&>log`) starts no second command.
+const REDIRECTION_AMPERSAND = />&|&>/g;
 const SEVERAL_COMMANDS = /[\n\r;|&]/;
 const ASSIGNMENT = /^[a-z_]\w*=/i;
 // An assignment, a redirection, a substitution or anything quoted.
@@ -61,9 +65,6 @@ const SIGNS_IN = /^(?:auth|login|passwd|sshpass|unlock)$/i;
 
 /** A flag or shell syntax: the short form stops before it. */
 const stopsTheForm = (word: string): boolean => word.startsWith("-") || word.startsWith("+") || SHELL_SYNTAX.test(word);
-
-/** The command a tool call's title holds, without the backticks an agent may wrap it in. */
-const commandOf = (title: string): string => viewText(title).trim().replace(BACKTICKED, "$1").trim();
 
 /**
  * A command's short form: the executable's name and at most two words after it, up to the first flag. `undefined` when

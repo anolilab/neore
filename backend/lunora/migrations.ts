@@ -1184,3 +1184,15 @@ export const widenCallOriginWebhook = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A stored host event's shape gained two optional keys: `exitOfTitle` on `tool_output` and `dropped` on `turn_end` (which the chunk never keeps). A row
+ * written before them has neither, and that reads as not known (`acp/lib/reply-check.ts`): nothing is rewritten, so the migration only records the added
+ * keys in the baseline.
+ */
+export const addCheckMarksToHostEventChunks = defineMigration({
+    id: "add-check-marks-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

@@ -35,6 +35,7 @@ const ENV_NAME = /^[A-Z_a-z]\w{0,127}$/u;
 /** The names Neore keeps for itself, and NODE_OPTIONS, case-insensitively (the core's list, in `agent_env.rs`). */
 const RESERVED_ENV = /^(?:NEORE_|ELECTRON_|NODE_OPTIONS$)/iu;
 const MAX_ENV_VALUE_BYTES = 8 * 1024;
+const BACKTICKED = /^`([\s\S]*)`$/u;
 /** A word the shell reads back unchanged without quotes. */
 const PLAIN_WORD = /^[\w%+,./:=@-]+$/u;
 
@@ -230,6 +231,8 @@ interface OpenTerminal {
     /** The core's handle is released: the core forgets it, so its output can no longer be read. */
     freed: boolean;
     handle: number;
+    /** The line the shell ran, unless variables were set for it, which a title does not show. */
+    line: string | undefined;
     /** What the running command had printed when the agent last read its output, for the tool row that shows it. */
     printed?: { output: string; truncated: boolean };
     released: boolean;
@@ -341,7 +344,8 @@ export class SessionTerminals {
         }
 
         const terminalId = `term_${randomUUID()}`;
-        const terminal: OpenTerminal = { exited: this.host.wait(handle), freed: false, handle, released: false, turnId };
+        const line = request.env.length === 0 ? request.line.trim() : undefined;
+        const terminal: OpenTerminal = { exited: this.host.wait(handle), freed: false, handle, line, released: false, turnId };
 
         this.open.set(terminalId, terminal);
         terminal.reported = this.watch(terminalId, terminal);
@@ -405,6 +409,16 @@ export class SessionTerminals {
         }
 
         this.prune();
+    }
+
+    /**
+     * Whether a call's title is the line its terminal ran. The title is the agent's own text and the exit code the terminal's: a call titled
+     * `pnpm test` may have run `pnpm test | tail`. Backticks around a title are not part of it.
+     */
+    public ranTitle(terminalId: string, title: string): boolean {
+        const line = this.open.get(terminalId)?.line;
+
+        return line !== undefined && title.trim().replace(BACKTICKED, "$1").trim() === line;
     }
 
     /** How a terminal the session made ended, and what it printed; undefined while it runs or for an id it never made. */

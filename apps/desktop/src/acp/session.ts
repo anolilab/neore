@@ -3229,6 +3229,11 @@ export class AgentSession {
         span.sent = Math.max(span.sent, end);
     }
 
+    /** How a call's terminal ended, and whether what it ran is what the call's title says. */
+    private terminalExit(terminalId: string, status: TerminalExitStatus, title: string): { exit: TerminalExit; exitOfTitle: boolean } {
+        return { exit: exitReport(status), exitOfTitle: this.terminals?.ranTitle(terminalId, title) === true };
+    }
+
     private observeTool(tool: ToolState): void {
         const turn = this.toolOwner.get(tool.id);
 
@@ -3250,7 +3255,7 @@ export class AgentSession {
             const running = (terminalRunning || tool.status === "pending" || tool.status === "in_progress") && (ended === undefined || ended.output === "");
             const holdback = running ? Math.max(0, this.options.process.secretLength - 1) : 0;
             const output = printed === undefined ? undefined : outputTail(printed, scrub, holdback);
-            const exit = ended === undefined ? undefined : exitReport(ended.exit);
+            const exit = terminalId === undefined || ended === undefined ? undefined : this.terminalExit(terminalId, ended.exit, tool.title);
 
             this.observe((observer) =>
                 observer.tool(this.id, turn.id, {
@@ -3259,7 +3264,7 @@ export class AgentSession {
                     status: tool.status,
                     title: tool.title,
                     ...(output !== undefined && { output }),
-                    ...(exit !== undefined && { exit }),
+                    ...exit,
                 }),
             );
         }

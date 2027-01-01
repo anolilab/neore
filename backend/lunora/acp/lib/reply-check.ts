@@ -1,20 +1,26 @@
 /**
  * Whether a check (test, typecheck, lint, build) ran after the last file change of a coding agent's turn, and how it ended. Worked out when the turn ends,
  * since the tool calls are live only (`activity.ts`), and kept on the reply at `providerMetadata.neore.hostCheck`. It says only what the turn's events show:
- * "passed" needs an exit code of 0 that is the check's own, and a check whose result cannot be told is "unknown", never passed and never absent.
+ * "passed" needs one recognised check with recognised arguments, its own exit code of 0, and nothing after the last edit that is not such a check or a
+ * known read-only command. A check whose result cannot be told is "unknown", never passed and never absent.
  * The reasoning, and what is not seen: `docs/agents/backend-acp.md`, "Checks under a reply".
  *
- * A command is the agent's and the repository's text. A label is rebuilt from the fixed words below (and a script name of the same narrow shape), so
- * no argument, path or value of a command is ever stored.
+ * A command is the agent's and the repository's text. A label is built from the fixed words of `check-command.ts` alone, so no argument, path or value
+ * of a command is ever stored.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { type Check, type CommandKind, commandKind } from "./check-command";
+import { commandOf, TITLE_CUT_AT } from "./command-title";
 import { type CheckResult, type HostCheck, MAX_LABEL_CHARACTERS, MAX_LABELS } from "./reply-check-read";
+import { readShellLine } from "./shell-line";
 
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
 
 /** One tool call of a turn: where it was first and last reported, and the exit of the terminal it ran in, if one has ended. */
 export interface CheckCall {
     exit?: Extract<ChunkEvent, { kind: "tool_output" }>["exit"];
+    /** The computer's word that the terminal ran what the title says. */
+    exitOfTitle?: boolean;
     first: number;
     last: number;
     status: string;
@@ -24,303 +30,87 @@ export interface CheckCall {
 
 export type CheckCalls = Map<string, CheckCall>;
 
-/** An agent may wrap the command of a call's title in backticks. */
-export const BACKTICKED = /^`([\s\S]*)`$/;
-/** A leading `cd dir &&` changes where the command runs, not which command the exit code is of. */
-export const LEADING_CD = /^cd\s+[^\s;&|]+\s*&&\s*/;
-/** The `&` of a redirection (`2>&1`, `&>log`) starts no second command. */
-export const REDIRECTION_AMPERSAND = />&|&>/g;
-
-/** The desktop cuts a tool call's title here, so a title this long may have lost the part that says what else it ran. */
-export const TITLE_CUT_AT = 500;
-
 const WRITE_KINDS = new Set(["delete", "edit", "move"]);
 /** A call that ended this way changed nothing (`apps/desktop/src/acp/changes.ts` counts it the same). */
 const WROTE_NOTHING = new Set(["cancelled", "declined", "failed"]);
+const UNFINISHED = new Set(["in_progress", "pending"]);
+/** Kinds of call, beside a command, that change no file. */
+const READING_KINDS = new Set(["fetch", "read", "search", "switch_mode", "think"]);
+/** An exit of these, or above, is of the shell or a limit (timed out, not found, not run, killed), not of the check. */
+const FIRST_SHELL_EXIT = 126;
+const TIMED_OUT_EXIT = 124;
 
-/** A command handed whole to a shell (`bash -lc "pnpm test"`) is judged as itself. */
-const SHELL_WRAPPER = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(["'])([\s\S]*)\1$/;
-/** The word that ends the heredoc a line opens. */
-const HEREDOC_OPENING = /<<-?[ \t]*["']?(\w+)/;
-/** A subshell's brackets are not part of its words. */
-const BRACKETS = /[()]/g;
-const WORD_BREAK = /\s+/;
-const PERL_IN_PLACE = /^-\w*i/;
-/** What runs a program of the project by name. */
-const EXECUTES = new Set(["dlx", "exec", "x"]);
-/** Words of two that stand before the command they run. */
-const TWO_WORD_WRAPPERS = new Set(["poetry run", "uv run"]);
-/** A quoted argument, which may hold what reads as a command (`git commit -m "fix; pnpm test"`). */
-const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
-const OPERATOR = /(&&|\|\||[\n\r;|&])/;
-const ASSIGNMENT = /^[a-z_]\w*=/i;
-const PATH_SEPARATOR = /[\\/]/;
-const SCRIPT_NAME = /^(?:test|tests|lint|typecheck|type-check|check-types|tsc|build|check)(?::[\w-]+){0,3}$/;
-const FORMAT_SCRIPT = /^(?:format|fmt)(?::[\w-]+){0,3}$/;
+const SHELLS = new Set(["bash", "sh", "zsh"]);
 
-/** Flags with which a check tool prints or lists instead of checking, or never ends. */
-const CHECKS_NOTHING = new Set([
-    "--collect-only",
-    "--dry-run",
-    "--help",
-    "--init",
-    "--list",
-    "--list-tests",
-    "--listFiles",
-    "--listFilesOnly",
-    "--listTests",
-    "--no-run",
-    "--print-config",
-    "--showConfig",
-    "--version",
-    "--watch",
-    "--watchAll",
-    "-h",
-]);
-
-/** Programs that run the command given to them, with the exit code of that command. */
-const RUNNERS = new Set(["bunx", "npx", "pnpx", "time"]);
-const PACKAGE_MANAGERS = new Set(["bun", "npm", "pnpm", "yarn"]);
-/** Flags of a package manager whose value is the next word. */
-const MANAGER_VALUE_FLAGS = new Set(["--cwd", "--dir", "--filter", "--prefix", "--workspace", "-C", "-F"]);
-/** Task runners whose words name targets. */
-const TASK_RUNNERS = new Set(["nx", "turbo", "vis"]);
-const MAKE_LIKE = new Set(["just", "make"]);
-
-/** Tools that are a check when run, whatever their arguments. */
-const ALWAYS_CHECKS = new Set(["eslint", "jest", "mocha", "mypy", "oxlint", "phpunit", "pyright", "pytest", "rspec", "stylelint", "tsc", "vitest", "vue-tsc"]);
-
-/** Tools that are a check only with one of these first arguments. */
-const SUBCOMMAND_CHECKS: Record<string, ReadonlySet<string>> = {
-    biome: new Set(["check", "ci", "lint"]),
-    cargo: new Set(["build", "check", "clippy", "nextest", "test"]),
-    cypress: new Set(["run"]),
-    deno: new Set(["check", "lint", "test"]),
-    dotnet: new Set(["build", "test"]),
-    flutter: new Set(["analyze", "build", "test"]),
-    go: new Set(["build", "test", "vet"]),
-    "golangci-lint": new Set(["run"]),
-    gradle: new Set(["build", "check", "lint", "test"]),
-    gradlew: new Set(["build", "check", "lint", "test"]),
-    mix: new Set(["test"]),
-    mvn: new Set(["compile", "package", "test", "verify"]),
-    mvnw: new Set(["compile", "package", "test", "verify"]),
-    next: new Set(["build"]),
-    playwright: new Set(["test"]),
-    ruff: new Set(["check"]),
-    swift: new Set(["build", "test"]),
-    vite: new Set(["build"]),
-};
-
-/** Tools that check formatting with `--check` and rewrite files otherwise. */
-const FORMATTERS = new Set(["oxfmt", "prettier"]);
-
-interface Segment {
-    check?: string;
-    /** The segment rewrites files in place. */
-    writes: boolean;
+interface Line {
+    checks: Check[];
+    /** The exit code is of every check in it: recognised checks and read-only commands, joined by `&&` alone. */
+    exitIsOfChecks: boolean;
+    /** Nothing in it may have changed a file. */
+    harmless: boolean;
+    /** Beside the checks it only moves between folders, so a failed exit is one of theirs. */
+    onlyChecks: boolean;
 }
 
-const READS_ONLY: Segment = { writes: false };
+/** The script a line hands to a shell (`bash -lc "pnpm test"`), when that is all it does. */
+const handedToShell = ([program = "", flag, script, ...more]: string[]): string | undefined =>
+    SHELLS.has(program.slice(program.lastIndexOf("/") + 1)) && (flag === "-c" || flag === "-lc") && more.length === 0 ? script : undefined;
 
-const argumentsOf = (words: string[]): string[] => words.filter((word) => !word.startsWith("-"));
+/** A command handed to a shell beside others: its checks are named, and nothing is said of how they ended. */
+const kindOf = (words: string[]): CommandKind => {
+    const script = handedToShell(words);
 
-const rewrites = (words: string[]): boolean => words.some((word) => word === "--fix" || word === "--write");
-
-/** A run of a tool: what it checks and whether it rewrites files. */
-const toolSegment = (words: string[]): Segment => {
-    const [program = "", ...rest] = words;
-    const name = program.split(PATH_SEPARATOR).at(-1) ?? "";
-    const [subcommand = ""] = argumentsOf(rest);
-    const checksNothing = rest.some((word) => CHECKS_NOTHING.has(word));
-
-    if (
-        (name === "sed" && rest.some((word) => word.startsWith("-i") || word.startsWith("--in-place"))) ||
-        (name === "perl" && rest.some((word) => PERL_IN_PLACE.test(word)))
-    ) {
-        return { writes: true };
-    }
-
-    if (FORMATTERS.has(name)) {
-        return rest.includes("--check") ? { check: `${name} --check`, writes: false } : { writes: rest.includes("--write") || name === "oxfmt" };
-    }
-
-    if ((name === "cargo" && subcommand === "fmt") || (name === "ruff" && subcommand === "format")) {
-        return rest.includes("--check") ? { check: `${name} ${subcommand} --check`, writes: false } : { writes: true };
-    }
-
-    const writes = rewrites(rest);
-
-    if (checksNothing) {
-        return { writes };
-    }
-
-    if (ALWAYS_CHECKS.has(name)) {
-        // `tsc -v` prints its version; `pytest -v` is a verbose run.
-        return (name === "tsc" || name === "vitest") && (rest.includes("-v") || subcommand === "watch") ? { writes } : { check: name, writes };
-    }
-
-    if (SUBCOMMAND_CHECKS[name]?.has(subcommand)) {
-        return { check: `${name} ${subcommand}`, writes };
-    }
-
-    if (MAKE_LIKE.has(name) && SCRIPT_NAME.test(subcommand)) {
-        return { check: `${name} ${subcommand}`, writes };
-    }
-
-    return { writes };
+    return script === undefined
+        ? commandKind(words)
+        : { checks: readShellLine(script).commands.flatMap((command) => commandKind(command).checks), harmless: false, movesOnly: false };
 };
 
-/** `vis run test`, `turbo build`, `nx run app:lint`. */
-const taskSegment = (runner: string, rest: string[]): Segment => {
-    const words = argumentsOf(rest);
-    const named = (words[0] === "run" ? words[1] : words[0]) ?? "";
-    // `lint:types` is a script's name, `app:lint` a project's target.
-    const target = SCRIPT_NAME.test(named) ? named : (named.split(":").at(-1) ?? "");
+const lineOf = (command: string, isWhole: boolean): Line => {
+    const { commands, opaque, operators } = readShellLine(command);
+    const script = !opaque && commands.length === 1 ? handedToShell(commands[0] as string[]) : undefined;
 
-    return SCRIPT_NAME.test(target) && rest.every((word) => !CHECKS_NOTHING.has(word)) ? { check: `${runner} ${target}`, writes: rewrites(rest) } : READS_ONLY;
-};
-
-/** `pnpm --filter x run test`, `npm test`, `yarn vitest`, `pnpm exec tsc`. */
-const managerSegment = (manager: string, rest: string[]): Segment => {
-    let at = 0;
-
-    while (rest[at]?.startsWith("-")) {
-        at += MANAGER_VALUE_FLAGS.has(rest[at] as string) ? 2 : 1;
+    if (script !== undefined) {
+        return lineOf(script, isWhole);
     }
 
-    const command = rest[at] ?? "";
-
-    if (EXECUTES.has(command)) {
-        return toolSegment(rest.slice(at + 1));
-    }
-
-    const named = command === "run" || command === "run-script";
-    const [script = "", ...options] = rest.slice(named ? at + 1 : at);
-
-    if (TASK_RUNNERS.has(script)) {
-        return taskSegment(script, options);
-    }
-
-    const writes = script.endsWith(":fix") || FORMAT_SCRIPT.test(script) || rewrites(options);
-
-    if (script === "t" && manager === "npm") {
-        return { check: "npm test", writes };
-    }
-
-    if (SCRIPT_NAME.test(script) && script.length <= MAX_LABEL_CHARACTERS / 2 && !script.includes(":watch")) {
-        return options.some((word) => CHECKS_NOTHING.has(word)) ? { writes } : { check: `${manager} ${script}`, writes };
-    }
-
-    // A program of the project, run by name.
-    const tool = toolSegment([script, ...options]);
-
-    return { ...tool, writes: tool.writes || writes };
-};
-
-const segmentOf = (text: string): Segment => {
-    const words = text.trim().split(WORD_BREAK);
-
-    while (words.length > 0) {
-        const [word = "", next = ""] = words;
-
-        if (ASSIGNMENT.test(word) || RUNNERS.has(word) || word === "env") {
-            words.shift();
-        } else if (word === "timeout" || TWO_WORD_WRAPPERS.has(`${word} ${next}`)) {
-            words.splice(0, 2);
-        } else {
-            break;
-        }
-    }
-
-    const [program = "", ...rest] = words;
-    const name = program.split(PATH_SEPARATOR).at(-1) ?? "";
-
-    if (PACKAGE_MANAGERS.has(name)) {
-        return managerSegment(name, rest);
-    }
-
-    if (TASK_RUNNERS.has(name)) {
-        return taskSegment(name, rest);
-    }
-
-    if ((name === "python" || name === "python3") && rest[0] === "-m") {
-        return toolSegment(rest.slice(1));
-    }
-
-    return toolSegment(words);
-};
-
-interface Command {
-    checks: string[];
-    /** No rewrite of files follows its last check. */
-    checksAreLast: boolean;
-    /** The exit code is of every check in it: one command, or commands joined by `&&` alone. */
-    exitIsOfChecks: "all" | "no" | "some";
-    writes: boolean;
-}
-
-/** A heredoc's body is a file's text, not commands. */
-const withoutHeredocs = (command: string): string => {
-    const kept: string[] = [];
-    let closing: string | undefined;
-
-    for (const line of command.split("\n")) {
-        if (closing === undefined) {
-            kept.push(line);
-            closing = HEREDOC_OPENING.exec(line)?.[1];
-        } else if (line.trim() === closing) {
-            closing = undefined;
-        }
-    }
-
-    return kept.join("\n");
-};
-
-const commandOf = (title: string): Command => {
-    const command = title.trim().replace(BACKTICKED, "$1").replace(SHELL_WRAPPER, "$2");
-    const text = withoutHeredocs(command)
-        .replaceAll(QUOTED, '""')
-        .replaceAll(BRACKETS, " ")
-        .replaceAll(REDIRECTION_AMPERSAND, ">")
-        .trim()
-        .replace(LEADING_CD, "");
-    const pieces = text.split(OPERATOR);
-    const segments = pieces.filter((_, index) => index % 2 === 0).filter((piece) => piece.trim() !== "");
-    const joinedByAnd = pieces.filter((_, index) => index % 2 === 1).every((operator) => operator === "&&");
-    const judged = segments.map((segment) => segmentOf(segment));
-    const checks = judged.flatMap(({ check }) => (check === undefined ? [] : [check]));
-    const lastCheck = judged.findLastIndex(({ check }) => check !== undefined);
-    // A non-zero exit of `a && b` is one of theirs: the checks failed only if no other command could have.
-    const others = segments.filter((segment, index) => judged[index]?.check === undefined && !segment.trim().startsWith("cd "));
-    let exitIsOfChecks: Command["exitIsOfChecks"] = "no";
-
-    if (joinedByAnd && title.length < TITLE_CUT_AT) {
-        exitIsOfChecks = others.length === 0 ? "all" : "some";
-    }
+    const judged = commands.map((words) => kindOf(words));
+    const harmless = isWhole && !opaque && !operators.includes("&") && judged.every((kind) => kind.harmless);
 
     return {
-        checks,
-        checksAreLast: judged.every(({ writes }, index) => !writes || index <= lastCheck),
-        exitIsOfChecks,
-        writes: judged.some(({ writes }) => writes),
+        checks: judged.flatMap((kind) => kind.checks),
+        exitIsOfChecks: harmless && operators.every((operator) => operator === "&&"),
+        harmless,
+        onlyChecks: judged.every((kind) => kind.checks.length > 0 || kind.movesOnly),
     };
 };
 
-/** How a check's call ended. Without an exit code nothing says it passed; the agent reporting the call as failed is taken at its word. */
-const resultOf = ({ exit, status }: CheckCall, { exitIsOfChecks }: Command): CheckResult => {
-    if (exitIsOfChecks === "no") {
+/**
+ * How a check's call ended. An exit code counts only where the computer says its terminal ran the title; without one nothing says a check passed, and the
+ * agent reporting the call as failed is taken at its word.
+ */
+const resultOf = ({ exit, exitOfTitle, status }: CheckCall, { exitIsOfChecks, onlyChecks }: Line): CheckResult => {
+    if (!exitIsOfChecks) {
         return "unknown";
     }
 
-    if (exit?.code === 0) {
-        return status === "failed" ? "unknown" : "passed";
+    let failed = status === "failed";
+
+    if (exit !== undefined) {
+        const { code } = exit;
+
+        if (!exitOfTitle || code === undefined || code === TIMED_OUT_EXIT || code >= FIRST_SHELL_EXIT) {
+            return "unknown";
+        }
+
+        if (code === 0) {
+            return failed ? "unknown" : "passed";
+        }
+
+        failed = true;
     }
 
-    const failed = exit === undefined ? status === "failed" : exit.code !== undefined;
-
     // `pnpm lint && pnpm test` that failed does not say which: its one label names both.
-    return failed && exitIsOfChecks === "all" ? "failed" : "unknown";
+    return failed && onlyChecks ? "failed" : "unknown";
 };
 
 /** Notes what one stored event says of a call; events arrive in `seq` order. A sub-agent's calls are kept apart by the call that spawned it. */
@@ -331,6 +121,7 @@ export const noteCheckCall = (calls: CheckCalls, seq: number, event: ChunkEvent 
         if (call) {
             // The exit is the terminal's own: a later output without one is of a command that has not ended.
             call.exit = event.exit;
+            call.exitOfTitle = event.exitOfTitle;
         }
 
         return;
@@ -343,53 +134,48 @@ export const noteCheckCall = (calls: CheckCalls, seq: number, event: ChunkEvent 
     const key = event.kind === "tool" ? event.id : `${event.spawnId}\n${event.id}`;
     const known = calls.get(key);
 
-    calls.set(key, { ...known, first: known?.first ?? seq, last: seq, status: event.status, title: event.title, toolKind: event.toolKind });
+    // An exit was compared with the title it was reported beside.
+    const kept = known?.title === event.title ? known : undefined;
+
+    calls.set(key, { ...kept, first: known?.first ?? seq, last: seq, status: event.status, title: event.title, toolKind: event.toolKind });
 };
 
-const labelOf = ({ checks, exitIsOfChecks }: Command): string => {
-    const label = checks.join(exitIsOfChecks === "no" ? ", " : " && ");
+const labelOf = ({ checks, exitIsOfChecks }: Line): string => {
+    const label = checks.map(({ name, narrowed }) => (narrowed ? `${name} …` : name)).join(exitIsOfChecks ? " && " : ", ");
 
     return label.length > MAX_LABEL_CHARACTERS ? `${label.slice(0, MAX_LABEL_CHARACTERS - 1)}…` : label;
 };
 
 /**
  * The check line of a turn that changed files, or `undefined` when no edit of the agent's is among the calls: then nothing says where the last change
- * stands. The worst result of the checks that began after it wins (failed, then unknown, then passed); a command run again is judged by its last run.
+ * stands. The worst result of the checks that ran after it wins (failed, then unknown, then passed). An edit that never ended is later than everything,
+ * and one call after the last edit that may have changed files leaves every result unknown.
  */
 export const hostCheckOf = (calls: CheckCalls | undefined): HostCheck | undefined => {
-    const all = [...(calls?.values() ?? [])].map((call) => {
-        const ranCommand = call.toolKind === "execute" || call.exit !== undefined;
-
-        return { call, command: ranCommand && call.status !== "declined" ? commandOf(call.title) : undefined };
-    });
-    const edits = all.filter(({ call }) => WRITE_KINDS.has(call.toolKind) && !WROTE_NOTHING.has(call.status));
+    const all = [...(calls?.values() ?? [])];
+    const edits = all.filter((call) => WRITE_KINDS.has(call.toolKind) && !WROTE_NOTHING.has(call.status));
 
     if (edits.length === 0) {
         return undefined;
     }
 
-    // A command that rewrites files is a change too, whether or not it succeeded.
-    const changes = [...edits, ...all.filter(({ command }) => command?.writes === true)];
-    const runs = new Map<string, { label: string; result: CheckResult }>();
+    const editedAt = Math.max(...edits.map((call) => (UNFINISHED.has(call.status) ? Infinity : call.last)));
+    const later = all
+        .filter((call) => call.last > editedAt && call.status !== "declined" && !WRITE_KINDS.has(call.toolKind))
+        .map((call) => {
+            const ranCommand = call.toolKind === "execute" || call.exit !== undefined;
 
-    for (const { call, command } of all) {
-        if (command === undefined || command.checks.length === 0) {
-            continue;
-        }
-
-        const changedAt = Math.max(-1, ...changes.filter((change) => change.call !== call).map((change) => change.call.last));
-
-        if (call.last <= changedAt || !command.checksAreLast) {
-            continue;
-        }
-
-        // One that began before the change ended may not have seen it.
-        runs.set(call.title, { label: labelOf(command), result: call.first > changedAt ? resultOf(call, command) : "unknown" });
-    }
-
-    const found = [...runs.values()];
-    const result = (["failed", "unknown", "passed"] as const).find((candidate) => found.some((run) => run.result === candidate)) ?? "none";
-    const labels = [...new Set(found.filter((run) => run.result === result).map((run) => run.label))];
+            return { call, line: ranCommand ? lineOf(commandOf(call.title), call.title.length < TITLE_CUT_AT) : undefined };
+        });
+    const isUnsure = later.some(({ call, line }) => (line ? !line.harmless : !READING_KINDS.has(call.toolKind)));
+    const runs = later.flatMap(({ call, line }) =>
+        line === undefined || line.checks.length === 0
+            ? []
+            : // One that began before the edit ended may not have seen it.
+              [{ label: labelOf(line), result: isUnsure || call.first <= editedAt ? ("unknown" as const) : resultOf(call, line) }],
+    );
+    const result = (["failed", "unknown", "passed"] as const).find((candidate) => runs.some((run) => run.result === candidate)) ?? "none";
+    const labels = [...new Set(runs.filter((run) => run.result === result).map((run) => run.label))];
 
     return { labels: labels.slice(0, MAX_LABELS), result };
 };
