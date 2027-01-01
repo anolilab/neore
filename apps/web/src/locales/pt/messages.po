@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/thread/ask-about-lines.tsx
-msgid "Ask about lines {lines}"
-msgstr "Perguntar sobre as linhas {lines}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -7224,6 +7220,10 @@ msgstr "Fazer uma pergunta paralela"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "Faça uma pergunta paralela sem interromper a resposta"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Perguntar sobre as linhas {lines}"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "Pergunte qualquer coisa a todos os modelos..."
@@ -7263,6 +7263,10 @@ msgstr "perguntar primeiro"
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Ask for a review"
 msgstr "Pedir uma revisão"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Pedir alterações"
 
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
@@ -9055,6 +9059,7 @@ msgstr "Canadá"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -29464,6 +29469,10 @@ msgstr "Ir para a última coluna (mesma linha)"
 msgid "Move to last row (same column)"
 msgstr "Ir para a última linha (mesma coluna)"
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Mover para a caixa de mensagem"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
 msgstr "Ir para a próxima célula"
@@ -38513,6 +38522,7 @@ msgid "Remove: {address}"
 msgstr "Remover: {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
+#: src/features/chat/thread/ask-about-lines.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
@@ -41362,6 +41372,7 @@ msgstr "Estilo visual semirrealista"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -44132,6 +44143,11 @@ msgstr "Marcados com estrela"
 msgid "Start"
 msgstr "Início"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Iniciar"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -44374,6 +44390,10 @@ msgstr "Iniciando {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Iniciando importação..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Iniciar significa, nas palavras do agente: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -46688,6 +46708,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "O endereço desse repositório não pôde ser lido aqui. A branch foi enviada."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Essa solicitação não está mais aguardando."
 
@@ -48581,6 +48602,10 @@ msgstr "A imagem é um exemplo desenhado."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Os marcadores substituem os seus termos sensíveis em prompts de imagem, vídeo e música e na conversão de texto em fala. O modelo que desenha, filma, compõe ou dá voz nunca vê as palavras, então a imagem, o clipe, a faixa ou a voz podem não mostrá-las nem dizê-las. Desativado por padrão."
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "O plano foi recusado, mas a sua mensagem não foi enviada."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -55305,6 +55330,7 @@ msgstr "Quanto custa o Neore: grátis com 20 mensagens por dia, Pro por US$ 20 p
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "O que os leitores verão. Os segredos ficam ocultos e os arquivos não são incluídos."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
