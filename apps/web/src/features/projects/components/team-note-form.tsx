@@ -9,6 +9,7 @@ import type { FC, KeyboardEvent } from "react";
 import { useEffect } from "react";
 
 import type { TeamNoteDraft } from "../lib/team-notes";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 
@@ -150,11 +151,9 @@ const TeamNoteForm: FC<{
                     </Label>
                 </>
             )}
-            {targetGone && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`The entry this replaces is no longer there. This will be saved on its own.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs">
+                {targetGone && t`The entry this replaces is no longer there. This will be saved on its own.`}
+            </StatusMessage>
             <div className="flex gap-2">
                 <Button aria-describedby={describedBy} aria-disabled={isSaving} id={submitId} onClick={onSubmit} size="sm" type="button">
                     {isSaving ? t`Saving...` : labels[draft.mode]}

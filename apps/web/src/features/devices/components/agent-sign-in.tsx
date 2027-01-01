@@ -14,6 +14,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { copySignInText, signInEndText, signInHintText, signInRefusalText } from "../lib/agent-sign-in-text";
 import OpenDeviceSettings from "./open-device-settings";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface DeviceRef {
     _id: string;
@@ -183,26 +184,30 @@ export const AgentSignInAgent: FC<{
                 {!inChat && <StateBadge state={agent.state} />}
                 {agent.problem !== undefined && <span className="text-muted-foreground text-xs">{signInEndText(agent.problem, i18n)}</span>}
             </div>
-            {row.pending?.state === "starting" && (
-                <div className="space-y-2" role="status">
-                    <p className="text-sm">{t`Starting the sign-in…`}</p>
-                    <NoLinkNote />
-                    {cancellable && (
-                        <Button disabled={busy} onClick={() => actions.cancel(agent.agentKey)} size="sm" variant="ghost">
-                            {t`Cancel`}
-                        </Button>
-                    )}
-                </div>
-            )}
+            <StatusMessage as="div" className="space-y-2">
+                {row.pending?.state === "starting" && (
+                    <>
+                        <p className="text-sm">{t`Starting the sign-in…`}</p>
+                        <NoLinkNote />
+                        {cancellable && (
+                            <Button disabled={busy} onClick={() => actions.cancel(agent.agentKey)} size="sm" variant="ghost">
+                                {t`Cancel`}
+                            </Button>
+                        )}
+                    </>
+                )}
+            </StatusMessage>
             {row.pending?.state === "waiting" && (
                 <SignInLink busy={busy} link={row.pending.link} message={row.pending.message} onCancel={() => actions.cancel(agent.agentKey)} />
             )}
-            {row.ended !== undefined && (
-                <div className="flex flex-wrap items-center gap-2" role="status">
-                    <p className="text-sm">{signInEndText(row.ended.reason, i18n)}</p>
-                    {row.ended.reason === "no_link" && <OpenDeviceSettings deviceId={device._id} />}
-                </div>
-            )}
+            <StatusMessage as="div" className="flex flex-wrap items-center gap-2">
+                {row.ended !== undefined && (
+                    <>
+                        <p className="text-sm">{signInEndText(row.ended.reason, i18n)}</p>
+                        {row.ended.reason === "no_link" && <OpenDeviceSettings deviceId={device._id} />}
+                    </>
+                )}
+            </StatusMessage>
             {row.showCheck && row.hint !== undefined && <p className="text-muted-foreground text-xs">{signInHintText(row.hint, device.name, i18n)}</p>}
             {row.showCheck && (
                 <div className="flex flex-wrap items-center gap-2">

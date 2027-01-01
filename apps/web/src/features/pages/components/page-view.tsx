@@ -42,6 +42,7 @@ import PageShareDialog from "./page-share-dialog";
 import PageVersionPanel from "./page-version-panel";
 import PageWindowButton from "./page-window-button";
 import { PagesSidebarToggle } from "./pages-layout";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Permission = "admin" | "comment" | "read" | "write";
 
@@ -516,13 +517,12 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         pending={resolving}
                     />
                 )}
-                {presence.editors.length > 0 && (
-                    <p aria-live="polite" className="border-border/50 bg-warning/10 text-foreground border-b px-4 py-2 text-xs" role="status">
-                        {canWrite
+                <StatusMessage className="border-border/50 bg-warning/10 text-foreground border-b px-4 py-2 text-xs">
+                    {presence.editors.length > 0 &&
+                        (canWrite
                             ? t`${editorNames} is editing this page. If you both change the same version, the second save is stopped and asked what to do.`
-                            : t`${editorNames} is editing this page.`}
-                    </p>
-                )}
+                            : t`${editorNames} is editing this page.`)}
+                </StatusMessage>
                 {!canWrite && (
                     <p className="border-border/50 text-muted-foreground border-b px-4 py-2 text-xs" role="note">
                         {canComment ? t`You can comment on this page but not edit it.` : t`You can view this page but not edit it.`}

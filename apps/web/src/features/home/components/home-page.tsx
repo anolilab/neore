@@ -136,11 +136,7 @@ const HomePage: FC = () => {
 
             <HomeComposer />
 
-            {isLoading && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {t`Loading your overview…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-sm">{t`Loading your overview…`}</p>}
 
             {isError && !overview && (
                 <div className="border-destructive/40 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4" role="alert">

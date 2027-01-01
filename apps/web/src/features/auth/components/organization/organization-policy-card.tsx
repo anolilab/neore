@@ -36,6 +36,7 @@ import {
     SETTING_CHOICES,
 } from "../../lib/organization-policy-form";
 import OrganizationPolicyDocumentDialog from "./organization-policy-document-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** The policy is a `.global()` row written from other shards: read again each minute and on focus, as `useEffectiveSetting` reads it. */
 const POLICY_REFRESH_MS = 60_000;
@@ -328,11 +329,9 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                         <Alert>
                             <AlertTitle>{t`The policy changed since you opened it`}</AlertTitle>
                             <AlertDescription>
-                                {reloadFailed && (
-                                    <p className="text-destructive pb-1" role="status">
-                                        {t`The current policy could not be loaded. Your edits are still here; try again.`}
-                                    </p>
-                                )}
+                                <StatusMessage className="text-destructive pb-1">
+                                    {reloadFailed && t`The current policy could not be loaded. Your edits are still here; try again.`}
+                                </StatusMessage>
                                 <p>{t`The stored policy changed after you opened this page. Nothing was overwritten, and a save is refused until you load the current policy. Your edits are still shown here; loading it replaces them.`}</p>
                                 <Button
                                     className="mt-2"
@@ -365,11 +364,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                             </Trans>
                         </p>
 
-                        {problems.noUsableChatModel && (
-                            <p className="text-warning-foreground pb-3 text-xs" role="status">
-                                {noUsableText}
-                            </p>
-                        )}
+                        {problems.noUsableChatModel && <p className="text-warning-foreground pb-3 text-xs">{noUsableText}</p>}
 
                         <SettingsRow
                             control={
@@ -399,11 +394,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                                     <p className="text-muted-foreground text-xs" id={`${modelsId}-hint`}>
                                         {t`One model id per line.`}
                                     </p>
-                                    {problems.unknownModels.length > 0 && (
-                                        <p className="text-warning-foreground text-xs" role="status">
-                                            {unknownText}
-                                        </p>
-                                    )}
+                                    {problems.unknownModels.length > 0 && <p className="text-warning-foreground text-xs">{unknownText}</p>}
                                     {modelsWarnings.map((warning) => (
                                         <p className="text-warning-foreground text-xs" key={warning} role="status">
                                             {warningText(warning)}

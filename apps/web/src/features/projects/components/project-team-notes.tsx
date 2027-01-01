@@ -29,6 +29,7 @@ import type { TeamNoteAction, TeamNoteActionButton } from "./team-note-entry";
 import TeamNoteEntry from "./team-note-entry";
 import TeamNoteForm from "./team-note-form";
 import TeamNoteSharing from "./team-note-sharing";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** How often an open panel reads again: other members' writes reach no subscription (`NEVER_LIVE`). */
 const REFRESH_MS = 60_000;
@@ -541,11 +542,9 @@ const ProjectTeamNotes: FC<{
                     {canSuggest && !canCreate && addButton("decision", "suggest", t`Suggest decision`)}
                 </div>
             )}
-            {blocked && isDirty && (
-                <p className="text-destructive text-sm" id={blockedId} role="status">
-                    {t`Save or cancel your team note first.`}
-                </p>
-            )}
+            <StatusMessage className="text-destructive text-sm" id={blockedId}>
+                {blocked && isDirty && t`Save or cancel your team note first.`}
+            </StatusMessage>
             {alert}
             {/* Kept mounted, so a screen reader announces each change. */}
             <p className="sr-only" role="status">
