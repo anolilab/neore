@@ -20,6 +20,7 @@ import { hashPasscode, isAcceptablePasscode, isThreadLocked, mintUnlockProof, ne
 import { scheduleGranteeRedaction } from "../notifications/locked-redact";
 
 import { withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { deleteDraftsOfThread } from "../drafts/store";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { scheduleFileLinkBackfill } from "./file-link-backfill";
 import { deleteThreadSummaries } from "./thread-summaries";
@@ -192,6 +193,8 @@ export const enableThreadLock = authMutation
         await scheduleEndSnapshotsForThread(context, thread._id, endedAt);
         // Condensed copies of its content made before the lock are not kept (`thread-summaries.ts`).
         await deleteThreadSummaries(context, threadId);
+        // Text typed in it and not sent is not kept on the server any more (`drafts/`).
+        await deleteDraftsOfThread(context, threadId);
         // Nor are title answers recorded for a run whose write has not settled (`agent/thread-title.ts`).
         await clearRecordedTitleAnswers(context, threadId);
         // Index the chat's attachments; until the walk stamps the row, the file gate scans its messages.

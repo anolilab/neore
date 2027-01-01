@@ -22,6 +22,8 @@ interface DirectSend {
 /** A message that came back after the box that sent it was gone. */
 export interface ReturnedSend {
     error: unknown;
+    /** Nothing but what the person typed, and commands they picked, is in it. */
+    isOwn?: boolean;
     text: string;
 }
 

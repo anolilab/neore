@@ -181,6 +181,18 @@ export const liveRegionMountedWithItsMessage = {
             return;
         }
 
+        // `empty:hidden` is `display: none` while the region is empty, which takes it out of the accessibility tree: it is added with its message, too.
+        const className = attribute(node.openingElement, "className");
+
+        if (className && /(?:^|\s)empty:hidden(?:\s|$)/u.test(classNames(className))) {
+            file.report(
+                node,
+                "A live region with `empty:hidden` is `display: none` while it is empty, so it is not in the accessibility tree when its text arrives. Use `StatusMessage` (`@neore/ui/components/status-message`): it stays mounted and takes no room while empty.",
+            );
+
+            return;
+        }
+
         const parent = parents.at(-1);
         const shown =
             parent?.type === "LogicalExpression" && parent.operator === "&&" && parent.right === node

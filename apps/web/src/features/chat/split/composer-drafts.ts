@@ -30,6 +30,8 @@ const parkedModels = new Map<string, ParkedModelState>();
 const workerDrafts = new Map<string, string>();
 /** Those of them the person typed all of ({@link isWorkerDraftTyped}). */
 const typedWorkerDrafts = new Set<string>();
+/** Those of them that hold nothing but what the person typed and commands they picked. */
+const ownWorkerDrafts = new Set<string>();
 // The key prefix each clear (sign-out, account switch) removed: one account's, or every account's. A write-back that started
 // before a clear of its account must not land after it.
 const cleared: string[] = [];
@@ -284,6 +286,7 @@ export const clearComposerDrafts = (userId?: string): void => {
     parkedModels.clear();
     workerDrafts.clear();
     typedWorkerDrafts.clear();
+    ownWorkerDrafts.clear();
     dropStoredDrafts(userId);
     // Last: what waited for a restore is told at once, and must find the account's generation moved on.
     useBoundDraftStore.setState({ awaiting: new Set<string>() });
@@ -322,7 +325,13 @@ export const draftGeneration = (userId?: string): number =>
     userId === undefined ? cleared.length : cleared.filter((prefix) => `neore-draft:${userId}:`.startsWith(prefix)).length;
 
 /** A worker's unsent message, kept while its composer is not shown. Empty text is forgotten. `isTyped`: the person typed all of it. */
-export const saveWorkerDraft = (workerId: string, text: string, isTyped = false): void => {
+export const saveWorkerDraft = (workerId: string, text: string, isTyped = false, isOwn = isTyped): void => {
+    if (isOwn && text !== "") {
+        ownWorkerDrafts.add(workerId);
+    } else {
+        ownWorkerDrafts.delete(workerId);
+    }
+
     if (isTyped && text !== "") {
         typedWorkerDrafts.add(workerId);
     } else {
@@ -337,6 +346,8 @@ export const saveWorkerDraft = (workerId: string, text: string, isTyped = false)
 };
 
 export const peekWorkerDraft = (workerId: string): string | undefined => workerDrafts.get(workerId);
+
+export const isWorkerDraftOwn = (workerId: string): boolean => ownWorkerDrafts.has(workerId);
 
 export const isWorkerDraftTyped = (workerId: string): boolean => typedWorkerDrafts.has(workerId);
 

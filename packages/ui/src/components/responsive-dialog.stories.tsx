@@ -17,6 +17,17 @@ import {
 const pressed = fn();
 const triggerClass = "rounded-md border px-3 py-1.5 text-sm";
 
+/**
+ * Waits until a bottom sheet (the vaul drawer) has played its exit animation. A closed sheet is marked `data-state="closed"`,
+ * not Base UI's `data-closed`, and stays mounted until its slide-out animation ends. An animation moves on only as the
+ * browser draws frames, which a loaded CI runner can hold back past `waitFor`'s 1s default. Take the sheet before the
+ * press that closes it, then check it is gone after this.
+ */
+const sheetExitEnded = async (sheet: Element): Promise<void> => {
+    await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+    await Promise.allSettled(sheet.getAnimations().map(async (animation) => await animation.finished));
+};
+
 /** A centered dialog on wide screens and a bottom sheet below 768 px; the Mobile viewport shows the sheet. */
 const meta = {
     args: { onOpenChange: fn(), open: true },
@@ -53,7 +64,11 @@ export const Phone: Story = {
     globals: { viewport: { isRotated: false, value: "mobile" } },
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Invite people" }));
+
+        const sheet = await screen.findByRole("dialog");
+
         await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        await sheetExitEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
     render: (args) => (
@@ -81,7 +96,11 @@ export const PhoneTextAsChildren: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Invite people" }));
         await expect(pressed).toHaveBeenCalledOnce();
         await expect(await screen.findByRole("button", { name: "Discard the invitation" })).toBeDisabled();
+
+        const sheet = screen.getByRole("dialog");
+
         await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await sheetExitEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
     render: (args) => (

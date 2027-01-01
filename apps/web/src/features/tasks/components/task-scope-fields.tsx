@@ -65,11 +65,7 @@ const PickList = <T extends string>({ empty, hasFailed, isLoading, label, onChan
     return (
         <fieldset className="space-y-1 outline-none" ref={list} tabIndex={-1}>
             <legend className="text-xs font-medium">{label}</legend>
-            {isLoading && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Loading…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-xs">{t`Loading…`}</p>}
             {hasFailed && (
                 <p className="text-destructive text-xs" role="alert">
                     {t`This list could not be loaded. What you picked before stays.`}

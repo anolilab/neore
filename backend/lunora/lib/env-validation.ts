@@ -26,6 +26,8 @@ export const encryptionKeyProblem = (value: string): string | undefined => {
 /* eslint-disable perfectionist/sort-objects */
 const coreEnvSchema = z.object({
     BETTER_AUTH_SECRET: z.string().trim().min(1, "BETTER_AUTH_SECRET is required"),
+    // "true"/"1" lets people keep unsent text on their other devices (`env.ts`).
+    DRAFT_SYNC: z.string().trim().optional(),
     ENCRYPTION_KEY: z
         .string()
         .trim()

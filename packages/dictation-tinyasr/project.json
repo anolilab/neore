@@ -1,0 +1,26 @@
+{
+    "name": "dictation-tinyasr",
+    "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
+    "sourceRoot": "packages/dictation-tinyasr/src",
+    "projectType": "library",
+    "implicitDependencies": [],
+    "targets": {
+        "fetch": {
+            "//": "The engine's source is not in the repository, and no cargo command works without it. The commands below are vis's own for a crate, named here because a target in this file replaces its own.",
+            "command": "node fetch.mjs source",
+            "cache": false
+        },
+        "build": {
+            "command": "cargo build --locked",
+            "dependsOn": ["fetch"]
+        },
+        "test": {
+            "command": "cargo test --locked",
+            "dependsOn": ["fetch"]
+        },
+        "lint": {
+            "command": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
+            "dependsOn": ["fetch"]
+        }
+    }
+}

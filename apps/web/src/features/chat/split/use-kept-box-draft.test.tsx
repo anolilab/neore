@@ -13,6 +13,7 @@ const openBox = (threadId: string, box: { text: string }, userId: string | undef
     const view = renderHook(
         ({ revision }: { revision: string }) =>
             useKeptBoxDraft(threadId, () => box.text, {
+                isOwn: () => true,
                 isTyped: () => true,
                 onRestore: (text) => {
                     Object.assign(box, { text });

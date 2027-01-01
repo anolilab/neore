@@ -222,6 +222,10 @@ pub enum AcpCommand {
         worktree_id: String,
     },
     Send {
+        /// The text holds words the person did not write (`text`, or `context`): the agent is to take it as it is written, so a name in it
+        /// calls no command, no agent and no file (`apps/desktop/src/acp/as-written.ts`).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        as_written: bool,
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
         /// Never part of `text`, so the saved prompt stays what the person typed.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -924,6 +928,8 @@ impl DeviceState {
                             Self::send_steer(input, context.is_some())?;
 
                         Ok(AcpCommand::Send {
+                            as_written: input.get("asWritten").and_then(Value::as_bool)
+                                == Some(true),
                             context,
                             session_id,
                             steer_report,
@@ -2617,6 +2623,7 @@ mod tests {
         assert_eq!(
             prepared.command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: Some(context),
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2636,6 +2643,7 @@ mod tests {
                 .unwrap()
                 .command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: Some(longest),
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2706,6 +2714,7 @@ mod tests {
                 assert_eq!(
                     state.acp_prepare(&call("acp_send", input)).unwrap().command,
                     Some(AcpCommand::Send {
+                        as_written: false,
                         context: None,
                         session_id: "s1".into(),
                         steer_report: false,
@@ -2720,6 +2729,7 @@ mod tests {
         // Nothing is added to the command a main process reads.
         assert_eq!(
             serde_json::to_value(AcpCommand::Send {
+                as_written: false,
                 context: None,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2730,6 +2740,29 @@ mod tests {
             .unwrap(),
             json!({ "kind": "send", "sessionId": "s1", "text": "hi", "turnId": "u1" })
         );
+    }
+
+    #[test]
+    fn a_send_says_that_its_text_is_to_be_taken_as_written() {
+        let (state, _dir, _) = state("as-written");
+
+        for (said, expected) in [
+            (json!(true), true),
+            (json!(false), false),
+            (json!(null), false),
+        ] {
+            let input =
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": said });
+            let command = state.acp_prepare(&call("acp_send", input)).unwrap().command;
+
+            assert!(
+                matches!(command, Some(AcpCommand::Send { as_written, .. }) if as_written == expected)
+            );
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("asWritten"),
+                expected.then_some(&json!(true))
+            );
+        }
     }
 
     #[test]
@@ -2745,6 +2778,7 @@ mod tests {
         assert_eq!(
             prepared.command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: None,
                 session_id: "s1".into(),
                 steer_report: false,

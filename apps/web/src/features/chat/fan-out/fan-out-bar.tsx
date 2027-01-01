@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { MonitorIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense } from "react";
@@ -52,9 +53,9 @@ const FanOutBar: FC<{ onClosed: () => void; pick: FanOutPick | undefined; projec
                     </Button>
                 </div>
             )}
-            <p className="text-muted-foreground mx-5 text-xs empty:hidden" role="status">
+            <StatusMessage className="text-muted-foreground mx-5 text-xs">
                 {active !== undefined && t`Starting ${active.agentLabel}, ${active.at} of ${active.of}…`}
-            </p>
+            </StatusMessage>
             {isPicking && (
                 <Suspense fallback={null}>
                     <FanOutDialog

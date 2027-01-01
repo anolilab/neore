@@ -39,7 +39,8 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { viewRowsFor } from "./sensitive-terms-store";
 import { readChildThreads } from "./lib/child-threads";
 import { readThreadParticipants, type ThreadParticipants } from "./lib/thread-participants";
-import { loadNsfwStatuses, type RedactedUIMessage, redactUIMessagesForPublicViewer } from "./lib/public-thread";
+import { loadChatFiles, type ReferenceRow, referenceFileIds, withTurnFileIds } from "./lib/message-reference-ids";
+import { nsfwStatusesOf, type RedactedUIMessage, redactUIMessagesForPublicViewer } from "./lib/public-thread";
 import { threadGateOutcome } from "./lib/thread-gate";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
 import { vGoalStatus, vGoalStopReason, vGoalVerdict } from "./goals/validators";
@@ -150,7 +151,11 @@ export const getThreadWithData = liteAuthQuery
         // The first load of a thread: a large tool result the page does not paint is fetched on expand (`getToolOutput`).
         // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
         const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
-        const uiPage = toUIMessages((await signDocsForDisplay(context, sourceRows as never, organization ? { chatOnly: threadId } : {})) as never);
+        // One read of the page's chat files, for the signing and for the redacted view's screening verdicts both.
+        const chatFiles = await loadChatFiles(context, referenceFileIds(sourceRows as unknown as ReferenceRow[]));
+        const uiPage = toUIMessages(
+            (await signDocsForDisplay(context, sourceRows as never, { chatFiles, ...(organization && { chatOnly: threadId }) })) as never,
+        );
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
             page: access.kind === "full" ? trimToolOutputs(uiPage, threadId, toolResultRowIds(rawMessages.page)) : uiPage,
@@ -190,7 +195,10 @@ export const getThreadWithData = liteAuthQuery
         if (access.kind === "redacted") {
             // No usage or suggestions: token counts and follow-ups are the owner's.
             return {
-                messages: { ...messages, page: redactUIMessagesForPublicViewer(messages.page, await loadNsfwStatuses(context, messages.page)) },
+                messages: {
+                    ...messages,
+                    page: redactUIMessagesForPublicViewer(withTurnFileIds(messages.page, sourceRows as unknown as ReferenceRow[]), nsfwStatusesOf(chatFiles)),
+                },
                 permission: "read",
                 suggestions: { suggestions: [] },
                 thread: redactThreadForPublicViewer(threadDocument),

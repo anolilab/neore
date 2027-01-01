@@ -812,6 +812,15 @@ describe("mergeGuestInto", () => {
         expect(calls.indexOf("listShardRowsPage")).toBeGreaterThan(calls.indexOf("handOverOrganizationContributors"));
     });
 
+    it("leaves a guest's unsent text behind: the new account never turned on that it is kept", async () => {
+        const { call, shards } = fakeShards({ guest: { composerDrafts: [{ _id: "d1", draftId: "draft-one", userId: "guest" }] }, user: {} });
+
+        await mergeToEnd(call, "guest", "user");
+
+        expect(shards.get("user")?.get("composerDrafts") ?? []).toStrictEqual([]);
+        expect(shards.get("guest")?.get("composerDrafts")).toStrictEqual([]);
+    });
+
     it("drops the guest's pull-request scan position rather than copying it, since its cursor names links that are re-inserted", async () => {
         const { call, shards } = fakeShards({
             guest: { pullRequestStateScans: [{ _id: "s1", cursor: "old-cursor", userId: "guest" }] },

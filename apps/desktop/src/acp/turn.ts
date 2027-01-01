@@ -46,6 +46,9 @@ export class Turn implements TurnState {
     /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
     public readonly begun = new Set<string>();
 
+    /** Its prompt holds text the person did not write, so no name in it is their word (`as-written.ts`). */
+    public isAsWritten = false;
+
     /** The prompt went to the agent ({@link leave}). */
     public hasLeft = false;
 

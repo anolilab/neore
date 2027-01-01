@@ -35,7 +35,8 @@ import { authAction, authMutation, authQuery, publicAction, rateLimit } from "..
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { deleteShardRoute, mergedGuestTarget, setShardRoute, shardRouteOwner } from "../lib/shard-routes";
 import { admitThread, systemDb } from "../lib/rls/scope";
-import { loadNsfwStatuses, MAX_PUBLIC_THREAD_ROWS, toPublicThreadMessages, vPublicThreadMessage } from "./lib/public-thread";
+import { loadChatFiles, type ReferenceRow, referenceFileIds, withTurnFileIds } from "./lib/message-reference-ids";
+import { MAX_PUBLIC_THREAD_ROWS, nsfwStatusesOf, toPublicThreadMessages, vPublicThreadMessage } from "./lib/public-thread";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { recordSharingEvent, viaAdminOf } from "../sharing-history/record";
@@ -1069,13 +1070,13 @@ export const readPublicThread = internalQuery
         // A row masked in a shared thread (`maskOwner`) shows as the label here: a public viewer is nobody's author, so no term is
         // restored and none reaches the page.
         const viewedRows = await viewRowsFor(context, null, rows.page);
-        const uiMessages = toUIMessages(await signDocsForDisplay(context, viewedRows as unknown as MessageDoc[]));
-
-        const nsfwStatusByFileId = await loadNsfwStatuses(context, uiMessages);
+        // One read of the page's chat files, for the signing and for the screening verdicts both.
+        const chatFiles = await loadChatFiles(context, referenceFileIds(viewedRows as unknown as ReferenceRow[]));
+        const uiMessages = toUIMessages(await signDocsForDisplay(context, viewedRows as unknown as MessageDoc[], { chatFiles }));
 
         return {
             createdAt: thread._creationTime,
-            messages: toPublicThreadMessages(uiMessages, nsfwStatusByFileId),
+            messages: toPublicThreadMessages(withTurnFileIds(uiMessages, viewedRows as unknown as ReferenceRow[]), nsfwStatusesOf(chatFiles)),
             title: typeof thread.title === "string" && thread.title.length > 0 ? thread.title : undefined,
             truncated: !rows.isDone,
         };

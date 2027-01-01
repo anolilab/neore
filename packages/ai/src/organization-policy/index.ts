@@ -57,6 +57,14 @@ export const TELEMETRY_MODES = ["off", "on"] as const;
 export type TelemetryMode = (typeof TELEMETRY_MODES)[number];
 
 /**
+ * Whether text that members typed in the organization's space and did not send may be kept on the server for their other devices.
+ * `off` ends it for every member, whatever they chose; `on` equals leaving it out and never turns it on for anyone.
+ */
+export const UNSENT_TEXT_MODES = ["off", "on"] as const;
+
+export type UnsentTextMode = (typeof UNSENT_TEXT_MODES)[number];
+
+/**
  * The settings an owner may default or lock, and the type of each value. A key
  * is added here only together with the write path that enforces it.
  */
@@ -103,6 +111,7 @@ export type OrganizationPolicy = {
     schemaVersion: typeof POLICY_SCHEMA_VERSION;
     settings?: Record<string, SettingPolicy>;
     telemetry?: TelemetryMode;
+    unsentText?: UnsentTextMode;
 };
 
 /** `ignoredSettings`: retired setting keys the document still carried (`RETIRED_SETTINGS`); they are not in `policy` and not in what is saved. */
@@ -117,6 +126,7 @@ const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set([
     "schemaVersion",
     "settings",
     "telemetry",
+    "unsentText",
 ]);
 const ALLOW_LIST_KEYS: ReadonlySet<string> = new Set(["allowed"]);
 const RETENTION_KEYS: ReadonlySet<string> = new Set(["archivedDays"]);
@@ -418,6 +428,16 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         }
 
         policy.telemetry = telemetry as TelemetryMode;
+    }
+
+    if (Object.hasOwn(parsed, "unsentText")) {
+        const { unsentText } = parsed;
+
+        if (typeof unsentText !== "string" || !(UNSENT_TEXT_MODES as ReadonlyArray<string>).includes(unsentText)) {
+            return fail(`unsentText must be one of ${UNSENT_TEXT_MODES.join(", ")}`);
+        }
+
+        policy.unsentText = unsentText as UnsentTextMode;
     }
 
     return ignoredSettings.length > 0 ? { ignoredSettings, ok: true, policy } : { ok: true, policy };

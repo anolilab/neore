@@ -4,6 +4,7 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -348,9 +349,7 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
                 {t`Anyone with a guest link can leave you a message here. Nothing they write runs until you send it.`}
             </p>
             {/* Mounted from the start, so the text that appears in it is announced. */}
-            <p className="text-muted-foreground text-sm empty:hidden" role="status">
-                {statusText}
-            </p>
+            <StatusMessage className="text-muted-foreground text-sm">{statusText}</StatusMessage>
             {turnRunning && live && waitingNotes.length > 0 && (
                 <p className="text-muted-foreground text-sm" id={hintId}>
                     {t`A reply is running. Send a message once it has finished.`}

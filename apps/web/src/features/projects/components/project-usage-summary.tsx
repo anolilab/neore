@@ -51,11 +51,7 @@ const ProjectUsageSummary = ({ projectId }: ProjectUsageSummaryProps) => {
                 </h3>
                 <p className="text-muted-foreground text-xs">{t`Your replies, tokens and spend in this project over the last 30 days.`}</p>
             </div>
-            {isPending && (
-                <p className="sr-only" role="status">
-                    {t`Loading usage…`}
-                </p>
-            )}
+            {isPending && <p className="sr-only">{t`Loading usage…`}</p>}
             {isError && (
                 <p className="text-destructive text-sm" role="alert">
                     {t`Could not load this project's usage.`}

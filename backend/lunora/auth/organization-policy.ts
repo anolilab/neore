@@ -14,6 +14,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLICY_CREATE_SCOPE, releaseClaim } from "../lib/claim-once";
+import { scheduleDraftRemoval } from "../drafts/policy";
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { logger } from "../lib/logger";
@@ -39,6 +40,7 @@ const POLICY_FIELDS = {
     schemaVersion: v.literal(1),
     settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
     telemetry: v.optional(v.union(v.literal("off"), v.literal("on"))),
+    unsentText: v.optional(v.union(v.literal("off"), v.literal("on"))),
 };
 
 /** One page of `listMemberOrganizationPoliciesQuery`: a person belongs to a handful of organizations, and a longer list is paged, never cut. */
@@ -259,6 +261,11 @@ export const setOrganizationPolicy = authMutation
 
         // A cap lowered from `auto` ends the organization's members' gateway tokens (`acp/gateway-token-eligibility.ts`).
         await scheduleOrganizationHostTokenCheck(context, organizationId);
+
+        // Turned off: what its members typed and did not send leaves the server (`drafts/policy.ts`).
+        if (parsed.policy.unsentText === "off") {
+            await scheduleDraftRemoval(context, organizationId);
+        }
 
         await recordAuditEvent(context, organizationId, {
             actorId: context.user.userId,

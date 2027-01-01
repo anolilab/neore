@@ -74,6 +74,7 @@ import type { ChatStartRequest, StartClaim } from "./start-claim";
 import { chatStartFingerprint, isValidClientMessageId, startChargeKey } from "./start-claim";
 import { maskContentParts, sharedBatchMaskFor } from "./lib/shared-thread-mask";
 import { createStreamToken } from "./streaming/persistent/stream-token";
+import { parseSentDraft } from "../drafts/store";
 
 const SAFE_TOKEN_RE = /^[\w-]+$/;
 
@@ -399,6 +400,11 @@ export interface ChatStartBody {
      */
     clientMessageId?: string;
     customSystemPrompt?: string;
+    /**
+     * The draft the prompt was typed as (`drafts/`): its id, the revision the client had of it and its last save without an answer. The save
+     * of the prompt ends it, so no other device shows it. Not in the send's fingerprint: a resend may know a later revision.
+     */
+    draft?: unknown;
     /** The composer was filled with text the owner did not type (`lib/not-typed-text.ts`): the prompt is saved marked. */
     draftFrom?: string;
     duration?: number;
@@ -1547,6 +1553,9 @@ const runChatStartOnShard = async (
         placed?.impersonating === true ? { impersonated: true } : {},
     );
 
+    // Only the owner's own apps have drafts: what an admin acting as them or an extension's grant sends ends none of theirs.
+    const sentDraft = placed !== undefined && placed.impersonating !== true && placed.extension !== true ? parseSentDraft(body.draft) : undefined;
+
     const promptIndex = messageContent.indexOf(promptPart);
 
     // The part was only ever moved by an unshift or a push, so it is there; were it not, the send must not go out unmarked.
@@ -2033,13 +2042,14 @@ const runChatStartOnShard = async (
         // (see `SaveMessagesArgs.metadata` -> `base?.fileIds`), so it is typed, not `any`.
         const attachmentFileIds = body.fileIds && body.fileIds.length > 0 ? body.fileIds : undefined;
         // A send with a client id saves in the mutation that checks its claim and records the ids on it. A fresh send saves there too,
-        // with or without one, so its context reset and its prompt commit together: here, past every refusal and the charge, so a
+        // with or without one, so its context reset and its prompt commit together, as does one that ends its draft:
+        // here, past every refusal and the charge, so a
         // send that is refused, fails or repeats a saved one never clears.
         const savePrompt = async (): Promise<{ messageId: string }> => {
             // The attachments are saved below: refused rather than saved once the file's claim can no longer hold a lock back.
             assertAttachWindow();
 
-            if (startClaim !== undefined || freshContext) {
+            if (startClaim !== undefined || freshContext || sentDraft !== undefined) {
                 // A shared thread's prompt is stored masked with the sender's terms (the mutation cannot read another shard's terms).
                 const shared = await sharedBatchMaskFor(context, validThreadId as Id<"threads">, userId);
 
@@ -2056,6 +2066,7 @@ const runChatStartOnShard = async (
                     messageContent: shared ? maskContentParts(shared.mask, messageContent) : messageContent,
                     model: effectiveModel,
                     ...(body.parentId !== undefined && { parentId: body.parentId }),
+                    ...(sentDraft !== undefined && { sentDraft }),
                     threadId: validThreadId,
                     userId,
                 });
@@ -2164,6 +2175,7 @@ const runChatStartOnShard = async (
                 // Temporary only when the client asked for it; the composer applies the user's default itself.
                 ...(body.projectId && body.temporary !== true && { projectId: body.projectId }),
                 ...(body.temporary === true && { retentionHours: body.retentionHours, temporary: true }),
+                ...(sentDraft !== undefined && { sentDraft }),
                 ...(startClaim !== undefined && { startClaim }),
                 // A media thread is titled from its prompt, with no model call.
                 ...(contentType !== "text" && { title: mediaThreadTitle(body.prompt) }),

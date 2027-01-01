@@ -88,6 +88,9 @@ export const storeRecordsExportSection = internalAction
                 case "threadVariables": {
                     return await ctx.runQuery(internal.prompts.gdpr.collectThreadVariablesForExport, args);
                 }
+                case "unsentDrafts": {
+                    return await ctx.runQuery(internal.drafts.gdpr.collectDraftsForExport, args);
+                }
                 case "userVariableDefaults": {
                     return await ctx.runQuery(internal.prompts.gdpr.collectUserVariableDefaultsForExport, args);
                 }

@@ -355,6 +355,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         toStore.personalizationByImpersonator = true;
     }
 
+    // Unsent text leaves a person's device only because they said so: an admin acting as them, or an extension, may not say it for them.
+    if (tableName === "userSettings" && toStore.draftSyncEnabled === true && (await callerSessionNotOwn(context))) {
+        throw new LunoraError("FORBIDDEN", "Unsent text can only be turned on from your own sign-in");
+    }
+
     // Title instructions reach no run, only the titles the tools that list chats hand on: their own mark, which the personalization review
     // ("Keep as mine") never shows and so never clears.
     if (
@@ -380,6 +385,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
     // on the user's own shard, where they live.
     if (tableName === "userSettings" && toStore.threadSummariesEnabled !== undefined && toStore.threadSummariesEnabled !== true) {
         await runAfterOnShard(context.scheduler, 0, internal.agent.thread_summaries.eraseUserThreadSummaries, { before: now, userId }, userId);
+    }
+
+    // Unsent text on all devices, switched off: everything kept of it goes (`drafts/gdpr.ts`). A save that comes late finds the switch off.
+    if (tableName === "userSettings" && toStore.draftSyncEnabled === false) {
+        await runAfterOnShard(context.scheduler, 0, internal.drafts.gdpr.eraseDraftsBefore, { before: now, userId }, userId);
     }
 
     // Schedule ideas are opt-in too: switching them off, or memory off (the ideas need it), erases the suggestions waiting to be

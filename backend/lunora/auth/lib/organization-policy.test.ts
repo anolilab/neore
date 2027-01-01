@@ -66,6 +66,14 @@ describe("parseOrganizationPolicy providers", () => {
     });
 });
 
+describe("parseOrganizationPolicy unsentText", () => {
+    it("takes off and on, and refuses anything else rather than reading it as allowed", () => {
+        expect(parse({ schemaVersion: 1, unsentText: "off" })).toEqual({ ok: true, policy: { schemaVersion: 1, unsentText: "off" } });
+        expect(parse({ schemaVersion: 1, unsentText: "on" })).toEqual({ ok: true, policy: { schemaVersion: 1, unsentText: "on" } });
+        expect(rejected({ schemaVersion: 1, unsentText: false })).toContain("unsentText must be one of off, on");
+    });
+});
+
 describe("parseOrganizationPolicy retention", () => {
     it.each([30, 90, 365])("accepts a window of %i days, and keeps it through the stored text", (archivedDays) => {
         const result = parse({ retention: { archivedDays }, schemaVersion: 1 });
