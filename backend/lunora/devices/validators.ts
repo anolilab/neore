@@ -61,8 +61,13 @@ export const vAcpOffer = v.object({
     folderLabel: v.string().max(200),
 });
 
-/** An agent that may be started in a folder while nobody is there, and the id of that switch-on. */
-export const vUnattendedSwitch = v.object({ agentKey: v.string().max(128), folderId: v.string().max(128), switchId: v.string().max(64) });
+/** An agent that may be started in a folder while nobody is there, and the id of that switch-on. `othersSwitchId`: of the one under it, for runs that bring what others wrote. */
+export const vUnattendedSwitch = v.object({
+    agentKey: v.string().max(128),
+    folderId: v.string().max(128),
+    othersSwitchId: v.optional(v.string().max(64)),
+    switchId: v.string().max(64),
+});
 
 export type UnattendedSwitch = Infer<typeof vUnattendedSwitch>;
 
@@ -84,10 +89,14 @@ const vAcpOfferView = v.object({
     agentLabel: v.string(),
     folderId: v.string(),
     folderLabel: v.string(),
+    /** As `unattendedRefusal`, of what brings text others wrote, a webhook's run: `others_off` where only the second switch is missing. */
+    othersRefusal: v.optional(v.union(vPlaceRefusal, v.literal("others_off"))),
     /** Two folders with the same value are the same repository; it says nothing else (`devices.folderRepoKeys`). */
     repoKey: v.optional(v.string()),
     /** Whether the agent may be started there while nobody is at the computer. Unset where the app is too old, or is not the desktop app. */
     unattended: v.optional(v.boolean()),
+    /** Whether a webhook may start it there too, by the switch under that one. Unset: the computer does not know that switch. */
+    unattendedOthers: v.optional(v.boolean()),
     /** Why nothing can start it there while nobody is, as a start would be judged. Unset: it can. */
     unattendedRefusal: v.optional(vPlaceRefusal),
     /** Why several agents with one task cannot be started in this folder, each in a worktree of its own (`lib/state.ts#worktreeRefusalOf`). Unset: they can. */

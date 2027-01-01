@@ -20,6 +20,7 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "commandPalette", group: "navigation", id: "commandPalette" },
     { action: "help", group: "navigation", id: "help" },
     { fixed: "?", group: "navigation", id: "helpKey" },
+    { action: "hideWhileSharing", group: "navigation", id: "hideWhileSharing" },
     { action: "sidebarLeft", group: "navigation", id: "sidebarLeft" },
     { action: "sidebarRight", group: "navigation", id: "sidebarRight" },
     { action: "focusSearch", group: "navigation", id: "focusSearch" },

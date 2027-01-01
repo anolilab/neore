@@ -191,6 +191,39 @@ count on their own. A trigger that starts a workflow has no bot, no "check first
 quiet mode, and one that watches your mail cannot start a workflow. Three workflow runs
 that fail one after the other pause the trigger, as three failed agent runs do.
 
+### Starting an agent on your computer
+
+A webhook can have a coding agent on your own computer work on each delivery. Choose the
+type **Webhook**, then **An agent on my computer** under **Starts**, and pick the agent,
+the computer and the folder. Say under **What the agent should do** what you want done.
+
+- **It takes a switch of its own.** On that computer, turn on **May be started without
+  me** and, below it, **Also by webhooks, with text others wrote**
+  ([how](/docs/devices#starts-from-your-webhooks)). The form says what is missing for each
+  agent.
+- **Whoever can send to the webhook writes part of what the agent reads.** Your words are
+  sent as they are, with no placeholder filled in. What the webhook brought follows them as
+  one quoted text, at most 10,000 characters, marked as written by others.
+- **All the agent asks waits for you** in the Neore window on that computer, for up to 30
+  minutes. No rule you ticked there answers in such a run. What the agent's own settings
+  allow happens without asking.
+- **At most 8 runs in 24 hours, one at a time.** While the computer is off or busy, a
+  delivery waits up to 15 minutes and is skipped then. The sender can deliver it again. A
+  skip costs nothing, unless the computer itself leaves the run out after it was sent
+  there: that one counts as a run.
+- **The last 2 places for worktrees in the folder stay free** for your own runs. A delivery
+  that finds no more than those is skipped.
+- **What waits ends** when you switch the trigger off or delete it, replace its secret at
+  once, change its filters or choose another agent, and when you pause everything. A run
+  that is at work goes on until you stop it in its chat. So does one that the computer had
+  already taken when you paused.
+- **Nothing checks the result.** The history says **Finished** and not **Completed**. Look at
+  the changes in the chat before you build or run anything there.
+- **Only you can set one up, change it, switch it on or run it**, signed in to the Neore
+  app. An API key can read it and delete it.
+
+It has no bot, workflow, "check first", quiet mode or messenger.
+
 ## How Execution Works
 
 When a trigger fires:

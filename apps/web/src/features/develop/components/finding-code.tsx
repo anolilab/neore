@@ -21,6 +21,8 @@ export interface CodeSource {
     baseSha: string | undefined;
     capabilities: HostCapabilityReportInput;
     draftCommitId: string;
+    /** The comments of the review being written, by file: one added here shows under its line. */
+    draftsByKey: ReadonlyMap<string, DraftCommentEntry[]>;
     filesByPath: ReadonlyMap<string, FileEntry>;
     /** The files are still being read, or the read failed. */
     filesState: "failed" | "loaded" | "loading";
@@ -42,7 +44,6 @@ export interface CodeSource {
     stale: boolean;
 }
 
-const NO_DRAFTS: DraftCommentEntry[] = [];
 const NO_THREADS: never[] = [];
 
 /**
@@ -122,7 +123,7 @@ const FindingCode = ({ row, source }: { row: Row; source: CodeSource }) => {
                     baseBranch={source.baseBranch}
                     baseSha={source.baseSha}
                     capabilities={source.capabilities}
-                    draftComments={NO_DRAFTS}
+                    draftComments={source.draftsByKey.get(key) ?? []}
                     draftCommitId={source.draftCommitId}
                     filesPage={source.pageOf.get(key) ?? 1}
                     fileText={source.fileText}
@@ -130,7 +131,7 @@ const FindingCode = ({ row, source }: { row: Row; source: CodeSource }) => {
                     hostLabel={source.hostLabel}
                     isSideBySide={source.isSideBySide}
                     locked={source.locked}
-                    part={{ hunks: new Set([hunk]), isFirst: false }}
+                    part={{ hunks: new Set([hunk]), isFirst: false, marked: [{ line, side, startLine: row.place.startLine }] }}
                     patch={file.patch}
                     patchBase={source.patchBase}
                     patchBaseSha={source.patchBaseSha}

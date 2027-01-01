@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { Private } from "@/features/hiding/components/private";
 import { trackEvent } from "@/lib/analytics";
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -377,7 +378,9 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                 <>
                     {isSet && !showInput && (
                         <>
-                            <span className="text-muted-foreground font-mono text-sm">{last4 ? `••••${last4}` : "••••••••"}</span>
+                            <span className="text-muted-foreground font-mono text-sm">
+                                {last4 ? <Private label={t`API key`}>{`••••${last4}`}</Private> : "••••••••"}
+                            </span>
                             <Button onClick={() => setShowInput(true)} size="sm" variant="ghost">
                                 <EyeIcon aria-hidden="true" className="mr-1 h-4 w-4" />
                                 {t`Replace`}

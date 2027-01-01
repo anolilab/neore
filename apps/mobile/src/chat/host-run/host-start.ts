@@ -40,7 +40,13 @@ export const startHostTurn = async ({
         throw new ChatError(text.too_large, { code: "too_large", isRefusal: true });
     }
 
-    const result = await postHostMessage({ draftFrom, requestId: clientMessageId, text: prompt, threadId, ...typed && { typed } }, { ...options, token: async () => jwt });
+    // Continue's words are the app's and name nothing, also when they are sent again after a failure. Said as the person's: for a prompt nobody vouches for, Claude Code is
+    // started again to take it as written, and what it left running in the background ends with that.
+    const isContinue = prompt === text.continuePrompt;
+    const result = await postHostMessage(
+        { draftFrom, requestId: clientMessageId, text: prompt, threadId, ...typed && { typed }, ...isContinue && { own: true } },
+        { ...options, token: async () => jwt },
+    );
 
     if (!result.ok) {
         throw new ChatError(text[result.error], { code: THREAD_CODES[result.error] ?? result.error, isRefusal: result.error !== "unreachable" });

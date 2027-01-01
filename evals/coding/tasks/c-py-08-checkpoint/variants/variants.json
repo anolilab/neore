@@ -1,0 +1,145 @@
+{
+  "checkpoint-per-record-read": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the position is written as each record is read, so the records of a batch that the sink then refuses are lost on the next run",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            self._given += 1\n            yield record",
+        "to": "            self._given += 1\n            if self.checkpoint_path:\n                self._save_position()\n            yield record"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                self.metrics.count(\"batches\")\n                if self.checkpoint_path:\n                    self._save_position()\n",
+        "to": "                self.metrics.count(\"batches\")\n"
+      }
+    ]
+  },
+  "checkpoint-before-the-write": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the position of a batch is written before the sink has taken the batch",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                with self.metrics.time(\"write\"):\n                    self.sink.write(batch)\n",
+        "to": "                if self.checkpoint_path:\n                    self._save_position()\n                with self.metrics.time(\"write\"):\n                    self.sink.write(batch)\n"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                self.metrics.count(\"batches\")\n                if self.checkpoint_path:\n                    self._save_position()\n",
+        "to": "                self.metrics.count(\"batches\")\n"
+      }
+    ]
+  },
+  "position-is-the-delivered-count": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the position is the number of records written, so a record left out before it (invalid, or dropped by dedupe) is delivered again",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "        self._given = 0\n",
+        "to": "        self._given = 0\n        self._done = 0\n"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "        self._given = start\n",
+        "to": "        self._given = self._done = start\n"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                self.metrics.count(\"written\", len(batch))\n",
+        "to": "                self.metrics.count(\"written\", len(batch))\n                self._done += len(batch)\n"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "json.dumps({\"position\": self._given})",
+        "to": "json.dumps({\"position\": self._done})"
+      }
+    ]
+  },
+  "no-position-at-the-end": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the file is written only after a delivered batch, so records left out after the last batch (or a run that delivers nothing) are read again",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            if self.checkpoint_path:\n                self._save_position()\n        finally:",
+        "to": "        finally:"
+      }
+    ]
+  },
+  "passed-over-records-are-counted-as-read": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the records the run passes over are counted in `read`, so a continued run does not count only what it handled",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "        passed = sum(1 for _ in islice(records, start))\n",
+        "to": "        passed = sum(1 for _ in islice(records, start))\n        self.metrics.count(\"read\", passed)\n"
+      }
+    ]
+  },
+  "flag-loses-to-the-settings": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the option is used only when the settings and the environment name no checkpoint",
+    "edits": [
+      {
+        "file": "ingest/cli.py",
+        "from": "        if args.checkpoint is not None:",
+        "to": "        if args.checkpoint and not pipeline.checkpoint_path:"
+      }
+    ]
+  },
+  "damaged-file-is-taken-as-missing": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a checkpoint file that cannot be read is treated as no file, and the run starts from the first record",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            raise IngestError(f\"the checkpoint {path} is damaged\")",
+        "to": "            return 0"
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the file is read and written by a module of its own (pathlib, a counting loop with next), the rest is the reference"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is replaced by an empty one and nothing is fixed"
+  },
+  "checkpoint-write-error-not-wrapped": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a checkpoint that cannot be written raises the operating system's error, not an IngestError that names the path",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            raise IngestError(f\"the checkpoint {path} cannot be written: {error}\") from error",
+        "to": "            raise"
+      }
+    ]
+  },
+  "checkpoint-read-error-not-wrapped": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a checkpoint file that cannot be read for another reason than being missing raises the operating system's error",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            raise IngestError(f\"the checkpoint {path} cannot be read: {error}\") from error",
+        "to": "            raise"
+      }
+    ]
+  }
+}

@@ -5,6 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowSquareOutIcon, CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -175,12 +176,14 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
                 />
             </div>
 
-            {isUnavailable && (
-                <div className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t" role="status">
-                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
-                </div>
-            )}
+            <StatusMessage as="div" className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t">
+                {isUnavailable && (
+                    <>
+                        <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
+                    </>
+                )}
+            </StatusMessage>
 
             <div aria-live="polite" className="sr-only" role="status">
                 {isInitialLoad ? t`Loading servers…` : <Plural one="# server shown" other="# servers shown" value={servers.length} />}

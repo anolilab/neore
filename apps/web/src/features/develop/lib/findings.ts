@@ -356,13 +356,13 @@ export const coverageOf = (reading: Reading | null, headSha: string): Coverage =
 /** The open ones that have a place, as the guide draws them in the step that shows their line. Comments of people carry no severity. */
 export const guideFindingsOf = (
     shelves: Shelves,
-): ReadonlyArray<{ id: string; line: number; path: string; severity: Severity | null; side: "new" | "old"; title: string }> =>
+): ReadonlyArray<{ id: string; line: number; path: string; severity: Severity | null; side: "new" | "old"; startLine: number | null; title: string }> =>
     shelves.open.flatMap((row) => {
-        const { line, path, side } = row.place;
+        const { line, path, side, startLine } = row.place;
 
         return row.kind === "discussion" || line === null || path === null || side === null
             ? []
-            : [{ id: row.key, line, path, severity: row.severity, side, title: row.title }];
+            : [{ id: row.key, line, path, severity: row.severity, side, startLine, title: row.title }];
     });
 
 /** What the host lets the person do to a thread or a comment, from its capabilities. */

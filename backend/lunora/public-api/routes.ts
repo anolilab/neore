@@ -527,6 +527,7 @@ interface StoredTrigger {
     _id: string;
     botComputer: boolean;
     botId: string | null;
+    computerAgent: { agentLabel: string; deviceName: string; folderLabel: string } | null;
     createdAt: number;
     cronExpression: string | null;
     description: string | null;
@@ -585,6 +586,11 @@ const toPublicTrigger = (trigger: StoredTrigger) => {
     return {
         botComputer: trigger.botComputer,
         botId: trigger.botId,
+        computerAgent: trigger.computerAgent && {
+            agent: trigger.computerAgent.agentLabel,
+            computer: trigger.computerAgent.deviceName,
+            folder: trigger.computerAgent.folderLabel,
+        },
         createdAt: trigger.createdAt,
         cronExpression: trigger.cronExpression,
         description: trigger.description,

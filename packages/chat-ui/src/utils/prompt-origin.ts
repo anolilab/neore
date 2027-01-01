@@ -11,6 +11,12 @@ export type PromptOrigin =
           /** The task's name. */
           name: string;
       }
+    | {
+          /** What came to a webhook of the person's, with text others may have written. */
+          kind: "webhook";
+          /** The trigger's name. */
+          name: string;
+      }
     /** Something this app does not know: an installed app can be older than what a message names. */
     | { kind: "other" };
 
@@ -26,7 +32,15 @@ const readOrigin = ({ kind, name, source }: { kind?: unknown; name?: unknown; so
         return { kind, name };
     }
 
-    return kind === "unattended" && TASK_SOURCES.has(source) ? { kind: "task", name } : { kind: "other" };
+    if (kind !== "unattended") {
+        return { kind: "other" };
+    }
+
+    if (source === "webhook") {
+        return { kind: source, name };
+    }
+
+    return TASK_SOURCES.has(source) ? { kind: "task", name } : { kind: "other" };
 };
 
 export const promptOriginOf = (parts: ReadonlyArray<unknown>): PromptOrigin | undefined => {

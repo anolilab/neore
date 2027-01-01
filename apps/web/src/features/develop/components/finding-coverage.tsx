@@ -108,22 +108,24 @@ const FindingCoverage = ({
 
     return (
         <div className="surface-raised space-y-2 rounded-xl px-4 py-3 text-sm">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <QuestionIcon aria-hidden className="text-muted-foreground size-4 shrink-0" />
-                <span>{sentence}</span>
-                {notRead > 0 && (
-                    <Button
-                        aria-controls={listId}
-                        aria-expanded={open}
-                        className="h-auto px-1 py-0.5"
-                        onClick={() => setOpen(!open)}
-                        type="button"
-                        variant="link"
-                    >
-                        {open ? t`Hide them` : t`Which ones?`}
-                    </Button>
-                )}
-            </p>
+            <div className="flex items-start gap-2">
+                <QuestionIcon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                <p className="min-w-0">
+                    {sentence}{" "}
+                    {notRead > 0 && (
+                        <Button
+                            aria-controls={listId}
+                            aria-expanded={open}
+                            className="h-auto px-1 py-0.5"
+                            onClick={() => setOpen(!open)}
+                            type="button"
+                            variant="link"
+                        >
+                            {open ? t`Hide them` : t`Which ones?`}
+                        </Button>
+                    )}
+                </p>
+            </div>
             {open && (
                 <ul className="space-y-1 ps-6 text-xs" id={listId}>
                     {files.map((file) => (

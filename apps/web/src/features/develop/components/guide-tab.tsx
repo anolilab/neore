@@ -20,7 +20,6 @@ import { useFindings } from "../lib/use-findings";
 import { useGuide, useGuideActions, useGuideDevices, useNow, useRefreshPullForOtherGuideHead } from "../lib/use-guide";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { FilesTabStores } from "./files-tab";
-import type { GuideFinding } from "./guide-reader";
 import GuideReader from "./guide-reader";
 import { GuideProposals } from "./guide-view";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
@@ -52,7 +51,6 @@ const GuideTab = ({
     baseBranch,
     baseSha,
     capabilities,
-    findings,
     headSha,
     hostLabel,
     onFinish,
@@ -70,8 +68,6 @@ const GuideTab = ({
     // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
     baseSha?: string | undefined;
     capabilities: HostCapabilityReportInput;
-    /** The open ones that have a line, drawn in the step that shows it; read here unless the caller hands them over. */
-    findings?: ReadonlyArray<GuideFinding>;
     headSha: string;
     hostLabel: string;
     /** The last step's button: the review panel opens. */
@@ -90,8 +86,8 @@ const GuideTab = ({
     const { t } = useLingui();
     const instructionsId = useId();
     const guide = useGuide(address, headSha, true);
-    const findingsRead = useFindings({ address, capabilities, fallbackTitle: t`Comment` });
-    const openFindings = useMemo(() => findings ?? guideFindingsOf(findingsRead.shelves), [findings, findingsRead.shelves]);
+    const { shelves } = useFindings({ address, capabilities, fallbackTitle: t`Comment` });
+    const openFindings = useMemo(() => guideFindingsOf(shelves), [shelves]);
 
     useRefreshPullForOtherGuideHead(address, guide.data?.guide.headSha, headSha, baseBranch);
 

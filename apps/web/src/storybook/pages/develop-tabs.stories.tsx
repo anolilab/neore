@@ -752,6 +752,7 @@ export const GuideStale: Story = {
 export const MergeReady: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await expect(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT)).toBeVisible();
     },
 };
@@ -803,6 +804,7 @@ export const ReadinessUnread: Story = {
 export const MergeConfirm: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await userEvent.click(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT));
         // The dialog is portalled out of the canvas.
         const note = await screen.findByText(`This merges the commit ${HEAD_SHA.slice(0, 7)}`, { exact: false }, PAGE_WAIT);
@@ -822,7 +824,7 @@ export const ForkMaintainerEdits: Story = {
         // The part is shut, and mounted all the same.
         await userEvent.click(await canvas.findByRole("button", { name: "Edit, labels, reviewers" }, PAGE_WAIT));
         await expect(await canvas.findByRole("switch", { name: "Let maintainers push to this branch" }, PAGE_WAIT)).toBeChecked();
-        await expect(canvas.getByText("Reviewers: ada, grace")).toBeVisible();
+        await expect(canvas.getByText("Reviewers: ada, grace, linus@acme.test")).toBeVisible();
     },
 };
 
@@ -848,6 +850,7 @@ export const MergeBlockedAutoOn: Story = {
     args: { levels: LEVELS, url: at("description") },
     parameters: { msw: { handlers: handlers({ merge: MERGE_BLOCKED }) } },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await expect(await canvas.findByRole("button", { name: "Turn off auto-merge" }, PAGE_WAIT)).toBeVisible();
     },
 };

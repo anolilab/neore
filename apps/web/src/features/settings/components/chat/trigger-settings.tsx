@@ -27,25 +27,33 @@ import {
     CircleNotchIcon,
     ClockIcon,
     CopyIcon,
+    FlagCheckeredIcon,
     FunnelIcon,
     GlobeIcon,
     KeyIcon,
+    LaptopIcon,
     LightningIcon,
     PencilSimpleIcon,
     PlayIcon,
     PlusIcon,
+    StopCircleIcon,
     TrashIcon,
     WarningIcon,
     XCircleIcon,
     XIcon,
 } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import type { FC } from "react";
+import type { ComponentProps, FC } from "react";
 import { useCallback, useId, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import ComputerObstacleNote from "@/features/devices/components/computer-obstacle-note";
+import { useComputerPlaces } from "@/features/devices/hooks/use-computer-places";
+import type { ComputerChoice, SavedComputer } from "@/features/devices/lib/computer-places";
+import { computerChoiceOf } from "@/features/devices/lib/computer-places";
+import { Private } from "@/features/hiding/components/private";
 import { useShownWebhookSecrets } from "@/features/settings/hooks/use-shown-webhook-secrets";
 import type { FilterOp } from "@/features/settings/lib/trigger-filters";
 import ScheduleFields from "@/features/tasks/components/schedule-fields";
@@ -62,6 +70,8 @@ import EventTriggerFields, { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete
 import type { PrecheckConfig, PrecheckFormState } from "./precheck-fields";
 import PrecheckFields, { EMPTY_PRECHECK, precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "./precheck-fields";
 import RotateWebhookSecretDialog from "./rotate-webhook-secret-dialog";
+import TriggerComputerFields from "./trigger-computer-fields";
+import TriggerRunComputer from "./trigger-run-computer";
 import TriggerTypePicker from "./trigger-type-picker";
 import type { TriggerWorkflowState } from "./trigger-workflow-fields";
 import TriggerWorkflowFields, { NO_WORKFLOW, workflowFromForm } from "./trigger-workflow-fields";
@@ -89,11 +99,15 @@ type TriggerType = "event" | "schedule" | "webhook";
 interface TriggerFormData {
     botComputer: boolean;
     botId: string;
+    /** The agent on a computer of theirs that works on each delivery of a webhook. */
+    computer: ComputerChoice | undefined;
     cronExpression: string;
     description: string;
     /** What an event trigger watches. */
     event: EventFormState;
     inputTemplate: string;
+    /** It is to be one on their computer, chosen in `computer` or not yet. */
+    isOnComputer: boolean;
     model: string;
     name: string;
     /** A scheduled routine's "check first". */
@@ -124,6 +138,7 @@ interface TriggerRow {
     _id: Id<"triggers">;
     botComputer: boolean;
     botId: string | null;
+    computerAgent: SavedComputer | null;
     createdAt: number;
     createdBy: "agent" | null;
     cronExpression: string | null;
@@ -157,6 +172,7 @@ interface TriggerRow {
 interface TriggerExecutionRow {
     _id: string;
     completedAt: number | null;
+    computer: ComponentProps<typeof TriggerRunComputer>["computer"] | null;
     error: string | null;
     prompt: string | null;
     startedAt: number;
@@ -171,10 +187,12 @@ const NO_BOT = "__no_bot__";
 const EMPTY_FORM: TriggerFormData = {
     botComputer: false,
     botId: "",
+    computer: undefined,
     cronExpression: "0 8 * * *",
     description: "",
     event: EMPTY_EVENT,
     inputTemplate: "",
+    isOnComputer: false,
     model: "",
     name: "",
     precheck: EMPTY_PRECHECK,
@@ -220,9 +238,20 @@ const zoneChange = (form: ZoneChoice, start: ZoneChoice): { timezone?: string; t
 const withBotOptions = (form: TriggerFormData): TriggerFormData =>
     form.type === "schedule" && form.botId !== "" ? form : { ...form, botComputer: false, quietWhenEmpty: false };
 
+/** The options of a run of ours do not go with an agent on the person's computer either. */
+const withComputer = (form: TriggerFormData): TriggerFormData => {
+    return { ...withBotOptions({ ...form, botId: "", precheck: EMPTY_PRECHECK }), isOnComputer: true, workflow: NO_WORKFLOW };
+};
+
 /** The options of an agent's run do not go with a workflow, so choosing one clears them. */
-const withWorkflow = (form: TriggerFormData, workflow: TriggerWorkflowState): TriggerFormData =>
-    workflow.projectId === "" ? { ...form, workflow } : { ...withBotOptions({ ...form, botId: "", precheck: EMPTY_PRECHECK }), workflow };
+const withWorkflow = (form: TriggerFormData, workflow: TriggerWorkflowState): TriggerFormData => {
+    const chosen = { ...form, isOnComputer: false, workflow };
+
+    return workflow.projectId === "" ? chosen : withBotOptions({ ...chosen, botId: "", precheck: EMPTY_PRECHECK });
+};
+
+/** An agent on a computer needs its place, and words of the person's: the webhook's alone say nothing it may act on. */
+const computerIsIncomplete = ({ computer, inputTemplate }: TriggerFormData): boolean => computer === undefined || inputTemplate.trim() === "";
 
 const CRON_PRESETS: { expression: string; label: MessageDescriptor }[] = [
     { expression: "0 8 * * *", label: msg`Every day at 8 AM` },
@@ -237,8 +266,10 @@ const EXECUTION_STATUS_LABELS: Partial<Record<string, MessageDescriptor>> = {
     completed: msg`Completed`,
     failed: msg`Failed`,
     filtered: msg`Skipped`,
+    finished: msg`Finished`,
     pending: msg`Pending`,
     running: msg`Running`,
+    stopped: msg`Stopped`,
 };
 
 // ─── Component ─────────────────────────────────────────────────────────────
@@ -257,14 +288,28 @@ interface TriggerFormProps {
     onCancel: () => void;
     onChange: (data: TriggerFormData) => void;
     onSubmit: () => void;
+    /** The agent the trigger has now, which stays in the list whatever became of it. */
+    savedComputer?: SavedComputer | null;
     title: string;
 }
 
-const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false, isPending, onCancel, onChange, onSubmit, isExisting = false, title }) => {
+const TriggerForm: FC<TriggerFormProps> = ({
+    delivery,
+    formData,
+    inline = false,
+    isPending,
+    onCancel,
+    onChange,
+    onSubmit,
+    isExisting = false,
+    savedComputer = null,
+    title,
+}) => {
     // Generated ids: the create and edit forms can be open together, and fixed ids would make their labels ambiguous.
     const botPickerId = useId();
     const botComputerId = useId();
     const quietId = useId();
+    const obstacleId = useId();
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const { zone: personZone } = usePersonZone();
@@ -274,6 +319,9 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
     const fieldLimit = i18n.number(MAX_RENDERED_VALUE_LENGTH);
     const promptLimit = i18n.number(MAX_RENDERED_PROMPT_LENGTH);
     const startsWorkflow = formData.workflow.projectId !== "";
+    // The type can change after the choice was made, and only a webhook starts one.
+    const isOnComputer = formData.type === "webhook" && formData.isOnComputer;
+    const computers = useComputerPlaces({ byWebhook: true, choice: formData.computer, isWanted: isOnComputer, saved: savedComputer });
 
     const fields = (
         <>
@@ -287,17 +335,27 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                 />
             </SettingsRow>
 
+            {/* Type: before what it starts, since a webhook alone can start an agent on a computer. */}
+            <SettingsRow title={t`Trigger type`}>
+                <TriggerTypePicker disabled={isExisting} onSelect={(type) => onChange(withBotOptions({ ...formData, type }))} value={formData.type} />
+            </SettingsRow>
+
             {/* A mail trigger starts no workflow: the run would keep a copy of other people's mail. */}
             {(startsWorkflow || formData.type !== "event" || formData.event.kind !== "connector") && (
                 <TriggerWorkflowFields
+                    isOnComputer={isOnComputer}
                     onChange={(workflow) => onChange(withWorkflow(formData, workflow))}
+                    onChooseComputer={formData.type === "webhook" ? () => onChange(withComputer(formData)) : undefined}
                     triggerType={formData.type}
                     workflow={formData.workflow}
                 />
             )}
+            {isOnComputer && (
+                <TriggerComputerFields listed={computers} onChange={(computer) => onChange({ ...formData, computer })} value={formData.computer} />
+            )}
 
             {/* Bot: a routine that names a bot runs on the bot's model and instructions */}
-            {!startsWorkflow && (
+            {!startsWorkflow && !isOnComputer && (
                 <SettingsRow
                     control={
                         <Select
@@ -368,7 +426,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                 />
             )}
 
-            {delivery && <DeliverToSelect kind="trigger" triggerId={delivery.triggerId} value={delivery.value} />}
+            {delivery && !isOnComputer && <DeliverToSelect kind="trigger" triggerId={delivery.triggerId} value={delivery.value} />}
 
             <SettingsRow htmlFor="trigger-desc" title={t`Description (optional)`}>
                 <Input
@@ -378,11 +436,6 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                     placeholder={t`Summarize my email inbox every morning`}
                     value={formData.description}
                 />
-            </SettingsRow>
-
-            {/* Type */}
-            <SettingsRow title={t`Trigger type`}>
-                <TriggerTypePicker disabled={isExisting} onSelect={(type) => onChange(withBotOptions({ ...formData, type }))} value={formData.type} />
             </SettingsRow>
 
             {/* Schedule config */}
@@ -459,28 +512,36 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
             {/* Agent config */}
             {!startsWorkflow && (
                 <>
-                    <SettingsRow htmlFor="trigger-prompt" title={t`System prompt (optional)`}>
-                        <Textarea
-                            id="trigger-prompt"
-                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
-                            placeholder={t`You are a helpful assistant that summarizes emails...`}
-                            rows={3}
-                            value={formData.systemPrompt}
-                        />
-                    </SettingsRow>
+                    {!isOnComputer && (
+                        <SettingsRow htmlFor="trigger-prompt" title={t`System prompt (optional)`}>
+                            <Textarea
+                                id="trigger-prompt"
+                                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
+                                placeholder={t`You are a helpful assistant that summarizes emails...`}
+                                rows={3}
+                                value={formData.systemPrompt}
+                            />
+                        </SettingsRow>
+                    )}
 
-                    <SettingsRow htmlFor="trigger-input" title={t`Input template`}>
+                    <SettingsRow htmlFor="trigger-input" title={isOnComputer ? t`What the agent should do` : t`Input template`}>
                         <Textarea
                             aria-describedby={formData.type === "webhook" ? "trigger-input-hint" : undefined}
                             id="trigger-input"
                             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, inputTemplate: e.target.value })}
-                            placeholder={t`Summarize my inbox and highlight urgent items. Use ${PAYLOAD_TOKEN} for webhook data.`}
-                            rows={2}
+                            placeholder={
+                                isOnComputer
+                                    ? t`Look into the reported error, fix it, and add a test.`
+                                    : t`Summarize my inbox and highlight urgent items. Use ${PAYLOAD_TOKEN} for webhook data.`
+                            }
+                            rows={isOnComputer ? 4 : 2}
                             value={formData.inputTemplate}
                         />
                         {formData.type === "webhook" && (
                             <p className="text-muted-foreground mt-1.5 text-xs" id="trigger-input-hint">
-                                {t`Placeholders: ${PAYLOAD_TOKEN} inserts the whole body, framed as raw text. ${WEBHOOK_BODY_TOKEN} inserts a JSON field, ${WEBHOOK_HEADER_TOKEN} a header and ${WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest (${bodyLimit} characters for the body, ${fieldLimit} for a field), a template must fit in ${promptLimit} characters.`}
+                                {isOnComputer
+                                    ? t`Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most ${bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill.`
+                                    : t`Placeholders: ${PAYLOAD_TOKEN} inserts the whole body, framed as raw text. ${WEBHOOK_BODY_TOKEN} inserts a JSON field, ${WEBHOOK_HEADER_TOKEN} a header and ${WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest (${bodyLimit} characters for the body, ${fieldLimit} for a field), a template must fit in ${promptLimit} characters.`}
                             </p>
                         )}
                     </SettingsRow>
@@ -488,13 +549,17 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
             )}
 
             {/* Actions */}
-            <div className="border-border/50 flex justify-end gap-2 py-3 not-first:border-t">
+            <div className="border-border/50 flex flex-wrap justify-end gap-2 py-3 not-first:border-t">
+                <ComputerObstacleNote id={obstacleId} obstacle={computers.obstacle} />
                 <Button onClick={onCancel} variant="outline">
                     {t`Cancel`}
                 </Button>
                 <Button
+                    aria-describedby={computers.obstacle && obstacleId}
                     disabled={
                         isPending ||
+                        computers.obstacle !== undefined ||
+                        (isOnComputer && computerIsIncomplete(formData)) ||
                         !formData.name.trim() ||
                         (formData.type === "event" && eventIsIncomplete(formData.event)) ||
                         (formData.type === "schedule" && precheckIsIncomplete(formData.precheck)) ||
@@ -530,6 +595,15 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
+/** Of a delivery on the person's computer: one that waits for that computer has not begun, and what an agent there has completed was checked by nobody. */
+const shownStatusOf = ({ computer, status }: TriggerExecutionRow): string => {
+    if (computer?.run?.state === "waiting_for_computer") {
+        return "pending";
+    }
+
+    return computer !== null && status === "completed" ? "finished" : status;
+};
+
 const ExecutionStatusIcon = ({ status }: { status: string }) => {
     switch (status) {
         case "completed": {
@@ -541,8 +615,15 @@ const ExecutionStatusIcon = ({ status }: { status: string }) => {
         case "filtered": {
             return <FunnelIcon aria-hidden="true" className="text-muted-foreground size-3" />;
         }
+        case "finished": {
+            // No tick: nobody checked it.
+            return <FlagCheckeredIcon aria-hidden="true" className="text-muted-foreground size-3" />;
+        }
         case "running": {
             return <CircleNotchIcon aria-hidden="true" className="text-info-foreground size-3 animate-spin" />;
+        }
+        case "stopped": {
+            return <StopCircleIcon aria-hidden="true" className="text-muted-foreground size-3" />;
         }
         default: {
             return <ClockIcon aria-hidden="true" className="text-muted-foreground size-3" />;
@@ -667,6 +748,7 @@ const TriggerSettings: FC = () => {
                 {
                     botComputer: formData.botComputer || undefined,
                     botId: formData.botId || undefined,
+                    computerAgent: formData.type === "webhook" && formData.isOnComputer ? formData.computer : undefined,
                     cronExpression: formData.type === "schedule" ? formData.cronExpression : undefined,
                     description: formData.description || undefined,
                     eventSource: formData.type === "event" ? eventSourceFromForm(formData.event) : undefined,
@@ -684,7 +766,7 @@ const TriggerSettings: FC = () => {
                     workflow: workflowFromForm(formData.workflow),
                 },
                 {
-                    onError: () => toast.error(t`Failed to create trigger`),
+                    onError: (error) => toast.error(error.message || t`Failed to create trigger`),
                     onSuccess: (data) => {
                         toast.success(t`Trigger created`);
                         setShowCreateForm(false);
@@ -711,6 +793,8 @@ const TriggerSettings: FC = () => {
                     // `null` clears the bot; the form always carries the row's current botId, so this is never "leave unchanged".
                     botComputer,
                     botId: editFormData.botId || null,
+                    // `null` turns the trigger back to an agent of ours; the form always carries the stored choice.
+                    computerAgent: editFormData.isOnComputer ? editFormData.computer : null,
                     cronExpression: editFormData.type === "schedule" ? editFormData.cronExpression : undefined,
                     description: editFormData.description || undefined,
                     // The server compares it with the stored one: watching something else starts over with a new baseline.
@@ -731,7 +815,7 @@ const TriggerSettings: FC = () => {
                     workflow: workflowFromForm(editFormData.workflow) ?? null,
                 },
                 {
-                    onError: () => toast.error(t`Failed to update trigger`),
+                    onError: (error) => toast.error(error.message || t`Failed to update trigger`),
                     onSuccess: () => {
                         toast.success(t`Trigger updated`);
                         setEditingTriggerId(null);
@@ -748,7 +832,7 @@ const TriggerSettings: FC = () => {
             setTriggerEnabled(
                 { enabled, triggerId },
                 {
-                    onError: () => toast.error(t`Failed to update trigger`),
+                    onError: (error) => toast.error(error.message || t`Failed to update trigger`),
                     onSuccess: () => {
                         toast.success(enabled ? t`Trigger enabled` : t`Trigger disabled`);
                         void refetch();
@@ -840,10 +924,12 @@ const TriggerSettings: FC = () => {
         setEditFormData({
             botComputer: trigger.botComputer,
             botId: trigger.botId ?? "",
+            computer: trigger.computerAgent ? computerChoiceOf(trigger.computerAgent) : undefined,
             cronExpression: trigger.cronExpression ?? "0 8 * * *",
             description: trigger.description ?? "",
             event: eventFormFromSource(trigger.eventSource),
             inputTemplate: trigger.inputTemplate ?? "",
+            isOnComputer: trigger.computerAgent !== null,
             model: trigger.model,
             name: trigger.name,
             precheck: precheckFormFromRow(trigger.precheck),
@@ -907,7 +993,9 @@ const TriggerSettings: FC = () => {
                     title={t`Webhook secret for "${shown.name}"`}
                 >
                     <div className="flex items-center gap-2 py-3">
-                        <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">{shown.secret}</code>
+                        <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">
+                            <Private label={t`Secret`}>{shown.secret}</Private>
+                        </code>
                         <Button
                             onClick={() => {
                                 void handleCopyWebhookSecret(shown.secret);
@@ -960,6 +1048,7 @@ const TriggerSettings: FC = () => {
                                         onCancel={() => setEditingTriggerId(null)}
                                         onChange={setEditFormData}
                                         onSubmit={handleUpdate}
+                                        savedComputer={trigger.computerAgent}
                                         title={t`Edit trigger`}
                                     />
                                 );
@@ -994,6 +1083,15 @@ const TriggerSettings: FC = () => {
                                                         {trigger.cronExpression}
                                                         {` (${trigger.timezone ?? "UTC"})`}
                                                         {trigger.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
+                                                    </span>
+                                                )}
+                                                {trigger.computerAgent && (
+                                                    <span className="flex items-center gap-1">
+                                                        <LaptopIcon aria-hidden="true" className="size-3 shrink-0" />
+                                                        <span className="min-w-0 break-words">
+                                                            {trigger.computerAgent.agentLabel} · {trigger.computerAgent.folderLabel} ·{" "}
+                                                            {trigger.computerAgent.deviceName}
+                                                        </span>
                                                     </span>
                                                 )}
                                                 {trigger.eventSource && (
@@ -1141,8 +1239,8 @@ const TriggerSettings: FC = () => {
                                                     <div className="bg-muted/50 space-y-1.5 rounded-md px-3 py-2 text-xs" key={exec._id}>
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-2">
-                                                                <ExecutionStatusIcon status={exec.status} />
-                                                                <span className="capitalize">{executionStatusLabel(exec.status)}</span>
+                                                                <ExecutionStatusIcon status={shownStatusOf(exec)} />
+                                                                <span className="capitalize">{executionStatusLabel(shownStatusOf(exec))}</span>
                                                                 <span className="text-muted-foreground" suppressHydrationWarning>
                                                                     {formatDateTime(exec.startedAt, i18n.locale)}
                                                                 </span>
@@ -1153,7 +1251,7 @@ const TriggerSettings: FC = () => {
                                                                 )}
                                                             </div>
                                                             <div className="flex items-center gap-2">
-                                                                {exec.error && (
+                                                                {exec.error && exec.computer === null && trigger.computerAgent === null && (
                                                                     <span
                                                                         className={`max-w-[200px] truncate ${exec.status === "filtered" ? "text-muted-foreground" : "text-destructive"}`}
                                                                         title={exec.error}
@@ -1181,6 +1279,13 @@ const TriggerSettings: FC = () => {
                                                                 )}
                                                             </div>
                                                         </div>
+                                                        {exec.computer && (
+                                                            <TriggerRunComputer computer={exec.computer} error={exec.error} status={exec.status} />
+                                                        )}
+                                                        {/* Of one the computer could not take: why, and what to do about it. */}
+                                                        {exec.error && exec.computer === null && trigger.computerAgent && (
+                                                            <p className="text-muted-foreground break-words">{exec.error}</p>
+                                                        )}
                                                         {exec.prompt && (
                                                             <details className="text-muted-foreground">
                                                                 <summary className="flex min-h-11 min-w-11 cursor-pointer items-center hover:underline">{t`Prompt`}</summary>

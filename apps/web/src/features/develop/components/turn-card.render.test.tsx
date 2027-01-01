@@ -126,7 +126,15 @@ const TEXT_4 = /Neore has not read this pull request yet\. No comments are open\
 const TEXT_2 = /You have read 1 of 3 steps\./u;
 const openTab = vi.fn<(tab: string) => void>();
 
-const card = (props: { asked?: string[]; capabilities?: unknown; draft?: boolean; stale?: boolean; tabs?: ReadonlyArray<string>; unconfirmed?: boolean }) => (
+const card = (props: {
+    asked?: string[];
+    capabilities?: unknown;
+    draft?: boolean;
+    isCompact?: boolean;
+    stale?: boolean;
+    tabs?: ReadonlyArray<string>;
+    unconfirmed?: boolean;
+}) => (
     <TurnCard
         address={{ number: 7, repository: "octo/hello" }}
         asked={props.asked ?? []}
@@ -135,6 +143,7 @@ const card = (props: { asked?: string[]; capabilities?: unknown; draft?: boolean
         baseSha="base1"
         capabilities={(props.capabilities ?? capabilities) as never}
         draft={props.draft ?? false}
+        isCompact={props.isCompact ?? false}
         headBranch="feat/cache"
         headSha={"a".repeat(40)}
         hostLabel="Host"
@@ -273,7 +282,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(within(row("Reviews")).getByText("1 approval on an earlier commit.")).toBeTruthy();
-        expect(within(row("Reviews")).getByText("Worth a look")).toBeTruthy();
+        expect(within(row("Reviews")).getByText(/Worth a look/u)).toBeTruthy();
         expect(say()).toBe("1 thing is in the way");
     });
 
@@ -409,6 +418,22 @@ describe("TurnCard", () => {
         await waitFor(() => expect(startWork).toHaveBeenCalledOnce());
         // Nothing failing was read back from the host in this test: no prompt is invented.
         expect(prefill).not.toHaveBeenCalled();
+    });
+
+    it("is one line beside a tab with work of its own, keeps its parts mounted, and opens on request", () => {
+        reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
+
+        renderCard({ capabilities: withVerdicts, isCompact: true });
+
+        expect(say()).toBe("1 thing is in the way");
+        expect(screen.queryByRole("button", { name: "Open checks" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Your review" })).toBeNull();
+        expect(screen.getByLabelText("Summary")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Details" }));
+
+        expect(screen.getAllByRole("button", { name: "Open checks" }).length).toBeGreaterThan(0);
+        expect(screen.getByRole("button", { name: "Your review" })).toBeTruthy();
     });
 
     it("shows a draft as one, with its rows and without a merge", () => {

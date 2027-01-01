@@ -68,7 +68,7 @@ const DismissForm = ({
             </RadioGroup>
             <div className="space-y-1">
                 <label className="text-sm" htmlFor={noteId}>
-                    {t`Note for the others (optional)`}
+                    {kind === "thread" ? t`Note for the others (optional)` : t`Note for yourself (optional)`}
                 </label>
                 <Input id={noteId} maxLength={500} onChange={(event) => setNote(event.target.value)} value={note} />
             </div>

@@ -21,6 +21,7 @@ export const NO_WORKFLOW: TriggerWorkflowState = { inputs: {}, projectId: "" };
 
 /** Stands in for "an agent" in the picker: a select value cannot be empty. */
 const AGENT = "__agent__";
+const COMPUTER = "__computer__";
 const PAYLOAD_FIELD = "{{payload.title}}";
 const PAYLOAD_TEXT = "{{payload}}";
 
@@ -30,13 +31,19 @@ export const workflowFromForm = (workflow: TriggerWorkflowState): { inputs: Reco
 
 const kindHint = (schema: ValueSchema): string => (schema.type === "string" && schema.enum ? schema.enum.join(" | ") : schema.type);
 
-/** Chooses what the trigger starts, and fills the inputs of a workflow. Shown only to a person who has a workflow. */
+/** Chooses what the trigger starts, and fills the inputs of a workflow. Shown only where there is a choice: to a person who has a workflow, and for a webhook. */
 const TriggerWorkflowFields = ({
+    isOnComputer = false,
     onChange,
+    onChooseComputer,
     triggerType,
     workflow,
 }: {
+    /** An agent on the person's computer is chosen. */
+    isOnComputer?: boolean;
     onChange: (workflow: TriggerWorkflowState) => void;
+    /** Left out where nothing on a computer can be started. */
+    onChooseComputer?: () => void;
     /** What the trigger brings decides what an input may name. */
     triggerType: string;
     workflow: TriggerWorkflowState;
@@ -51,7 +58,7 @@ const TriggerWorkflowFields = ({
     );
     const workflows = [...(newest?.workflows ?? []), ...(isOlder ? (older?.workflows ?? []) : [])];
 
-    if (workflows.length === 0 && workflow.projectId === "") {
+    if (workflows.length === 0 && workflow.projectId === "" && onChooseComputer === undefined) {
         return null;
     }
 
@@ -61,6 +68,7 @@ const TriggerWorkflowFields = ({
     const removedInputs = chosen ? Object.keys(workflow.inputs).filter((name) => !Object.hasOwn(inputs?.properties ?? {}, name)) : [];
     const items = [
         { label: t`An agent`, value: AGENT },
+        ...(onChooseComputer ? [{ label: t`An agent on my computer`, value: COMPUTER }] : []),
         ...workflows.map((candidate) => {
             return { label: candidate.title, value: candidate.id as string };
         }),
@@ -74,9 +82,15 @@ const TriggerWorkflowFields = ({
                     <Select
                         items={items}
                         onValueChange={(value) => {
+                            if (value === COMPUTER) {
+                                onChooseComputer?.();
+
+                                return;
+                            }
+
                             onChange({ inputs: {}, projectId: value === AGENT || value === null ? "" : value });
                         }}
-                        value={workflow.projectId || AGENT}
+                        value={isOnComputer ? COMPUTER : workflow.projectId || AGENT}
                     >
                         <SelectTrigger id={pickerId}>
                             <SelectValue />
@@ -90,7 +104,11 @@ const TriggerWorkflowFields = ({
                         </SelectContent>
                     </Select>
                 }
-                description={t`A workflow runs on its own and tells you when it has ended.`}
+                description={
+                    isOnComputer
+                        ? t`A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself.`
+                        : workflows.length > 0 && t`A workflow runs on its own and tells you when it has ended.`
+                }
                 htmlFor={pickerId}
                 title={t`Starts`}
             />

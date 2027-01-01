@@ -13,6 +13,7 @@ import type { WebContents } from "electron";
 import type { Box } from "./covers.js";
 import { attributeOf, findCovers } from "./covers.js";
 import { DriverError } from "./driver-error.js";
+import { errorsOf } from "./page-errors.js";
 import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
 import { COLOR_FIELD, takeSnapshot } from "./snapshot.js";
@@ -303,6 +304,11 @@ export class PageDriver {
         const tree = await this.frameTree(main.id, main.origin, undefined, budget);
 
         return takeSnapshot(tree, { title: this.contents.getTitle(), url: this.contents.getURL() });
+    }
+
+    /** The console errors and failed requests of the page, in words for the agent. */
+    public errors(): string | undefined {
+        return errorsOf(this.contents, this.isTheirs);
     }
 
     /** The element as it is now: what the page calls it may have changed since it was read. Undefined when it is gone. */

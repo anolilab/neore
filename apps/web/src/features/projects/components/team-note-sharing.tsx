@@ -9,6 +9,7 @@ import { useId } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useTeamNoteLevelLabels } from "../lib/team-note-messages";
@@ -54,6 +55,7 @@ const TeamNoteSharing: FC<{
     write: (change: () => Promise<unknown>) => void;
 }> = ({ busy, organizationId, projectId, settings, write }) => {
     const { t } = useLingui();
+    const standIn = useStandIn();
     const id = useId();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -145,7 +147,7 @@ const TeamNoteSharing: FC<{
                     {others.map((member) => (
                         <li className="flex flex-wrap items-center justify-between gap-2" key={member.userId}>
                             <Label className="min-w-0 font-normal break-words" htmlFor={`${id}-${member.userId}`}>
-                                {member.user.name || member.user.email}
+                                {member.user.name || standIn(member.user.email, t`Hidden email address`)}
                             </Label>
                             <LevelSelect
                                 busy={busy}

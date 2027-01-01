@@ -177,7 +177,7 @@ const isLive = (opening) => {
 export const liveRegionMountedWithItsMessage = {
     enter: (node, parents, file) => {
         // `role="alert"` is announced when it appears; `role="status"` and `aria-live` are not.
-        if (node.type !== "JSXElement" || !isLive(node.openingElement)) {
+        if (node.type !== "JSXElement" || !isLive(node.openingElement) || attributeText(node.openingElement, "role") === "alert") {
             return;
         }
 

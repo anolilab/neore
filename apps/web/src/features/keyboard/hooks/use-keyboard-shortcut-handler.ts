@@ -110,6 +110,10 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
 
                     break;
                 }
+                // `features/hiding/components/hiding-host.tsx` registers it itself: it works on pages without this handler too.
+                case "hideWhileSharing": {
+                    break;
+                }
                 case "increaseEffort": {
                     globalThis.dispatchEvent(new CustomEvent("composer.increaseEffort"));
                     break;

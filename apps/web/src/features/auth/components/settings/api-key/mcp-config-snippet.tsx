@@ -6,6 +6,7 @@ import { Button } from "@neore/ui/components/button";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useId } from "react";
 
+import { PrivateBlock } from "@/features/hiding/components/private";
 import env from "@/lib/env";
 
 import useCopyToClipboard from "./use-copy-to-clipboard";
@@ -35,7 +36,10 @@ const CopyBlock = ({ copyLabel, text, title }: CopyBlockProperties) => {
                 </span>
             </div>
 
-            <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">{text}</pre>
+            {/* Both hold the key. */}
+            <PrivateBlock label={title}>
+                <pre className="bg-muted w-full overflow-x-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">{text}</pre>
+            </PrivateBlock>
         </div>
     );
 };

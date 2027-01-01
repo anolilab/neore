@@ -7,7 +7,6 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { MergeState } from "@neore/backend/source-control/types";
 import { VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Button, buttonVariants } from "@neore/ui/components/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import cn from "@neore/ui/utils/cn";
 import type { Icon } from "@phosphor-icons/react";
 import {
@@ -24,9 +23,10 @@ import {
     XCircleIcon,
 } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import { incompleteSources } from "../lib/findings";
 import type { FixKind } from "../lib/fix-prompts";
@@ -88,35 +88,38 @@ const readOf = <T extends { status: string }>(query: { data: T | undefined; isEr
 
 type PartName = "chats" | "merge" | "review";
 
-/** A part of the card that opens and closes. Its panel stays mounted while shut: what is typed or chosen in it is kept. */
-const Part = ({
-    children,
-    label,
-    onOpenChange,
-    open,
-    id,
-}: {
-    children: ReactNode;
-    id: string;
-    label: string;
-    onOpenChange: (open: boolean) => void;
-    open: boolean;
-}) => (
-    <Collapsible className="border-border/50 border-t" onOpenChange={onOpenChange} open={open}>
-        <CollapsibleTrigger className="hover:bg-muted/50 focus-visible:ring-ring flex w-full items-center gap-2 px-4 py-3 text-start text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset">
-            {open ? <CaretDownIcon aria-hidden className="size-3.5" /> : <CaretRightIcon aria-hidden className="size-3.5" />}
-            {label}
-        </CollapsibleTrigger>
-        <CollapsibleContent
-            className="focus-visible:ring-ring px-4 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+/** The button of a part of the card. The parts' buttons stand in one row, and what they open under it. */
+const PartToggle = ({ controls, label, onToggle, open }: { controls: string; label: string; onToggle: () => void; open: boolean }) => (
+    <Button aria-controls={controls} aria-expanded={open} className="max-sm:h-11" onClick={onToggle} size="sm" variant="ghost">
+        {open ? <CaretDownIcon aria-hidden /> : <CaretRightIcon aria-hidden />}
+        {label}
+    </Button>
+);
+
+/** What a part holds. It stays mounted while shut: what is typed or chosen in it is kept. */
+const PartPanel = ({ children, id, onRoom, open }: { children: ReactNode; id: string; onRoom: () => void; open: boolean }) => (
+    <PartRoomContext value={onRoom}>
+        <div
+            className="border-border/50 focus-visible:ring-ring border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+            hidden={!open}
             id={id}
-            keepMounted
             tabIndex={-1}
         >
             {children}
-        </CollapsibleContent>
-    </Collapsible>
+        </div>
+    </PartRoomContext>
 );
+
+/** On a tab with work of its own the card is one line: this shows the rest of it. */
+const DetailsToggle = ({ onToggle, open }: { onToggle: () => void; open: boolean }) => {
+    const { t } = useLingui();
+
+    return (
+        <Button aria-expanded={open} className="max-sm:h-11" onClick={onToggle} size="sm" variant="ghost">
+            {open ? t`Hide details` : t`Details`}
+        </Button>
+    );
+};
 
 /** A row that is in the way: a word, a text, and a quiet button to where it is handled. On a phone the whole row is that button. */
 const Row = ({
@@ -159,9 +162,10 @@ const Row = ({
     return (
         <li className="border-border/50 relative flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2 text-sm">
             <StandingIcon standing={standing} />
-            <span className="min-w-24 sm:w-32 sm:shrink-0">
-                <span className="block font-medium">{label}</span>
-                <span className="text-muted-foreground block text-xs">{word}</span>
+            <span className="min-w-24 font-medium sm:shrink-0">
+                {label}
+                {/* The text beside it says it to the eye. */}
+                <span className="sr-only">: {word}</span>
             </span>
             <span className="text-muted-foreground min-w-40 flex-1 break-words">{text}</span>
             {button}
@@ -185,6 +189,7 @@ const TurnCard = ({
     headBranch,
     headSha,
     hostLabel,
+    isCompact = false,
     mergeState,
     onEditReviewers,
     onOpenTab,
@@ -207,6 +212,8 @@ const TurnCard = ({
     headBranch: string;
     headSha: string;
     hostLabel: string;
+    /** Another tab than the description is open: the card is one line, so that what the tab shows starts high up. */
+    isCompact?: boolean;
     /** What the host said of merging on the pull request itself, for a host whose merge status is not offered here. */
     mergeState: MergeState | undefined;
     /** Opens the part of the header where reviewers are asked, and moves focus to it; `undefined` where the host cannot ask. */
@@ -226,6 +233,7 @@ const TurnCard = ({
     unconfirmed: boolean;
 }) => {
     const { i18n, t } = useLingui();
+    const author = useShownLogin()(authorLogin);
     const { requestNoun: promptNoun } = useRequestWords();
     const titleId = useId();
     const isOpen = state === "open";
@@ -267,14 +275,13 @@ const TurnCard = ({
     const guideRead = useGuide(address, headSha, hasGuide && startsReview);
     const guideNow = guideRead.data?.freshness === "current" && guideRead.data.guide.headSha === headSha && guideRead.data.guide.status === "ready";
     const stops = guideNow && guideRead.data !== null && guideRead.data !== undefined ? guideRead.data.guide.stops : [];
-    // Read as optional until the answer names it.
-    const readStops = (guideRead.data?.guide as { readStops?: ReadonlyArray<string> } | undefined)?.readStops;
+    const readStops = guideRead.data?.guide.readStops ?? NONE;
     const guideFacts =
         stops.length === 0
             ? null
             : {
-                  next: readStops === undefined ? null : stops.findIndex((stop) => !readStops.includes(stop.id)) + 1 || null,
-                  read: readStops === undefined ? null : stops.filter((stop) => readStops.includes(stop.id)).length,
+                  next: stops.findIndex((stop) => !readStops.includes(stop.id)) + 1 || null,
+                  read: stops.filter((stop) => readStops.includes(stop.id)).length,
                   steps: stops.length,
               };
     const started =
@@ -283,6 +290,8 @@ const TurnCard = ({
     const [parts, setParts] = useState<Record<PartName, boolean>>({ chats: false, merge: false, review: false });
     const [want, setWant] = useState<{ part: PartName; token: number } | null>(null);
     const [slot, setSlot] = useState<HTMLElement | null>(null);
+    const [showsDetails, setShowsDetails] = useState(false);
+    const isWhole = !isCompact || showsDetails;
 
     // Something on the page asks for the review to open (the guide's last step): a press of the button does the same.
     useEffect(() => {
@@ -290,6 +299,7 @@ const TurnCard = ({
             return;
         }
 
+        setShowsDetails(true);
         setParts((current) => {
             return { ...current, review: true };
         });
@@ -339,21 +349,11 @@ const TurnCard = ({
             return { part, token: (current?.token ?? 0) + 1 };
         });
     };
-    const roomForChats = useCallback(() => {
-        setParts((current) => {
-            return { ...current, chats: true };
-        });
-    }, []);
-    const roomForMerge = useCallback(() => {
-        setParts((current) => {
-            return { ...current, merge: true };
-        });
-    }, []);
-    const roomForReview = useCallback(() => {
-        setParts((current) => {
-            return { ...current, review: true };
-        });
-    }, []);
+    /** A panel has something to show while it is shut: its part opens, and the card around it. */
+    const makeRoomFor = (part: PartName) => () => {
+        setShowsDetails(true);
+        setPart(part, true);
+    };
 
     const fixWithAgent = async (kind: FixKind) => {
         await work.run(async (threadId) => {
@@ -600,7 +600,7 @@ const TurnCard = ({
             standing = turn.rows.some((row) => row.standing === "blocked") ? "blocked" : "attention";
             say = t({ message: plural(headline.count, { one: "# thing is in the way", other: "# things are in the way" }) });
             why = [
-                ...(role === "other" && forAuthor ? [t`${authorLogin} has to act on these.`] : []),
+                ...(role === "other" && forAuthor ? [t`${author} has to act on these.`] : []),
                 ...(turn.rows.some((row) => row.standing === "unread")
                     ? [t`Could not read ${list(turn.rows.filter((row) => row.standing === "unread").map((row) => partNames[row.kind]))}.`]
                     : []),
@@ -633,7 +633,7 @@ const TurnCard = ({
         }
         case "your_review": {
             standing = "waiting";
-            say = headline.asked ? t`${authorLogin} waits for your review` : t`You have not reviewed this version yet`;
+            say = headline.asked ? t`${author} waits for your review` : t`You have not reviewed this version yet`;
 
             const { others } = turn;
 
@@ -645,7 +645,7 @@ const TurnCard = ({
                     ? []
                     : [
                           others.allAuthor
-                              ? t`${plural(others.count, { one: "# other thing is in the way", other: "# other things are in the way" })}, for ${authorLogin}.`
+                              ? t`${plural(others.count, { one: "# other thing is in the way", other: "# other things are in the way" })}, for ${author}.`
                               : t`${plural(others.count, { one: "# other thing is in the way", other: "# other things are in the way" })}.`,
                       ]),
             ];
@@ -723,7 +723,7 @@ const TurnCard = ({
     let actionLabel = "";
 
     if (action?.kind === "guide_step") {
-        actionLabel = t`Go on with step ${action.step}`;
+        actionLabel = action.step === 1 ? t`Start with step 1` : t`Go on with step ${action.step}`;
     } else if (action !== null) {
         actionLabel = actionLabels[action.kind];
     }
@@ -731,14 +731,24 @@ const TurnCard = ({
     const busyWithAgent = work.isPending;
     const mergeAction = action?.kind === "merge" || action?.kind === "merge_when_ready" ? action.kind : null;
 
-    const mergePart = isOpen && !draft && readsMergeStatus;
-    const reviewPart = hasVerdicts;
+    const partIds: Record<PartName, string> = { chats: `${titleId}-chats`, merge: `${titleId}-merge`, review: `${titleId}-review` };
+    const offered: { label: string; part: PartName }[] = [
+        ...(isOpen && !draft && readsMergeStatus ? [{ label: t`Merge options`, part: "merge" as const }] : []),
+        ...(hasVerdicts ? [{ label: t`Your review`, part: "review" as const }] : []),
+        { label: t`Chats working on this`, part: "chats" },
+    ];
+    const has = (part: PartName): boolean => offered.some((entry) => entry.part === part);
 
     const partsView = (
         <>
-            {mergePart && (
-                <PartRoomContext value={roomForMerge}>
-                    <Part id={`${titleId}-merge`} label={t`Merge options`} onOpenChange={(open) => setPart("merge", open)} open={parts.merge}>
+            <div className="border-border/50 flex flex-wrap gap-1 border-t px-2 py-1.5 first:border-t-0" hidden={!isWhole}>
+                {offered.map(({ label, part }) => (
+                    <PartToggle controls={partIds[part]} key={part} label={label} onToggle={() => setPart(part, !parts[part])} open={parts[part]} />
+                ))}
+            </div>
+            <div hidden={!isWhole}>
+                {has("merge") && (
+                    <PartPanel id={partIds.merge} onRoom={makeRoomFor("merge")} open={parts.merge}>
                         <MergePanel
                             actionSlot={slot}
                             address={address}
@@ -753,12 +763,10 @@ const TurnCard = ({
                             // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
                             stale={stale}
                         />
-                    </Part>
-                </PartRoomContext>
-            )}
-            {reviewPart && (
-                <PartRoomContext value={roomForReview}>
-                    <Part id={`${titleId}-review`} label={t`Your review`} onOpenChange={(open) => setPart("review", open)} open={parts.review}>
+                    </PartPanel>
+                )}
+                {has("review") && (
+                    <PartPanel id={partIds.review} onRoom={makeRoomFor("review")} open={parts.review}>
                         <ReviewPanel
                             address={address}
                             bare
@@ -771,11 +779,9 @@ const TurnCard = ({
                             stale={stale}
                             summary={summary}
                         />
-                    </Part>
-                </PartRoomContext>
-            )}
-            <PartRoomContext value={roomForChats}>
-                <Part id={`${titleId}-chats`} label={t`Chats working on this`} onOpenChange={(open) => setPart("chats", open)} open={parts.chats}>
+                    </PartPanel>
+                )}
+                <PartPanel id={partIds.chats} onRoom={makeRoomFor("chats")} open={parts.chats}>
                     <WorkOnPullRequest
                         address={address}
                         bare
@@ -789,28 +795,38 @@ const TurnCard = ({
                         // The branches it records come from this page: they wait for a comparison the host has just confirmed, as a merge does.
                         stale={stale}
                     />
-                </Part>
-            </PartRoomContext>
+                </PartPanel>
+            </div>
         </>
     );
 
     if (!isOpen) {
-        return <section className="surface-raised overflow-hidden rounded-xl [&>*:first-child]:border-t-0">{partsView}</section>;
+        return (
+            <section className="surface-raised overflow-hidden rounded-xl">
+                {isCompact && (
+                    <div className="flex justify-end px-2 py-1.5">
+                        <DetailsToggle onToggle={() => setShowsDetails(!showsDetails)} open={showsDetails} />
+                    </div>
+                )}
+                {partsView}
+            </section>
+        );
     }
 
     return (
         <section aria-labelledby={titleId} className="surface-raised overflow-hidden rounded-xl">
-            <div className="flex gap-2.5 p-4">
-                <StandingIcon className="mt-1" standing={standing} />
-                <div className="min-w-0 flex-1 space-y-3">
+            <div className={cn("flex gap-2.5", isWhole ? "p-4" : "items-center px-4 py-2")}>
+                <StandingIcon className={cn(isWhole && "mt-1")} standing={standing} />
+                <div className={cn("min-w-0 flex-1", isWhole && "space-y-3")}>
                     <div aria-live="polite" className="space-y-1" role="status">
-                        <h3 className="text-base font-semibold break-words" id={titleId}>
+                        <h3 className={cn("font-semibold break-words", isWhole ? "text-base" : "text-sm")} id={titleId}>
                             {say}
                         </h3>
-                        {why.length > 0 && <p className="text-muted-foreground max-w-prose text-sm">{why.join(" ")}</p>}
+                        {isWhole && why.length > 0 && <p className="text-muted-foreground max-w-prose text-sm">{why.join(" ")}</p>}
                     </div>
                     {headline.kind !== "loading" && (
-                        <div className="flex flex-wrap items-center gap-2">
+                        // Hidden, not gone: an approval on its way keeps its answer.
+                        <div className="flex flex-wrap items-center gap-2" hidden={!isWhole}>
                             {action !== null && onAction !== undefined && (
                                 <Button
                                     aria-busy={busyWithAgent || undefined}
@@ -854,11 +870,12 @@ const TurnCard = ({
                         </p>
                     )}
                 </div>
+                {isCompact && <DetailsToggle onToggle={() => setShowsDetails(!showsDetails)} open={showsDetails} />}
                 <Button aria-label={t`Refresh`} disabled={isRefreshing} focusableWhenDisabled onClick={refresh} size="icon-sm" variant="ghost">
                     <ArrowsClockwiseIcon aria-hidden />
                 </Button>
             </div>
-            {(turn.rows.length > 0 || turn.fine.length > 0 || turn.notes.length > 0) && headline.kind !== "clear" && headline.kind !== "loading" && (
+            {isWhole && headline.kind !== "clear" && headline.kind !== "loading" && (
                 <ul aria-labelledby={titleId}>
                     {turn.rows.map((row) => (
                         <Row
@@ -880,7 +897,8 @@ const TurnCard = ({
                         <li className="border-border/50 text-muted-foreground flex items-center gap-3 border-t px-4 py-2 text-sm">
                             <StandingIcon standing="ready" />
                             <span className="break-words">
-                                {t`Fine:`} {finePhrases.join(" ")}
+                                <span className="sr-only">{t`Fine:`} </span>
+                                {finePhrases.join(" ")}
                             </span>
                         </li>
                     )}

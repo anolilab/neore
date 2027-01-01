@@ -31,6 +31,7 @@ const useShortcutLabels = () => {
         help: t`Show keyboard shortcuts`,
         jumpToLastMessage: t`Jump to my last message`,
         helpKey: t`Show keyboard shortcuts (outside text fields)`,
+        hideWhileSharing: t`Hide private details`,
         increaseEffort: t`Raise reasoning effort`,
         lastItem: t`Go to last item`,
         listCancel: t`Leave selection or navigation`,

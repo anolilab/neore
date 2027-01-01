@@ -45,6 +45,7 @@ const useShortcutWhen = (): Record<string, string> => {
         goToTab: splitView,
         help: notTyping,
         helpKey: notTyping,
+        hideWhileSharing: t`Always`,
         increaseEffort: effort,
         jumpToLastMessage: textChat,
         lastItem: notTyping,

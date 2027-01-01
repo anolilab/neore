@@ -18,6 +18,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -251,7 +252,7 @@ export const RecentSearches: Story = {
 
         // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
-            await userEvent.click(await root.findByRole("button", { name: "Toggle chat list" }, PAGE_WAIT));
+            await userEvent.click(await root.findByRole("button", { name: /^Toggle chat list/u }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
             await expect(root.getByRole("combobox")).toHaveValue("refund policy");
@@ -987,6 +988,14 @@ export const EmptySection: Story = {
         await userEvent.click(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT));
 
         await expect(await within(canvasElement).findByText("No chats in this section", undefined, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/** On a phone the chat's own menu button counts the unread notifications too. */
+export const PhoneUnreadCount: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "Toggle chat list. Notifications, 1 unread" }, PAGE_WAIT));
     },
 };
 

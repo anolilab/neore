@@ -19,6 +19,8 @@ import {
 import type { ComponentType } from "react";
 import { useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import type { QueueEntry, Reason, ReasonKind, WhyFirst } from "../lib/queue";
 import { ageOf, SECTION_CAPABILITY } from "../lib/queue";
 import type { ReviewQueue as ReviewQueueState } from "../lib/use-queue";
@@ -45,6 +47,7 @@ const ICONS: Record<ReasonKind, ComponentType<{ "aria-hidden"?: boolean; classNa
 /** The reason as a sentence, with the age in words. */
 const useReasonText = (): ((entry: QueueEntry) => string) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
 
     const age = (ms: number | undefined): string => {
         const { count, unit } = ageOf(ms ?? 0);
@@ -57,7 +60,7 @@ const useReasonText = (): ((entry: QueueEntry) => string) => {
     };
 
     return (entry) => {
-        const { authorLogin } = entry;
+        const authorLogin = shownLogin(entry.authorLogin);
         const { kind, ms }: Reason = entry.reason;
         const words: Record<ReasonKind, string> = {
             approvedClear: t`Yours: approved, nothing in the way`,
@@ -77,23 +80,27 @@ const useReasonText = (): ((entry: QueueEntry) => string) => {
     };
 };
 
-const Meta = ({ entry }: { entry: QueueEntry }) => (
-    <>
-        <span className="font-mono">
-            {entry.repository}#{entry.number}
-        </span>
-        <span aria-hidden> · </span>
-        <span>{entry.authorLogin}</span>
-        {entry.files !== null && (
-            <>
-                <span aria-hidden> · </span>
-                <span>
-                    <Plural one="# file" other="# files" value={entry.files} />
-                </span>
-            </>
-        )}
-    </>
-);
+const Meta = ({ entry }: { entry: QueueEntry }) => {
+    const shownLogin = useShownLogin();
+
+    return (
+        <>
+            <span className="font-mono">
+                {entry.repository}#{entry.number}
+            </span>
+            <span aria-hidden> · </span>
+            <span>{shownLogin(entry.authorLogin)}</span>
+            {entry.files !== null && (
+                <>
+                    <span aria-hidden> · </span>
+                    <span>
+                        <Plural one="# file" other="# files" value={entry.files} />
+                    </span>
+                </>
+            )}
+        </>
+    );
+};
 
 const Row = ({ entry, onOpen, reasonText }: { entry: QueueEntry; onOpen: (entry: QueueEntry) => void; reasonText: (entry: QueueEntry) => string }) => {
     const Icon = ICONS[entry.reason.kind];

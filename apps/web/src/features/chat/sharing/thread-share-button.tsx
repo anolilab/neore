@@ -1,5 +1,5 @@
 import { Field } from "@base-ui/react/field";
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
@@ -26,6 +26,8 @@ import GuestLinkPanel from "@/features/chat/guest-links/guest-link-panel";
 import useGuestLinkRevoke from "@/features/chat/guest-links/use-guest-link-revoke";
 import useGuestNoteSend from "@/features/chat/guest-links/use-guest-note-send";
 import { invalidateSharedThreads } from "@/features/chat/shared/use-shared-threads";
+import { Private, PrivateField } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import useWorker from "@/features/sub-agents/hooks/use-worker";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -48,6 +50,7 @@ type ExpirationType = "1_day" | "7_days" | "custom";
 const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, threadId }) => {
     const [inviteEmail, setInviteEmail] = useState("");
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const [invitePermission, setInvitePermission] = useState<Permission>("read");
@@ -142,7 +145,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 await navigator.clipboard.writeText(inviteLink);
                 toast.success(t`Invite link copied to clipboard!`);
             } catch {
-                toast.info(t`Could not copy automatically. Invite link: ${inviteLink}`);
+                toast.info(
+                    <Trans>
+                        Could not copy automatically. Invite link: <Private label={t`Invite link`}>{inviteLink}</Private>
+                    </Trans>,
+                );
             }
 
             setInviteEmail("");
@@ -210,7 +217,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
             await navigator.clipboard.writeText(publicLink);
             toast.success(t`Public link copied to clipboard!`);
         } catch {
-            toast.info(t`Could not copy automatically. Public link: ${publicLink}`);
+            toast.info(
+                <Trans>
+                    Could not copy automatically. Public link: <Private label={t`Public link`}>{publicLink}</Private>
+                </Trans>,
+            );
         }
     }, [threadAccess, t]);
 
@@ -294,11 +305,15 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                     <div className="flex items-center gap-3">
                                         <Avatar className="h-8 w-8">
                                             <AvatarImage src="" />
-                                            <AvatarFallback name={user.name || user.email}>{user.name?.[0] || user.email[0]}</AvatarFallback>
+                                            <AvatarFallback name={user.name || standIn(user.email, undefined)}>
+                                                {user.name?.[0] || standIn(user.email[0], "")}
+                                            </AvatarFallback>
                                         </Avatar>
                                         <div>
-                                            <p className="text-sm font-medium">{user.name || user.email}</p>
-                                            <p className="text-muted-foreground text-xs">{user.email}</p>
+                                            <p className="text-sm font-medium">{user.name || <Private label={t`Email address`}>{user.email}</Private>}</p>
+                                            <p className="text-muted-foreground text-xs">
+                                                <Private label={t`Email address`}>{user.email}</Private>
+                                            </p>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -309,7 +324,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                                     className="text-destructive border-destructive hover:bg-destructive hover:text-destructive-foreground"
                                                     onClick={() => {
                                                         setUserToRemove({
-                                                            name: user.name || user.email || t`user`,
+                                                            name: user.name || standIn(user.email, t`Hidden email address`) || t`user`,
                                                             userId: user.userId as Id<"users">,
                                                         });
                                                     }}
@@ -333,7 +348,9 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                     <TabsContent className="flex flex-col gap-2 px-4 py-2" value="invites">
                         <Field.Root className="space-y-2">
                             <Label htmlFor="email">{t`Email address`}</Label>
-                            <Input id="email" onChange={handleInviteEmailChange} placeholder={t`Enter email address`} type="email" value={inviteEmail} />
+                            <PrivateField label={t`Email address`} value={inviteEmail}>
+                                <Input id="email" onChange={handleInviteEmailChange} placeholder={t`Enter email address`} type="email" value={inviteEmail} />
+                            </PrivateField>
                         </Field.Root>
                         <Field.Root className="space-y-2">
                             <Label htmlFor="permission">{t`Permission level`}</Label>
@@ -379,7 +396,9 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                         <div className="flex items-center gap-3">
                                             <ShareNetworkIcon aria-hidden="true" className="text-muted-foreground h-4 w-4" />
                                             <div>
-                                                <p className="text-sm font-medium">{invite.invitedEmail}</p>
+                                                <p className="text-sm font-medium">
+                                                    <Private label={t`Email address`}>{invite.invitedEmail}</Private>
+                                                </p>
                                                 <p className="text-muted-foreground flex items-center gap-1 text-xs">
                                                     {t`Expires:`} {formatExpirationTime(invite.expiresAt)}
                                                 </p>
@@ -418,7 +437,9 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                             <Field.Root className="space-y-2">
                                 <Label>{t`Public link`}</Label>
                                 <div className="flex gap-2">
-                                    <Input readOnly value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`} />
+                                    <PrivateField label={t`Public link`} value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`}>
+                                        <Input readOnly value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`} />
+                                    </PrivateField>
                                     <Button onClick={copyPublicLink} variant="outline">
                                         {t`Copy`}
                                     </Button>

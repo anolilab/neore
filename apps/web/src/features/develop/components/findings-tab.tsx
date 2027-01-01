@@ -180,6 +180,7 @@ const FindingsTab = ({
         baseSha,
         capabilities,
         draftCommitId: reviewed.draftCommitId,
+        draftsByKey: reviewed.draftGroups.byFile,
         fileText,
         filesByPath,
         filesState: filesStateOf(reviewed.files),

@@ -41,6 +41,7 @@ export interface GuideFinding {
     path: string;
     severity: "minor" | "must_fix" | "should_fix" | null;
     side: "new" | "old";
+    startLine: number | null;
     title: string;
 }
 
@@ -64,6 +65,7 @@ interface CodeContext {
     draftsByKey: ReadonlyMap<string, DraftCommentEntry[]>;
     filesByPath: ReadonlyMap<string, FileEntry>;
     fileText: FileTextReader;
+    findingsByPath: ReadonlyMap<string, GuideFinding[]>;
     firstStepOf: ReadonlyMap<string, number>;
     headSha: string;
     hostLabel: string;
@@ -173,7 +175,7 @@ const DiffOf = ({ ctx, entry, file, whole }: { ctx: CodeContext; entry: StepFile
             hostLabel={ctx.hostLabel}
             isSideBySide={ctx.isSideBySide}
             locked={ctx.locked}
-            part={whole ? undefined : { claimed: entry.claimed, hunks: entry.hunks, isFirst: entry.isFirst }}
+            part={whole ? undefined : { claimed: entry.claimed, hunks: entry.hunks, isFirst: entry.isFirst, marked: ctx.findingsByPath.get(file.path) }}
             patch={file.patch}
             patchBase={ctx.patchBase}
             patchBaseSha={ctx.patchBaseSha}
@@ -593,6 +595,7 @@ const GuideReader = ({
     };
 
     const filesByPath = useMemo(() => new Map(listed.map((file) => [file.path, file])), [listed]);
+    const findingsByPath = useMemo(() => new Map(findings.map(({ path }) => [path, findings.filter((finding) => finding.path === path)] as const)), [findings]);
     const firstStepOf = useMemo(() => {
         const first = new Map<string, number>();
 
@@ -621,6 +624,7 @@ const GuideReader = ({
             draftsByKey: draftsByKey as ReadonlyMap<string, DraftCommentEntry[]>,
             fileText,
             filesByPath,
+            findingsByPath,
             firstStepOf,
             headSha,
             hostLabel,
@@ -646,6 +650,7 @@ const GuideReader = ({
         draftsByKey,
         fileText,
         filesByPath,
+        findingsByPath,
         firstStepOf,
         headSha,
         hostLabel,
@@ -718,7 +723,7 @@ const GuideReader = ({
                 </p>
             )}
             <div
-                className="bg-background sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 border-b px-1 py-2 text-sm lg:hidden"
+                className="bg-surface-main border-border/50 sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 border-b px-4 py-2 text-sm md:-mx-6 md:px-6 lg:hidden"
                 data-guide-phone-bar=""
             >
                 <span className="min-w-0 truncate font-medium">{step === undefined ? "" : t`Step ${current + 1}: ${step.title}`}</span>

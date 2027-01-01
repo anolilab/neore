@@ -9,6 +9,8 @@ import cn from "@neore/ui/utils/cn";
 import { CaretDownIcon, CaretRightIcon, ChatCircleTextIcon, InfoIcon, RobotIcon, WarningCircleIcon, WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import type { DismissReason, HostMoves, Row, Severity } from "../lib/findings";
 import { canClose, canDismiss, canReplyTo, topCommentOf } from "../lib/findings";
 import { useKeptText } from "../lib/kept-text";
@@ -81,6 +83,7 @@ export const usePlaceText = () => {
 /** Who wrote it: Neore, or the login, with Bot as a word. */
 export const Who = ({ row }: { row: Row }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
 
     if (row.author.kind === "neore") {
         return <>{t`Neore`}</>;
@@ -88,7 +91,7 @@ export const Who = ({ row }: { row: Row }) => {
 
     return (
         <>
-            {row.author.login}
+            {shownLogin(row.author.login)}
             {row.author.isBot && (
                 <>
                     {" "}

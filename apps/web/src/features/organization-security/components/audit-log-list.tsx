@@ -4,6 +4,8 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 
+import { useStandIn } from "@/features/hiding/lib/hiding";
+
 import type { AuditFilters } from "../hooks/use-audit-log";
 import { useAuditLog } from "../hooks/use-audit-log";
 import type { AuditEntry } from "../lib/describe-audit";
@@ -13,8 +15,10 @@ const AuditRow = ({ entry }: { entry: AuditEntry }) => {
     const { i18n, t } = useLingui();
     const translate = (descriptor: MessageDescriptor) => i18n._(descriptor);
     const detail = auditDetail(entry, translate);
-    const actor = partyName(entry.actor, translate);
-    const subject = entry.subject && partyName(entry.subject, translate);
+    const standIn = useStandIn();
+    const coverEmail = (email: string) => standIn(email, t`Hidden email address`);
+    const actor = partyName(entry.actor, translate, coverEmail);
+    const subject = entry.subject && partyName(entry.subject, translate, coverEmail);
 
     return (
         <li className="flex flex-col gap-0.5 py-2">
@@ -25,7 +29,7 @@ const AuditRow = ({ entry }: { entry: AuditEntry }) => {
             <p className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
                 <span>{t`By ${actor}`}</span>
                 {subject !== undefined && <span>{t`Member: ${subject}`}</span>}
-                {entry.invited !== undefined && <span>{t`Invited: ${entry.invited}`}</span>}
+                {entry.invited !== undefined && <span>{t`Invited: ${coverEmail(entry.invited)}`}</span>}
                 <time dateTime={new Date(entry.at).toISOString()}>{formatDateTime(entry.at, i18n.locale)}</time>
                 {entry.viaSupport === true && <span>{t`Neore support acted for this person`}</span>}
             </p>

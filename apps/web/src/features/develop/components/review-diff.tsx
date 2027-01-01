@@ -202,10 +202,13 @@ export interface ReviewPart {
     hunks: ReadonlySet<number>;
     /** This part draws what hangs off the whole file: the comments on lines the patch does not show, and the ones kept apart. */
     isFirst: boolean;
+    /** Lines a bar marks, as it does those of a comment on several lines: what a finding beside the diff is about. */
+    marked?: ReadonlyArray<{ line: number; side: DiffSide; startLine: number | null }>;
 }
 
 const NONE_HUNKS: ReadonlySet<number> = new Set();
 const NONE_DRAFTS: DraftCommentEntry[] = [];
+const NONE_MARKS: NonNullable<ReviewPart["marked"]> = [];
 const NONE_ROWS: DiffRow[] = [];
 
 interface DiffLineRowProps {
@@ -739,7 +742,18 @@ const ReviewDiff = ({
             lines[index] !== undefined &&
             diffLineTarget(lines[index]) !== null,
     );
-    const discussedRows = useMemo(() => rangePositions(lines, [...threads, ...placedDrafts]), [lines, placedDrafts, threads]);
+    const marks = part?.marked ?? NONE_MARKS;
+    const discussedRows = useMemo(
+        () =>
+            rangePositions(lines, [
+                ...threads,
+                ...placedDrafts,
+                ...marks.map(({ line, side, startLine }) => {
+                    return { line, side, startLine: startLine ?? line };
+                }),
+            ]),
+        [lines, marks, placedDrafts, threads],
+    );
     // Side by side, an unchanged line stands on both sides, and is marked on the one the comment is on.
     const isMarked = (index: number, on: DiffSide | undefined, line: NumberedDiffLine): { chosen: boolean; discussed: boolean } => {
         return {

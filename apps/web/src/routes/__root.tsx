@@ -44,6 +44,7 @@ import ConnectionProvider from "@/features/connection/components/connection-prov
 import OfflineBanner from "@/features/connection/components/offline-banner";
 import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import FeedbackHost from "@/features/feedback/components/feedback-host";
+import HidingGate from "@/features/hiding/components/hiding-gate";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import AccessGate from "@/features/organization-security/components/access-gate";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -526,6 +527,7 @@ const RootComponent = () => {
                                                         )}
                                                         <AppearanceSync />
                                                         <RequestNounSync />
+                                                        <HidingGate />
                                                         <Suspense fallback={null}>
                                                             <PushSubscriptionSync />
                                                         </Suspense>

@@ -103,6 +103,8 @@ vi.mock("../lib/use-review", () => {
     };
 });
 
+const DRAFT = { body: "Mine", id: "draft-1", line: 2, path: "src/a.ts", side: "new", startLine: null };
+
 vi.mock("../lib/use-reviewed-files", () => {
     return {
         fileKeyOf: (file: { path: string }) => file.path,
@@ -110,6 +112,7 @@ vi.mock("../lib/use-reviewed-files", () => {
             return {
                 draft: { data: null },
                 draftCommitId: HEAD,
+                draftGroups: { byFile: new Map([["src/a.ts", [DRAFT]]]), stray: [] },
                 files: { data: {}, failure: undefined, hasNextPage: false, isFetchingNextPage: false },
                 listed: [{ additions: 2, deletions: 1, patch: PATCH, path: "src/a.ts" }],
                 pageOf: new Map(),
@@ -232,7 +235,7 @@ const PATTERN_2 = /3 of 5 files were read, up to commit aaaaaaa\. 2 were not\./u
 const PATTERN_3 = /another commit than the one this was read at/u;
 const PATTERN_4 = /Dismiss…/u;
 const PATTERN_5 = /comes back/u;
-const PATTERN_6 = /Note for the others/u;
+const PATTERN_6 = /Note for yourself/u;
 const PATTERN_7 = /Your reply was posted, but the thread could not be closed\./u;
 
 describe("FindingsTab", () => {
@@ -244,8 +247,12 @@ describe("FindingsTab", () => {
         expect(screen.getByRole("button", { name: PATTERN_1 }).getAttribute("aria-expanded")).toBe("false");
         expect(screen.getByText(PATTERN_2)).toBeTruthy();
 
-        const props = diff.mock.calls[0]?.[0] as { part: { hunks: Set<number>; isFirst: boolean }; patch: string; threads: unknown[] };
+        const props = diff.mock.calls[0]?.[0] as { part: { hunks: Set<number>; isFirst: boolean }; patch: string; threads: unknown[] } & {
+            draftComments: unknown[];
+        };
 
+        // A comment added on this code shows under its line.
+        expect(props.draftComments).toEqual([DRAFT]);
         expect(props.patch).toBe(PATCH);
         expect([...props.part.hunks]).toEqual([5]);
         expect(props.part.isFirst).toBe(false);

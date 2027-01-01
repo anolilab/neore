@@ -47,6 +47,6 @@ promises the agent does not quote guidance in a reply the app saves, and the con
 
 A replayed history may hold the frame as a user message, whole or cut at any point, once or several times in a turn. `FrameFilter`
 (streaming, work bounded by the header, the unsearched text and the frame size) takes a frame out only when its header is exactly what
-`frameContext` writes for a token of the right shape, its guidance does not hold that token and is at most 64 KiB in UTF-8 bytes (the
+`frameContext` writes for a token of the right shape, its guidance does not hold that token and is at most 129 KiB in UTF-8 bytes (what a send carries, 64 KiB, once names are rewritten for Codex; the
 sender's unit), and its closing line follows; otherwise the text stays, and later frames are still looked for. A turn that is only a
 frame gives its slot back and is not counted as dropped.

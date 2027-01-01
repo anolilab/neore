@@ -12,6 +12,7 @@ import { toast } from "sonner";
 
 import { useAuthOrganizationList } from "@/features/auth/hooks/use-auth-session";
 import { errorCode } from "@/features/chat/guest-links/error-code";
+import { PrivateField } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { SnapshotAudience, SnapshotDays } from "./snapshot-review";
@@ -204,7 +205,9 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             </div>
             {created && !isCreatedGone && (
                 <div className="flex gap-2">
-                    <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created.link} />
+                    <PrivateField label={t`Snapshot link`} value={created.link}>
+                        <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created.link} />
+                    </PrivateField>
                     <Button onClick={handleCopyCreated} variant="outline">
                         {t`Copy`}
                     </Button>

@@ -488,9 +488,7 @@ export const BotToolSelectionFields: FC<BotToolSelectionFieldsProps> = ({ catalo
             {value !== null && (
                 <div className="border-border space-y-4 border-l-2 pl-4">
                     {catalog.serversState === "loading" && (
-                        <p className="text-muted-foreground text-xs" role="status">
-                            {t`Loading your servers, connectors and computers…`}
-                        </p>
+                        <p className="text-muted-foreground text-xs">{t`Loading your servers, connectors and computers…`}</p>
                     )}
                     {catalog.serversState === "error" && (
                         <div className="flex flex-wrap items-center gap-2" role="alert">

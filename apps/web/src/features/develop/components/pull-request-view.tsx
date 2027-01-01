@@ -12,6 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/t
 import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import type { KeptText } from "../lib/kept-text";
@@ -76,6 +78,7 @@ const PullRequestView = ({
     tab: DevelopTab | undefined;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const requestNoun = useRequestNoun(host.requestNoun);
     const address = useMemo(() => {
         return { number, repository };
@@ -292,7 +295,7 @@ const PullRequestView = ({
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
-    const reviewers = (detail.reviewers ?? []).join(", ");
+    const reviewers = (detail.reviewers ?? []).map((login) => shownLogin(login)).join(", ");
     const openTab = (target: DevelopTab) => {
         goingTo.current = target;
         onTabChange(target);
@@ -342,29 +345,34 @@ const PullRequestView = ({
                 <h2 className="text-lg font-semibold break-words outline-none" id="develop-pr-title" tabIndex={-1}>
                     {detail.title}
                 </h2>
-                <p className="text-muted-foreground text-sm">
-                    {t`${detail.authorLogin} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}
+                <p className="text-muted-foreground flex flex-wrap gap-x-2 text-sm">
+                    <span>{t`${shownLogin(detail.authorLogin)} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}</span>
+                    <span aria-hidden className="max-sm:hidden">
+                        ·
+                    </span>
+                    <span>
+                        {/* A host that gives no totals leaves only the number of files. */}
+                        {detail.lineCountsUnknown !== true && (
+                            <>
+                                <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
+                                <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
+                            </>
+                        )}
+                        {t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}
+                    </span>
                 </p>
-                <p className="text-sm">
-                    {/* A host that gives no totals leaves only the number of files. */}
-                    {detail.lineCountsUnknown !== true && (
-                        <>
-                            <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
-                            <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
-                        </>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+                    {labels.length > 0 && (
+                        <ul aria-label={t`Labels`} className="flex flex-wrap gap-1">
+                            {labels.map((label) => (
+                                <li key={label}>
+                                    <Badge variant="outline">{label}</Badge>
+                                </li>
+                            ))}
+                        </ul>
                     )}
-                    <span className="text-muted-foreground">{t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}</span>
-                </p>
-                {labels.length > 0 && (
-                    <ul aria-label={t`Labels`} className="flex flex-wrap gap-1">
-                        {labels.map((label) => (
-                            <li key={label}>
-                                <Badge variant="outline">{label}</Badge>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {reviewers !== "" && <p className="text-muted-foreground text-sm">{t`Reviewers: ${reviewers}`}</p>}
+                    {reviewers !== "" && <p className="text-muted-foreground text-sm">{t`Reviewers: ${reviewers}`}</p>}
+                </div>
             </header>
             {(pull.isError || refreshRefused) && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -421,6 +429,7 @@ const PullRequestView = ({
                             setEditWanted(Date.now());
                         },
                     })}
+                isCompact={current !== "description"}
                 onOpenTab={(target) => (tabs.includes(target) ? () => openTab(target) : undefined)}
                 pullUrl={detail.url}
                 requestNoun={requestNoun}
@@ -444,7 +453,7 @@ const PullRequestView = ({
                             ref={views}
                             value={current}
                         >
-                            <TabsList aria-label={t`${requestNoun} views`}>
+                            <TabsList aria-label={t`${requestNoun} views`} className="max-w-full justify-start overflow-x-auto">
                                 {tabs.map((candidate) => (
                                     <TabsTrigger key={candidate} value={candidate}>
                                         {candidate === "findings" ? <FindingsLabel address={address} capabilities={host.capabilities} /> : tabLabels[candidate]}

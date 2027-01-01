@@ -81,7 +81,7 @@ export const Dismissing: Story = {
         await expect(canvas.queryByText(/comes back/u)).toBeNull();
 
         // Typing in the note triggers nothing: no key of the tab acts on it.
-        const note = canvas.getByRole("textbox", { name: /Note for the others/u });
+        const note = canvas.getByRole("textbox", { name: /Note for yourself/u });
 
         await userEvent.type(note, "fdrjk");
         await expect(note).toHaveValue("fdrjk");

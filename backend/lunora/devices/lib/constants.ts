@@ -303,6 +303,12 @@ export const MIN_KEY_START_PROTOCOL = 22;
  */
 export const MIN_UNATTENDED_PROTOCOL = 24;
 
+/**
+ * The first protocol whose desktop has a switch of its own for runs that bring what others wrote (the manifest's `othersSwitchId`), and lets no rule answer in one. An older
+ * build would. Unreported is NOT capable.
+ */
+export const MIN_WEBHOOK_RUN_PROTOCOL = 25;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 
