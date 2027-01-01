@@ -585,6 +585,30 @@ describe("the coding-agent composer", () => {
         expect(sendCalls()).toEqual([]);
     });
 
+    it("puts lines a person asks about beside what is typed, ready for the question", async () => {
+        const user = userEvent.setup();
+        const lines = "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+one\n```";
+
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "Why");
+        act(() => prefillComposer("thread-1", lines, "src/a.ts:1"));
+        expect(await screen.findByRole("button", { name: "Remove src/a.ts:1" })).toBeTruthy();
+        expect(box.value).toBe("Why");
+        expect(sendCalls()).toEqual([]);
+
+        await user.keyboard(" this?");
+        expect(box.value).toBe("Why this?");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(sendCalls()[0]?.[1]).toMatchObject({ text: `${lines}\n\nWhy this?` });
+        // The lines are the agent's: nothing says that the person wrote them.
+        expect(sendCalls()[0]?.[1]).not.toHaveProperty("typed");
+        expect(sendCalls()[0]?.[1]).not.toHaveProperty("own");
+    });
+
     describe("saying that the person typed the message", () => {
         const LABEL = "Message to the coding agent";
         const sendNow = async (user: ReturnType<typeof userEvent.setup>): Promise<unknown> => {

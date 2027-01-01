@@ -1,6 +1,7 @@
 import { api } from "@neore/backend/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps, CSSProperties, FC } from "react";
+import { useRef, useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
@@ -12,6 +13,7 @@ import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
     ADDS_TESTS,
+    agentReply,
     CHANGED_WORDS,
     HANDLES_REFUNDS,
     LARGE_CHANGE,
@@ -31,6 +33,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers } from "@/storybook/lunora";
 import { exitAnimationEnded, transitionsEnded } from "@/storybook/play";
 
+import { useComposerPrefill } from "./composer-prefill";
 import ReviewFollowUp from "./review-follow-up";
 
 type FollowUpProps = ComponentProps<typeof ReviewFollowUp>;
@@ -68,6 +71,49 @@ const inChat: Decorator<FollowUpProps> = (Story, { args, parameters }) => {
         </ChatThreadContext>
     );
 };
+
+/** One change of 80 lines. */
+const LONG_TABLE = agentReply(
+    "Every region has its own rate now.",
+    1,
+    [
+        "--- /dev/null",
+        "+++ b/src/billing/regions.ts",
+        "@@ -0,0 +1,80 @@",
+        ...Array.from({ length: 80 }, (_, row) => `+rates.set("region-${String(row)}", 0.19);`),
+        "",
+    ].join("\n"),
+);
+
+/** Stands for the message box of the chat: takes the lines a person asks about, as the coding agent's box does. */
+const MessageBox: FC = () => {
+    const [chips, setChips] = useState<{ label: string; text: string }[]>([]);
+    const box = useRef<HTMLTextAreaElement>(null);
+
+    useComposerPrefill(THREAD_IDS.main, (text, label = "") => {
+        setChips((current) => [...current, { label, text }]);
+        box.current?.focus();
+    });
+
+    return (
+        <div className="mt-4 space-y-2 rounded-xl border p-3 text-sm">
+            {chips.map(({ label, text }) => (
+                <div key={label}>
+                    <p className="font-medium">{label}</p>
+                    <pre className="text-xs whitespace-pre-wrap">{text}</pre>
+                </div>
+            ))}
+            <textarea aria-label="Message to the coding agent" className="w-full" defaultValue="Before you go on:" ref={box} />
+        </div>
+    );
+};
+
+const withMessageBox: Decorator<FollowUpProps> = (Story) => (
+    <>
+        <Story />
+        <MessageBox />
+    </>
+);
 
 const handlers = (activeStream: { streamId: typeof STREAM_ID } | null = null) => {
     return {
@@ -476,6 +522,44 @@ export const DialogLargeDiff: Story = {
             await expect(last?.checkVisibility({ contentVisibilityAuto: true })).toBe(true);
         });
         await expect(lines.scrollWidth).toBe(width);
+    },
+};
+
+/** Selected lines go beside what is typed in the message box: the dialog closes, and the box has the focus. */
+export const DialogAskAboutLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(dialog.getByRole("button", { name: "Ask about lines 39" }));
+        await expect(await screen.findByText("src/billing/invoice.ts:39")).toBeVisible();
+
+        const box = screen.getByRole("textbox", { name: "Message to the coding agent" });
+
+        await expect(screen.queryByRole("dialog")).toBeNull();
+        await expect(box).toHaveFocus();
+        await expect(box).toHaveValue("Before you go on:");
+    },
+};
+
+/** More lines than one question takes are refused whole, and the button says so before it is pressed. */
+export const DialogAskTooManyLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [LONG_TABLE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 1, added:/u }));
+        await expect(dialog.getByRole("button", { name: "Ask about lines 1" })).toHaveAttribute("aria-disabled", "false");
+        await userEvent.keyboard("{Shift>}{End}{/Shift}");
+
+        const ask = dialog.getByRole("button", { name: "Ask about lines 1-80" });
+
+        await expect(ask).toHaveAttribute("aria-disabled", "true");
+        await expect(ask).toHaveAccessibleDescription("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
+        ask.scrollIntoView({ block: "end" });
     },
 };
 
