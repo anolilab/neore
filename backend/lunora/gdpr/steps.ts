@@ -193,7 +193,7 @@ const roleOf = (message: unknown): string | undefined => {
  * `_creationTime`.
  *
  * `Pick`ed to the non-id fields, with `_id` as a plain `string`: these rows
- * arrive over `runQuery` from `listMessagesByThreadId`, whose output validator
+ * arrive over `runQuery` from `listMessagesByThreadIdAdmitted`, whose output validator
  * declares ids as `v.string()`, so no branded `Id<…>` survives the wire. Picking
  * only what the projection reads keeps the field TYPES tied to the schema
  * without inheriting the brands the wire has already erased.

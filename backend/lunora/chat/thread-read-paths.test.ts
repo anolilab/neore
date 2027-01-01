@@ -8,7 +8,6 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { checkThreadAccessBatchHandler, getThreadWithAccess } from "../agent/threads";
-import { listMessagesByThreadId } from "../agent/messages";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import schema from "../schema";
 import { getAttachmentsForChat } from "../vault/functions";
@@ -163,13 +162,13 @@ describe("former public fast paths", () => {
         });
     });
 
-    it("listMessagesByThreadId gives a stranger an empty page and the grantee the rows", async () => {
+    it("getThreadUIMessages gives the grantee the rows", async () => {
         await withHarness(async (harness, threadId) => {
-            const args = { order: "asc", threadId } as never;
-            const stranger: any = await as(harness, STRANGER).query(listMessagesByThreadId as never, args);
-            const grantee: any = await as(harness, GRANTEE).query(listMessagesByThreadId as never, args);
+            const grantee: any = await as(harness, GRANTEE).query(
+                getThreadUIMessages as never,
+                { paginationOpts: { cursor: null, numItems: 10 }, threadId } as never,
+            );
 
-            expect(stranger.page).toEqual([]);
             expect(grantee.page).toHaveLength(1);
         });
     });

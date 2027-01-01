@@ -339,11 +339,13 @@ describe("shared access still works", () => {
             await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "read", threadId, userId: GRANTEE });
         });
 
-        const args = { order: "asc", paginationOpts: { cursor: null, numItems: 10 }, threadId };
-        const granted = (await as(GRANTEE).query(procedureAt("agent_messages", "listMessagesByThreadId"), args as never)) as { page: unknown[] };
+        const args = { paginationOpts: { cursor: null, numItems: 10 }, threadId };
+        const granted = (await as(GRANTEE).query(procedureAt("chat_functions", "getThreadUIMessages"), args as never)) as { page: unknown[] };
 
         expect(granted.page).toHaveLength(1);
-        expect(((await as(STRANGER).query(procedureAt("agent_messages", "listMessagesByThreadId"), args as never)) as { page: unknown[] }).page).toEqual([]);
+        await expect(as(STRANGER).query(procedureAt("chat_functions", "getThreadUIMessages"), args as never)).rejects.toMatchObject({
+            message: "Access denied to this thread",
+        });
 
         // The grant admitted THIS thread only: the grantee's forgetful reads of it
         // now pass, a second private thread of the owner's stays hidden.
@@ -453,13 +455,9 @@ describe("shared access still works", () => {
             await context.db.insert("threadAccess", { expiresAt: 1, grantedAt: 0, grantedBy: OWNER, permission: "read", threadId, userId: GRANTEE });
         });
 
-        const expired = (await as(GRANTEE).query(procedureAt("agent_messages", "listMessagesByThreadId"), {
-            order: "asc",
-            paginationOpts: { cursor: null, numItems: 10 },
-            threadId,
-        } as never)) as { page: unknown[] };
-
-        expect(expired.page).toEqual([]);
+        await expect(
+            as(GRANTEE).query(procedureAt("chat_functions", "getThreadUIMessages"), { paginationOpts: { cursor: null, numItems: 10 }, threadId } as never),
+        ).rejects.toMatchObject({ message: "Access denied to this thread" });
         expect(await as(GRANTEE).query(leakyGet as never, { id: threadId, table: "threads" } as never)).toBeNull();
     });
 

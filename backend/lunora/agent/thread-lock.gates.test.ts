@@ -22,7 +22,6 @@ import {
     cloneMessageBatch,
     getMessageSearchFields,
     getMessagesByIds,
-    listMessagesByThreadId,
     listMessagesByThreadIdHandler,
     textSearch,
     typedTextSearch,
@@ -268,25 +267,6 @@ describe("search", () => {
 });
 
 describe("message reads", () => {
-    it("listMessagesByThreadId refuses the owner without a proof and admits her with one", async () => {
-        await expect(as(OWNER).query(listMessagesByThreadId as never, { order: "asc", threadId: lockedId } as never)).rejects.toMatchObject({
-            data: { code: THREAD_LOCKED_CODE },
-        });
-
-        const opened: any = await as(OWNER).query(
-            listMessagesByThreadId as never,
-            { order: "asc", threadId: lockedId, unlockProof: await proofFor() } as never,
-        );
-
-        expect(opened.page).toHaveLength(1);
-    });
-
-    it("a stranger gets an empty page for a locked chat, with or without a proof", async () => {
-        const page: any = await as(STRANGER).query(listMessagesByThreadId as never, { order: "asc", threadId: lockedId } as never);
-
-        expect(page.page).toEqual([]);
-    });
-
     it("listMessagesByThreadIdHandler (every system reader) skips a locked chat without its proof", async () => {
         const skipped = await run(async (ctx) => await listMessagesByThreadIdHandler(ctx, { order: "asc", threadId: lockedId as never }));
         const read = await run(
