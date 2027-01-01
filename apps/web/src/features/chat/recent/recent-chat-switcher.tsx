@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { isTabShortcutBlocked } from "@/features/chat/split/tab-shortcuts";
 import { useOpenChatInMainView } from "@/features/chat/split/use-open-chat";
 import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
@@ -235,7 +236,7 @@ const RecentChatSwitcher: FC = () => {
             return t`Chat`;
         }
 
-        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled chat`;
+        return chat.isLocked ? t`Locked chat` : shownChatTitle(chat.title, t`New chat`) || t`Untitled chat`;
     };
     const chosen = switcher?.chats[switcher.index];
     const position = (switcher?.index ?? 0) + 1;

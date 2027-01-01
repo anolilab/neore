@@ -19,6 +19,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import { MAX_BACKUP_MODELS, storedBackupModels } from "@neore/backend/chat/backup-models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -36,6 +37,7 @@ import { useGatewayModels, useGatewayModelsLoaded, useGatewayModelsSettled, useR
 import { useFilteredModels } from "@/hooks/use-model-filter-rules";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import BackgroundModelSetting from "./background-model-setting";
 import ModelSelect from "./model-select";
@@ -293,6 +295,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </span>
                                     <Button
                                         aria-label={t`Move ${name} up`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked || index === 0}
                                         onClick={() =>
                                             // At the top, "up" is disabled: focus moves to "down". A refused move puts the entry back, and "up" with it.
@@ -306,6 +309,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </Button>
                                     <Button
                                         aria-label={t`Move ${name} down`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked || index === chosen.length - 1}
                                         onClick={() =>
                                             save(
@@ -322,6 +326,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </Button>
                                     <Button
                                         aria-label={t`Remove ${name}`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked}
                                         onClick={() => {
                                             const next = chosen[index + 1] ?? chosen[index - 1];
@@ -343,13 +348,12 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                         })}
                     </ol>
                 )}
-                {saveError !== null && (
-                    <p className="text-muted-foreground text-xs" role="status">
-                        {saveError === "conflict"
+                <StatusMessage className="text-muted-foreground text-xs">
+                    {saveError !== null &&
+                        (saveError === "conflict"
                             ? t`Your backup models were changed in another tab. The saved list is shown again.`
-                            : t`Failed to update backup models`}
-                    </p>
-                )}
+                            : t`Failed to update backup models`)}
+                </StatusMessage>
                 {readFailed && (
                     <div className="flex flex-wrap items-center gap-2" ref={addRow} role="alert">
                         {/* A full list offers no add, but its entries still need the catalog for their names and availability. */}

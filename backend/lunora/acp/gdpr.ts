@@ -263,7 +263,8 @@ export const collectAcpSessionsForExport = internalQuery
                 after === undefined || afterAt === undefined ? fetched.page : fetched.page.filter((row) => isAfterKey(row, afterAt, after))
             ).toSorted(compareSessionKeys);
 
-            const { now } = ctx;
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+            const now = Date.now();
 
             // Labels and times only: no device id, no path ever reaches the backend.
             const checkpointsOf = new Map<string, Infer<typeof vExportCheckpoint>[]>();

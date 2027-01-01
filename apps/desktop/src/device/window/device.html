@@ -79,7 +79,7 @@
                 </details>
                 <p id="prompt-expiry" class="muted" role="status" aria-live="polite"></p>
                 <div class="actions">
-                    <button type="button" id="deny">Deny</button>
+                    <button type="button" id="deny">Decline</button>
                     <button type="button" id="always" hidden>Always allow this tool</button>
                     <button type="button" id="prompt-touch-id" hidden>Use Touch ID</button>
                     <button type="button" id="once" class="primary"></button>
@@ -188,6 +188,28 @@
                             <h3 id="acp-sessions-heading">Sessions</h3>
                             <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
                         </div>
+                        <div class="block" data-also="Keep working with the lid closed">
+                            <div class="switch">
+                                <label for="lid-awake">Keep working with the lid closed</label
+                                ><input type="checkbox" role="switch" id="lid-awake" aria-describedby="lid-awake-note lid-awake-help" disabled />
+                            </div>
+                            <p id="lid-awake-note" class="muted">
+                                While a run is in progress and the laptop is on mains power, it stays on when you close the lid, so do not put it in a bag.
+                            </p>
+                            <p id="lid-awake-state" class="muted" role="status"></p>
+                            <details>
+                                <summary>When it ends, and what each system does</summary>
+                                <p id="lid-awake-help" class="muted">
+                                    Off by default. The switch turns itself off after 4 hours and when you quit Neore. Unplugging the laptop lets it sleep again, and so
+                                    does the end of the run, half a minute later. The screen may not lock when you close the lid, so lock it yourself if others can reach the laptop.
+                                </p>
+                                <p class="muted">
+                                    On Linux, Neore holds the lid lock of the system's login service and changes no setting. A desktop that decides itself what the
+                                    lid does is not supported. macOS and Windows are not supported yet.
+                                </p>
+                            </details>
+                            <p id="lid-awake-error" class="error" role="alert"></p>
+                        </div>
                         <div class="block" data-also="Unattended runs">
                             <h3 id="acp-heading">Agents</h3>
                             <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
@@ -212,6 +234,16 @@
                                     </p>
                                     <!-- Why something waits whatever is ticked, in the core's own words, for the agents that may be started. -->
                                     <ul id="acp-unattended-why" class="muted" aria-label="Why some things always wait for you" hidden></ul>
+                                </details>
+                                <details>
+                                    <summary>What “Also by webhooks, with text others wrote” allows</summary>
+                                    <p id="acp-others-help" class="muted">
+                                        Off by default, and only beside the switch above it. When on, a webhook trigger of yours that names that agent and folder
+                                        can start it too, at most 8 of the 24 times and one at once. Whoever can send to that webhook writes part of what the
+                                        agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: all it asks waits for
+                                        you in this window. But what the agent's own settings allow still happens unasked: its “allow” rules, its hooks, and a
+                                        mode that skips its questions. Neore cannot see those.
+                                    </p>
                                 </details>
                             </div>
                             <button type="button" id="open-agents" class="at-home-only">Add or set up coding agents</button>

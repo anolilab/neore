@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "询问第 {lines} 行"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -139,6 +143,18 @@ msgstr "“{truncatedName}”及另外 {moreCount} 个被拒绝"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "“{truncatedName}”已被拒绝"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "“<0>{chat}</0>”修改了此文件夹中的相同文件。请检查是否有工作被覆盖。"
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote”已关闭。请在那台电脑的 Neore 窗口的 Coding agents → Agents 中打开它，位于“May be started without me”下方。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote”已打开"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
@@ -387,8 +403,8 @@ msgstr "{0, plural, other {# 条评论}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {# 天}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, other {# 个差异被截断:其末尾未被搜索。}}"
 
@@ -403,7 +419,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, other {# 个文件已更改}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, other {# 个文件没有可搜索的差异。}}"
 
@@ -412,9 +428,11 @@ msgstr "{0, plural, other {# 个文件没有可搜索的差异。}}"
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, other {本次有 # 个文件未读取}}：请重新导入以添加其余文件。"
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 个文件}}"
@@ -448,7 +466,7 @@ msgstr "{0, plural, other {# 行}}"
 #~ msgstr "{0, plural, other {# 个匹配}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, other {# 个文件}}中有 {0, plural, other {# 处匹配}}"
 
@@ -841,7 +859,7 @@ msgstr "{0}（{1} 个评分）"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "每百万 token：输入 {0}，输出 {1}"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr "{0} 已不在 {organizationName} 的公司目录中，因此无法在此使用。如果认为有误，请咨询公司管理员；如需获取或删除你的个人数据，请联系我们的支持团队。"
@@ -909,7 +927,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "这台电脑上还有 {0} 个技能未列出。"
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "{0} 条新通知"
 
@@ -1113,7 +1131,7 @@ msgstr "{0} 条未读"
 msgid "{0} uses"
 msgstr "{0} 次使用"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1151,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}，{1} 位参与者。其参与者将作为技能一并包含。"
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}，身份为 {1}"
@@ -2003,6 +2021,18 @@ msgstr "{label} 接受了令牌，但拒绝此账户或此地址。请咨询其�
 msgid "{label}, {count}"
 msgstr "{label}，{count}"
 
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden"
+msgstr "{label}，已隐藏"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it for a moment"
+msgstr "{label}，已隐藏。暂时显示"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it to read or edit it"
+msgstr "{label}，已隐藏。显示以查看或编辑"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "{LAST_SECONDS} seconds left"
 msgstr "还剩 {LAST_SECONDS} 秒"
@@ -2109,7 +2139,7 @@ msgstr "{months} 个月前"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, other {还有 # 条未解决的评论}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, other {还有 # 个文件。请输入更多路径。}}"
 
@@ -2316,7 +2346,7 @@ msgstr "{namesText}，另有 {more} 项"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 个节点}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "第 {number} 处，{count}"
 
@@ -2336,7 +2366,7 @@ msgstr "{open, plural, other {至少 # 个未解决的讨论。}}"
 msgid "{openCount} open comments"
 msgstr "{openCount} 条未解决的评论"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "{organizationName} 只允许从其自有网络访问，而你当前位于 {0}。请连接到该网络（例如通过公司 VPN），然后重试。"
@@ -2353,17 +2383,17 @@ msgstr "{organizationName} 要求成员定期重新登录，你上次登录距�
 msgid "{organizationName} has closed this account"
 msgstr "{organizationName} 已关闭此账号"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
 msgstr "{organizationName} 要求使用其单点登录。请通过它登录，以 {0} 身份继续。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
 msgstr "{organizationName} 要求所有成员使用双重验证登录。请为 {0} 添加身份验证器应用以继续。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 msgstr "{organizationName} 要求双重验证登录。请输入验证码，以 {0} 身份继续。"
@@ -2377,15 +2407,16 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}，第 {0} 行"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}，旧文件，第 {0} 行"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -2470,6 +2501,10 @@ msgstr "{refusedLabel} 的格式不符合此请求的要求，因此未保存任
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 个名称以 id: 开头（id: 按 ID 指代文件），现已改为以 id- 开头}}。"
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, other {# 条回复的差异不可用，因此未被搜索。}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -3348,6 +3383,10 @@ msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程�
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "会报告其套餐的编程智能体(例如 Claude Code 或 Codex)将在下一次回复后显示在此处。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "编程代理会在你自己的电脑上处理每次投递，你不在时也一样。结果由你自己查看。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
@@ -5905,6 +5944,7 @@ msgstr "智能体"
 msgid "An agent (skill)"
 msgstr "智能体（技能）"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "我电脑上的智能体"
@@ -6072,6 +6112,10 @@ msgstr "分析"
 #: src/routes/admin/gateway.tsx
 msgid "Analytics"
 msgstr "分析"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "另外 {more} 个"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
@@ -6371,6 +6415,10 @@ msgstr "API"
 msgid "API format"
 msgstr "API 格式"
 
+#: src/features/auth/components/settings/api-key/api-key-cell.tsx
+#: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -7024,6 +7072,10 @@ msgstr "要求所有人使用第二重验证"
 msgid "ask first"
 msgstr "先询问"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "请求更改"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "在脚本中提问"
@@ -7118,8 +7170,8 @@ msgstr "断言使用者服务 (ACS) 地址"
 msgid "Assigned to"
 msgstr "分配给"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"
@@ -7191,7 +7243,7 @@ msgstr "按此速度用完：{at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "按此速度可用到重置"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "正在 {deviceName} 上工作"
 
@@ -7688,6 +7740,7 @@ msgid "Backup code is required"
 msgstr "请输入备用码"
 
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Backup codes"
 msgstr "备用码"
 
@@ -8215,6 +8268,7 @@ msgstr "头脑风暴"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -8800,6 +8854,7 @@ msgstr "加拿大"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -9402,6 +9457,8 @@ msgid "Chat deleted."
 msgstr "聊天已删除。"
 
 #: src/features/chat/assistant.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat details"
 msgstr "聊天详情"
 
@@ -9436,6 +9493,11 @@ msgstr "已复制聊天链接"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Chat list"
 msgstr "聊天列表"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "聊天列表或管理菜单"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9554,6 +9616,15 @@ msgstr "已取消暂时搁置聊天"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "聊天变量"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "聊天宽度"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "聊天宽度已更新"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -9706,6 +9777,10 @@ msgstr "再次检查"
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "最后一次文件更改后的检查未通过："
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "先查看"
@@ -9721,6 +9796,14 @@ msgstr "检查过时的软件包"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "立即检查"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "最后一次文件更改后的检查已通过："
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "最后一次文件更改后的检查结果未知："
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10136,8 +10219,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们只能更改一件事：对链接到其聊天的{requestNouns}之一启动监视。每次都会询问你，有变化时监视通知的是你，而不是它们。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们还可以以你的身份更改链接到其聊天的{requestNouns}：回复评论、解决讨论串、重新运行检查、编辑标题和描述，以及启动在有变化时通知你的监视。每次都会询问你，除非你已将该工具设为“自动”，并且它们正在处理的消息是你自己写的。启动监视始终会询问，而且它们永远不能合并。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10428,6 +10511,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10489,7 +10573,7 @@ msgstr "关闭提示词优化"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "关闭搜索"
 
@@ -10572,10 +10656,12 @@ msgstr "云服务提供商账户"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -10615,6 +10701,11 @@ msgstr "代码高亮主题已更新"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Code is required"
 msgstr "代码为必填项"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Code key"
+msgstr "代码密钥"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Code mode is not available for your account yet."
@@ -10870,6 +10961,10 @@ msgstr "着色"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "日期着色依据"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "栏"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -12792,12 +12887,20 @@ msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "无法自动复制。请复制下方的快照链接。"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Invite link: {inviteLink}"
-msgstr "无法自动复制。邀请链接：{inviteLink}"
+#~ msgid "Could not copy automatically. Invite link: {inviteLink}"
+#~ msgstr "无法自动复制。邀请链接：{inviteLink}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Public link: {publicLink}"
-msgstr "无法自动复制。公开链接：{publicLink}"
+msgid "Could not copy automatically. Invite link: <0>{inviteLink}</0>"
+msgstr "无法自动复制。邀请链接：<0>{inviteLink}</0>"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#~ msgid "Could not copy automatically. Public link: {publicLink}"
+#~ msgstr "无法自动复制。公开链接：{publicLink}"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Could not copy automatically. Public link: <0>{publicLink}</0>"
+msgstr "无法自动复制。公开链接：<0>{publicLink}</0>"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "Could not copy the file."
@@ -13544,6 +13647,10 @@ msgstr "国家/地区"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Counts from the day a chat was archived, or from its last activity after that."
 msgstr "从聊天归档之日或之后的最后一次活动开始计算。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Cover private details on this screen. The key only turns hiding on. Not bound by default."
+msgstr "遮盖此屏幕上的私人信息。该按键只会开启隐藏。默认未绑定。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -15349,6 +15456,7 @@ msgid "Deselect image"
 msgstr "取消选择图片"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -16372,6 +16480,10 @@ msgstr "每个代码只能使用一次。请妥善保管，像对待密码一样
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "每个连接都有自己的 Webhook 地址，应用会将新消息发送到该地址。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "每次投递都会在项目的独立副本（git worktree）中开始一个新聊天，一次只处理一个，24 小时内最多 {MAX_OTHERS_RUNS_A_DAY} 个。电脑关闭或忙碌时，投递会等待 {RUN_WAIT_MINUTES} 分钟，然后被跳过。"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "每个 Discord 频道会在 Neore Chat 中创建一个单独的聊天。AI 会在频道中自动回复。"
@@ -16904,8 +17016,18 @@ msgstr "电子邮件"
 msgid "Email"
 msgstr "邮箱"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/audit-log-card.tsx
+#: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
+#: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 msgid "Email address"
 msgstr "邮箱地址"
 
@@ -18602,6 +18724,10 @@ msgstr "取消任务失败"
 msgid "Failed to change tag color"
 msgstr "更改标签颜色失败"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Failed to change the schedule"
+msgstr "无法更改计划"
+
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Failed to change what coding agents can use"
 msgstr "无法更改编程代理可以使用的内容"
@@ -19856,6 +19982,10 @@ msgstr "文件上传"
 msgid "File upload rejected."
 msgstr "文件上传被拒绝。"
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "未命名的文件"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "文件事件钩子在工作树中保持关闭，直到你在电脑上的桌面应用中批准它们。"
@@ -19868,9 +19998,9 @@ msgstr "未归入任何项目：你已无法向该任务的项目添加对话"
 msgid "Filename cannot be empty"
 msgstr "文件名不能为空"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "文件"
@@ -20092,7 +20222,7 @@ msgstr "金融数据与银行连接 API"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "按标题、项目、文件夹或电脑查找聊天，并将其恢复到聊天列表。"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "查找文件"
 
@@ -20152,6 +20282,7 @@ msgstr "完成审查"
 msgid "Finish setting up \"{0}\""
 msgstr "完成“{0}”的设置"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "已结束"
@@ -20432,6 +20563,10 @@ msgstr "页脚"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For {name}"
 msgstr "对象：{name}"
+
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "For a call or a recording: covers your name, email addresses, billing details, keys, codes and share links on this screen. Press a cover to see one for a moment. What you save, send and copy stays the same. It does not cover what is written in chats, pictures or previews. On this device only."
+msgstr "用于通话或录屏：遮盖此屏幕上的姓名、电子邮件地址、账单信息、密钥、代码和分享链接。点按遮盖处可暂时查看。你保存、发送和复制的内容不变。不会遮盖聊天文字、图片或预览。仅限此设备。"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
@@ -21455,6 +21590,12 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "前往下一个待你处理的聊天"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "跳转到下一条提示"
@@ -22042,7 +22183,7 @@ msgstr "拥有一台电脑。会在机器人执行第一条命令时启动。"
 msgid "Has a home project"
 msgstr "有主项目"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "它有问题要问你。请在 {until} 前在它的聊天中或 {deviceName} 上的 Neore 窗口中回答"
 
@@ -22132,6 +22273,26 @@ msgstr "以下是：规划、预算和后续步骤。"
 msgid "Hidden characters were removed from your message."
 msgstr "已从你的消息中移除隐藏字符。"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/team/add-team-member-dialog.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/projects/components/team-note-sharing.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/routes/auth/extension.tsx
+msgid "Hidden email address"
+msgstr "已隐藏的电子邮件地址"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
@@ -22147,9 +22308,17 @@ msgstr "对 git 隐藏"
 msgid "Hidden in the model picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "已隐藏的 IP 地址"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
 msgstr "隐藏的实验室"
+
+#: src/features/hiding/components/cover.tsx
+msgid "Hidden: {label}. Show"
+msgstr "已隐藏：{label}。显示"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22203,6 +22372,16 @@ msgstr "隐藏密码"
 msgid "Hide personal information"
 msgstr "隐藏个人信息"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Hide private details"
+msgstr "隐藏私人信息"
+
+#: src/components/command-palette.tsx
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "Hide private details while sharing"
+msgstr "共享屏幕时隐藏私人信息"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Hide raw"
 msgstr "隐藏原始内容"
@@ -22234,9 +22413,21 @@ msgstr "隐藏已查看的文件"
 msgid "Hide whitespace changes"
 msgstr "隐藏空白更改"
 
+#: src/features/hiding/components/cover.tsx
+msgid "Hide: {label}"
+msgstr "隐藏：{label}"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "在界面中隐藏你的姓名和邮箱。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is already on. Turn it off at the bottom of the window."
+msgstr "隐藏已开启。可在窗口底部关闭。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is on"
+msgstr "隐藏已开启"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/chat/thread/widgets/stock-widget.tsx
@@ -22603,6 +22794,10 @@ msgstr "如何切换"
 msgid "How triggers work"
 msgstr "触发器的工作原理"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "大屏幕上消息和输入框的宽度。小屏幕始终占满。"
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -22873,13 +23068,14 @@ msgid "image generation"
 msgstr "图像生成"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
+#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image generation"
 msgstr "图像生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Image Generation"
-msgstr "图像生成"
+#~ msgid "Image Generation"
+#~ msgstr "图像生成"
 
 #: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
@@ -23944,6 +24140,7 @@ msgstr "邀请已创建"
 msgid "Invite for the summer party"
 msgstr "夏日聚会的邀请函"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite link"
 msgstr "邀请链接"
@@ -23984,7 +24181,7 @@ msgstr "由 {0} 邀请"
 msgid "Invited to join"
 msgstr "受邀加入"
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "已邀请：{0}"
@@ -24008,6 +24205,10 @@ msgstr "调用技能"
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "iOS and Android, still early"
 msgstr "iOS 和 Android，仍处于早期阶段"
+
+#: src/features/admin/components/user-sessions-dialog.tsx
+msgid "IP address"
+msgstr "IP 地址"
 
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
@@ -24410,6 +24611,10 @@ msgstr "无法使用其字段：{problem}"
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its folder was not removed."
 msgstr "其文件夹未被删除。"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "独立的文件夹副本"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -25115,6 +25320,10 @@ msgstr "最新"
 msgid "Latest and most capable from Kling"
 msgstr "Kling 最新、最强大的模型"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "最新更改"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "能力更强的最新一代 Codex"
@@ -25391,6 +25600,10 @@ msgstr "左"
 msgid "Left empty, it is today."
 msgstr "留空表示今天。"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "你的智能体套餐剩余额度"
+
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
 msgstr "已离开组织"
@@ -25483,8 +25696,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "允许编程代理读取我的聊天和{requestNouns}"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "允许编程代理读取我的聊天并处理{requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
@@ -25670,6 +25883,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "行长"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -26467,6 +26684,7 @@ msgid "Locked"
 msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -26659,6 +26877,10 @@ msgstr "看看{requestNoun} {address} 的审查还要求什么：请求更改的
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
 msgstr "查找技能"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "调查报告的错误，修复它，并添加一个测试。"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
@@ -27132,7 +27354,7 @@ msgstr "马拉地语"
 msgid "Marathi (India)"
 msgstr "马拉地语（印度）"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "全部标为已读"
 
@@ -27226,7 +27448,7 @@ msgstr "蒙版 URL（可选）"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Alibaba 的超大 235B MoE 模型"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "区分大小写"
 
@@ -28550,10 +28772,14 @@ msgstr "多"
 msgid "More about you"
 msgstr "关于你的更多信息"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
+#: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
 msgstr "更多操作"
 
@@ -28575,7 +28801,7 @@ msgstr "还有更多已归档聊天。"
 msgid "More creative variation"
 msgstr "更多创意变化"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "仍在加载更多文件。"
 
@@ -28774,6 +29000,10 @@ msgstr "移到最后一列（同一行）"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "移到最后一行（同一列）"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "移到消息框"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -28976,6 +29206,7 @@ msgstr "名称"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -29512,13 +29743,25 @@ msgstr "新建用例"
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/search/recent-chats.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/work-on-issue.tsx
+#: src/features/diagnostics/components/chat-name.tsx
+#: src/features/home/components/home-page.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
+#: src/features/settings/components/chat/thread-select.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "New chat"
@@ -29783,9 +30026,9 @@ msgstr "菜单中的下一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "下一个匹配项"
 
@@ -29820,6 +30063,7 @@ msgid "Next run: {moment}"
 msgstr "下次运行：{moment}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Next run: {next}"
 msgstr "下次运行：{next}"
 
@@ -30047,6 +30291,10 @@ msgstr "还没有聊天处理过此 Issue。"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "目前没有待你处理的聊天。"
+
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
 msgstr "没有对话的占用高到足以成为原因。"
@@ -30087,6 +30335,10 @@ msgstr "还没有对话，在上方开始一个吧。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "最新提交尚未开始任何检查，因此可能没有需要等待的检查。"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "最后一次文件更改后未发现任何检查。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -30269,7 +30521,7 @@ msgstr "未找到字段。"
 msgid "No file matches"
 msgstr "没有匹配的文件"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "此更改中没有路径包含该内容的文件。"
 
@@ -31517,8 +31769,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "通知工作流、渠道和收件人偏好"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "通知"
 
@@ -31530,7 +31785,7 @@ msgstr "你的浏览器已阻止此网站的通知。"
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "你的浏览器已阻止此网站的通知。请在网站设置中允许通知以开启此功能。"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "通知，{badge} 条未读"
 
@@ -31671,6 +31926,10 @@ msgstr "默认关闭。当聊天上下文达到模型窗口的这一比例时，
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "默认关闭。长聊天闲置时，会将较早的消息浓缩为笔记，让助手始终记得。会消耗少量积分。关闭后会删除已生成的摘要。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "已对 Webhook 关闭。正在进行的运行会继续，直到你在其聊天中停止它。"
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
@@ -32326,6 +32585,10 @@ msgstr "只有你可以查看和使用。"
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "只有你本人登录 Neore 应用后，才能设置、更改或启动这样的任务。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "只有你本人登录 Neore 应用后才能设置、更改或打开这样的触发器。关闭它或更换其密钥会终止正在等待的内容。"
+
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
 msgstr "开启共享之前，只有你能看到团队笔记。"
@@ -32355,6 +32618,7 @@ msgstr "不透明度"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "打开"
@@ -32454,6 +32718,7 @@ msgstr "打开当前 URL"
 msgid "Open device settings"
 msgstr "打开设备设置"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "打开差异"
@@ -32474,7 +32739,7 @@ msgstr "打开完整更新日志"
 msgid "Open Graph Image"
 msgstr "Open Graph 图片"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "打开主页"
 
@@ -32689,6 +32954,11 @@ msgstr "在新聊天中打开模型列表，从“单个”切换到“并行”
 msgid "Open the model picker in the composer ({0})"
 msgstr "在输入框中打开模型选择器（{0}）"
 
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "按聊天列表顺序打开下一个等待你批准或回答的聊天（{0}）"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
 msgstr "从聊天中创建拉取请求。它的检查、评论和合并按钮也都在 Neore 里。"
@@ -32715,6 +32985,10 @@ msgstr "打开登录页面"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's chat"
 msgstr "打开子代理的聊天"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Open the task {title}"
+msgstr "打开任务 {title}"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -32991,7 +33265,7 @@ msgstr "已打开{tabLabel}：{label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "已在 {hostLabel} 上打开撤销{requestNoun}。"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -34015,6 +34289,7 @@ msgstr "路径"
 #: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Pause"
 msgstr "暂停"
 
@@ -34036,10 +34311,19 @@ msgstr "立即暂停"
 msgid "Pause the computer of {0}"
 msgstr "暂停 {0} 的电脑"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Pause the schedule of {title}"
+msgstr "暂停 {title} 的计划"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Paused"
 msgstr "已暂停"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Paused after runs could not start or failed"
+msgstr "因运行无法启动或失败而暂停"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will resume when the limit resets"
@@ -35161,9 +35445,9 @@ msgstr "菜单中的上一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "上一个匹配项"
 
@@ -36043,6 +36327,11 @@ msgstr "在输入框中填入一条提示，将此分支变基到 {base}、解�
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "在输入框中填入一条提示，在本地副本中将此复刻的分支变基到 {base}、解决冲突并检查构建和测试。不会推送。不会发送任何内容。"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "QR code"
+msgstr "二维码"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/media-run-settings.tsx
@@ -37379,7 +37668,7 @@ msgstr "移除密钥"
 msgid "Remove member"
 msgstr "移除成员"
 
-#. placeholder {0}: member.user.name || member.user.email
+#. placeholder {0}: member.user.name || standIn(member.user.email, hiddenEmail)
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Remove member {0}"
 msgstr "移除成员 {0}"
@@ -37716,6 +38005,10 @@ msgstr "第 {number} 条回复"
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"
 msgstr "审查后的第 {number} 条回复"
+
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "回复 {reply}："
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -38150,6 +38443,7 @@ msgstr "“{0}”的搜索结果"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Resume"
 msgstr "恢复"
 
@@ -38165,6 +38459,10 @@ msgstr "达到用量上限后继续"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "继续导入"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Resume the schedule of {title}"
+msgstr "恢复 {title} 的计划"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -39667,7 +39965,8 @@ msgstr "搜索 GitHub 仓库和代码"
 #~ msgid "Search in"
 #~ msgstr "搜索范围"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "在差异中搜索"
@@ -39883,9 +40182,17 @@ msgstr "搜索..."
 msgid "Searched the latest messages only"
 msgstr "仅搜索了最新消息"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "搜索差异中的行（包括已折叠和隐藏的文件），以及你在其周围显示的行。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "搜索差异中的行，包括已折叠的回复。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "搜索差异中的行。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -39918,6 +40225,8 @@ msgstr "密钥"
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Secret"
 msgstr "密钥"
 
@@ -40309,6 +40618,7 @@ msgstr "半写实视觉风格"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -40568,6 +40878,10 @@ msgstr "由你发送"
 msgid "Sent by your task “{name}”"
 msgstr "由你的任务“{name}”发送"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "由你的触发器“{name}”发送，含他人所写的文本"
+
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Sent from <0>{0}</0>"
@@ -40672,6 +40986,10 @@ msgstr "SSH 服务器"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "服务"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "会话"
 
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
@@ -41149,6 +41467,10 @@ msgstr "显示所选文本的操作"
 msgid "Show all"
 msgstr "显示全部"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "显示全部（{count}）"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "显示全部 {changes} 项"
@@ -41438,6 +41760,10 @@ msgstr "侧边面板"
 msgid "Side question"
 msgstr "旁支问题"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "旁支问题"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
 msgstr "此聊天不支持旁支问题，或问题过长。"
@@ -41448,13 +41774,13 @@ msgstr "侧边栏"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar left"
-msgstr "左侧边栏"
+#~ msgid "Sidebar left"
+#~ msgstr "左侧边栏"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar right"
-msgstr "右侧边栏"
+#~ msgid "Sidebar right"
+#~ msgstr "右侧边栏"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -41720,7 +42046,7 @@ msgstr "签名"
 msgid "Signed in"
 msgstr "已登录"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "已登录 · {0}"
@@ -42465,7 +42791,7 @@ msgstr "在大多数任务类型上表现扎实"
 msgid "some comments not read"
 msgstr "部分评论未读取"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "部分文件无法加载。"
 
@@ -42977,6 +43303,10 @@ msgstr "标准"
 msgid "Standard — fast & efficient"
 msgstr "标准——快速高效"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "标准（默认）"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "标准卡片"
@@ -43024,6 +43354,11 @@ msgstr "星标"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
+msgid "Start"
+msgstr "开始"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
 msgid "Start"
 msgstr "开始"
 
@@ -43261,6 +43596,10 @@ msgstr "正在开始拉取 {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "正在开始导入..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "开始的含义（代理的原话）：{allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -43515,6 +43854,10 @@ msgstr "停止生成"
 msgid "Stop hands-free mode (Esc)"
 msgstr "停止免提模式（Esc）"
 
+#: src/components/command-palette.tsx
+msgid "Stop hiding private details"
+msgstr "停止隐藏私人信息"
+
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "Stop Impersonating"
 msgstr "停止模拟登录"
@@ -43572,10 +43915,12 @@ msgstr "停止“{name}”留下的程序？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Stopped"
 msgstr "已停止"
 
@@ -44829,6 +45174,10 @@ msgstr "无法在该项目中创建任务，因此任务将不带项目打开。
 msgid "Tasks for {0}"
 msgstr "{0} 的任务"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Tasks of this chat"
+msgstr "此聊天的任务"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 msgstr "需要通过 Grok 3 使用 xAI 视觉能力和实时信息获取的任务"
@@ -45546,6 +45895,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "无法在此读取该仓库的地址。分支已推送。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "该请求已不再等待处理。"
 
@@ -46379,18 +46729,6 @@ msgstr "连接未完成：{reason}"
 msgid "The connection was not completed."
 msgstr "连接未完成。"
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "上下文正在占满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "上下文已满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "上下文快满了"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "正在压缩对话，请稍后再试。"
@@ -46545,7 +46883,7 @@ msgstr "未生成导出文件。请重新请求导出。"
 msgid "The extension could not be connected."
 msgstr "无法连接扩展。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "该扩展将能够以 {0} 的身份读取和发送聊天。你可以随时在扩展中退出登录，或在账号设置中结束其会话来断开连接。"
@@ -47236,7 +47574,7 @@ msgstr "那台电脑上的 Neore 应用版本过旧，不支持此操作。"
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "那台电脑上的 Neore 应用版本过旧。请在该电脑上更新。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
 msgstr "此设备上的 Neore 应用将以 {0} 的身份登录。仅在你刚刚从应用发起登录时才继续。"
@@ -47264,6 +47602,10 @@ msgstr "新查询已建立索引，无需额外往返。"
 #: src/features/usage/components/agent-resets.tsx
 msgid "The next one expires on {day}"
 msgstr "下一次将于 {day} 到期"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "The next run follows this one"
+msgstr "下一次运行将在本次之后"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
@@ -47379,6 +47721,10 @@ msgstr "图片为绘制的示例。"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "在图片、视频和音乐提示词以及文字转语音中，占位符会代替你的敏感词。负责绘制、拍摄、作曲或配音的模型永远看不到这些词，因此图片、视频片段、曲目或语音可能无法呈现或读出它们。默认关闭。"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "计划已拒绝，但你的消息未发送。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -48124,7 +48470,7 @@ msgstr "然后输入你的身份提供商给你的信息："
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "评论数量超出了已读取的范围：其中一些可能尚未解决。"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "还有更多:仅列出前 {MAX_SEARCH_MATCHES} 处。"
 
@@ -50306,9 +50652,40 @@ msgstr "切换"
 msgid "Toggle {0}"
 msgstr "切换 {0}"
 
+#: src/routes/admin/route.tsx
+msgid "Toggle admin menu"
+msgstr "切换管理菜单"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle cell selection"
 msgstr "切换单元格选择"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat details"
+msgstr "切换聊天详情"
+
+#. placeholder {0}: defaultShortcut("sidebarRight")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat details ({0})"
+msgstr "切换聊天详情 ({0})"
+
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
+#: src/features/layout/components/shell-rail-top.tsx
+msgid "Toggle chat list"
+msgstr "切换聊天列表"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "切换聊天列表或管理菜单"
+
+#. placeholder {0}: defaultShortcut("sidebarLeft")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "切换聊天列表或管理菜单 ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -50325,13 +50702,13 @@ msgstr "切换交互性"
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/shell-rail-top.tsx
-msgid "Toggle left sidebar"
-msgstr "切换左侧边栏"
+#~ msgid "Toggle left sidebar"
+#~ msgstr "切换左侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle left sidebar ({0})"
-msgstr "切换左侧边栏（{0}）"
+#~ msgid "Toggle left sidebar ({0})"
+#~ msgstr "切换左侧边栏（{0}）"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
@@ -50339,13 +50716,13 @@ msgstr "切换属性面板"
 
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle right sidebar"
-msgstr "切换右侧边栏"
+#~ msgid "Toggle right sidebar"
+#~ msgstr "切换右侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle right sidebar ({0})"
-msgstr "切换右侧边栏（{0}）"
+#~ msgid "Toggle right sidebar ({0})"
+#~ msgstr "切换右侧边栏（{0}）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle the filter menu"
@@ -50927,6 +51304,14 @@ msgstr "触发器运行失败"
 msgid "Trigger run finished"
 msgstr "触发器运行完成"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "触发器运行已跳过"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "触发器运行已停止"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 msgid "Trigger type"
@@ -51144,6 +51529,7 @@ msgstr "开启"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/switch-off-row.tsx
+#: src/features/hiding/components/hiding-host.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "关闭"
@@ -51172,6 +51558,10 @@ msgstr "在此聊天中关闭"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "在 {name} 上关闭 API 密钥启动"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "关闭 {name} 上 {folderLabel} 中由 Webhook 启动 {agentLabel}"
 
 #: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
@@ -51843,6 +52233,7 @@ msgstr "无标题"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -52498,6 +52889,7 @@ msgid "user"
 msgstr "用户"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx
@@ -52992,8 +53384,12 @@ msgid "video generation"
 msgstr "视频生成"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Video Generation"
+msgid "Video generation"
 msgstr "视频生成"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Video Generation"
+#~ msgstr "视频生成"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Video generation (Runway, Luma, Kling)"
@@ -53184,7 +53580,7 @@ msgstr "已查看 {viewedCount}/{0} 个文件"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "已查看 {viewedCount}/{0} 个文件（保存在 Neore 中）"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "已查看，在下方隐藏"
 
@@ -53521,7 +53917,7 @@ msgstr "正在等待你登录"
 msgid "Waiting for your answer"
 msgstr "正在等待你的回答"
 
-#. placeholder {0}: approval.threadTitle
+#. placeholder {0}: shownChatTitle(approval.threadTitle, t`New chat`)
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "正在“{0}”中等待你的回答"
@@ -53546,7 +53942,7 @@ msgstr "正在等待你的批准"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "正在等待你的模型服务器，排在第 {0} 位"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "正在等待你在 {deviceName} 的 Neore 窗口中答复，截至 {until}"
 
@@ -53555,11 +53951,11 @@ msgstr "正在等待你在 {deviceName} 的 Neore 窗口中答复，截至 {unti
 msgid "Waits on: {0}"
 msgstr "等待：{0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "等待 {deviceName} 上线，截至 {until}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "等待 {deviceName} 上的其他运行，截至 {until}"
 
@@ -53756,6 +54152,10 @@ msgstr "WeChat Token"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "周三"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "每周"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
@@ -53974,6 +54374,7 @@ msgstr "Neore 的价格：免费方案每天 20 条消息；Pro 每月 $20，1,0
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "读者将看到的内容。机密信息已隐藏，文件不包含在内。"
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -54008,6 +54409,10 @@ msgstr "哪些内容会留下？"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "过去 30 天内智能体请求你的设备执行的操作。"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "代理应该做什么"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "智能体应做什么…"
@@ -54020,6 +54425,7 @@ msgstr "代理的浏览器看到的内容"
 msgid "What the agent's browser sees on {site}"
 msgstr "代理的浏览器在 {site} 上看到的内容"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "代理自身在该计算机上的设置所允许的操作，它会直接执行而不询问，Neore 无法看到这些规则。"
@@ -54404,6 +54810,10 @@ msgstr "方案适用于谁"
 msgid "Who works on it"
 msgstr "由谁处理"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "任何能向此 Webhook 发送内容的人都会写入代理所读内容的一部分，并可能试图让它做别的事。因此在这样的运行中，你勾选的规则都不会作答：它请求批准的操作会在那台电脑的 Neore 窗口中等你确认。"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
 msgstr "持有此密钥的人可以让编程智能体在你的电脑上工作；如果密钥有读取权限，还可以读取其回复。仅在你已通过该电脑上的 Neore 应用开启 API 密钥启动时才有效。"
@@ -54437,6 +54847,14 @@ msgstr "原因：{why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "为什么？"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "宽屏"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "宽"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"
@@ -55386,6 +55804,11 @@ msgstr "你需要登录才能访问此页面。"
 msgid "You no longer have control of the browser."
 msgstr "你已不再控制此浏览器。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "You paused this schedule."
+msgstr "你已暂停此计划。"
+
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该套餐，其成员将失去 Team 功能："
@@ -56101,6 +56524,10 @@ msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派�
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "你自己的用量仍然免费，在“我的”中查看。"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "你自己的话，会原样发送。Webhook 带来的内容会作为一段引用文本附在后面，并标明由他人所写：最多 {bodyLimit} 个字符，且不会填充任何占位符。请不要提及斜杠命令或技能名称。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

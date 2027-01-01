@@ -23,6 +23,7 @@ import { markerFor } from "./logic";
 import { detachSkill } from "./set-aside";
 import { dropSetAsideSkill, restoreSetAsideBatch } from "./set-aside-settle";
 import type { ChildKind } from "./logic";
+import { endUnsent, SWITCHED_OFF_DELIVERY } from "../triggers/computer";
 
 /** The id of the child that carries a marker, if it exists and belongs to the owner. */
 export const childIdByMarker = async (
@@ -313,6 +314,11 @@ export const detachDropped = async (
 
             if (trigger && trigger.userId === userId) {
                 await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+                if (trigger.enabled) {
+                    await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
+                }
+
                 kept.push(row.entryKey);
 
                 // The link stays for the next call, which finds the trigger gone and deletes it: the link is a `.global()` row, so its

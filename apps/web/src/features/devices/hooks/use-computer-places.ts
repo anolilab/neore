@@ -15,10 +15,12 @@ export interface ComputerPlaces {
 
 /** Where the work can go, read live: a switch that goes off while the form is open is seen there. */
 export const useComputerPlaces = ({
+    byWebhook = false,
     choice,
     isWanted,
     saved,
 }: {
+    byWebhook?: boolean;
     choice: ComputerChoice | undefined;
     isWanted: boolean;
     saved: SavedComputer | null;
@@ -27,7 +29,7 @@ export const useComputerPlaces = ({
     // Whether a computer is there is said as of the opening, as the rest of the form.
     const [openedAt] = useState(() => Date.now());
     const { data, isError, isPending } = useQuery(crpc.devices.functions.listDevices.queryOptions(isWanted ? {} : skipToken));
-    const places = data === undefined ? [] : computerPlacesOf(data, saved, openedAt);
+    const places = data === undefined ? [] : computerPlacesOf(data, saved, openedAt, byWebhook);
 
     return { hasFailed: isError, isLoading: isPending, obstacle: isWanted && data !== undefined ? computerObstacle(places, choice, saved) : undefined, places };
 };

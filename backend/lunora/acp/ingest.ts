@@ -57,6 +57,7 @@ import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
 import { reviveTimedOutStream } from "./lib/revive";
+import { noteRunUnreached } from "./lib/run-origin";
 import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
@@ -537,6 +538,20 @@ const isAgentEvent = (event: Event): boolean =>
     event.kind !== "steer" &&
     event.kind !== "steer_outcome";
 
+/** Chunks read to find a word of the agent's: the computer's own, before it has the prompt, are fewer. */
+const FIRST_CHUNKS = 10;
+
+/** Whether the agent itself was heard of in a turn that has `next` chunks. */
+const wasAgentHeard = async (ctx: Pick<MutationCtx, "db">, streamId: Id<"persistentStreams">, next: number): Promise<boolean> => {
+    if (next > FIRST_CHUNKS) {
+        return true;
+    }
+
+    const { page } = await ctx.db.persistentChunks.findMany({ limit: FIRST_CHUNKS, where: { streamId } });
+
+    return page.some(({ event }) => event === undefined || isAgentEvent(event));
+};
+
 /** The chunk an event leaves. Text and reasoning are the chunk's own fields; anything else rides as `event`. */
 const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reasoning" | "text"> => {
     if (event.kind === "text") {
@@ -697,9 +712,10 @@ const applyTurnPost = async (
         // read BEFORE the prompt is saved, since a saved prompt ends the wait (`pendingHandoffOf`). Only a turn the backend did not queue gets here, so
         // a replay of this post finds the stream and neither saves the prompt again nor marks anything twice.
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
+        const isTyped = !args.ownTurn && args.typed && isDesktopApp(device);
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed && isDesktopApp(device), userId: device.userId });
+            : await savePrompt(ctx, { text: first.text, threadId, typed: isTyped, userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -713,6 +729,7 @@ const applyTurnPost = async (
                 impersonated: args.ownTurn && (await followsImpersonatedTurn(ctx, threadId)),
                 keepArchived: args.ownTurn,
                 messageId: openerId,
+                ownWords: isTyped && !args.carriesHandoff,
                 threadId,
                 turnId,
                 userId: device.userId,
@@ -740,15 +757,24 @@ const applyTurnPost = async (
             await markHostStreamInterrupted(ctx, stream._id);
         }
 
-        if (events.some((event) => event.kind === "turn_end" && saysUnreached(event.stop))) {
+        const isUnreached = events.some((event) => event.kind === "turn_end" && saysUnreached(event.stop));
+
+        if (isUnreached) {
             await noteLateReceipt(ctx, stream);
         }
 
+        const isHeard = await wasAgentHeard(ctx, stream._id, next);
+
         // A computer that slept past the window posts the same turn again, from where the backend stopped (`lib/revive.ts`): the agent
         // never stopped, so the reply goes on. A post that starts beyond what is stored (a restart's probe) is not that.
-        const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
+        const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { isHeard, now, stream, thread });
 
         if (revived === undefined) {
+            // An agent that was heard of has the prompt, whatever is said of it (`finish.ts#endHostTurn`).
+            if (isUnreached && !isHeard) {
+                await noteRunUnreached(ctx, stream);
+            }
+
             // Not in a worker's thread: a Stop there keeps what is queued on the computer, so nothing beside the turn is to end.
             const stopped = stream.hostEndReason === "stopped" && !(await isWorkerThread(ctx, threadId));
 
@@ -861,6 +887,7 @@ const applyTurnPost = async (
                     askingMode: end.askingMode,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
+                    missedEvents: end.dropped,
                     neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     refusal: originRefusalOf(end.stop),

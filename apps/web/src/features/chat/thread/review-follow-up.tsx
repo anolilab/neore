@@ -18,10 +18,12 @@ import { handleReviewPartKey } from "@/features/keyboard/lib/review-keys";
 import type { UIMessage } from "@/lib/agent";
 import { revealHidden } from "@/lib/reveal-hidden";
 
+import type { FoundLine } from "./agent-diff-search";
+import AgentDiffSearch, { foundInDiff, useDialogSearch } from "./agent-diff-search";
+import { AskAboutLinesContext, useAskAboutLines } from "./ask-about-lines";
 import type { ChangePlace, ChangesSinceReview, FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
 import DiffFileNoteContext from "./diff-file-note-context";
-import DiffViewToggles from "./diff-view-toggles";
 import HostDiffViewer from "./host-diff-viewer";
 import ReviewFileNote from "./review-file-note";
 import ReviewKeysHint from "./review-keys-hint";
@@ -112,6 +114,8 @@ const TurnTitle: FC<{ id: string; turn: TurnSinceReview }> = ({ id, turn }) => {
 interface TurnChangesProps {
     /** The file to show in this reply, when a person came for it. */
     focusPath?: string;
+    /** The line a search went to, when it is in this reply. */
+    found: FoundLine | undefined;
     startsOpen: boolean;
     threadId?: string;
     turn: TurnSinceReview;
@@ -121,11 +125,22 @@ interface TurnChangesProps {
  * One reply's files and, once opened, its diff as it was when that turn ended: a long diff takes seconds to draw, so none is drawn before it
  * is asked for. The paths and the patch are the agent's text, shown as plain text.
  */
-const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, turn }) => {
+const TurnChanges: FC<TurnChangesProps> = ({ focusPath, found, startsOpen, threadId, turn }) => {
     const titleId = useId();
     const [isOpen, setIsOpen] = useState(startsOpen);
     const [wasOpened, setWasOpened] = useState(startsOpen);
+    const [visited, setVisited] = useState(found);
     const { files, messageId, patch } = turn;
+
+    // Opened by each visit of the search, and not held open: it can be closed again.
+    if (found !== visited) {
+        setVisited(found);
+
+        if (found !== undefined) {
+            setIsOpen(true);
+            setWasOpened(true);
+        }
+    }
 
     if (patch === undefined) {
         return (
@@ -174,7 +189,9 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
                 <DiffFileNoteContext value={files}>
                     <HostDiffViewer
                         comment={hasFileHeaders ? { messageId, threadId } : undefined}
+                        diffKey={messageId}
                         focusPath={hasFileHeaders ? focusPath : undefined}
+                        found={found}
                         isPart
                         patch={patch}
                     />
@@ -242,10 +259,18 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     const [isOpen, setIsOpen] = useState(false);
     // The change a comment's row asked for; none when the dialog was opened for all of them.
     const [asked, setAsked] = useState<ChangePlace | undefined>();
+    const { closeDialog, onOpenChange, search } = useDialogSearch(setIsOpen);
+    const { ask, isAsking, onOpenChangeComplete } = useAskAboutLines(threadId, closeDialog);
+    const [diffs, setDiffs] = useState<HTMLDivElement | null>(null);
     const opener = useRef<HTMLButtonElement>(null);
     const rowsId = useId();
     const keysId = useId();
     const changes = useMemo(() => changesSinceReview(messages, message.id, turnState), [message.id, messages, turnState]);
+
+    const searched = useMemo(
+        () => changes?.turns.flatMap(({ messageId, number, patch }) => (patch === undefined ? [] : [{ diffKey: messageId, patch, reply: number }])) ?? [],
+        [changes],
+    );
 
     // Someone the chat is shared with is not told that a computer runs it; a recorded change, which they are sent, says the same.
     if (!changes || (thread?.runner !== "host" && changes.turns.length === 0)) {
@@ -307,8 +332,8 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                     ))}
                 </ul>
             </div>
-            <Dialog onOpenChange={setIsOpen} open={isOpen}>
-                <DialogContent className="max-w-3xl" finalFocus={opener}>
+            <Dialog onOpenChangeComplete={onOpenChangeComplete} onOpenChangeWithDetails={onOpenChange} open={isOpen}>
+                <DialogContent className="max-w-3xl" finalFocus={() => !isAsking() && opener.current}>
                     <DialogHeader>
                         <DialogTitle>
                             <Trans>Changes since this review</Trans>
@@ -323,18 +348,29 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                     </DialogHeader>
                     <DialogPanel className="flex flex-col gap-6">
                         <div onKeyDown={handleReviewPartKey} role="presentation">
-                            <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-6" role="group">
+                            <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-6" ref={setDiffs} role="group">
                                 <ReviewKeysHint id={keysId} />
-                                <DiffViewToggles />
-                                {turns.map((turn) => (
-                                    <TurnChanges
-                                        focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
-                                        key={turn.messageId}
-                                        startsOpen={turn.messageId === startsOpen}
-                                        threadId={commentThreadId}
-                                        turn={turn}
+                                {searched.length > 0 && (
+                                    <AgentDiffSearch
+                                        container={diffs}
+                                        diffs={searched}
+                                        isCommentable={commentThreadId !== undefined}
+                                        missingReplies={turns.length - searched.length}
+                                        search={search}
                                     />
-                                ))}
+                                )}
+                                <AskAboutLinesContext value={ask}>
+                                    {turns.map((turn) => (
+                                        <TurnChanges
+                                            focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
+                                            found={foundInDiff(search.found, turn.messageId)}
+                                            key={turn.messageId}
+                                            startsOpen={turn.messageId === startsOpen}
+                                            threadId={commentThreadId}
+                                            turn={turn}
+                                        />
+                                    ))}
+                                </AskAboutLinesContext>
                             </div>
                         </div>
                         {commentThreadId !== undefined && <DiffCommentsDraft threadId={commentThreadId} />}

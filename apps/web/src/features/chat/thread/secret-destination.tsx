@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { useCallback, useId, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 const NATIVE_SELECT = "border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-2";
 
@@ -183,6 +184,7 @@ export const SecretValueField = ({ describedBy, isInvalid, onChange, value }: Se
                 <Button
                     aria-label={isShown ? t`Hide the secret` : t`Show the secret`}
                     aria-pressed={isShown}
+                    className={TOUCH_TARGET}
                     onClick={() => setIsShown((current) => !current)}
                     size="icon-sm"
                     type="button"

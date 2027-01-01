@@ -1,3 +1,6 @@
+import { vTaskComputerAgent, vTaskComputerAgentInput, vTaskComputerRun } from "../tasks/validators";
+import { deliveryStanding, endUnsent, nextComputerFrom, SWITCHED_OFF_DELIVERY } from "./computer";
+import { checkedComputerAgent, requireMayUse } from "./computer-target";
 import { MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { Infer } from "lunorash/server";
@@ -13,6 +16,7 @@ import type { Infer } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -28,13 +32,18 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import {
     CLAIM_PREFIX_BATCH,
     claimOnce,
+    claimRow,
     hasClaim,
     holdClaim,
+    holdTtlFrom,
     JOB_CLAIM_TTL_MS,
+    recordClaimResult,
     releaseClaim,
     releaseClaimsWithPrefix,
+    TRIGGER_CLAIM_TTL_MS,
     TRIGGER_DELIVERY_CLAIM_TTL_MS,
     TRIGGER_DELIVERY_SCOPE,
+    TRIGGER_RUN_CLAIM_TTL_MS,
 } from "../lib/claim-once";
 import { encryptKey } from "../lib/encryption";
 import { patchRow, withoutUndefined } from "../lib/patch";
@@ -57,7 +66,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
+import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, dailyLimitEndsAt } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
@@ -362,6 +371,8 @@ const vGetTriggersOutput = v.array(
         _id: v.string(),
         botComputer: v.boolean(),
         botId: v.union(v.string(), v.null()),
+        // The agent on one of the person's own computers that works on each delivery, by the names of when it was chosen.
+        computerAgent: v.union(vTaskComputerAgent, v.null()),
         createdAt: v.number(),
         createdBy: v.union(v.literal("agent"), v.null()),
         cronExpression: v.union(v.string(), v.null()),
@@ -427,6 +438,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             _id: t._id as string,
             botComputer: t.botComputer === true,
             botId: t.botId ?? null,
+            computerAgent: t.computerAgent ?? null,
             createdAt: t.createdAt,
             createdBy: t.createdBy ?? null,
             cronExpression: t.cronExpression ?? null,
@@ -550,6 +562,8 @@ export interface TriggerPluginLink {
 export interface TriggerDefinitionInput {
     botComputer?: boolean;
     botId?: string;
+    /** Only ever passed for the person's own sign-in (`computer-target.ts#requireMayUse`). */
+    computerAgent?: { agentKey: string; deviceId: string; folderId: string };
     cronExpression?: string;
     description?: string;
     eventSource?: EventSourceConfig;
@@ -668,10 +682,26 @@ export const insertTrigger = async (
 
     assertWebhookTemplateFits(triggerType, inputTemplate);
 
+    if (args.computerAgent !== undefined && (agentOrigin !== undefined || plugin !== undefined)) {
+        throw new LunoraError("BAD_REQUEST", "Only you yourself can have a webhook start an agent on your computer.");
+    }
+
+    const computerAgent = await checkedComputerAgent(context, userId, args.computerAgent, {
+        instructions: inputTemplate,
+        routine: {
+            botId: args.botId,
+            precheck: precheck !== undefined,
+            quietWhenEmpty: args.quietWhenEmpty === true,
+            type: triggerType,
+            workflow: workflow !== undefined,
+        },
+    });
+
     const inserted = await context.db.insert("triggers", {
         // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
         botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
         botId: args.botId as Id<"bots"> | undefined,
+        computerAgent,
         createdAt: now,
         cronExpression: args.cronExpression,
         description: args.description,
@@ -748,10 +778,16 @@ export const writeTriggerRoute = internalMutation
 /** Create a new trigger */
 export const createTrigger = authMutation
     .use(rateLimit("triggers/create"))
-    .input({ ...triggerCreateFields })
+    .input({
+        ...triggerCreateFields,
+        // Webhook triggers only: an agent on one of the caller's own computers works on each delivery (`triggers/computer-target.ts`). No plugin and no agent can say this.
+        computerAgent: v.optional(vTaskComputerAgentInput),
+    })
     .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
+
+        await requireMayUse(context, args);
 
         // `v.from(zodSchema)` surfaces the field as `unknown` on the args type, so
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
@@ -838,6 +874,8 @@ export const updateTrigger = authMutation
         botComputer: v.optional(v.boolean()),
         // `null` clears the bot; `undefined` leaves it as it is.
         botId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
+        // `null` turns the trigger back to an agent of ours; `undefined` leaves it as it is, so a client that does not know the field keeps it.
+        computerAgent: v.optional(v.union(vTaskComputerAgentInput, v.null())),
         cronExpression: v.optional(v.string().max(MAX_LENGTH.short)),
         // `null` clears the description; `undefined` leaves it as it is.
         description: v.optional(v.union(v.string().max(MAX_LENGTH.long), v.null())),
@@ -886,6 +924,8 @@ export const updateTrigger = authMutation
         if (!trigger || trigger.userId !== userId) {
             throw new LunoraError("NOT_FOUND", "Trigger not found");
         }
+
+        await requireMayUse(context, trigger, args);
 
         if (args.requireDisabled === true && trigger.enabled === true) {
             throw new LunoraError("CONFLICT", "The trigger is enabled. Disable it in the app before changing it.");
@@ -1042,6 +1082,25 @@ export const updateTrigger = authMutation
             assertWorkflowRoutine(workflowRoutine);
         }
 
+        const computerAgent = await checkedComputerAgent(
+            context,
+            userId,
+            args.computerAgent === undefined ? trigger.computerAgent : (args.computerAgent ?? undefined),
+            {
+                instructions: args.inputTemplate === undefined ? trigger.inputTemplate : patch.inputTemplate,
+                kept: trigger.computerAgent,
+                routine: {
+                    botId: nextBotId,
+                    precheck: nextPrecheck !== undefined,
+                    quietWhenEmpty: nextQuiet === true,
+                    type: trigger.type,
+                    workflow: (args.workflow === undefined ? trigger.workflow : nextWorkflow) !== undefined,
+                },
+            },
+        );
+        // What waits was sent for the computer it named: it does not go to another one, nor to an agent of ours.
+        const hasMoved = JSON.stringify(computerAgent) !== JSON.stringify(trigger.computerAgent);
+
         const filters = checkedFilters(args.filters, trigger.type);
         const precheck =
             args.precheck === undefined || args.precheck === null
@@ -1096,6 +1155,9 @@ export const updateTrigger = authMutation
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
             ...(args.workflow !== undefined && { workflow: nextWorkflow }),
+            // Its run is told by a notice alone (`delivery.ts`).
+            ...(args.computerAgent !== undefined && { computerAgent, ...(computerAgent && { deliverTo: undefined }) }),
+            ...(hasMoved && { computerFrom: nextComputerFrom(trigger, context.now) }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
             ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
@@ -1124,6 +1186,13 @@ export const updateTrigger = authMutation
             await noteShardDue(context, eventRearm.nextTriggerAt, userId);
         }
 
+        if (hasMoved) {
+            await endUnsent(context, trigger, "Skipped: the trigger was given another computer or agent.");
+        } else if (args.filters !== undefined && JSON.stringify(filters) !== JSON.stringify(trigger.filters)) {
+            // What waits is not judged by them again.
+            await endUnsent(context, trigger, "Skipped: the trigger's filters were changed.");
+        }
+
         context.log.event("triggers.update_trigger", { enabled: trigger.enabled === true });
     });
 
@@ -1140,6 +1209,10 @@ export const setTriggerEnabled = authMutation
 
         if (!stored || stored.userId !== userId) {
             throw new LunoraError("NOT_FOUND", "Trigger not found");
+        }
+
+        if (args.enabled) {
+            await requireMayUse(context, stored);
         }
 
         const trigger = args.enabled && stored.enabled !== true ? await inPersonZone(context, stored) : stored;
@@ -1183,6 +1256,11 @@ export const setTriggerEnabled = authMutation
             await noteShardDue(context, eventArm?.nextTriggerAt ?? firstRun ?? trigger.nextTriggerAt ?? context.now, userId);
         }
 
+        // Switched on as well: it can have been off by itself, after failures, and what came before that is not what the person switches on.
+        if (!args.enabled || stored.enabled !== true) {
+            await endUnsent(context, trigger, SWITCHED_OFF_DELIVERY);
+        }
+
         context.log.event("triggers.set_trigger_enabled", { enabled: args.enabled });
     });
 
@@ -1214,6 +1292,7 @@ export const rotateWebhookSecret = authMutation
             throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a secret");
         }
 
+        await requireMayUse(context, trigger);
         // The secret outlives the sign-in.
         await requireLiveSignIn(context);
 
@@ -1228,6 +1307,12 @@ export const rotateWebhookSecret = authMutation
             webhookPreviousSecretExpiresAt: previousSecretExpiresAt ?? undefined,
             webhookSecret: await encryptKey(plaintextSecret, "tool-keys"),
         });
+
+        // A secret that is replaced at once may have been in the wrong hands: what came with it does not start any more.
+        // So may one whose overlap this ends.
+        if (!keepOld || (trigger.webhookPreviousSecretExpiresAt ?? 0) > context.now) {
+            await endUnsent(context, trigger, "Skipped: the webhook's secret was replaced.");
+        }
 
         context.log.event("triggers.rotate_webhook_secret", { overlap: keepOld });
 
@@ -1281,6 +1366,13 @@ export const deleteTriggerRows = async (
     // route to a job (`dropTriggerRoute`) that runs only once the shard's writes commit; the others delete it inline.
     options: { routeInJob?: boolean } = {},
 ): Promise<number> => {
+    const trigger = await context.db.get("triggers", triggerId);
+
+    // As switching it off: what its computer has and did not begin yet is stopped there.
+    if (trigger) {
+        await endUnsent(context, trigger, "Skipped: the trigger was deleted.");
+    }
+
     const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
@@ -1292,8 +1384,8 @@ export const deleteTriggerRows = async (
         await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
     }
 
-    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
-    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
+    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within weeks, except a
+    // `gitlab-token` or `native` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
     const deliveryPrefix = `${triggerId}:`;
 
     if (await releaseClaimsWithPrefix(context, TRIGGER_DELIVERY_SCOPE, deliveryPrefix, CLAIM_PREFIX_BATCH)) {
@@ -1357,6 +1449,16 @@ const vGetTriggerExecutionsOutput = v.array(
     v.object({
         _id: v.string(),
         completedAt: v.union(v.number(), v.null()),
+        // Of a run on the person's computer: where, and where it stands while it is under way.
+        computer: v.union(
+            v.object({
+                agentLabel: v.string(),
+                deviceName: v.string(),
+                folderLabel: v.string(),
+                run: v.union(vTaskComputerRun, v.null()),
+            }),
+            v.null(),
+        ),
         error: v.union(v.string(), v.null()),
         prompt: v.union(v.string(), v.null()),
         startedAt: v.number(),
@@ -1416,10 +1518,20 @@ export const getTriggerExecutions = authQuery
             }),
         );
 
-        return shown.map((entry) => {
+        const standings = await Promise.all(shown.map(async (entry) => await deliveryStanding(context, entry)));
+
+        return shown.map((entry, index) => {
             return {
                 _id: entry._id as string,
                 completedAt: entry.completedAt ?? null,
+                computer: entry.computer
+                    ? {
+                          agentLabel: entry.computer.agentLabel,
+                          deviceName: entry.computer.deviceName,
+                          folderLabel: entry.computer.folderLabel,
+                          run: standings[index] ?? null,
+                      }
+                    : null,
                 error: entry.error ?? null,
                 prompt: entry.threadId && lockedThreads.has(entry.threadId) ? null : (entry.prompt ?? null),
                 startedAt: entry.startedAt,
@@ -1428,6 +1540,22 @@ export const getTriggerExecutions = authQuery
                 workflowExecutionId: entry.workflowExecutionId ?? null,
             };
         });
+    });
+
+/** Refuses "Run now" of a trigger that starts a program on the caller's computer to everybody but the person themselves. Apart, since `testRunTrigger` is an action. */
+export const assertMayRunTrigger = authQuery
+    .input({ triggerId: v.id("triggers") })
+    .output(v.null())
+    .query(async ({ args, ctx }) => {
+        const trigger = await ctx.db.get("triggers", args.triggerId);
+
+        if (trigger?.userId !== ctx.user.userId) {
+            throw new LunoraError("NOT_FOUND", "Trigger not found");
+        }
+
+        await requireMayUse(ctx, trigger);
+
+        return null;
     });
 
 /** Manually execute a trigger for testing (does not require trigger to be enabled) */
@@ -1449,6 +1577,11 @@ export const testRunTrigger = authAction
             throw new LunoraError("NOT_FOUND", "Trigger not found");
         }
 
+        if (trigger.computerAgent) {
+            // An action reads no sign-in itself.
+            await context.runQuery(api.triggers.functions.assertMayRunTrigger, { triggerId: trigger._id });
+        }
+
         const paused = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, {
             ...(trigger.botId && { botId: trigger.botId }),
             userId,
@@ -1465,6 +1598,7 @@ export const testRunTrigger = authAction
         // The run reads the trigger only when it starts, after this action has returned, so it is told to run a disabled one.
         // `manual`: a quiet routine posts a run the user asked for, whatever the workspace holds.
         await context.scheduler.runAfter(0, internal.triggers.execute.executeTrigger, {
+            computerFrom: trigger.computerFrom,
             ignoreDisabled: true,
             manual: true,
             payload,
@@ -1643,15 +1777,19 @@ export const recordFiltered = async (ctx: MutationCtx, triggerId: Id<"triggers">
  * Gives a delivery's replay claim back. A short-lived claim left behind only makes a redelivery read as a replay
  * until its TTL, so a failure is logged and the refusal stands. A `permanent` one lasts for years: a failed
  * release throws, undoing this admission, so `executeTrigger` retries the release durably instead of losing it.
+ *
+ * A short-lived one stays once the delivery came to its admission and was charged or refused, except for that very run (`executionId`): another try of the
+ * job would free the key of what ran, and whoever holds one signed request could spend the day's runs with it.
  */
-const giveBackClaim = async (
+export const giveBackClaim = async (
     ctx: MutationCtx,
     claim: { claimedAt: number; key: string; scope: string },
     triggerId: Id<"triggers">,
     permanent: boolean,
+    executionId: string = "",
 ): Promise<void> => {
     try {
-        await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
+        await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt, permanent ? undefined : executionId);
     } catch (error) {
         if (permanent) {
             throw error;
@@ -1661,6 +1799,9 @@ const giveBackClaim = async (
     }
 };
 
+/** How long a refusal holds a claim that lapses by itself: past the scheduler's last try of any other job of the same delivery (15.5 minutes after its first). */
+const REFUSED_HOLD_MS = 60 * 60 * 1000;
+
 /** The scope recording that an execution was admitted and charged, so a retry of its admission does not charge it again. */
 export const TRIGGER_ADMISSION_SCOPE = "trigger-admission";
 
@@ -1669,6 +1810,175 @@ const ADMISSION_SKIPS = {
     disabled: { skipped: "disabled" as const },
     duplicate: { skipped: "duplicate" as const },
     filtered: { filtered: "Already evaluated against the filters." },
+};
+
+interface Admission {
+    claim?: { claimedAt: number; key: string; scope: string };
+    executionId?: Id<"triggerExecutions">;
+    filterPayload?: string;
+    /** Of a delivery for the person's computer: judges the room there in place of the model, before anything is charged. Says itself what becomes of one that has none. */
+    hasRoom?: () => Promise<boolean>;
+    releaseUnlessRun?: boolean;
+    requireEnabled?: boolean;
+    triggerId: Id<"triggers">;
+}
+
+/** The checks and the charge behind {@link admitTriggerRun}, in the caller's transaction. */
+export const admitRun = async (
+    ctx: MutationCtx,
+    { claim, executionId, filterPayload, hasRoom, releaseUnlessRun, requireEnabled, triggerId }: Admission,
+): Promise<string | { filtered: string } | { skipped: "disabled" | "duplicate" } | null> => {
+    // The caller retries an admission that threw. If the first try committed and only its answer was lost, the charge is
+    // already taken: answer the recorded outcome (a run that may go ahead) instead of charging the same execution again.
+    if (executionId && (await hasClaim(ctx, TRIGGER_ADMISSION_SCOPE, executionId))) {
+        return null;
+    }
+
+    for (const outcome of Object.keys(ADMISSION_SKIPS) as (keyof typeof ADMISSION_SKIPS)[]) {
+        if (executionId && (await hasClaim(ctx, `${TRIGGER_ADMISSION_SCOPE}:${outcome}`, executionId))) {
+            return ADMISSION_SKIPS[outcome];
+        }
+    }
+
+    /** Removes the running row of an execution that will not run and records why, in the same transaction, so a retry cannot run it. */
+    const dropRunning = async (outcome: keyof typeof ADMISSION_SKIPS, ownerId: string): Promise<void> => {
+        const running = executionId ? await ctx.db.get("triggerExecutions", executionId) : null;
+
+        if (running && running.triggerId === triggerId && running.status === "running") {
+            await ctx.db.delete("triggerExecutions", running._id);
+        }
+
+        if (executionId) {
+            await claimOnce(ctx, `${TRIGGER_ADMISSION_SCOPE}:${outcome}`, executionId, JOB_CLAIM_TTL_MS, ownerId);
+        }
+    };
+
+    /** Names this execution on the delivery's claim: another try of its job must not give it back from then on. The first one named stays. */
+    const nameClaim = async (): Promise<void> => {
+        const row = claim && (await claimRow(ctx, claim.scope, claim.key));
+
+        if (claim && executionId && row?.result === undefined) {
+            await recordClaimResult(ctx, claim.scope, claim.key, claim.claimedAt, executionId);
+        }
+    };
+
+    // A short-lived claim stays: what refuses here (the day, the model, the account) outlasts the minutes the signature counts, and whoever holds one
+    // signed request could have a failed run written each time, up to the pause of the trigger.
+    const refused = async (reason: string): Promise<string> => {
+        if (claim && releaseUnlessRun) {
+            await giveBackClaim(ctx, claim, triggerId, true);
+        } else if (claim) {
+            await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, holdTtlFrom(claim.claimedAt, REFUSED_HOLD_MS, ctx.now), trigger?.userId);
+            await nameClaim();
+        }
+
+        return reason;
+    };
+    const trigger = await ctx.db.get("triggers", triggerId);
+
+    if (!trigger) {
+        return await refused("Trigger not found");
+    }
+
+    if (requireEnabled === true && trigger.enabled !== true) {
+        // Paused by another run since the caller looked: nothing ran and the pause already told the owner, so the
+        // running row goes (as for a filter miss) rather than being settled as a failure with a second notice.
+        await dropRunning("disabled", trigger.userId);
+
+        if (claim) {
+            await giveBackClaim(ctx, claim, triggerId, releaseUnlessRun === true);
+        }
+
+        return ADMISSION_SKIPS.disabled;
+    }
+
+    if (filterPayload !== undefined) {
+        const verdict = evaluateFilters(trigger.filters, filterPayload);
+
+        if (!verdict.matched) {
+            const reason = verdict.reason.slice(0, 500);
+
+            await recordFiltered(ctx, triggerId, reason, undefined);
+
+            await dropRunning("filtered", trigger.userId);
+
+            if (claim) {
+                await giveBackClaim(ctx, claim, triggerId, releaseUnlessRun === true);
+            }
+
+            return { filtered: reason };
+        }
+    }
+
+    if (claim && !releaseUnlessRun) {
+        // Kept through one pause after another, it can be older than the claim of a try of it that ran: that one could be gone.
+        if (claim.claimedAt + TRIGGER_RUN_CLAIM_TTL_MS - TRIGGER_CLAIM_TTL_MS <= ctx.now) {
+            const reason = "Skipped: it was kept for too long while paused.";
+
+            await recordFiltered(ctx, triggerId, reason, undefined);
+            await dropRunning("filtered", trigger.userId);
+
+            return { filtered: reason };
+        }
+
+        // Before anything refuses: its claim can have gone back after a failure, and each delivery that took the key since would write a refusal of its own.
+        if (!(await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_CLAIM_TTL_MS, trigger.userId))) {
+            await dropRunning("duplicate", trigger.userId);
+
+            return ADMISSION_SKIPS.duplicate;
+        }
+    }
+
+    const admitted = await admitAccount(ctx, trigger.userId, ANONYMOUS_TASKS_MESSAGE);
+
+    if ("problem" in admitted) {
+        return await refused(admitted.problem);
+    }
+
+    // An owner who left the trigger's organization cannot run it (`runHeadlessAgent` refuses too): refused before the
+    // charge, as tasks, evals and sub-agents are, and the caller pauses the trigger at once (`isLeftOrganizationRefusal`).
+    if (trigger.organizationId && !(await getMemberByOrganizationAndUser(ctx, trigger.organizationId, trigger.userId, "primary"))) {
+        return await refused(LEFT_ORGANIZATION_MESSAGE);
+    }
+
+    if (hasRoom === undefined) {
+        const { DEFAULT_CHAT_MODEL } = await import("@neore/ai/constants");
+        // The model the run uses (`execute.ts`): a bot's current model first, so the check and the run agree.
+        const bot = trigger.botId ? await ctx.db.get("bots", trigger.botId) : null;
+        const model = bot?.model || trigger.model || DEFAULT_CHAT_MODEL;
+
+        if (!isTaskModelAllowed(model, (id) => MODEL_LOOKUP.get(id))) {
+            return await refused(modelUnavailableMessage(model));
+        }
+    } else if (!(await hasRoom())) {
+        return null;
+    }
+
+    // A permanent claim is stretched from its retry window to its long life HERE, in the transaction that charges the
+    // run, so no refusal after it can leave a thread or a charge behind. It lapsing before this point is no reason to
+    // drop an acknowledged delivery: the key is taken again unless another delivery holds it, and only then is this one a duplicate.
+    if (claim && releaseUnlessRun && !(await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_DELIVERY_CLAIM_TTL_MS, trigger.userId))) {
+        await dropRunning("duplicate", trigger.userId);
+
+        return ADMISSION_SKIPS.duplicate;
+    }
+
+    if (!(await chargeRound(ctx, trigger.userId, admitted.account))) {
+        return await refused(DAILY_LIMIT_MESSAGE);
+    }
+
+    if (claim && !releaseUnlessRun) {
+        // Only now: a sender goes on past the daily limit, and each refusal would leave a row for weeks.
+        await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_RUN_CLAIM_TTL_MS, trigger.userId);
+        await nameClaim();
+    }
+
+    // Recorded in the transaction that charged, so the record exists exactly when the charge does.
+    if (executionId) {
+        await claimOnce(ctx, TRIGGER_ADMISSION_SCOPE, executionId, JOB_CLAIM_TTL_MS, trigger.userId);
+    }
+
+    return null;
 };
 
 /**
@@ -1697,116 +2007,7 @@ export const admitTriggerRun = internalMutation
         triggerId: v.id("triggers"),
     })
     .output(v.union(v.null(), v.string(), v.object({ filtered: v.string() }), v.object({ skipped: v.union(v.literal("disabled"), v.literal("duplicate")) })))
-    .mutation(async ({ args: { claim, executionId, filterPayload, releaseUnlessRun, requireEnabled, triggerId }, ctx }) => {
-        // The caller retries an admission that threw. If the first try committed and only its answer was lost, the charge is
-        // already taken: answer the recorded outcome (a run that may go ahead) instead of charging the same execution again.
-        if (executionId && (await hasClaim(ctx, TRIGGER_ADMISSION_SCOPE, executionId))) {
-            return null;
-        }
-
-        for (const outcome of Object.keys(ADMISSION_SKIPS) as (keyof typeof ADMISSION_SKIPS)[]) {
-            if (executionId && (await hasClaim(ctx, `${TRIGGER_ADMISSION_SCOPE}:${outcome}`, executionId))) {
-                return ADMISSION_SKIPS[outcome];
-            }
-        }
-
-        /** Removes the running row of an execution that will not run and records why, in the same transaction, so a retry cannot run it. */
-        const dropRunning = async (outcome: keyof typeof ADMISSION_SKIPS, ownerId: string): Promise<void> => {
-            const running = executionId ? await ctx.db.get("triggerExecutions", executionId) : null;
-
-            if (running && running.triggerId === triggerId && running.status === "running") {
-                await ctx.db.delete("triggerExecutions", running._id);
-            }
-
-            if (executionId) {
-                await claimOnce(ctx, `${TRIGGER_ADMISSION_SCOPE}:${outcome}`, executionId, JOB_CLAIM_TTL_MS, ownerId);
-            }
-        };
-
-        const refused = async (reason: string): Promise<string> => {
-            if (claim && releaseUnlessRun) {
-                await giveBackClaim(ctx, claim, triggerId, true);
-            }
-
-            return reason;
-        };
-        const trigger = await ctx.db.get("triggers", triggerId);
-
-        if (!trigger) {
-            return await refused("Trigger not found");
-        }
-
-        if (requireEnabled === true && trigger.enabled !== true) {
-            // Paused by another run since the caller looked: nothing ran and the pause already told the owner, so the
-            // running row goes (as for a filter miss) rather than being settled as a failure with a second notice.
-            await dropRunning("disabled", trigger.userId);
-
-            if (claim) {
-                await giveBackClaim(ctx, claim, triggerId, releaseUnlessRun === true);
-            }
-
-            return ADMISSION_SKIPS.disabled;
-        }
-
-        if (filterPayload !== undefined) {
-            const verdict = evaluateFilters(trigger.filters, filterPayload);
-
-            if (!verdict.matched) {
-                const reason = verdict.reason.slice(0, 500);
-
-                await recordFiltered(ctx, triggerId, reason, undefined);
-
-                await dropRunning("filtered", trigger.userId);
-
-                if (claim) {
-                    await giveBackClaim(ctx, claim, triggerId, releaseUnlessRun === true);
-                }
-
-                return { filtered: reason };
-            }
-        }
-
-        const admitted = await admitAccount(ctx, trigger.userId, ANONYMOUS_TASKS_MESSAGE);
-
-        if ("problem" in admitted) {
-            return await refused(admitted.problem);
-        }
-
-        // An owner who left the trigger's organization cannot run it (`runHeadlessAgent` refuses too): refused before the
-        // charge, as tasks, evals and sub-agents are, and the caller pauses the trigger at once (`isLeftOrganizationRefusal`).
-        if (trigger.organizationId && !(await getMemberByOrganizationAndUser(ctx, trigger.organizationId, trigger.userId, "primary"))) {
-            return await refused(LEFT_ORGANIZATION_MESSAGE);
-        }
-
-        const { DEFAULT_CHAT_MODEL } = await import("@neore/ai/constants");
-        // The model the run uses (`execute.ts`): a bot's current model first, so the check and the run agree.
-        const bot = trigger.botId ? await ctx.db.get("bots", trigger.botId) : null;
-        const model = bot?.model || trigger.model || DEFAULT_CHAT_MODEL;
-
-        if (!isTaskModelAllowed(model, (id) => MODEL_LOOKUP.get(id))) {
-            return await refused(modelUnavailableMessage(model));
-        }
-
-        // A permanent claim is stretched from its retry window to its long life HERE, in the transaction that charges the
-        // run, so no refusal after it can leave a thread or a charge behind. It lapsing before this point is no reason to
-        // drop an acknowledged delivery: the key is taken again unless another delivery holds it, and only then is this one a duplicate.
-        if (claim && releaseUnlessRun && !(await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_DELIVERY_CLAIM_TTL_MS, trigger.userId))) {
-            await dropRunning("duplicate", trigger.userId);
-
-            return ADMISSION_SKIPS.duplicate;
-        }
-
-        if (!(await chargeRound(ctx, trigger.userId, admitted.account))) {
-            return await refused(DAILY_LIMIT_MESSAGE);
-        }
-
-        // Recorded in the transaction that charged, so the record exists exactly when the charge does.
-        if (executionId) {
-            await claimOnce(ctx, TRIGGER_ADMISSION_SCOPE, executionId, JOB_CLAIM_TTL_MS, trigger.userId);
-        }
-
-        return null;
-    });
+    .mutation(async ({ args, ctx }) => await admitRun(ctx, args));
 
 export const createExecution = internalMutation
     .input({
@@ -1893,7 +2094,7 @@ export const recordFilteredExecution = internalMutation
  * pause, so its runs can neither re-pause it nor notify again. Returns whether this run
  * paused the trigger.
  */
-const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"triggers">, startedAt: number, outcome: RunOutcome): Promise<boolean> => {
+export const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"triggers">, startedAt: number, outcome: RunOutcome): Promise<boolean> => {
     // A run that began before the owner last turned the trigger on belongs to the episode they just closed.
     // Outcomes settle in completion order, so a run that began before the latest success is stale too: it must not
     // count toward a streak that success already cleared.
@@ -1917,6 +2118,7 @@ const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"triggers">, s
             ...(trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
         console.info(`[Triggers] Trigger ${trigger._id} paused after ${streak} consecutive failures its owner can fix`);
+        await endUnsent(ctx, trigger, "Skipped: the trigger was paused.");
     } else if (outcome === "success") {
         await patchRow(ctx.db, "triggers", trigger, { failureStreak: streak, lastSuccessStartedAt: startedAt });
     } else if (streak !== current) {
@@ -1997,6 +2199,177 @@ export const settleWorkflowRun = internalMutation
         return null;
     });
 
+/** The scope recording that the person was told of a trigger whose deliveries their daily limit refuses. */
+const LIMIT_TOLD_SCOPE = "trigger-limit-told";
+
+const LIMIT_TOLD_BODY =
+    "You've reached your daily limit for task runs, so what is delivered to this trigger does not run until tomorrow. You are told this once a day. Its history has every delivery.";
+
+/** Whether the person is still to be told that their daily limit refuses this trigger's deliveries: once until the limit is renewed, however many arrive. */
+const isLimitNews = async (ctx: MutationCtx, trigger: Doc<"triggers">): Promise<boolean> =>
+    await claimOnce(ctx, LIMIT_TOLD_SCOPE, trigger._id, (await dailyLimitEndsAt(ctx, trigger.userId)) - ctx.now, trigger.userId);
+
+/** The write behind {@link updateExecution}, in the caller's transaction. `detail`: what the notice says, in place of the error alone. */
+export const settleExecution = async (
+    ctx: MutationCtx,
+    {
+        detail,
+        error,
+        executionId,
+        isDelivery,
+        news,
+        permanent,
+        prompt,
+        quotesThread,
+        status,
+        threadId,
+        userFixable,
+        workflowExecutionId,
+    }: {
+        detail?: string;
+        error?: string;
+        executionId: Id<"triggerExecutions">;
+        /** A webhook's sender began it, not the person: many can come, and what stands in the way of all of them is told once. */
+        isDelivery?: boolean;
+        /** Another end than the one that was told before, of a run that went on: a notice of its own. */
+        news?: string;
+        permanent?: boolean;
+        prompt?: string;
+        quotesThread?: boolean;
+        status: string;
+        threadId?: string;
+        userFixable?: boolean;
+        workflowExecutionId?: Id<"workflowExecutions">;
+    },
+): Promise<void> => {
+    const execution = await ctx.db.get("triggerExecutions", executionId);
+
+    if (!execution) {
+        return;
+    }
+
+    // Only the first settlement writes: a redelivery (or a catch path that settles again) must not relabel the row.
+    const settling = execution.status === "running";
+    const settled = settling ? { error, status, threadId } : { error: execution.error, status: execution.status, threadId: execution.threadId };
+
+    if (settling) {
+        await ctx.db.patch("triggerExecutions", executionId, {
+            status,
+            ...(threadId && { threadId }),
+            ...(workflowExecutionId && { workflowExecutionId }),
+            ...(error && { error }),
+            ...(prompt !== undefined && withoutUndefined({ prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS, quotesThread })),
+            completedAt: ctx.now,
+        });
+
+        // A saved prompt is cleared by this shard's housekeeping, which visits only shards active in the last 30 days:
+        // a routine that keeps running for an owner who no longer signs in must keep its shard in that set.
+        if (prompt !== undefined) {
+            await noteShardActivity(ctx);
+        }
+    }
+
+    if (settled.status !== "completed" && settled.status !== "failed") {
+        return;
+    }
+
+    const trigger = await ctx.db.get("triggers", execution.triggerId);
+
+    if (!trigger) {
+        return;
+    }
+
+    // The streak moves on the first settlement only; `pausedTrigger` and `pausedPermanently` remember it, so a redelivery
+    // (which may not repeat `permanent`) says the same thing.
+    let paused = execution.pausedTrigger === true;
+    let pausedPermanently = execution.pausedPermanently === true;
+
+    if (settling) {
+        // A workflow that started has not succeeded yet: its own end counts (`settleWorkflowRun`).
+        const outcome = workflowExecutionId === undefined ? runOutcome(settled.status, userFixable, permanent) : "transient";
+
+        paused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
+        pausedPermanently = paused && permanent === true;
+
+        if (paused) {
+            await ctx.db.patch("triggerExecutions", executionId, { pausedTrigger: true, ...(pausedPermanently && { pausedPermanently: true }) });
+        }
+
+        // A permanent pause names its cause on the trigger in this same write, so the trigger list cannot show the pause
+        // without it, whatever happens to the caller's later bookkeeping.
+        if (pausedPermanently && settled.error) {
+            await ctx.db.patch("triggers", trigger._id, { lastError: settled.error });
+        }
+    }
+
+    // The run it started is its last: switch it off, now that it no longer needs to be admitted.
+    if (settling) {
+        await switchOffFiredMoment(ctx, trigger, execution.firing);
+        // A connector source's mail joins its cursor only when the run that was given it completed.
+        await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
+    }
+
+    if (settled.status === "completed" && (workflowExecutionId ?? execution.workflowExecutionId) !== undefined) {
+        return;
+    }
+
+    const isLimited = isDelivery === true && settled.error === DAILY_LIMIT_MESSAGE;
+
+    if (isLimited && !(await isLimitNews(ctx, trigger))) {
+        return;
+    }
+
+    const body = isLimited ? LIMIT_TOLD_BODY : (detail ?? settled.error);
+
+    // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.
+    const noticeId = await notifyQuietly(ctx, {
+        // One pause per streak: the execution that tipped it names the episode, so a later run of the same
+        // (already paused) trigger cannot send a second one.
+        dedupeKey: [paused ? `trigger-paused:${trigger._id}:${executionId}` : `trigger:${executionId}`, news].filter(Boolean).join(":"),
+        emailOutcome: Boolean(settled.threadId),
+        link: settled.threadId ? `/chat/${settled.threadId}` : "/dashboard/settings/chat/triggers",
+        outcome: settled.status === "completed" ? "success" : "failure",
+        title: trigger.name,
+        type: "trigger",
+        userId: trigger.userId,
+        ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : body && { body }),
+    });
+
+    if (isLimited && noticeId === null) {
+        // Not written: the next delivery tells it.
+        await releaseClaim(ctx, LIMIT_TOLD_SCOPE, trigger._id);
+    }
+
+    // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
+    // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
+    // sends again after its claim expired.
+    let announceTo = execution.deliverTo;
+
+    if (settling) {
+        announceTo = settled.status === "completed" && settled.threadId ? trigger.deliverTo : undefined;
+    }
+
+    if (announceTo !== undefined && settled.threadId && execution.deliveryQueued !== true) {
+        if (settling) {
+            await ctx.db.patch("triggerExecutions", executionId, { deliverTo: announceTo });
+        }
+
+        const outcome = await queueMessengerDelivery(ctx, {
+            connectionId: announceTo,
+            kind: "trigger",
+            name: trigger.name,
+            runKey: executionId,
+            sourceId: trigger._id,
+            threadId: settled.threadId,
+            userId: trigger.userId,
+        });
+
+        if (outcome === "queued") {
+            await ctx.db.patch("triggerExecutions", executionId, { deliveryQueued: true });
+        }
+    }
+};
+
 /**
  * Closes an execution and tells the owner. A run is counted toward the trigger's failure
  * streak once, on the `running` to settled transition of its own execution row: a
@@ -2008,6 +2381,8 @@ export const updateExecution = internalMutation
     .input({
         error: v.optional(v.string()),
         executionId: v.id("triggerExecutions"),
+        // A webhook's sender began it: the daily limit is told once a day for all its trigger's deliveries.
+        isDelivery: v.optional(v.boolean()),
         permanent: v.optional(v.boolean()),
         // The prompt the run was given, for the run log. Written only by the settle that changes the row.
         prompt: v.optional(v.string().max(MAX_LENGTH.long)),
@@ -2020,120 +2395,8 @@ export const updateExecution = internalMutation
         workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable, workflowExecutionId }, ctx }) => {
-        const execution = await ctx.db.get("triggerExecutions", executionId);
-
-        if (!execution) {
-            return null;
-        }
-
-        // Only the first settlement writes: a redelivery (or a catch path that settles again) must not relabel the row.
-        const settling = execution.status === "running";
-        const settled = settling ? { error, status, threadId } : { error: execution.error, status: execution.status, threadId: execution.threadId };
-
-        if (settling) {
-            await ctx.db.patch("triggerExecutions", executionId, {
-                status,
-                ...(threadId && { threadId }),
-                ...(workflowExecutionId && { workflowExecutionId }),
-                ...(error && { error }),
-                ...(prompt !== undefined && withoutUndefined({ prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS, quotesThread })),
-                completedAt: ctx.now,
-            });
-
-            // A saved prompt is cleared by this shard's housekeeping, which visits only shards active in the last 30 days:
-            // a routine that keeps running for an owner who no longer signs in must keep its shard in that set.
-            if (prompt !== undefined) {
-                await noteShardActivity(ctx);
-            }
-        }
-
-        if (settled.status !== "completed" && settled.status !== "failed") {
-            return null;
-        }
-
-        const trigger = await ctx.db.get("triggers", execution.triggerId);
-
-        if (!trigger) {
-            return null;
-        }
-
-        // The streak moves on the first settlement only; `pausedTrigger` and `pausedPermanently` remember it, so a redelivery
-        // (which may not repeat `permanent`) says the same thing.
-        let paused = execution.pausedTrigger === true;
-        let pausedPermanently = execution.pausedPermanently === true;
-
-        if (settling) {
-            // A workflow that started has not succeeded yet: its own end counts (`settleWorkflowRun`).
-            const outcome = workflowExecutionId === undefined ? runOutcome(settled.status, userFixable, permanent) : "transient";
-
-            paused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
-            pausedPermanently = paused && permanent === true;
-
-            if (paused) {
-                await ctx.db.patch("triggerExecutions", executionId, { pausedTrigger: true, ...(pausedPermanently && { pausedPermanently: true }) });
-            }
-
-            // A permanent pause names its cause on the trigger in this same write, so the trigger list cannot show the pause
-            // without it, whatever happens to the caller's later bookkeeping.
-            if (pausedPermanently && settled.error) {
-                await ctx.db.patch("triggers", trigger._id, { lastError: settled.error });
-            }
-        }
-
-        // The run it started is its last: switch it off, now that it no longer needs to be admitted.
-        if (settling) {
-            await switchOffFiredMoment(ctx, trigger, execution.firing);
-            // A connector source's mail joins its cursor only when the run that was given it completed.
-            await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
-        }
-
-        if (settled.status === "completed" && (workflowExecutionId ?? execution.workflowExecutionId) !== undefined) {
-            return null;
-        }
-
-        // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.
-        await notifyQuietly(ctx, {
-            // One pause per streak: the execution that tipped it names the episode, so a later run of the same
-            // (already paused) trigger cannot send a second one.
-            dedupeKey: paused ? `trigger-paused:${trigger._id}:${executionId}` : `trigger:${executionId}`,
-            emailOutcome: Boolean(settled.threadId),
-            link: settled.threadId ? `/chat/${settled.threadId}` : "/dashboard/settings/chat/triggers",
-            outcome: settled.status === "completed" ? "success" : "failure",
-            title: trigger.name,
-            type: "trigger",
-            userId: trigger.userId,
-            ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : settled.error && { body: settled.error }),
-        });
-
-        // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
-        // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
-        // sends again after its claim expired.
-        let announceTo = execution.deliverTo;
-
-        if (settling) {
-            announceTo = settled.status === "completed" && settled.threadId ? trigger.deliverTo : undefined;
-        }
-
-        if (announceTo !== undefined && settled.threadId && execution.deliveryQueued !== true) {
-            if (settling) {
-                await ctx.db.patch("triggerExecutions", executionId, { deliverTo: announceTo });
-            }
-
-            const outcome = await queueMessengerDelivery(ctx, {
-                connectionId: announceTo,
-                kind: "trigger",
-                name: trigger.name,
-                runKey: executionId,
-                sourceId: trigger._id,
-                threadId: settled.threadId,
-                userId: trigger.userId,
-            });
-
-            if (outcome === "queued") {
-                await ctx.db.patch("triggerExecutions", executionId, { deliveryQueued: true });
-            }
-        }
+    .mutation(async ({ args, ctx }) => {
+        await settleExecution(ctx, args);
 
         return null;
     });

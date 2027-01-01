@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { measureDb } from "../../test/db-cost";
+import { beginFollowupDispatch } from "../agent/followup-suggestions";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import schema from "../schema";
 import {
@@ -534,10 +535,13 @@ describe("a chat that must stay", () => {
         expect(await isThere(threadId)).toBe(true);
     });
 
+    const beginSuggestion = async (threadId: string) =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(beginFollowupDispatch, { requestId: "reply-1", threadId }));
+
     it("waits when a suggestion is being written for it, and goes with the next sweep", async () => {
         const { job, threadId } = await scannedChat();
 
-        await patch(harness, "threads", threadId, { followupDispatch: { claimedAt: Date.now(), expiresAt: Date.now() + 60_000 } });
+        expect(await beginSuggestion(threadId)).toEqual(expect.any(Number));
 
         expect(await runDelete(job)).toBe("later");
         expect(await isThere(threadId)).toBe(true);
@@ -546,6 +550,13 @@ describe("a chat that must stay", () => {
         await runSweep();
 
         expect(await isThere(threadId)).toBe(false);
+    });
+
+    it("sends no suggestion's messages to a model once the delete has begun", async () => {
+        const { job, threadId } = await scannedChat();
+
+        expect(await runDelete(job)).toBe("deleted");
+        expect(await beginSuggestion(threadId)).toBeNull();
     });
 
     it("is left alone while the account is being deleted, which takes it with its own steps", async () => {

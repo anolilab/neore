@@ -1159,3 +1159,48 @@ export const addTurnEndRunCounts = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A webhook can start an agent on the person's own computer: a computer reports the switch for what brings text of others beside the first one, and a call and a turn can
+ * have a webhook as their source. Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addDeviceOthersSwitch = defineMigration({
+    id: "add-device-others-switch",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStreamOriginWebhook = defineMigration({
+    id: "widen-stream-origin-webhook",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenCallOriginWebhook = defineMigration({
+    id: "widen-device-call-origin-webhook",
+    table: "deviceCalls",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A stored host event's shape gained two optional keys: `exitOfTitle` on `tool_output` and `dropped` on `turn_end` (which the chunk never keeps). A row
+ * written before them has neither, and that reads as not known (`acp/lib/reply-check.ts`): nothing is rewritten, so the migration only records the added
+ * keys in the baseline.
+ */
+export const addCheckMarksToHostEventChunks = defineMigration({
+    id: "add-check-marks-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A session gained the optional `changedAt`, `changedFiles` and `fileOverlaps` (`acp/lib/file-overlap.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline. */
+export const addSessionFileOverlap = defineMigration({
+    id: "add-acp-session-file-overlap",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

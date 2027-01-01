@@ -176,6 +176,9 @@ pub struct AcpConsent {
     /// approval, so it goes with it. Never on a server's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_unattended: Option<String>,
+    /// The same of the switch below it, "Also by webhooks, with text others wrote": another id, since a yes to the first is none to this. Goes off with the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_from_others: Option<String>,
     /// What the person allowed the agent in advance while it runs so. Goes off with the switch above, and with the approval.
     #[serde(default, skip_serializing_if = "is_no_rule")]
     pub unattended_rules: Rules,
@@ -749,6 +752,7 @@ impl DeviceState {
                             folder_id,
                             folder_label: folder_label(&canonical),
                             folder_path: canonical,
+                            starts_from_others: None,
                             starts_unattended: None,
                             unattended_rules: Rules::default(),
                         });

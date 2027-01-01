@@ -22,10 +22,11 @@ import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { ChatCircleDotsIcon } from "@phosphor-icons/react";
-import type { FC, KeyboardEvent, MouseEvent } from "react";
+import type { FC, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import FindFile from "@/components/diff/find-file";
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
@@ -38,8 +39,10 @@ import { useQuietDiff } from "@/features/develop/lib/use-quiet-diff";
 import { drawnHunksOf, handleReviewKey } from "@/features/keyboard/lib/review-keys";
 import { revealHidden } from "@/lib/reveal-hidden";
 
+import type { DialogSearch, FoundLine } from "./agent-diff-search";
+import AgentDiffSearch, { diffFileKey } from "./agent-diff-search";
+import AskAboutLines from "./ask-about-lines";
 import DiffFileNote from "./diff-file-note";
-import DiffViewToggles from "./diff-view-toggles";
 import ReviewKeysHint from "./review-keys-hint";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
@@ -59,11 +62,17 @@ interface Selection {
 interface HostDiffViewerProps {
     /** Where comments go; without it the patch is shown read-only. */
     comment?: { messageId: string; threadId: string };
+    /** Names this diff among those searched together, when it is only read; otherwise its message does. */
+    diffKey?: string;
     /** The file to bring to the top first, when the diff was opened for one. */
     focusPath?: string;
+    /** The line a search around this diff went to. */
+    found?: FoundLine;
     /** One of several diffs in a row, whose surroundings explain the keys and lead on from its ends (`handleReviewPartKey`). */
     isPart?: boolean;
     patch: string;
+    /** The search of the dialog the diff is alone in. */
+    search?: DialogSearch;
 }
 
 /** The positions of the selectable lines between two others, in order, and only those under the anchor's hunk. */
@@ -98,6 +107,8 @@ interface DiffFileViewProps {
     commented: ReadonlySet<string>;
     file: DiffFile;
     fileIndex: number;
+    /** The line a search went to, by position. */
+    foundAt: number | undefined;
     isSideBySide: boolean;
     messageId: string;
     /** The selection, when it is in this file; every other file gets `undefined`, so selecting lines draws only this file again. */
@@ -108,7 +119,7 @@ interface DiffFileViewProps {
     tokens: ReadonlyMap<string, DiffLineTokens>;
 }
 
-const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
+const DiffFileView = memo(({ commented, file, fileIndex, foundAt, isSideBySide, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
     const { t } = useLingui();
     const mine = selection?.file === fileIndex ? selection : undefined;
     const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
@@ -118,21 +129,30 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
     const linesBox = boxKey(threadId, messageId, `lines-${String(fileIndex)}`, file.path);
     const fileBox = boxKey(threadId, messageId, `file-${String(fileIndex)}`, file.path);
     const boxLines = useUnfinishedCommentsStore((state) => state.boxes[linesBox]?.lines);
-    // What is selected, commented or being commented is shown as the patch has it.
+    // What is selected, commented, being commented or searched for is shown as the patch has it.
     const kept = useMemo(
         () =>
             new Set([
                 ...file.lines.flatMap((line, index) => (commented.has(`${file.path}\u{0}${line.id}`) ? [index] : [])),
                 ...(boxLines ? positionsBetween(file, boxLines) : []),
                 ...(mine ? positionsBetween(file, mine) : []),
+                ...(foundAt === undefined ? [] : [foundAt]),
             ]),
-        [boxLines, commented, file, mine],
+        [boxLines, commented, file, foundAt, mine],
     );
     const quiet = useQuietDiff({ isSideBySide, kept, lines: file.lines, pairs, path: file.path });
     const { changed, rows } = quiet;
     const order = useMemo(() => readingOrder(file, rows), [file, rows]);
     const starts = useMemo(() => hunkStarts(rows), [rows]);
     const [lastStop, setStop] = useState(() => order[0] ?? 0);
+    const [lastFound, setLastFound] = useState(foundAt);
+
+    // The list goes on from the line a search went to, however the search is closed.
+    if (foundAt !== lastFound) {
+        setLastFound(foundAt);
+        setStop(foundAt ?? lastStop);
+    }
+
     // The line can be hidden since.
     const stop = order.includes(lastStop) ? lastStop : (order[0] ?? 0);
     const foldedText = useFoldedText();
@@ -386,6 +406,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary! border-l-2!",
                 )}
                 data-line={line.id}
+                data-line-row={index}
                 data-review-hunk={starts.has(index) ? "" : undefined}
                 data-side={side}
                 key={line.id}
@@ -438,6 +459,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
             aria-label={t`Changes to ${revealHidden(file.path).text}`}
             className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
             data-diff-file={file.path}
+            data-file-key={diffFileKey(messageId, fileIndex)}
             data-review-file=""
             data-review-file-target=""
             tabIndex={-1}
@@ -475,11 +497,12 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                 )}
             </div>
             {mine && range && !isSelectionInBox && (
-                <div className="border-border border-t p-2">
+                <div className="border-border flex flex-wrap gap-2 border-t p-2">
                     <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
                         <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
                         {t`Comment on lines ${rangeLabel}`}
                     </Button>
+                    <AskAboutLines path={file.path} range={range} />
                 </div>
             )}
             {boxRange && (
@@ -520,6 +543,8 @@ DiffFileView.displayName = "DiffFileView";
 
 interface PlainFileProps {
     file: PatchFile;
+    /** The line a search went to, by position. */
+    foundAt: number | undefined;
     isSideBySide: boolean;
     /** The tokens of the patch's lines, by line id. */
     tokens: ReadonlyMap<string, DiffLineTokens>;
@@ -527,10 +552,11 @@ interface PlainFileProps {
     total: number;
 }
 
-const PlainFile = memo(({ file, isSideBySide, tokens, total }: PlainFileProps) => {
+const PlainFile = memo(({ file, foundAt, isSideBySide, tokens, total }: PlainFileProps) => {
     const { t } = useLingui();
     const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
-    const quiet = useQuietDiff({ isSideBySide, lines: file.lines, pairs, path: file.path });
+    const kept = useMemo(() => new Set(foundAt === undefined ? [] : [foundAt]), [foundAt]);
+    const quiet = useQuietDiff({ isSideBySide, kept, lines: file.lines, pairs, path: file.path });
 
     return (
         <>
@@ -560,6 +586,7 @@ const PlainFile = memo(({ file, isSideBySide, tokens, total }: PlainFileProps) =
                                     LINE_CLASS[kind],
                                     kind === "hunk" && "focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
                                 )}
+                                data-line-row={index}
                                 data-side={side}
                                 key={id}
                                 {...(kind === "hunk" && {
@@ -583,8 +610,20 @@ const PlainFile = memo(({ file, isSideBySide, tokens, total }: PlainFileProps) =
 
 PlainFile.displayName = "PlainFile";
 
+interface PatchProps {
+    diffKey: string;
+    found: FoundLine | undefined;
+    /** What stands over the diff. */
+    head: ReactNode;
+    isPart: boolean;
+    isSideBySide: boolean;
+    patch: string;
+}
+
+const foundIn = (found: FoundLine | undefined, fileKey: string): number | undefined => (found?.key === fileKey ? (found.at ?? undefined) : undefined);
+
 /** The patch without comments, for someone who only reads it. */
-const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> = ({ isPart, isSideBySide, patch }) => {
+const PlainPatch: FC<PatchProps> = ({ diffKey, found, head, isPart, isSideBySide, patch }) => {
     const { t } = useLingui();
     const keysId = useId();
     const lineTokens = useDiffHighlight(patch);
@@ -614,7 +653,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
             role="presentation"
         >
             {!isPart && <ReviewKeysHint id={keysId} />}
-            {!isPart && <DiffViewToggles />}
+            {head}
             <pre
                 aria-describedby={isPart ? undefined : keysId}
                 aria-label={t`Changed files`}
@@ -632,6 +671,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                         aria-label={file.path === undefined ? undefined : t`Changes to ${revealHidden(file.path).text}`}
                         className="focus-visible:outline-ring grid scroll-mt-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
                         data-diff-file={file.path}
+                        data-file-key={diffFileKey(diffKey, index)}
                         data-review-file=""
                         data-review-file-target=""
                         data-review-panel=""
@@ -639,7 +679,13 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                         role="group"
                         tabIndex={-1}
                     >
-                        <PlainFile file={file} isSideBySide={isSideBySide} tokens={tokens} total={lines.length} />
+                        <PlainFile
+                            file={file}
+                            foundAt={foundIn(found, diffFileKey(diffKey, index))}
+                            isSideBySide={isSideBySide}
+                            tokens={tokens}
+                            total={lines.length}
+                        />
                     </span>
                 ))}
             </pre>
@@ -647,7 +693,9 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
     );
 };
 
-const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: string; patch: string; threadId: string }> = ({
+const CommentableDiff: FC<Omit<PatchProps, "diffKey"> & { messageId: string; threadId: string }> = ({
+    found,
+    head,
     isPart,
     isSideBySide,
     messageId,
@@ -679,7 +727,7 @@ const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: s
 
     // A patch with no file header in it has nothing to attach a comment to.
     if (files.length === 0) {
-        return <PlainPatch isPart={isPart} isSideBySide={isSideBySide} patch={patch} />;
+        return <PlainPatch diffKey={messageId} found={found} head={head} isPart={isPart} isSideBySide={isSideBySide} patch={patch} />;
     }
 
     return (
@@ -701,12 +749,13 @@ const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: s
                 role="group"
             >
                 {!isPart && <ReviewKeysHint id={keysId} />}
-                {!isPart && <DiffViewToggles />}
+                {head}
                 {files.map((file, index) => (
                     <DiffFileView
                         commented={commented}
                         file={file}
                         fileIndex={index}
+                        foundAt={foundIn(found, diffFileKey(messageId, index))}
                         isSideBySide={isSideBySide}
                         key={`${String(index)}:${file.path}`}
                         messageId={messageId}
@@ -721,9 +770,48 @@ const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: s
     );
 };
 
-const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, isPart = false, patch }) => {
+/** With fewer files than this, going through them is as quick as naming one. */
+const MIN_FILES_TO_FIND = 10;
+
+/** Goes to a file of a turn that changed many. Its path is the agent's text, so its hidden characters are written out. */
+const FindAgentFile: FC<{ onFind: (path: string) => void; patch: string }> = ({ onFind, patch }) => {
+    const paths = useMemo(
+        () => new Map(splitPatchFiles(classifyPatch(patch)).flatMap(({ path }) => (path === undefined ? [] : [[revealHidden(path).text, path]]))),
+        [patch],
+    );
+    const files = useMemo(
+        () =>
+            [...paths.keys()].map((path) => {
+                return { path };
+            }),
+        [paths],
+    );
+
+    return files.length < MIN_FILES_TO_FIND ? null : <FindFile files={files} isHidden={() => false} onFind={(path) => onFind(paths.get(path) ?? path)} />;
+};
+
+/** Brings a file to the top and the focus to it, once whatever asked for it has let go of the focus. */
+const goToFile = (root: HTMLElement, path: string): number =>
+    requestAnimationFrame(() => {
+        const file = root.querySelector<HTMLElement>(`[data-diff-file="${CSS.escape(path)}"]`);
+
+        file?.scrollIntoView({ block: "start" });
+        file?.focus({ preventScroll: true });
+    });
+
+const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, diffKey: ownKey = "", focusPath, found, isPart = false, patch, search }) => {
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const isSideBySide = useIsSideBySide(root);
+    const line = found ?? search?.found;
+    const diffKey = comment?.messageId ?? ownKey;
+    const isCommentable = comment !== undefined;
+    const searched = useMemo(() => [{ diffKey, patch }], [diffKey, patch]);
+    const head = search && (
+        <>
+            <FindAgentFile onFind={(path) => root !== null && goToFile(root, path)} patch={patch} />
+            <AgentDiffSearch container={root} diffs={searched} isCommentable={isCommentable} search={search} />
+        </>
+    );
 
     useEffect(() => {
         if (focusPath === undefined || root === null) {
@@ -731,12 +819,7 @@ const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, isPart = 
         }
 
         // After the dialog has placed the focus, which scrolls to the first control.
-        const frame = requestAnimationFrame(() => {
-            const file = root.querySelector<HTMLElement>(`[data-diff-file="${CSS.escape(focusPath)}"]`);
-
-            file?.scrollIntoView({ block: "start" });
-            file?.focus({ preventScroll: true });
-        });
+        const frame = goToFile(root, focusPath);
 
         return () => cancelAnimationFrame(frame);
     }, [focusPath, root]);
@@ -746,9 +829,17 @@ const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, isPart = 
             {/* Not drawn in one column first only to be drawn again. */}
             {isSideBySide !== undefined &&
                 (comment ? (
-                    <CommentableDiff isPart={isPart} isSideBySide={isSideBySide} messageId={comment.messageId} patch={patch} threadId={comment.threadId} />
+                    <CommentableDiff
+                        found={line}
+                        head={head}
+                        isPart={isPart}
+                        isSideBySide={isSideBySide}
+                        messageId={comment.messageId}
+                        patch={patch}
+                        threadId={comment.threadId}
+                    />
                 ) : (
-                    <PlainPatch isPart={isPart} isSideBySide={isSideBySide} patch={patch} />
+                    <PlainPatch diffKey={diffKey} found={line} head={head} isPart={isPart} isSideBySide={isSideBySide} patch={patch} />
                 ))}
         </div>
     );

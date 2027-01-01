@@ -41,7 +41,7 @@ const ChangelogCard: FC = () => {
     return (
         <div
             className={cn(
-                "ring-border bg-popover text-popover-foreground group fixed bottom-4 z-40 flex w-72 flex-col gap-2 rounded-xl p-3 text-start shadow-lg ring-1 transition-shadow hover:shadow-xl",
+                "ring-border bg-popover text-popover-foreground group fixed bottom-[calc(1rem+var(--hiding-sign-height,0px))] z-40 flex w-72 flex-col gap-2 rounded-xl p-3 text-start shadow-lg ring-1 transition-shadow hover:shadow-xl",
                 // Beside the sidebar shortcut: its width plus a gap. A phone has no shortcut, and no room for the offset.
                 "start-4 md:start-[calc(var(--rail-width)+0.5rem)]",
             )}
@@ -57,7 +57,7 @@ const ChangelogCard: FC = () => {
             {/* Dismiss button */}
             <button
                 aria-label={t`Dismiss`}
-                className="text-muted-foreground hover:text-foreground absolute top-2.5 right-2.5 z-20 rounded-sm opacity-0 transition-opacity group-hover:opacity-100"
+                className="text-muted-foreground hover:text-foreground absolute top-2.5 right-2.5 z-20 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100"
                 onClick={handleDismiss}
                 type="button"
             >

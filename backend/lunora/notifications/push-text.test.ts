@@ -27,6 +27,11 @@ describe("pushHeadline", () => {
         expect(pushHeadline({ outcome, title: "Weekly report", type: "task" }).title).toBe(title);
     });
 
+    it("says of a trigger's run that it was skipped or stopped, and not that it failed", () => {
+        expect(pushHeadline({ outcome: "skipped", title: "Issues", type: "trigger" }).title).toBe("Trigger run skipped");
+        expect(pushHeadline({ outcome: "stopped", title: "Issues", type: "trigger" }).title).toBe("Trigger run stopped");
+    });
+
     it("leaves every other subject as it is stored", () => {
         expect(pushHeadline({ body: "Done", title: "Weekly report", type: "task" })).toStrictEqual({ body: "Weekly report\nDone", title: "Task finished" });
     });

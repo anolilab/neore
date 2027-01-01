@@ -18,6 +18,7 @@ import * as z from "zod";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { detectPlatform } from "@/features/download/lib/detect-platform";
+import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
 import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
 import { findEffortConflicts, isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
@@ -36,6 +37,7 @@ import {
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { isNativeShell } from "@/lib/native/bridge";
 
@@ -53,7 +55,16 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
+const THREAD_ACTION_KEYS = [
+    "archiveThread",
+    "deleteThread",
+    "hideWhileSharing",
+    "nextTurn",
+    "nextWaitingChat",
+    "previousTurn",
+    "readAloud",
+    "toggleThreadRead",
+] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -69,12 +80,14 @@ const keyboardShortcutSchema = z
         findInThread: shortcutValueSchema,
         focusSearch: shortcutValueSchema,
         help: shortcutValueSchema,
+        hideWhileSharing: shortcutValueSchema,
         increaseEffort: shortcutValueSchema,
         listNext: shortcutValueSchema,
         listPrevious: shortcutValueSchema,
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
         nextTurn: shortcutValueSchema,
+        nextWaitingChat: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
         previousTurn: shortcutValueSchema,
         readAloud: shortcutValueSchema,
@@ -277,18 +290,20 @@ const KeyboardShortcutsSettings: FC = () => {
         findInThread: t`Find in chat`,
         focusSearch: t`Focus search`,
         help: t`Help`,
+        hideWhileSharing: t`Hide private details`,
         increaseEffort: t`Increase reasoning effort`,
         listNext: t`Next item in menus`,
         listPrevious: t`Previous item in menus`,
         newChat: t`New chat`,
         newTemporaryChat: t`New temporary chat`,
         nextTurn: t`Next prompt`,
+        nextWaitingChat: t`Go to the next chat that needs you`,
         openModelPicker: t`Open model picker`,
         previousTurn: t`Previous prompt`,
         readAloud: t`Read latest reply aloud`,
         sendAndNextThread: t`Send and open next chat`,
-        sidebarLeft: t`Sidebar left`,
-        sidebarRight: t`Sidebar right`,
+        sidebarLeft: t`Chat list or admin menu`,
+        sidebarRight: t`Chat details`,
         toggleThreadRead: t`Mark open chat as unread or read`,
     };
 
@@ -303,18 +318,20 @@ const KeyboardShortcutsSettings: FC = () => {
         findInThread: t`Search the open chat's messages and highlight the matches. Leave it unbound to keep the browser's find (${defaultShortcut("findInThread")})`,
         focusSearch: t`Open the chat list search and focus it (${defaultShortcut("focusSearch")})`,
         help: t`Show help dialog (${defaultShortcut("help")})`,
+        hideWhileSharing: t`Cover private details on this screen. The key only turns hiding on. Not bound by default.`,
         increaseEffort: t`Raise the composer's reasoning effort by one step. Not bound by default.`,
         listNext: t`Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default.`,
         listPrevious: t`Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default.`,
         newChat: t`Start a new chat (${defaultShortcut("newChat")})`,
         newTemporaryChat: t`Start a new temporary chat (${defaultShortcut("newTemporaryChat")})`,
         nextTurn: t`Scroll the open chat to your next prompt. Not bound by default.`,
+        nextWaitingChat: t`Open the next chat waiting for your approval or answer, in the order of the chat list (${defaultShortcut("nextWaitingChat")})`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
         previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
         readAloud: t`Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default.`,
         sendAndNextThread: t`Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends.`,
-        sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
-        sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
+        sidebarLeft: t`Toggle chat list or admin menu (${defaultShortcut("sidebarLeft")})`,
+        sidebarRight: t`Toggle chat details (${defaultShortcut("sidebarRight")})`,
         toggleThreadRead: t`Mark the open chat as unread, or as read when it is unread. Not bound by default.`,
     };
     const reservedChordNotes: Record<ReservedChordReason, string> = {
@@ -447,9 +464,10 @@ const KeyboardShortcutsSettings: FC = () => {
     const when = useShortcutWhen();
     const isMac = getPlatformModifierForEvents() === "cmd";
     const refused = new Set(duplicates.split(" "));
+    const isHidingOffered = useHidingOffered();
 
     const rows = [
-        ...SHORTCUT_ENTRIES.map((entry) => {
+        ...SHORTCUT_ENTRIES.filter(({ id }) => id !== "hideWhileSharing" || isHidingOffered).map((entry) => {
             const editable = "action" in entry && isEditableKey(entry.action) ? entry.action : undefined;
             const bound = "fixed" in entry ? entry.fixed : keyboardShortcuts[entry.action];
 
@@ -634,8 +652,12 @@ const KeyboardShortcutsSettings: FC = () => {
                             autoComplete="off"
                             id={filterId}
                             onChange={(event) => setQuery(event.target.value)}
-                            // Enter filters nothing more; it must not submit the form.
+                            // Enter filters nothing more; it must not submit the form. The Enter that picks an input method's word is left alone.
                             onKeyDown={(event) => {
+                                if (isImeKey(event.nativeEvent)) {
+                                    return;
+                                }
+
                                 if (event.key === "Enter") {
                                     event.preventDefault();
                                 }

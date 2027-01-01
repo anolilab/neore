@@ -137,6 +137,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_id: "f1".into(),
                 folder_label: "repo".into(),
                 folder_path: "/code/repo".into(),
+                starts_from_others: None,
                 starts_unattended: None,
                 unattended_rules: crate::request_rules::Rules::default(),
             });
@@ -626,6 +627,12 @@ fn a_folder_holds_at_most_ten_worktrees() {
         .state
         .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
+
+    // That place is one of the last, which a start that brings text others wrote does not get: the folder can have filled while git made its worktree.
+    let mut others: Value = serde_json::from_str(&registration(&world).replace(ID, id)).unwrap();
+
+    others["bringsOthersText"] = json!(true);
+    assert_eq!(refusal(&world, &others.to_string()), START_TOO_MANY);
     assert!(world
         .state
         .acp_worktree_register(&registration(&world).replace(ID, id))
@@ -1184,8 +1191,8 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
     };
 
     assert_eq!(
-        admission(&fill(0), "fnew", "ffffffff", "t"),
+        admission(&fill(0), "fnew", "ffffffff", "t", false),
         Err(START_TOO_MANY)
     );
-    assert_eq!(admission(&fill(1), "fnew", "ffffffff", "t"), Ok(()));
+    assert_eq!(admission(&fill(1), "fnew", "ffffffff", "t", false), Ok(()));
 }

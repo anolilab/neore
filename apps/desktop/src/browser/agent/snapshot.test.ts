@@ -83,6 +83,12 @@ describe("a page as an agent is given it", () => {
         expect(text).toContain("Address: https://shop.example/cb?token=…&next=…\n");
     });
 
+    it("never leaves half a character, which the core could not read", () => {
+        const nodes = node("RootWebArea", "", [node("StaticText", `${"x".repeat(999)}\u{1F600}`), node("button", "lone \u{D83D} here")]);
+
+        expect(takeSnapshot(frame(nodes), page).text).not.toMatch(/\p{Surrogate}/u);
+    });
+
     it("does not say which hidden choice is made, nor what the person wrote in an editor, nor an address given as the title", () => {
         const list = node("combobox", "Month", [node("option", "07", [], { properties: [{ name: "selected", value: { value: true } }] })], { value: { value: "07" } });
         const editor = node("generic", "", [node("StaticText", "Dear diary")], { properties: [{ name: "editable", value: { value: "richtext" } }] });

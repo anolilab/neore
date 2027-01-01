@@ -8,6 +8,7 @@ import { Button } from "@neore/ui/components/button";
 import { chatMarkdownComponents } from "@neore/ui/components/chat-markdown-components";
 import { Textarea } from "@neore/ui/components/textarea";
 import useStreamdownPlugins from "@neore/ui/hooks/use-streamdown-plugins";
+import cn from "@neore/ui/utils/cn";
 import { ChatCircleDotsIcon, CheckIcon, CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import type { FC, FormEvent, KeyboardEvent } from "react";
@@ -17,6 +18,7 @@ import { Streamdown } from "streamdown";
 import { useChatIsRunning } from "@/features/chat/core/context/chat-context";
 import isImeKey from "@/lib/is-ime-key";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { AsideEntry } from "./aside-store";
 import { useAsideStore } from "./aside-store";
@@ -114,7 +116,12 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
     const addErrorKind = asideErrorKind({ code: entry.addErrorCode });
 
     return (
-        <li className="surface-flat space-y-2 rounded-xl p-3 text-sm" data-aside-entry-id={entry.id}>
+        // Takes focus from the details panel's list of side questions (`useShowAsideEntry`).
+        <li
+            className="surface-flat focus-visible:ring-ring space-y-2 rounded-xl p-3 text-sm outline-none focus-visible:ring-2"
+            data-aside-entry-id={entry.id}
+            tabIndex={-1}
+        >
             <div className="flex items-start gap-2">
                 <p className="text-foreground grow font-medium break-words whitespace-pre-line" data-find-text="">
                     {entry.question}
@@ -125,7 +132,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
                             ? t`Hide this side question. It is already being answered and still counts as a message.`
                             : t`Dismiss this side question`
                     }
-                    className="size-6 shrink-0"
+                    className={cn("size-6 shrink-0", TOUCH_TARGET)}
                     onClick={() => onDismiss(entry.id)}
                     size="icon-sm"
                     type="button"

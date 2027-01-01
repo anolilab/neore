@@ -41,7 +41,8 @@ const { utf8Length } = await import("../devices/lib/signing");
 const { applyHostEvents } = await import("./ingest");
 const { onAcpCallEnded } = await import("./lib/calls");
 const { rerunIdOf } = await import("./lib/stopped-turn");
-const { hasRefusedCharacter } = await import("../devices/lib/acp-call");
+const acpCalls = await import("../devices/lib/acp-call");
+const { hasRefusedCharacter } = acpCalls;
 const { queueHostTurn } = await import("./lib/send-turn");
 const { sessionOfThread } = await import("./lib/sessions");
 const { HOST_CONTEXT_RECHECK_MS } = await import("./lib/constants");
@@ -161,6 +162,13 @@ const lastCall = async (): Promise<Row> => {
 };
 
 const inputOf = (call: Row): Row => JSON.parse(call.input) as Row;
+
+/** Whether the newest turn is noted as begun by the person's own words alone. */
+const isOwnWords = async (): Promise<boolean> => {
+    const turns = await rows("persistentStreams", {});
+
+    return turns.toSorted((a, b) => a._creationTime - b._creationTime).at(-1)?.hostOwnWords === true;
+};
 
 /** What the newest `acp_send` carried as account guidance, or `undefined` for a send without the key. */
 const lastContext = async (): Promise<string | undefined> => inputOf(await lastCall()).context as string | undefined;
@@ -286,6 +294,7 @@ describe("the first send and the ones after", () => {
 
         await sendText(threadId, "go on", { typed: true });
         expect(inputOf(await lastCall())).toMatchObject({ asWritten: true, context: expect.stringContaining("## Skill: /review") });
+        await expect(isOwnWords()).resolves.toBe(false);
         await deliverTurn(device, threadId);
 
         await sendText(threadId, "and on", { typed: true });
@@ -310,6 +319,136 @@ describe("the first send and the ones after", () => {
         expect((await sendText(threadId, text, fields)).outcome).toBe("sent");
 
         expect(inputOf(await lastCall()).asWritten).toBe((expected as { asWritten?: boolean }).asWritten);
+        await expect(isOwnWords()).resolves.toBe((expected as { asWritten?: boolean }).asWritten !== true);
+    });
+
+    it.each([
+        ["an API key's", { origin: { id: "k1", kind: "api_key", name: "CI", switchId: "s" } }],
+        ["a webhook's", { origin: { id: "e1", kind: "unattended", name: "Issues", source: "webhook", switchId: "s" } }],
+        ["one sent again that an API key sent first", { origin: undefined, sentAgainFrom: { id: "k1", kind: "api_key", name: "CI" } }],
+        ["one that carries words of others", { origin: undefined, taintedBy: ["web"] }],
+        ["one that brings an earlier conversation along", { handoff: "Earlier: a question", origin: undefined }],
+        ["one the app wrote", { appWritten: true, origin: undefined }],
+        ["one of an admin acting as the person", { impersonated: true, origin: undefined }],
+    ])("notes no turn as begun by the person's own words alone for %s, whatever it claims", async (_name, fields) => {
+        const threadId = await hostThread(await pairedDevice(ownerId));
+        const session = await sessionOf(threadId);
+
+        vi.spyOn(acpCalls, "createAcpCall").mockResolvedValue({ callId: "c1" } as never);
+
+        const queued = await run(
+            async (ctx) => await queueHostTurn(ctx, { session, text: "go on", threadId, typed: true, userId: ownerId, ...fields } as never, Date.now()),
+        );
+
+        expect(queued).toHaveProperty("turnId");
+        await expect(isOwnWords()).resolves.toBe(false);
+    });
+
+    describe("Continue", () => {
+        const CONTINUE = "Continue where you left off.";
+
+        it("is taken as the prompt before it, and says only that beside what any prompt of the person's says", async () => {
+            const device = await pairedDevice(ownerId);
+            const threadId = await hostThread(device);
+
+            await sendText(threadId, "please @agent-deploy");
+            expect(inputOf(await lastCall())).toMatchObject({ asWritten: true });
+            await deliverTurn(device, threadId);
+
+            await sendText(threadId, CONTINUE, { own: true });
+            // To an app that does not know the key this is a prompt of the person's own, as before.
+            expect(inputOf(await lastCall())).toEqual({ keepStanding: true, sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+            // As far as can be told here: whose work it goes on with, the computer says at each call.
+            await expect(isOwnWords()).resolves.toBe(true);
+        });
+
+        it.each([
+            ["one character more", `${CONTINUE} `, { own: true }, undefined],
+            ["a name behind it", `${CONTINUE} @agent-deploy`, { own: true }, undefined],
+            ["no client that says whose it is", CONTINUE, {}, true],
+            ["a draft from a link", CONTINUE, { notTyped: { draft: "promptLink" }, own: true }, true],
+            ["an extension's sign-in", CONTINUE, { notTyped: { draft: "extension" }, own: true }, true],
+            ["an admin acting as the person", CONTINUE, { impersonated: true, notTyped: { impersonated: true }, own: true }, true],
+        ])("does not with %s", async (_name, text, fields, asWritten) => {
+            const threadId = await hostThread(await pairedDevice(ownerId));
+
+            expect((await sendText(threadId, text, fields)).outcome).toBe("sent");
+
+            const input = inputOf(await lastCall());
+
+            expect(input).not.toHaveProperty("keepStanding");
+            expect(input.asWritten).toBe(asWritten);
+        });
+
+        it.each([
+            ["an API key", { origin: { kind: "api_key", name: "CI" }, own: true }],
+            ["a text that carries words of others", { origin: undefined, own: true, taintedBy: ["web"] }],
+            ["a prompt the app wrote", { appWritten: true, origin: undefined, own: true }],
+        ])("does not from %s, whatever it claims", async (_name, fields) => {
+            const device = await pairedDevice(ownerId);
+            const threadId = await hostThread(device);
+            const session = await sessionOf(threadId);
+            const signed = vi.spyOn(acpCalls, "createAcpCall").mockResolvedValue({ error: "busy" });
+
+            await run(async (ctx) => await queueHostTurn(ctx, { session, text: CONTINUE, threadId, userId: ownerId, ...fields } as never, Date.now()));
+
+            expect(signed).toHaveBeenCalledTimes(1);
+            expect(signed.mock.calls[0]?.[1].input).not.toHaveProperty("keepStanding");
+        });
+
+        it("does not beside guidance that others wrote", async () => {
+            const threadId = await hostThread(await pairedDevice(ownerId));
+
+            await ownSkill({ source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
+            await sendText(threadId, CONTINUE, { own: true });
+
+            const input = inputOf(await lastCall());
+
+            expect(input).toMatchObject({ asWritten: true, context: expect.any(String) });
+            expect(input).not.toHaveProperty("keepStanding");
+        });
+
+        it.each([
+            ["the person's stays so", { own: true }, { keepStanding: true }],
+            ["nobody's stays as written", {}, { asWritten: true }],
+        ])("run again after a limit, which no client claims then: %s", async (_name, fields, expected) => {
+            const device = await pairedDevice(ownerId);
+            const threadId = await hostThread(device);
+            const { messageId } = (await sendText(threadId, CONTINUE, fields)) as Row;
+
+            await deliverTurn(device, threadId);
+            await sendText(threadId, CONTINUE, { requestId: rerunIdOf(messageId, messageId) });
+
+            expect(inputOf(await lastCall())).toEqual({ ...expected, sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+        });
+
+        it("is taken as the prompt before it once the guidance of others had to be left out", async () => {
+            const threadId = await hostThread(await pairedDevice(ownerId));
+            const { createAcpCall } = acpCalls;
+            const signed = vi.spyOn(acpCalls, "createAcpCall").mockResolvedValueOnce({ error: "input_too_large" }).mockImplementation(createAcpCall);
+
+            await ownSkill({ source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
+            await sendText(threadId, CONTINUE, { own: true });
+
+            expect(signed.mock.calls.map(([, { input }]) => [input.asWritten, input.keepStanding])).toEqual([
+                [true, undefined],
+                [undefined, true],
+            ]);
+        });
+
+        it("is taken as written while the agent is still starting: there is nothing to keep", async () => {
+            const threadId = await hostThread(await pairedDevice(ownerId));
+            const session = await sessionOf(threadId);
+
+            await run(async (ctx) => await ctx.db.patch("acpSessions", session._id, { status: "starting" }));
+            expect((await sendText(threadId, CONTINUE, { own: true })).outcome).toBe("sent");
+
+            const input = inputOf(await lastCall());
+
+            expect(input.asWritten).toBe(true);
+            expect(input).not.toHaveProperty("keepStanding");
+            await expect(isOwnWords()).resolves.toBe(false);
+        });
     });
 
     it("has a prompt the app wrote taken as written again when the person edits it, whoever they say typed it", async () => {

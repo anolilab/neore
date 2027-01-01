@@ -10,9 +10,10 @@
  * | scope              | key                      | ttl                           | who                          |
  * | ------------------ | ------------------------ | ----------------------------- | ---------------------------- |
  * | `messenger`        | `<connectionId>:<event>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/webhooks.ts`      |
- * | `trigger-webhook`  | `<triggerId>:<sig hex>`  | {@link TRIGGER_CLAIM_TTL_MS}   | `triggers/http.ts`           |
+ * | `trigger-webhook`  | `<triggerId>:<sha256 of the signed bytes>` | {@link TRIGGER_CLAIM_TTL_MS}, {@link TRIGGER_RUN_CLAIM_TTL_MS} once its run is charged; its `result` is the execution that was charged or refused | `triggers/http.ts` |
  * | `trigger-delivery` | `<triggerId>:<event uuid>:<body sha256>` (`gitlab-token`), `<triggerId>:body:<body sha256>` (`native`) | {@link TRIGGER_DELIVERY_CLAIM_TTL_MS} | `triggers/http.ts` |
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
+ * | `trigger-limit-told` | `<triggerId>`          | until the daily limit is renewed; tagged with the user | `triggers/functions.ts` (`isLimitNews`: one notice however many deliveries the limit refuses) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
  * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
@@ -28,6 +29,7 @@
  * | `chat-start`       | `<userId>:<clientMessageId>` | 24 h (`CHAT_START_CLAIM_TTL_MS`), a year once the prompt is saved (`CHAT_START_SAVED_TTL_MS`, so a late resend is answered, not saved again); taken over when nothing was saved within `CHAT_START_LEASE_MS` | `chat/start-claim.ts` (`/chat/start` with `clientMessageId`): its `result` is the request's fingerprint from the claim on (another send under the id is refused), then the saved thread and message ids, recorded in the save's transaction |
  * | `thread-category`  | `<threadId>:<promptId>` (`<threadId>:thread` without one) | 24 h (`CATEGORY_CLAIM_TTL_MS`); an unanswered claim is taken over after `CATEGORY_LEASE_MS` and released when the call fails; its `result` keeps the answer, written by any later delivery without a call | `chat/functions.ts` (`createCategoryChat`: one paid category call per prompt, however often a resend schedules the job) |
  * | `followup-suggestions` | `<threadId>:<lastMessageId>` | 1 hour (released on refusal or failure; lapses so an interrupted run can be retried). A model call whose cache write fails keeps the claim: the scheduler retries the write with the suggestions in hand, with no second model call; the Text unit is keyed per reply for a day and taken only once the write lands; a refused unit clears the written suggestions | `agent/followup-suggestions.ts` (`admitFollowupSuggestions`: one paid suggestion call per reply within the hour; the claim lapses after it, so a later run can call the model again) |
+ * | `followup-dispatch` | `<threadId>` | 2 min (`FOLLOWUP_DISPATCH_TTL_MS`), released once the request has settled; its `result` is the request id, which the release must name | `agent/followup-suggestions.ts` (`beginFollowupDispatch`: a suggestion's model request being sent, one per chat; the lock, the trash, the deletes, the retention sweep and a grant's removal refuse while one is held) |
  * | `fork-hold`        | `<threadId>:<reservationId>` | 30 s (`FORK_RESERVATION_TTL_MS`), extended by the computer (`renewForkHold`, a live one only) while its turn-start post retries, released once its prompt is in the agent; tagged with the user | `acp/lib/fork-reservation.ts` (`checkForkHold` takes one when it answers "no fork pending" to a prompt typed on the computer; `beginHostFork` and `openHostFork` refuse a fork of the chat while one is live) |
  * | `host-fork`        | `<userId>:<threadId>:<clientId>` (`threadId` is the chat forked) | 10 min (`FORK_CLAIM_TTL_MS`); released only by the attempt holding its `claimedAt` (`releaseHostForkClaim`), and kept while a cleanup of the half-made chat has failed | `acp/remote.ts` (`startHostSessionFor`, `beginHostFork`, `openHostFork`, `releaseHostForkClaim`) and `acp/lib/fork-claim.ts` (`isForkBeingCopied`, read by a branch switch of the chat); its `result` is the project the fork is for (`""` for none) |
  * | `host-fork-child`  | `<userId>:<threadId>:<clientId>:<claimedAt>` (the attempt's `host-fork` claim key and its `claimedAt`, so a retry never replaces an earlier attempt's record) | never lapses (`FORK_CHILD_RECORD_EXPIRES_AT`), so the purge never takes the only pointer to an unfinished fork's chat before the sweep has cleaned it up; tagged with the user; dropped when the fork opens (in `openHostFork`'s transaction), when its new chat is taken back, or when the cleanup finds the chat gone or finished | `acp/remote.ts` (`beginHostFork` records it; `forkHostThreadRun` and `sweepAbandonedHostForks` take back the chat of an attempt whose claim lapsed with no session); its `result` is the new chat's id |
@@ -157,6 +159,12 @@ export const AI_DISCLOSURE_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 export const TRIGGER_CLAIM_TTL_MS = 15 * 60 * 1000;
 
 /**
+ * The same claim once its run is admitted. A delivery that failed before its run gives its claim back and is tried again by the scheduler, and that try
+ * can be held through a pause for the 28 days a held run is kept (`triggers/held-runs.ts`): by then the redelivery that took the key and ran must still hold it.
+ */
+export const TRIGGER_RUN_CLAIM_TTL_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
  * A `gitlab-token` or `native` trigger's deliveries (`triggers/http.ts`): neither sender gives a timestamp, so no window ends
  * the replay risk, and the claim must outlast any trigger. The claim is TAKEN for {@link TRIGGER_CLAIM_TTL_MS} and stretched to this
  * once the run is admitted (`holdClaim`, in the admission transaction), so a delivery that never ran frees itself even when its release is lost. Ten years, like {@link AI_DISCLOSURE_CLAIM_TTL_MS},
@@ -192,6 +200,9 @@ export const GUEST_SEND_SCOPE = "guest-send";
 
 /** How long a guest send may take before a send with no stored message counts as dead and the note can be acted on again. */
 export const GUEST_SEND_LEASE_MS = 5 * 60 * 1000;
+
+/** A follow-up suggestion's model request in flight on a chat (`agent/followup-suggestions.ts`): one claim per chat, keyed by the thread id. */
+export const FOLLOWUP_DISPATCH_SCOPE = "followup-dispatch";
 
 /** A worker dispatch (`sub-agents/functions.ts`): the lead's tool call or the user's `clientId`, redelivered or retried within a day. */
 export const WORKER_DISPATCH_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
@@ -428,11 +439,15 @@ export const completeClaim = async (ctx: ClaimCtx, scope: string, key: string): 
  * With a `claimedAt` (the one {@link claimFence} returned), only that claim is
  * deleted. Work that outlives its claim's TTL releases late, and by then a
  * redelivery may hold the key; that claim is not ours to clear.
+ *
+ * With `runOf` (a trigger's execution, or `""` for none), a claim that names the run it was used for (`result`) is
+ * deleted for that run alone: every try of one job has the same `claimedAt`, and an earlier one may have run.
  */
-export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number): Promise<void> => {
+export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number, runOf?: string): Promise<void> => {
     const existing = await findClaim(ctx, scope, key);
+    const isAnothers = runOf !== undefined && existing?.result !== undefined && existing.result !== runOf;
 
-    if (existing && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
+    if (existing && !isAnothers && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
         await ctx.db.delete("idempotencyClaims", existing._id);
     }
 };
@@ -619,10 +634,10 @@ export const claimHeld = internalQuery
     .query(async ({ args: { key, scope }, ctx }) => await hasClaim(ctx, scope, key));
 
 export const releaseKey = internalMutation
-    .input({ claimedAt: v.optional(v.number()), key: v.string(), scope: v.string() })
+    .input({ claimedAt: v.optional(v.number()), key: v.string(), runOf: v.optional(v.string()), scope: v.string() })
     .output(v.null())
-    .mutation(async ({ args: { claimedAt, key, scope }, ctx }) => {
-        await releaseClaim(ctx, scope, key, claimedAt);
+    .mutation(async ({ args: { claimedAt, key, runOf, scope }, ctx }) => {
+        await releaseClaim(ctx, scope, key, claimedAt, runOf);
 
         return null;
     });

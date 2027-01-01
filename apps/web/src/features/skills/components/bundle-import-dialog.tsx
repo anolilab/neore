@@ -8,12 +8,14 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon, CopyIcon, FileArrowUpIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import type { ChangeEvent, FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Private } from "@/features/hiding/components/private";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import type { BundleReviewEntry } from "../lib/bundle-review";
@@ -200,7 +202,9 @@ const WebhookSecret: FC<{ secret: string; title: string }> = ({ secret, title })
             <p className="text-sm font-medium">{t`Webhook secret for "${title}"`}</p>
             <p className="text-muted-foreground text-xs">{t`Copy this secret now and store it with your webhook sender. It will not be shown again.`}</p>
             <div className="flex items-center gap-2">
-                <code className="surface-well min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">{secret}</code>
+                <code className="surface-well min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">
+                    <Private label={t`Secret`}>{secret}</Private>
+                </code>
                 <Button
                     onClick={() => {
                         void handleCopy();
@@ -398,38 +402,39 @@ const BundleImportDialogBody: FC<Omit<BundleImportDialogProps, "open">> = ({ onB
                             {review.description && <p className="text-muted-foreground text-xs">{review.description}</p>}
                         </div>
                         {entries.length === 0 && <p className="text-muted-foreground text-sm">{t`This bundle has no items.`}</p>}
-                        <ul className="border-border/50 divide-border/50 divide-y rounded-lg border">
-                            {entries.map((entry) => {
-                                const inputId = `${headingId}-${entry.key}`;
-                                const problemsId = `${inputId}-problems`;
-                                const blocked = entry.problems.length > 0;
+                        {/* The region sits with the list, not in the section's `space-y-3`, so while it is empty it adds no gap. */}
+                        <div>
+                            <ul className="border-border/50 divide-border/50 divide-y rounded-lg border">
+                                {entries.map((entry) => {
+                                    const inputId = `${headingId}-${entry.key}`;
+                                    const problemsId = `${inputId}-problems`;
+                                    const blocked = entry.problems.length > 0;
 
-                                return (
-                                    <li className="flex items-start gap-2 px-3 py-3" key={entry.key}>
-                                        <Checkbox
-                                            aria-describedby={blocked ? problemsId : undefined}
-                                            checked={selected.has(entry.key)}
-                                            className="mt-0.5"
-                                            disabled={blocked}
-                                            id={inputId}
-                                            onCheckedChange={() => setSelected((current) => toggleSelection(current, entry.key, entries))}
-                                        />
-                                        <div className="min-w-0 flex-1 space-y-0.5">
-                                            <Label className="font-medium" htmlFor={inputId}>
-                                                {entry.title}
-                                                <span className="text-muted-foreground ml-2 text-xs font-normal">{kindLabel(entry.kind)}</span>
-                                            </Label>
-                                            <EntryDetails entry={entry} problemsId={problemsId} />
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                        {!fitsSlots && (
-                            <p className="text-destructive text-sm" role="status">
-                                {t`You can add ${review.skillSlotsLeft ?? 0} more skills on this plan. Untick some skills or upgrade.`}
-                            </p>
-                        )}
+                                    return (
+                                        <li className="flex items-start gap-2 px-3 py-3" key={entry.key}>
+                                            <Checkbox
+                                                aria-describedby={blocked ? problemsId : undefined}
+                                                checked={selected.has(entry.key)}
+                                                className="mt-0.5"
+                                                disabled={blocked}
+                                                id={inputId}
+                                                onCheckedChange={() => setSelected((current) => toggleSelection(current, entry.key, entries))}
+                                            />
+                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                                <Label className="font-medium" htmlFor={inputId}>
+                                                    {entry.title}
+                                                    <span className="text-muted-foreground ml-2 text-xs font-normal">{kindLabel(entry.kind)}</span>
+                                                </Label>
+                                                <EntryDetails entry={entry} problemsId={problemsId} />
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            <StatusMessage className="text-destructive mt-3 text-sm">
+                                {!fitsSlots && t`You can add ${review.skillSlotsLeft ?? 0} more skills on this plan. Untick some skills or upgrade.`}
+                            </StatusMessage>
+                        </div>
                     </section>
                 )}
             </DialogPanel>

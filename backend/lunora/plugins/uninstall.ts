@@ -27,6 +27,7 @@ import { leaseLapsed, patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
 import { threadOwnerCustomized } from "../chat/group/shared";
 import { deleteSkillRows } from "../skills/functions";
+import { endUnsent, SWITCHED_OFF_DELIVERY } from "../triggers/computer";
 import { deleteTriggerRows } from "../triggers/functions";
 import { detachSkill, hasRatings } from "./set-aside";
 
@@ -219,9 +220,12 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
     // Switched off now, so none runs while the uninstall goes on. Deleting one reads and deletes its runs and its webhook route,
     // so none is deleted here: the finish step judges each (edited or not) and deletes a few a call.
     for (const trigger of triggers) {
-        if (trigger.enabled) {
-            await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false });
+        if (!trigger.enabled) {
+            continue;
         }
+
+        await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false });
+        await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
     }
 
     return { generation, groups, installId, kept, pendingSkills, removed: 0 };
@@ -337,6 +341,12 @@ const finishTriggers = async (ctx: MutationCtx, installId: string, userId: strin
 
         if (trigger.userId !== userId || !link || (await triggerRowHash(trigger)) !== link.contentHash) {
             await ctx.db.patch("triggers", triggerId, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+            // On again since the uninstall began.
+            if (trigger.enabled) {
+                await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
+            }
+
             result.kept.push(trigger.name);
             continue;
         }

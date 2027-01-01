@@ -12,6 +12,9 @@ import { ArrowsClockwiseIcon, ChatCircleIcon, GitPullRequestIcon } from "@phosph
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import { formatWhen } from "../lib/format";
 import type { IssuesSearch } from "../lib/issues-search";
 import { activeFilters } from "../lib/issues-search";
@@ -37,6 +40,7 @@ const IssueRow = ({
     search: IssuesSearch;
 }) => {
     const { i18n, t } = useLingui();
+    const shownLogin = useShownLogin();
 
     return (
         <li className="[contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]">
@@ -66,7 +70,9 @@ const IssueRow = ({
                                 {t`In progress`}
                             </span>
                         )}
-                        {issue.assignees.length > 0 && <span className="max-w-48 truncate">{t`Assigned to ${issue.assignees.join(", ")}`}</span>}
+                        {issue.assignees.length > 0 && (
+                            <span className="max-w-48 truncate">{t`Assigned to ${issue.assignees.map((login) => shownLogin(login)).join(", ")}`}</span>
+                        )}
                         {issue.commentCount > 0 && (
                             <span className="inline-flex items-center gap-1 tabular-nums">
                                 <ChatCircleIcon aria-hidden className="size-3" />
@@ -76,7 +82,7 @@ const IssueRow = ({
                                 </span>
                             </span>
                         )}
-                        <span className="max-w-32 truncate">{issue.authorLogin}</span>
+                        <span className="max-w-32 truncate">{shownLogin(issue.authorLogin)}</span>
                         <time className="@[52rem]:w-24 @[52rem]:text-right" dateTime={new Date(issue.updatedAt).toISOString()}>
                             {formatWhen(issue.updatedAt, i18n.locale)}
                         </time>
@@ -178,7 +184,7 @@ const IssueList = ({
 
     return (
         <div aria-busy={issues.isFetching} className="@container space-y-3">
-            <div className="text-muted-foreground flex h-7 items-center gap-2 text-xs">
+            <div className="text-muted-foreground flex h-7 items-center gap-2 text-xs any-pointer-coarse:h-11">
                 <p className="mr-auto" role="status">
                     {issues.isPlaceholderData ? t`Searching…` : countText}
                 </p>
@@ -190,6 +196,7 @@ const IssueList = ({
                 )}
                 <Button
                     aria-label={t`Refresh`}
+                    className={TOUCH_TARGET}
                     disabled={issues.isFetching}
                     focusableWhenDisabled
                     onClick={() => issues.refetch()}

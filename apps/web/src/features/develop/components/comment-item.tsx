@@ -8,6 +8,8 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { useLayoutEffect, useRef } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import { useKeptText } from "../lib/kept-text";
 import { useCommentActions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -28,13 +30,14 @@ const CommentItem = ({
     hostLabel: string;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const messages = useReviewMessages(hostLabel);
     const { edit } = useCommentActions(address);
     // It holds the text the edit started from: a refresh under an open box must not change what the host's text is compared with.
     const { box, change, close, open } = useKeptText(`edit:${comment.id}`);
     const editButton = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
-    const written = `${comment.authorLogin} · ${new Date(comment.createdAt).toLocaleString()}`;
+    const written = `${shownLogin(comment.authorLogin)} · ${new Date(comment.createdAt).toLocaleString()}`;
     // A text that was cut short is not offered: saving it would drop the rest of the comment.
     const canEdit = comment.canEdit === true && comment.bodyTruncated !== true && isHostCapabilityAvailable(capabilities, "review.editComments");
 

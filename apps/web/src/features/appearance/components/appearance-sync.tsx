@@ -16,7 +16,9 @@ import { DEFAULT_ACCENT, isAccentId } from "../lib/accent-presets";
 import { applyChatTextSize } from "../lib/chat-text-size";
 import { CODE_HIGHLIGHT_THEMES, isCodeHighlightThemeId, isMermaidThemeId } from "../lib/code-themes";
 import {
+    CHAT_WIDTH_ATTRIBUTE,
     DARK_STYLE_ATTRIBUTE,
+    DEFAULT_CHAT_WIDTH,
     DEFAULT_CONTRAST,
     DEFAULT_DARK_STYLE,
     DEFAULT_DENSITY,
@@ -24,6 +26,7 @@ import {
     DENSITY_ATTRIBUTE,
     effectiveContrast,
     FONT_ATTRIBUTE,
+    isChatWidthId,
     isContrastId,
     isDarkStyleId,
     isDensityId,
@@ -85,9 +88,9 @@ const followSystemAccentChunk = (): (() => void) => {
 /**
  * Applies the Appearance settings app-wide; renders nothing.
  *
- * - The accent, dark style, density and font go on `<html>` as `data-accent`,
- *   `data-dark-style`, `data-density` and `data-font` (the boot script already did so before first
- *   paint; this keeps them in step with later changes).
+ * - The accent, dark style, density, chat width and font go on `<html>` as `data-accent`,
+ *   `data-dark-style`, `data-density`, `data-chat-width` and `data-font` (the boot script already did
+ *   so before first paint; this keeps them in step with later changes).
  * - In the desktop shell, an untouched accent and font become the OS accent
  *   (followed live) and the system face (`native-appearance.ts`).
  * - The chat text size goes on `<html data-chat-text-size>` the same way.
@@ -105,7 +108,7 @@ const followSystemAccentChunk = (): (() => void) => {
 const AppearanceSync = () => {
     "use no memo";
 
-    const { accentColor, capLongCodeBlocks, codeHighlightTheme, codeLineNumbers, contrast, darkStyle, density, explicit, mainFont, mermaidTheme } =
+    const { accentColor, capLongCodeBlocks, chatWidth, codeHighlightTheme, codeLineNumbers, contrast, darkStyle, density, explicit, mainFont, mermaidTheme } =
         useUIStateStore((state) => state.appearance);
     const accentExplicit = isExplicit(explicit?.accentColor);
     const fontExplicit = isExplicit(explicit?.mainFont);
@@ -154,6 +157,10 @@ const AppearanceSync = () => {
     }, [density]);
 
     useEffect(() => {
+        applyRootAttribute(CHAT_WIDTH_ATTRIBUTE, isChatWidthId(chatWidth) ? chatWidth : DEFAULT_CHAT_WIDTH, DEFAULT_CHAT_WIDTH);
+    }, [chatWidth]);
+
+    useEffect(() => {
         applyRootAttribute(FONT_ATTRIBUTE, effectiveMainFont(mainFont, fontExplicit, isNativeShell()), DEFAULT_MAIN_FONT);
     }, [mainFont, fontExplicit]);
 
@@ -187,6 +194,7 @@ const AppearanceSync = () => {
     }, [crpc, holdsAnotherAccountsRow, queryClient]);
 
     const storedAccent = userSettings?.accentColor;
+    const storedChatWidth = userSettings?.chatWidth;
     const storedCodeTheme = userSettings?.codeHighlightTheme;
     const storedMermaidTheme = userSettings?.mermaidTheme;
     const storedContrast = userSettings?.contrast;
@@ -249,6 +257,10 @@ const AppearanceSync = () => {
             changes.density = storedDensity;
         }
 
+        if (isChatWidthId(storedChatWidth)) {
+            changes.chatWidth = storedChatWidth;
+        }
+
         if (isMainFontId(storedMainFont)) {
             changes.mainFont = storedMainFont;
             marked.mainFont = adoptedMark(current.explicit?.mainFont, current.mainFont, storedMainFont, DEFAULT_MAIN_FONT);
@@ -260,6 +272,7 @@ const AppearanceSync = () => {
     }, [
         storedAccent,
         storedCapLongCodeBlocks,
+        storedChatWidth,
         storedCodeLineNumbers,
         storedCodeTheme,
         storedContrast,

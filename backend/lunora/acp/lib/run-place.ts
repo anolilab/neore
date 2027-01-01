@@ -8,11 +8,30 @@ import { hasOpenCallRoom } from "../../devices/lib/acp-call";
 import { MAX_DEVICE_INPUT_BYTES } from "../../devices/lib/constants";
 import { utf8Length } from "../../devices/lib/signing";
 import type { AgentPlace } from "../../devices/lib/state";
-import { folderFactsOf, isDeviceOnline, isUnattendedCapable, unattendedSwitchOf, worktreeRefusalOf } from "../../devices/lib/state";
+import {
+    folderFactsOf,
+    isDeviceOnline,
+    isUnattendedCapable,
+    isWebhookRunCapable,
+    othersSwitchOf,
+    unattendedSwitchOf,
+    worktreeRefusalOf,
+} from "../../devices/lib/state";
 import type { PlaceRefusal } from "../../devices/validators";
 import type { RunOutcome } from "../../triggers/failure-streak";
+import { MAX_SEND_CHARS } from "./constants";
 import { ORIGINS, originTurnsOn, saysUnreached } from "./origin";
-import { AGENTS_PLACE, FOLDERS_PLACE, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
+import {
+    AGENTS_PLACE,
+    bringsOthersText,
+    FOLDERS_PLACE,
+    MAX_OTHERS_RUNS_A_DAY,
+    MAX_OTHERS_TURNS,
+    MAX_RUNS_A_DAY,
+    PLACES_KEPT_FROM_OTHERS,
+    RUN_WAIT_MINUTES,
+    SWITCH_NAME,
+} from "./run-facts";
 import { sessionOfThread } from "./sessions";
 import { offerOf } from "./start";
 
@@ -30,8 +49,9 @@ const TURNS_READ = 200;
 /** What the signed call holds beside the text: ids alone. */
 const CALL_ROOM_BYTES = 1024;
 
-/** Whether the signed call takes this text: counted as it is written there, where a letter can be three bytes and a line end two. */
-export const fitsRunCall = (text: string): boolean => utf8Length(JSON.stringify(text)) <= MAX_DEVICE_INPUT_BYTES - CALL_ROOM_BYTES;
+/** Whether a send takes this text and the signed call does: that one counts it as it is written there, where a letter can be three bytes and a line end two. */
+export const fitsRunCall = (text: string): boolean =>
+    text.length <= MAX_SEND_CHARS && utf8Length(JSON.stringify(text)) <= MAX_DEVICE_INPUT_BYTES - CALL_ROOM_BYTES;
 
 /** Why a run does not go to its computer: the place takes none ({@link placeRefusal}), or not at this time. */
 export type RunRefusal = PlaceRefusal | "busy" | "day_full" | "late" | "no_room" | "offline";
@@ -96,12 +116,35 @@ export const placeRefusal = (device: Doc<"devices"> | null, place: AgentPlace): 
     return unattendedSwitchOf(device, place) === undefined ? "switch_off" : undefined;
 };
 
+/** The same for what brings text others wrote: the computer has to hold it apart, and the person has to have switched it on apart. */
+export const othersPlaceRefusal = (device: Doc<"devices"> | null, place: AgentPlace): PlaceRefusal | "others_off" | undefined => {
+    const refused = placeRefusal(device, place);
+
+    if (refused !== undefined || device === null) {
+        return refused;
+    }
+
+    if (!isWebhookRunCapable(device)) {
+        return "outdated";
+    }
+
+    return othersSwitchOf(device, place) === undefined ? "others_off" : undefined;
+};
+
 /** How many runs, whatever started them, left on one computer within the last day. More turns than are read do not count: the computer refuses what is too much. */
-const runsOfDay = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, deviceId: Id<"devices">): Promise<number> => {
+const runsOfDay = async (
+    ctx: Pick<QueryCtx, "db" | "now">,
+    userId: string,
+    deviceId: Id<"devices">,
+    { isMeant = () => true, withUnreached = false }: { isMeant?: (source: string | undefined) => boolean; withUnreached?: boolean } = {},
+): Promise<number> => {
     const { page } = await ctx.db.persistentStreams.findMany({ limit: TURNS_READ, orderBy: [{ _creationTime: "desc" }], where: { producer: "host", userId } });
     const runs = page.filter(
         ({ _creationTime, hostKeyFailure, hostOrigin }) =>
-            hostOrigin?.kind === "unattended" && _creationTime > ctx.now - DAY_MS && !saysUnreached(hostKeyFailure?.code),
+            hostOrigin?.kind === "unattended" &&
+            isMeant(hostOrigin.source) &&
+            _creationTime > ctx.now - DAY_MS &&
+            (withUnreached || !saysUnreached(hostKeyFailure?.code)),
     );
     const sessions = await Promise.all(runs.map(async ({ threadId }) => await sessionOfThread(ctx, threadId as Id<"threads">)));
 
@@ -142,4 +185,37 @@ export const judgePlace = async (
         !(await hasOpenCallRoom(ctx, device._id, "acp_start", ctx.now, 2));
 
     return isFull ? { wait: "busy" } : "free";
+};
+
+/** The same for a run that brings text others wrote, which has a part of the day and of the turns: the rest stays the person's own. */
+export const judgeOthersPlace = async (
+    ctx: Pick<MutationCtx, "db" | "now">,
+    userId: string,
+    at: AgentPlace & { deviceId: Id<"devices"> },
+): Promise<"free" | { skip: RunRefusal | "others_off" } | { wait: RunWait }> => {
+    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: at.deviceId, userId } });
+    const refused = othersPlaceRefusal(device, at);
+
+    if (device === null || refused !== undefined) {
+        return { skip: refused ?? "removed" };
+    }
+
+    if ((folderFactsOf(device, at.folderId).worktreesLeft ?? Infinity) <= PLACES_KEPT_FROM_OTHERS) {
+        return { skip: "no_room" };
+    }
+
+    // Those the computer left out count here: each was charged, and a sender must not go on past the 8.
+    if ((await runsOfDay(ctx, userId, at.deviceId, { isMeant: bringsOthersText, withUnreached: true })) >= MAX_OTHERS_RUNS_A_DAY) {
+        return { skip: "day_full" };
+    }
+
+    const standing = await judgePlace(ctx, userId, at);
+
+    if (standing !== "free") {
+        return standing;
+    }
+
+    return (await originTurnsOn(ctx, "unattended", userId, at.deviceId, ({ source }) => bringsOthersText(source))) >= MAX_OTHERS_TURNS
+        ? { wait: "busy" }
+        : "free";
 };

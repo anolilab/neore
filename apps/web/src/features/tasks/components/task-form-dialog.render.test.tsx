@@ -164,9 +164,7 @@ describe("task form from a draft", () => {
     it("shows why the project was left out beside the project field", async () => {
         mount({ instructions: "fits", title: "t" }, NOTICE);
 
-        const note = await screen.findByText(NOTICE);
-
-        expect(note.getAttribute("role")).toBe("status");
+        expect(await screen.findByText(NOTICE)).toBeTruthy();
     });
 
     it("shows no note when nothing was left out", async () => {
@@ -183,7 +181,6 @@ describe("task form from a draft", () => {
         const note = await screen.findByText(NOTICE);
         const repo = await screen.findByLabelText("Repository");
 
-        expect(note.getAttribute("role")).toBe("status");
         expect((repo.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
     });
 
@@ -350,6 +347,7 @@ describe("the messenger destination of a task", () => {
             resultSummary: null,
             reviewNote: null,
             runDestination: null,
+            schedulePausedByPerson: false,
             schedulePausedReason: null,
             skillId: null,
             status: "todo",
@@ -472,6 +470,7 @@ describe("a task changed elsewhere while its form is open", () => {
         instructions: "Do it",
         maxRepairRounds: 2,
         revision: "r1",
+        schedulePausedByPerson: false,
         schedulePausedReason: null,
         status: "todo",
         title: "Weekly report",

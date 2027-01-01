@@ -4,8 +4,10 @@ import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
+import useFeedbackStore from "@/features/feedback/stores/feedback-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
@@ -18,6 +20,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -251,7 +254,7 @@ export const RecentSearches: Story = {
 
         // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
-            await userEvent.click(await root.findByRole("button", { name: "Toggle left sidebar" }, PAGE_WAIT));
+            await userEvent.click(await root.findByRole("button", { name: /^Toggle chat list/u }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
             await expect(root.getByRole("combobox")).toHaveValue("refund policy");
@@ -268,6 +271,29 @@ export const RecentSearches: Story = {
         await expect(within(list).getAllByRole("option")).toHaveLength(RECENT_SEARCHES.length);
         await userEvent.keyboard("{ArrowDown}{ArrowDown}");
         await expect(within(list).getByRole("option", { name: /refund policy/ })).toHaveAttribute("aria-selected", "true");
+    },
+};
+
+/** "Send feedback" in the account menu opens the dialog, which the app mounts once, at its root. */
+export const SendFeedbackFromTheAccountMenu: Story = {
+    // The dialog's store outlives a story: the next one starts with it closed and never opened.
+    beforeEach: () => () => {
+        useFeedbackStore.setState({ hasOpened: false, isOpen: false });
+    },
+    play: async ({ canvasElement }) => {
+        const page = within(canvasElement.ownerDocument.body);
+
+        // A phone's account menu is at the foot of the chat list's sheet, and its entries are plain buttons.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            await userEvent.click(await page.findByRole("button", { name: /^Toggle chat list/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: /pro@neore\.test/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: "Send feedback" }, PAGE_WAIT));
+        } else {
+            await userEvent.click(await page.findByRole("button", { name: "Open user menu" }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("menuitem", { name: "Send feedback" }, PAGE_WAIT));
+        }
+
+        await expect(await page.findByRole("dialog", { name: "Send feedback" }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -295,7 +321,7 @@ export const SearchAboveTheChat: Story = {
         }
 
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
-        await userEvent.click(root.getByRole("button", { name: "Toggle right sidebar" }));
+        await userEvent.click(root.getByRole("button", { name: "Toggle chat details" }));
         await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
     },
@@ -312,9 +338,9 @@ export const AccountFromTheRail: Story = {
         // Not on the signed-out page that stands in while the chat loads: it has a button of the same name.
         const root = await sidebar(canvasElement);
         const page = within(canvasElement.ownerDocument.body);
-        const [toggle] = root.getAllByRole("button", { name: /^Toggle (left )?sidebar$/iu });
+        const toggle = root.getByRole("button", { name: "Toggle chat list" });
 
-        await userEvent.click(toggle as HTMLElement);
+        await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
         // The menu fades in.
@@ -323,7 +349,7 @@ export const AccountFromTheRail: Story = {
         // The app keeps the list folded for the next visit, and so for the next story.
         await userEvent.keyboard("{Escape}");
         await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
-        await userEvent.click(toggle as HTMLElement);
+        await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "true");
     },
 };
@@ -555,6 +581,39 @@ export const WaitingChats: Story = {
         await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
         await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
         await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
+/** With chats waiting, the command palette offers to go to the next one and shows its key. */
+export const PaletteNextWaitingChat: Story = {
+    // The chat rows hold buttons inside their option (axe `nested-interactive`), as in `Pages/Chat` › Command Palette Open.
+    parameters: { ...WaitingChats.parameters, a11y: { test: "todo" } },
+    // The palette lives in a store: left open it would cover the next story.
+    beforeEach: () => () => useCommandDialogStore.getState().close(),
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        useCommandDialogStore.getState().openCommandPalette();
+
+        const entry = await screen.findByRole("option", { name: /^Go to the next chat that needs you/ }, PAGE_WAIT);
+
+        await animationsEnded(await screen.findByRole("dialog", { name: "Command palette" }));
+        await expect(entry).toBeVisible();
+    },
+};
+
+/** The key with no chat waiting says so and goes nowhere. */
+export const NextWaitingChatNone: Story = {
+    // The plain chat list: nothing in it waits.
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } } },
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        await lunoraIdle();
+        await userEvent.keyboard("{Control>}j{/Control}");
+
+        const said = await screen.findByText("No chat needs you right now.", undefined, PAGE_WAIT);
+
+        // The toast slides and fades in.
+        await waitFor(() => expect(said).toBeVisible(), PAGE_WAIT);
     },
 };
 
@@ -990,12 +1049,20 @@ export const EmptySection: Story = {
     },
 };
 
+/** On a phone the chat's own menu button counts the unread notifications too. */
+export const PhoneUnreadCount: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "Toggle chat list. Notifications, 1 unread" }, PAGE_WAIT));
+    },
+};
+
 /** The thread's details as a raised panel beside the chat: tabs in a well, the summary and the system prompt below. */
 export const DetailsPanel: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        await userEvent.click(await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT));
+        await userEvent.click(await root.findByRole("button", { name: "Toggle chat details" }, PAGE_WAIT));
         await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
         await expect(root.getByText("Chat summary")).toBeVisible();
     },
@@ -1083,7 +1150,7 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
  */
 const setDetailsPanel = async (canvasElement: HTMLElement, open: boolean) => {
     const root = await sidebar(canvasElement);
-    const toggle = await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT);
+    const toggle = await root.findByRole("button", { name: "Toggle chat details" }, PAGE_WAIT);
     // The sidebar marks its state on its root; no role carries it.
     const isOpen = () => canvasElement.querySelector<HTMLElement>(":scope [data-sidebar-right-wrapper] [data-state]")?.dataset["state"] === "expanded";
 

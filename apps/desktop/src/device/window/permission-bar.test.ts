@@ -33,7 +33,7 @@ describe("the approval bar", () => {
         ]);
     });
 
-    it("offers Approve all for two or more requests, naming exactly those it shows", () => {
+    it("offers Allow all once for two or more requests, naming exactly those it shows", () => {
         const [group] = groupBySession([view(1, "a"), view(2, "a")]);
 
         expect(approveAllIds(group)).toEqual([1, 2]);
@@ -50,7 +50,7 @@ describe("the approval bar", () => {
         expect(before).not.toBe(after);
     });
 
-    it("takes Approve all away when the same requests turn non-batchable, and draws the bar again for it", () => {
+    it("takes Allow all once away when the same requests turn non-batchable, and draws the bar again for it", () => {
         const waiting = [view(1, "a"), view(2, "a")];
         // The core marked the session while both waited: same ids, no longer approvable together.
         const marked = waiting.map((request) => {
@@ -93,6 +93,13 @@ describe(allowButtons, () => {
 
     it("says it plainly for the only option, whatever the agent calls it", () => {
         expect(labels([["yes", "Yes"]])).toEqual(["Allow once"]);
+    });
+
+    it("says Start for a plan, with the same option and the agent's own words where they tell more", () => {
+        const plan = { kind: "switch_mode", plan: "1. Do it" };
+
+        expect(labels([["default", "Yes, and manually approve edits"]], plan)).toEqual(["Start: Yes, and manually approve edits"]);
+        expect(labels([["default", "Yes"]], { plan: "1. Do it" })).toEqual(["Start: Yes"]);
     });
 
     it("says it once for a plain option beside another, which keeps its name", () => {

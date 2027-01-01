@@ -45,6 +45,7 @@ import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { threadUsageOf } from "./message-cost";
+import { BRANCH_CURSOR_PREFIX } from "./branches";
 import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -76,7 +77,7 @@ import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-p
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The palette-search vector ids are internal (`agent/thread-search.ts`): no client reads them.
     // The owed-merge flag and its saved scan place are the sweep's bookkeeping (`source-control/pr-state.ts`): no client reads them.
-    // The suggestion dispatch's leases are server bookkeeping too (`agent/followup-suggestions.ts` reads them off the row itself).
+    // The suggestion grant-removal hold (and a request lease an older version wrote here) is server bookkeeping too (`agent/followup-suggestions.ts`).
     const result = omit(thread, [
         "parentThreadIds",
         // The run counter is a stop's bookkeeping (`agent/table-writes.ts#takeThreadRunSeq`): no client reads it.
@@ -2216,7 +2217,8 @@ export const getThreadUsage = query
             return throwThreadLocked();
         }
 
-        if (access?.kind !== "full" || access.via === "organization") {
+        // A cursor of the active path (an older client read it from `getThreadWithData`) is none of these rows': it counts nothing.
+        if (access?.kind !== "full" || access.via === "organization" || args.cursor?.startsWith(BRANCH_CURSOR_PREFIX)) {
             return nothing;
         }
 

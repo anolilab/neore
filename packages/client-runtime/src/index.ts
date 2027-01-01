@@ -52,4 +52,5 @@ export * from "./travel-zone";
 export * from "./unlock-proofs";
 export * from "./use-restored-own-text";
 export * from "./voice-note-wav";
+export * from "./wake-check";
 export * from "./ws-ticket";

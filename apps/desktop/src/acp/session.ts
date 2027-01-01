@@ -219,6 +219,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
+    /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
+    keepStanding?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -909,6 +911,7 @@ export class AgentSession {
             this.mcpServers = (await this.options.connectedServers?.open(this.id, {
                     ask: async (question) => await this.askServerCall(question),
                     isRunning: () => this.status === "busy" && this.current !== undefined && !this.cancelRequested,
+                    ownWordsTurnId: (input) => this.ownWordsTurnId(input),
                 })) ?? [];
 
             // The session can have ended while the servers were asked for: `end` ran before there was anything to close.
@@ -1406,6 +1409,7 @@ export class AgentSession {
         }
 
         this.noteSender(undefined);
+        this.asWritten.addsWords();
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
         this.runTurn.end();
@@ -2133,10 +2137,10 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
-        turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined;
+        turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
 
@@ -2222,6 +2226,7 @@ export class AgentSession {
         }
 
         turn.leave();
+        this.asWritten.leaves(turn.isAsWritten);
         this.runTurn.begins(turn);
 
         this.noteBegins(turn);
@@ -2229,7 +2234,7 @@ export class AgentSession {
         try {
             this.hasActedSincePrompt = false;
 
-            const response = await this.askAgent(turn, given, context);
+            const response = await this.askAgent(given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2258,9 +2263,11 @@ export class AgentSession {
     }
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
-    private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
+    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+        const guidance = context === undefined ? undefined : this.asWritten.guidanceOf(context);
+
         try {
-            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined ? undefined : this.textFor(turn, context)));
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, guidance));
         } finally {
             this.runTurn.end();
         }
@@ -3227,6 +3234,11 @@ export class AgentSession {
         span.sent = Math.max(span.sent, end);
     }
 
+    /** How a call's terminal ended, and whether what it ran is what the call's title says. */
+    private terminalExit(terminalId: string, status: TerminalExitStatus, title: string): { exit: TerminalExit; exitOfTitle: boolean } {
+        return { exit: exitReport(status), exitOfTitle: this.terminals?.ranTitle(terminalId, title) === true };
+    }
+
     private observeTool(tool: ToolState): void {
         const turn = this.toolOwner.get(tool.id);
 
@@ -3248,7 +3260,7 @@ export class AgentSession {
             const running = (terminalRunning || tool.status === "pending" || tool.status === "in_progress") && (ended === undefined || ended.output === "");
             const holdback = running ? Math.max(0, this.options.process.secretLength - 1) : 0;
             const output = printed === undefined ? undefined : outputTail(printed, scrub, holdback);
-            const exit = ended === undefined ? undefined : exitReport(ended.exit);
+            const exit = terminalId === undefined || ended === undefined ? undefined : this.terminalExit(terminalId, ended.exit, tool.title);
 
             this.observe((observer) =>
                 observer.tool(this.id, turn.id, {
@@ -3257,7 +3269,7 @@ export class AgentSession {
                     status: tool.status,
                     title: tool.title,
                     ...(output !== undefined && { output }),
-                    ...(exit !== undefined && { exit }),
+                    ...exit,
                 }),
             );
         }
@@ -3859,6 +3871,24 @@ export class AgentSession {
     }
 
     /**
+     * The turn that runs, when the person's own words alone began what the agent does in it (`ServerCaller.ownWordsTurnId`). Not before its prompt reached the agent,
+     * nor for a turn the agent began itself. A call that holds one of the agent's secrets is not vouched for: asked about, it is refused (`askServerCall`).
+     */
+    private ownWordsTurnId(input: Record<string, unknown>): string | undefined {
+        const turn = this.current;
+
+        return turn?.hasLeft === true && !turn.own && !turn.isAsWritten && this.asWritten.isAllOwn && !this.holdsSecret(input) ? turn.id : undefined;
+    }
+
+    /** Whether one of the agent's secrets is in the input, in a text of it or across its JSON. In JSON alone one with a line break in it is written in another way. */
+    private holdsSecret(input: Record<string, unknown>): boolean {
+        const { scrub } = this.options.process;
+        const sent = JSON.stringify(input);
+
+        return scrub(sent) !== sent || JSON.stringify(input, (_key, value: unknown) => typeof value === "string" ? scrub(value) : value) !== sent;
+    }
+
+    /**
      * A call to one of the person's MCP servers that needs their word (`connected-servers.ts`): asked like a request of the agent's own, so it is answered in
      * the device window or on another device, once, and only while a turn runs. The server and the tool are named and the whole input is put where a
      * command goes: that is what every place shows in full, what a cut of refuses a yes from another device, and what the phone's alert cannot allow. An
@@ -3868,7 +3898,7 @@ export class AgentSession {
         const command = JSON.stringify(input, undefined, 2);
 
         // The question would show it masked, and a yes is for what was shown.
-        if (this.options.process.scrub(command) !== command) {
+        if (this.holdsSecret(input)) {
             return "secret";
         }
 

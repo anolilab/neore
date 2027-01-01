@@ -17,6 +17,8 @@ import { agentPromptText } from "../chat/lib/agent-prompt";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import { MAX_LENGTH } from "../lib/validators";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
+import { STALE_DELIVERY } from "./computer";
+import { sendToComputer } from "./computer-start";
 import { isLeftOrganizationRefusal, isModelUnavailableRefusal, PERMANENT_RUN_ERRORS, USER_FIXABLE_RUN_ERRORS } from "./failure-streak";
 import { releaseRetryDelayMs } from "../lib/claim-once";
 import { filterTextOf } from "./filters";
@@ -56,9 +58,11 @@ export const isUserFixableRunError = (error: unknown): error is AgentRunError =>
 
 export const executeTrigger = internalAction
     .input({
-        // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
+        // The webhook delivery's replay claim, given back if the delivery ends before its admission (a permanent one also later). A manual run has none.
         // `claimedAt` fences the release: the run may start after the claim expired and a redelivery took the key.
         claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+        // `triggers.computerFrom` as the delivery was accepted: once it is another, nothing of before starts on the person's computer (`computer-start.ts`).
+        computerFrom: v.optional(v.number()),
         // A run held through a pause with a cut payload: its filters ran on the whole body at the delivery (`held-runs.ts`).
         filtersChecked: v.optional(v.boolean()),
         // The firing of an event trigger that started this run (`eventState.firedAt`): a moment in time is switched off by its own firing's run only.
@@ -70,7 +74,7 @@ export const executeTrigger = internalAction
         // A manual run ("Run now"): the user is waiting for a chat, so a quiet routine is not skipped.
         manual: v.optional(v.boolean()),
         payload: v.optional(v.string()), // Webhook payload or scheduled input
-        // The claim is permanent (`gitlab-token`): every way this delivery ends without a run gives it back, so a redelivery can run.
+        // The claim is permanent (`gitlab-token`, `native`): every way this delivery ends without a run gives it back, so a redelivery can run.
         releaseUnlessRun: v.optional(v.boolean()),
         // The payload holds the text of other people's mail (a mail watcher's firing): the run log keeps no copy of it.
         sensitive: v.optional(v.boolean()),
@@ -82,21 +86,28 @@ export const executeTrigger = internalAction
         const { claim, filtersChecked, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt } = args;
 
         /**
-         * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
+         * Gives the claim back (admission refusals do their own, inside their transaction). For a permanent one a release
          * that fails is NOT dropped: the claim lasts years, so a lost release would refuse every redelivery of
          * work that never ran. It is rescheduled with backoff (`retryReleaseKey`); if even that cannot be
          * scheduled, the error escapes and fails the job. Returns a note for the execution log when a retry was needed.
+         * A short-lived one goes back only until the delivery was charged or refused (`admitRun`), and there a failure is logged: it lapses by itself.
          */
         const giveBack = async (): Promise<string | undefined> => {
-            if (!claim || !releaseUnlessRun) {
+            if (!claim) {
                 return undefined;
             }
 
             try {
-                await ctx.runMutation(internal.lib.claim_once.releaseKey, claim);
+                await ctx.runMutation(internal.lib.claim_once.releaseKey, { ...claim, ...(!releaseUnlessRun && { runOf: "" }) });
 
                 return undefined;
             } catch (error) {
+                if (!releaseUnlessRun) {
+                    console.error(`[Triggers] Could not release the replay claim of trigger ${triggerId}:`, error);
+
+                    return undefined;
+                }
+
                 console.error(`[Triggers] Could not release the replay claim of trigger ${triggerId}; retrying:`, error);
                 await ctx.scheduler.runAfter(releaseRetryDelayMs(1), internal.lib.claim_once.retryReleaseKey, { ...claim, attempt: 1 });
 
@@ -185,8 +196,11 @@ export const executeTrigger = internalAction
             }
         };
 
-        /** A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface. */
-        const beforeRun = async <T>(work: () => Promise<T>): Promise<T> => {
+        /**
+         * A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface.
+         * `mayBeKept`: the work can have kept the run for later and only its answer was lost, so a claim that lapses by itself is left to.
+         */
+        const beforeRun = async <T>(work: () => Promise<T>, { mayBeKept = false } = {}): Promise<T> => {
             try {
                 return await work();
             } catch (error) {
@@ -197,7 +211,9 @@ export const executeTrigger = internalAction
                 try {
                     await releaseWindow();
                 } finally {
-                    await giveBack();
+                    if (!mayBeKept || releaseUnlessRun) {
+                        await giveBack();
+                    }
                 }
 
                 throw error;
@@ -251,7 +267,9 @@ export const executeTrigger = internalAction
         let isSuspended = false;
 
         if (held?.scope !== undefined) {
-            const kept = await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
+            const kept = await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }), {
+                mayBeKept: true,
+            });
 
             if (kept === "dropped") {
                 await releaseFiring("was not kept through a pause");
@@ -262,6 +280,14 @@ export const executeTrigger = internalAction
             }
 
             isSuspended = true;
+        }
+
+        // Accepted for an agent on the person's computer, and the trigger was given back to one of ours since, or the other way round.
+        if (trigger.type === "webhook" && args.computerFrom !== trigger.computerFrom) {
+            await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { reason: STALE_DELIVERY, triggerId });
+            await giveBack();
+
+            return;
         }
 
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
@@ -379,6 +405,20 @@ export const executeTrigger = internalAction
                 return;
             }
 
+            // An agent on the person's own computer works on it: judged, charged and sent there in one transaction, or left waiting for that computer.
+            if (trigger.computerAgent) {
+                await sendToComputer(ctx, {
+                    claim,
+                    computerFrom: args.computerFrom,
+                    executionId,
+                    filterPayload: ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    ...(manual === true && { manual }),
+                    releaseUnlessRun,
+                });
+
+                return;
+            }
+
             // The window boundary this run leaves behind: the time taken before its quiet snapshot was read (see `windowStart`).
             let runStartedAt: number | undefined;
 
@@ -461,6 +501,7 @@ export const executeTrigger = internalAction
                     await ctx.runMutation(internal.triggers.functions.updateExecution, {
                         error: refusal,
                         executionId,
+                        isDelivery: triggerType === "webhook" && manual !== true,
                         ...(leftOrganization && { permanent: true }),
                         status: "failed",
                         userFixable: leftOrganization || isModelUnavailableRefusal(refusal),
@@ -630,11 +671,12 @@ export const executeTrigger = internalAction
 
                 console.error(`[Triggers] Trigger ${trigger.name} failed:`, error);
 
-                // Admission or the setup before the model was asked threw: the delivery never ran.
+                // Admission or the setup before the model was asked threw: the delivery never ran. It has its failed run in the history all the same,
+                // so a claim that lapses by itself is kept: each redelivery would write another.
                 let note: string | undefined;
                 let releaseError: unknown;
 
-                if (!started) {
+                if (!started && releaseUnlessRun) {
                     try {
                         note = await giveBack();
                     } catch (error_) {

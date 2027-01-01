@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { toast } from "sonner";
 
 import { useUpdateThread } from "@/features/chat/core/hooks/use-threads";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import type { ArchivedChat } from "@/features/settings/hooks/use-archived-chats";
 import { ARCHIVED_CHATS_ROOT, useArchivedChats } from "@/features/settings/hooks/use-archived-chats";
@@ -43,7 +44,7 @@ interface ArchivedChatRowProps {
 
 const ArchivedChatRow: FC<ArchivedChatRowProps> = ({ isBusy, locale, onOpen, onUnarchive, registerButton, row }) => {
     const { t } = useLingui();
-    const title = row.isLocked ? t`Locked chat` : (row.title ?? t`Untitled chat`);
+    const title = row.isLocked ? t`Locked chat` : (shownChatTitle(row.title, t`New chat`) ?? t`Untitled chat`);
     const where = [row.projectTitle, row.folder, row.computerName].filter((part): part is string => part !== undefined && part !== "");
     const archivedOn = row.archivedAt === undefined ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(row.archivedAt);
 

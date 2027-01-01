@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::runs::{Run, Runs, MAX_A_DAY};
+use super::runs::{Run, Runs, MAX_A_DAY, MAX_OTHERS_A_DAY};
 use super::*;
 use crate::acp::{folder_id, AcpUpdate};
 use crate::acp_call::{OriginSession, ALREADY_SENT, NOT_RECORDED};
@@ -316,6 +316,191 @@ fn whatever_ends_the_approval_ends_the_switch() {
             .unwrap();
         assert_eq!(world.id_of("claude"), None, "{name}");
     }
+}
+
+/// The origin of a run a webhook started.
+fn hook(switch_id: &str) -> CallOrigin {
+    CallOrigin {
+        source: Some(RunSource::Webhook),
+        ..origin(switch_id)
+    }
+}
+
+impl World {
+    fn others(&self, agent: &str, from_others: bool) -> Result<(), String> {
+        self.update(json!({
+            "unattended": { "agentKey": agent, "folderId": folder_id(&self.folder), "allowed": true, "fromOthers": from_others },
+            "expectPairingEpoch": self.state.pairing_epoch(),
+        }))
+    }
+
+    fn others_id_of(&self, agent: &str) -> Option<String> {
+        let consents = self.state.settings().acp_consents;
+
+        consents
+            .into_iter()
+            .find(|consent| consent.agent_key == agent)?
+            .starts_from_others
+    }
+}
+
+#[test]
+fn what_brings_text_of_others_needs_a_switch_of_its_own() {
+    let world = world("others");
+
+    assert!(world
+        .others("claude", true)
+        .unwrap_err()
+        .contains("started without you first"));
+
+    let own = world.switch_on("claude");
+
+    // A yes to the person's own tasks is none to this.
+    for source in ["webhook", "event", "pull_request"] {
+        let call = world.call("acp_start", "claude", &own, |call| {
+            call["origin"]["source"] = json!(source);
+        });
+
+        assert_eq!(world.refusal_of(&call).as_deref(), Some(OFF), "{source}");
+    }
+
+    world.others("claude", true).unwrap();
+
+    let others = world.others_id_of("claude").unwrap();
+    let from_hook = |switch_id: &str| {
+        world.call("acp_start", "claude", switch_id, |call| {
+            call["origin"]["source"] = json!("webhook");
+        })
+    };
+
+    assert_ne!(own, others);
+    assert_eq!(world.id_of("claude"), Some(own.clone()));
+    assert_eq!(world.reported()[0]["othersSwitchId"], json!(others));
+    assert_eq!(world.refusal_of(&from_hook(&others)), None);
+    assert_eq!(world.leaves("claude", "native", &hook(&others)), None);
+    // Each id is for its own kind of run alone.
+    assert_eq!(world.refusal_of(&from_hook(&own)).as_deref(), Some(OFF));
+    assert_eq!(
+        world
+            .refusal_of(&world.call("acp_start", "claude", &others, |_| {}))
+            .as_deref(),
+        Some(OFF)
+    );
+    assert_eq!(
+        world.leaves("claude", "native", &origin(&others)),
+        Some(OFF)
+    );
+
+    // Saying it again keeps the id, off ends it, and on again is another one.
+    world.others("claude", true).unwrap();
+    assert_eq!(world.others_id_of("claude"), Some(others.clone()));
+    world.others("claude", false).unwrap();
+    assert_eq!(world.others_id_of("claude"), None);
+    assert_eq!(world.id_of("claude"), Some(own));
+    assert!(world.reported()[0].get("othersSwitchId").is_none());
+    world.others("claude", true).unwrap();
+    assert_ne!(world.others_id_of("claude"), Some(others));
+
+    // It goes off with the first, and does not come back with it.
+    world.switch("claude", false).unwrap();
+    world.switch_on("claude");
+    assert_eq!(world.others_id_of("claude"), None);
+}
+
+#[test]
+fn what_brings_text_of_others_leaves_the_last_places_of_the_folder() {
+    let world = world("others-places");
+    let own = world.switch_on("claude");
+
+    world.others("claude", true).unwrap();
+
+    let others = world.others_id_of("claude").unwrap();
+    let id = folder_id(&world.folder);
+    let fill = |taken: usize| {
+        world
+            .state
+            .change_settings(|settings| {
+                settings
+                    .folder_features
+                    .entry(id.clone())
+                    .or_default()
+                    .worktrees = true;
+                settings.acp_worktrees = (0..taken)
+                    .map(|n| crate::acp_worktree::AcpWorktree {
+                        branch: format!("neore/{n:08x}"),
+                        container_dev: "1".into(),
+                        container_ino: "2".into(),
+                        created_at: 1,
+                        folder_id: id.clone(),
+                        id: format!("{n:08x}"),
+                        path: format!("/code/project.neore-worktrees/{n:08x}"),
+                        removing: false,
+                        run_id: None,
+                        thread_id: format!("earlier-{n}"),
+                        unattended: None,
+                        work: None,
+                    })
+                    .collect();
+
+                Ok(())
+            })
+            .unwrap();
+    };
+    let start = |source: &str, switch_id: &str| {
+        world.refusal_of(&world.call("acp_start", "claude", switch_id, |call| {
+            call["origin"]["source"] = json!(source);
+            call["input"]["worktree"] = json!({ "id": "ffffffff", "only": true });
+        }))
+    };
+    let full = Some(crate::acp_worktree::START_TOO_MANY.to_owned());
+
+    fill(7);
+    assert_eq!(start("webhook", &others), None);
+
+    // The backend's last report can still say that there is more.
+    fill(8);
+
+    for source in ["webhook", "event", "pull_request"] {
+        assert_eq!(start(source, &others), full, "{source}");
+    }
+
+    fill(9);
+    assert_eq!(start("schedule", &own), None);
+    fill(10);
+    assert_eq!(start("schedule", &own), full);
+}
+
+#[test]
+fn what_brings_text_of_others_has_a_part_of_the_day() {
+    let world = world("others-day");
+    let own = world.switch_on("claude");
+
+    world.others("claude", true).unwrap();
+
+    let others = world.others_id_of("claude").unwrap();
+
+    for _ in 0..MAX_OTHERS_A_DAY {
+        assert_eq!(world.leaves("claude", "native", &hook(&others)), None);
+    }
+
+    assert_eq!(
+        world.leaves("claude", "native", &hook(&others)),
+        Some(OTHERS_FULL)
+    );
+
+    // The rest is the person's own, and theirs count for the whole.
+    for _ in MAX_OTHERS_A_DAY..MAX_A_DAY {
+        assert_eq!(world.leaves("claude", "native", &origin(&own)), None);
+    }
+
+    assert_eq!(
+        world.leaves("claude", "native", &origin(&own)),
+        Some(DAY_FULL)
+    );
+    assert_eq!(
+        world.leaves("claude", "native", &hook(&others)),
+        Some(DAY_FULL)
+    );
 }
 
 #[test]
@@ -706,11 +891,11 @@ fn full_day(name: &str, now: Clock) -> (TestDir, PathBuf, Runs) {
     let runs = Runs::open(&path, now);
 
     for _ in 0..MAX_A_DAY {
-        assert_eq!(runs.refusal(now), None);
+        assert_eq!(runs.refusal(false, now), None);
         runs.leaves(run(), "dev1", now).unwrap();
     }
 
-    assert_eq!(runs.refusal(now), Some(DAY_FULL));
+    assert_eq!(runs.refusal(false, now), Some(DAY_FULL));
     assert!(runs.leaves(run(), "dev1", now).is_err());
 
     (dir, path, runs)
@@ -725,12 +910,15 @@ fn the_day_is_the_last_24_hours_and_is_counted_again_after_a_restart() {
     for up in [6 * HOUR, 0] {
         let runs = Runs::open(&path, clock(start + HOUR, up));
 
-        assert_eq!(runs.refusal(clock(start + HOUR, up)), Some(DAY_FULL));
+        assert_eq!(runs.refusal(false, clock(start + HOUR, up)), Some(DAY_FULL));
         assert_eq!(
-            runs.refusal(clock(start + DAY - 1, up + 23 * HOUR - 1)),
+            runs.refusal(false, clock(start + DAY - 1, up + 23 * HOUR - 1)),
             Some(DAY_FULL)
         );
-        assert_eq!(runs.refusal(clock(start + DAY, up + 23 * HOUR)), None);
+        assert_eq!(
+            runs.refusal(false, clock(start + DAY, up + 23 * HOUR)),
+            None
+        );
     }
 }
 
@@ -747,7 +935,7 @@ fn a_clock_that_is_wrong_for_a_while_frees_nothing() {
         start - DAY,
         start + HOUR,
     ] {
-        assert_eq!(runs.refusal(clock(wall, 2 * HOUR)), Some(DAY_FULL));
+        assert_eq!(runs.refusal(false, clock(wall, 2 * HOUR)), Some(DAY_FULL));
         assert!(runs.leaves(run(), "dev1", clock(wall, 2 * HOUR)).is_err());
     }
 
@@ -758,11 +946,11 @@ fn a_clock_that_is_wrong_for_a_while_frees_nothing() {
     let again = Runs::open(&path, clock(start - 300 * DAY, 3 * HOUR));
 
     assert_eq!(
-        again.refusal(clock(start - 300 * DAY, 3 * HOUR)),
+        again.refusal(false, clock(start - 300 * DAY, 3 * HOUR)),
         Some(DAY_FULL)
     );
     assert_eq!(
-        again.refusal(clock(start + 2 * HOUR, 3 * HOUR)),
+        again.refusal(false, clock(start + 2 * HOUR, 3 * HOUR)),
         Some(DAY_FULL)
     );
 }
@@ -775,13 +963,13 @@ fn runs_dated_by_a_clock_that_was_ahead_hold_the_day_for_24_hours_and_are_dated_
     let runs = Runs::open(&path, clock(now, HOUR));
 
     assert_eq!(
-        runs.refusal(clock(now + 23 * HOUR, 24 * HOUR)),
+        runs.refusal(false, clock(now + 23 * HOUR, 24 * HOUR)),
         Some(DAY_FULL)
     );
 
     let next = clock(now + DAY, 25 * HOUR);
 
-    assert_eq!(runs.refusal(next), None);
+    assert_eq!(runs.refusal(false, next), None);
     runs.leaves(run(), "dev1", next).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
@@ -807,9 +995,9 @@ fn a_run_noted_while_the_clock_is_behind_leaves_the_others_as_they_were_dated() 
     let right = clock(start + 2 * HOUR, 3 * HOUR);
     let again = Runs::open(&path, right);
 
-    assert_eq!(again.refusal(right), None);
+    assert_eq!(again.refusal(false, right), None);
     again.leaves(run(), "dev1", right).unwrap();
-    assert_eq!(again.refusal(right), Some(DAY_FULL));
+    assert_eq!(again.refusal(false, right), Some(DAY_FULL));
 }
 
 #[test]
@@ -820,15 +1008,21 @@ fn a_day_that_was_lost_is_over_once_a_run_left_after_it() {
 
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(&path, "{").unwrap();
-    assert_eq!(Runs::open(&path, ahead).refusal(ahead), Some(DAY_FULL));
+    assert_eq!(
+        Runs::open(&path, ahead).refusal(false, ahead),
+        Some(DAY_FULL)
+    );
 
     // The clock was ahead as it was lost.
     let runs = Runs::open(&path, clock(10 * DAY, 2 * HOUR));
     let next = clock(11 * DAY, 26 * HOUR);
 
-    assert_eq!(runs.refusal(clock(10 * DAY, 2 * HOUR)), Some(DAY_FULL));
+    assert_eq!(
+        runs.refusal(false, clock(10 * DAY, 2 * HOUR)),
+        Some(DAY_FULL)
+    );
     runs.leaves(run(), "dev1", next).unwrap();
-    assert_eq!(Runs::open(&path, next).refusal(next), None);
+    assert_eq!(Runs::open(&path, next).refusal(false, next), None);
 }
 
 #[test]
@@ -923,15 +1117,21 @@ fn a_damaged_record_counts_as_a_full_day_once_and_goes() {
 
     let first = clock(DAY, HOUR);
 
-    assert_eq!(Runs::open(&path, first).refusal(first), Some(DAY_FULL));
+    assert_eq!(
+        Runs::open(&path, first).refusal(false, first),
+        Some(DAY_FULL)
+    );
     // It can hold what the person's schedules are called.
     assert!(!aside.exists());
 
     // The next start of the app does not begin the day again.
     let runs = Runs::open(&path, clock(DAY + 23 * HOUR, 0));
 
-    assert_eq!(runs.refusal(clock(DAY + 23 * HOUR, 0)), Some(DAY_FULL));
-    assert_eq!(runs.refusal(clock(2 * DAY, HOUR)), None);
+    assert_eq!(
+        runs.refusal(false, clock(DAY + 23 * HOUR, 0)),
+        Some(DAY_FULL)
+    );
+    assert_eq!(runs.refusal(false, clock(2 * DAY, HOUR)), None);
     runs.leaves(run(), "dev1", clock(2 * DAY, HOUR)).unwrap();
 
     // One that could not be taken away goes with the next look at the file, or with the runs.
@@ -956,9 +1156,9 @@ fn a_record_that_cannot_be_read_yet_lets_nothing_leave_and_is_kept() {
 
     let runs = Runs::open(&path, now);
 
-    assert_eq!(runs.refusal(now), Some(NOT_RECORDED));
+    assert_eq!(runs.refusal(false, now), Some(NOT_RECORDED));
     assert!(runs.leaves(run(), "dev1", now).is_err());
     std::fs::remove_dir(&path).unwrap();
-    assert_eq!(runs.refusal(now), None);
+    assert_eq!(runs.refusal(false, now), None);
     runs.leaves(run(), "dev1", now).unwrap();
 }

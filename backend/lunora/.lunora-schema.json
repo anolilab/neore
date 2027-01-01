@@ -2,6 +2,7 @@
   "jurisdiction": "eu",
   "migrationIds": [
     "add-acp-session-estimated-cost",
+    "add-acp-session-file-overlap",
     "add-acp-session-limit-continue",
     "add-acp-session-retire",
     "add-acp-session-start-model",
@@ -16,9 +17,11 @@
     "add-approval-run-turn",
     "add-approval-teammate-steered",
     "add-approval-tool-origins",
+    "add-check-marks-persistent-chunks",
     "add-connector-delivery-marks",
     "add-connector-event-cursor",
     "add-device-agents-cleared-up-to",
+    "add-device-others-switch",
     "add-device-unattended",
     "add-group-pause-file-ids",
     "add-headless-approved",
@@ -63,6 +66,7 @@
     "widen-agent-usage-agents-opencode",
     "widen-device-agents-cleared-up-to-opencode",
     "widen-device-call-origin-unattended",
+    "widen-device-call-origin-webhook",
     "widen-estimated-cost-persistent-chunks",
     "widen-handoff-reasons-target-model",
     "widen-input-needed-notifications",
@@ -80,6 +84,7 @@
     "widen-start-failure-model-persistent-chunks",
     "widen-start-failure-persistent-chunks",
     "widen-stream-origin-unattended",
+    "widen-stream-origin-webhook",
     "widen-teammate-message-notifications"
   ],
   "tables": {
@@ -4654,6 +4659,39 @@
             }
           }
         },
+        "changedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "changedFiles": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "at": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "hash": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              }
+            }
+          }
+        },
         "checkpoint": {
           "kind": "object",
           "nullable": false,
@@ -4821,6 +4859,46 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "fileOverlaps": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "files": {
+                "kind": "array",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "of": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              },
+              "threadId": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "threads"
+              },
+              "until": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
         },
         "folderId": {
           "kind": "string",
@@ -6213,6 +6291,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_changedAt": {
+          "fields": [
+            "userId",
+            "changedAt"
           ],
           "unique": false
         },
@@ -11423,6 +11508,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"schedule\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"webhook\""
                 }
               ]
             }
@@ -12576,6 +12668,13 @@
                 "kind": "string",
                 "nullable": false,
                 "optional": false,
+                "unique": false,
+                "refined": true
+              },
+              "othersSwitchId": {
+                "kind": "string",
+                "nullable": false,
+                "optional": true,
                 "unique": false,
                 "refined": true
               },
@@ -27868,6 +27967,12 @@
                   "unique": false,
                   "refined": true
                 },
+                "dropped": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "error": {
                   "kind": "string",
                   "nullable": false,
@@ -28830,6 +28935,12 @@
                       "refined": true
                     }
                   }
+                },
+                "exitOfTitle": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
                 },
                 "id": {
                   "kind": "string",
@@ -30022,12 +30133,26 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"schedule\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"webhook\""
                 }
               ]
             }
           }
         },
         "hostOriginMarked": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "hostOwnWords": {
           "kind": "literal",
           "nullable": false,
           "optional": true,
@@ -39914,6 +40039,13 @@
             "userId"
           ],
           "unique": false
+        },
+        "by_user_and_thread": {
+          "fields": [
+            "userId",
+            "threadId"
+          ],
+          "unique": false
         }
       },
       "memory": false,
@@ -46238,6 +46370,133 @@
           "optional": true,
           "unique": false
         },
+        "computer": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "agentLabel": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "claim": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "claimedAt": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "key": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "releaseUnlessRun": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "scope": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            },
+            "computerFrom": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "deviceId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "devices"
+            },
+            "deviceName": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "folderLabel": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "isManual": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "literal": "true"
+            },
+            "streamId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "ref": "persistentStreams"
+            },
+            "wait": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "lookAt": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "reason": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"computer_busy\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"computer_offline\""
+                    }
+                  ]
+                },
+                "until": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            }
+          }
+        },
         "deliverTo": {
           "kind": "id",
           "nullable": false,
@@ -46338,6 +46597,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"running\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"stopped\""
             }
           ]
         },
@@ -46413,6 +46679,68 @@
         },
         "checksFirst": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "computerAgent": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "agentKey": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "agentLabel": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "deviceId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "devices"
+            },
+            "deviceName": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "folderId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "folderLabel": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            }
+          }
+        },
+        "computerFrom": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "computerSkipTold": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -48797,6 +49125,12 @@
         },
         "chatInputToastEnabled": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "chatWidth": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

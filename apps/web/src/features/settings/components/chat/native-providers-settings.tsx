@@ -40,6 +40,7 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 import type { CustomProviderView } from "@/features/settings/lib/custom-models";
 import { isNativeProviderView, parseModelListInput } from "@/features/settings/lib/custom-models";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
@@ -421,7 +422,12 @@ const NativeProvidersSettings: FC = () => {
                                         </div>
                                         <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">
                                             {provider.type === "bedrock" ? provider.region : provider.baseUrl}
-                                            {provider.last4 ? ` · ••••${provider.last4}` : ""}
+                                            {provider.last4 && (
+                                                <>
+                                                    {" · "}
+                                                    <Private label={t`API key`}>{`••••${provider.last4}`}</Private>
+                                                </>
+                                            )}
                                         </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1">

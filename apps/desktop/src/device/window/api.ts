@@ -28,6 +28,7 @@ import type { ImportRequest, ImportResult } from "../../browser/import/import-co
 import type { ProfileView } from "../../browser/profiles";
 import type { RecordingInfo } from "../../browser/recording/store";
 import type { InferenceWindowApi } from "../../inference/channels";
+import type { LidAwakeView } from "../../lid-awake/lid-awake";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
@@ -184,6 +185,9 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Deletes Neore's own agent's saved sessions on a connected server, all of them: how many went. */
     hostSavedSessionsForget: (deviceId: string) => Promise<number>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
+    /** The switch for working on with the lid closed (`lid-awake/`). */
+    lidAwakeGet: () => Promise<LidAwakeView>;
+    lidAwakeSet: (isOn: boolean) => Promise<void>;
     /** This computer's load warnings, as last judged; all off while nothing recent was measured. */
     loadWarnings: () => Promise<LoadWarnings>;
     /** Hands over the ticked command servers of the open review, once each is confirmed; returns what was added. */
@@ -206,6 +210,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** A recording of the browser panel was kept or deleted. */
     onBrowserRecordings: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
+    /** What `lidAwakeGet` answers changed. */
+    onLidAwake: (handler: () => void) => () => void;
     /** A review of servers found in other tools' config files opened, changed or ended. */
     onMcpImport: (handler: () => void) => () => void;
     onPromptQueued: (handler: () => void) => () => void;

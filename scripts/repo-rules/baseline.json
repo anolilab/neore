@@ -52,8 +52,7 @@
         "backend/lunora/notifications/native-push.ts": 2,
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1,
-        "backend/lunora/pages/functions.ts": 1,
-        "backend/lunora/sub-agents/functions.ts": 19
+        "backend/lunora/pages/functions.ts": 1
     },
     "detached-jsdoc": {
         "alchemy.run.ts": 1,
@@ -151,9 +150,6 @@
         "backend/lunora/acp/lib/finish.ts": 1,
         "backend/lunora/acp/lib/thread-removed.ts": 1
     },
-    "enter-without-composition-check": {
-        "apps/web/src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx": 1
-    },
     "eslint-disable-without-reason": {
         "apps/cli/src/commands.ts": 1,
         "apps/desktop/src/acp/ingest.test.ts": 1,
@@ -217,7 +213,6 @@
         "apps/web/src/features/prompts/components/thread-variables-config.tsx": 1,
         "apps/web/src/features/settings/components/personalization/learned-procedures-settings.render.test.tsx": 4,
         "apps/web/src/features/settings/components/personalization/memory-file-import.render.test.tsx": 3,
-        "apps/web/src/features/skills/components/bundle-import-dialog.render.test.tsx": 1,
         "apps/web/src/features/sub-agents/components/sub-agents-panel.tsx": 2,
         "apps/web/src/features/tasks/components/task-suggestions.render.test.tsx": 3,
         "apps/web/src/features/vault/components/site-logins.render.test.tsx": 5,
@@ -447,28 +442,6 @@
     "host-matched-as-text": {
         "scripts/repo-rules/client-rules.mjs": 1
     },
-    "live-region-mounted-with-its-message": {
-        "apps/web/src/features/develop/components/review-panel.tsx": 1,
-        "apps/web/src/features/develop/components/watched-repositories.tsx": 3,
-        "apps/web/src/features/devices/components/devices-settings.tsx": 1,
-        "apps/web/src/features/evals/components/import-cases-dialog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bot-skills-dialog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bot-tool-selection.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bots-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/default-models-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/deliver-to-select.tsx": 1,
-        "apps/web/src/features/settings/components/chat/mcp/server-catalog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/sub-agent-roles-settings.tsx": 2,
-        "apps/web/src/features/settings/components/chat/tool-permissions-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/usage-project-breakdown.tsx": 2,
-        "apps/web/src/features/settings/components/personalization/learned-procedures-settings.tsx": 3,
-        "apps/web/src/features/settings/components/privacy/chat-import/data-import.tsx": 1,
-        "apps/web/src/features/settings/components/privacy/data-export.tsx": 2,
-        "apps/web/src/features/settings/connectors/connectors-page.tsx": 1,
-        "apps/web/src/features/settings/connectors/messenger/messenger-platform-card.tsx": 1,
-        "apps/web/src/features/skills/components/bundle-import-dialog.tsx": 1,
-        "apps/web/src/features/tasks/components/task-form-dialog.tsx": 4
-    },
     "long-agents-md-item": {
         "apps/desktop/AGENTS.md": 4,
         "apps/web/src/features/chat/AGENTS.md": 3,
@@ -563,43 +536,6 @@
         "backend/lunora/chat/prompt-outline.ts": 1,
         "backend/lunora/notifications/push-text.ts": 1,
         "backend/lunora/sub-agents/functions.ts": 4
-    },
-    "small-icon-button-without-coarse-area": {
-        "apps/web/src/features/chat/aside/aside-panel.tsx": 1,
-        "apps/web/src/features/chat/host/diff-comments-draft.tsx": 1,
-        "apps/web/src/features/chat/tags/manage-thread-tags-dialog.tsx": 3,
-        "apps/web/src/features/chat/tags/thread-tags-menu.tsx": 1,
-        "apps/web/src/features/chat/thread-list/thread-node.tsx": 4,
-        "apps/web/src/features/chat/thread-list/thread-options-menu.tsx": 1,
-        "apps/web/src/features/chat/thread/host-changes.tsx": 1,
-        "apps/web/src/features/chat/thread/queue-chip-options.tsx": 1,
-        "apps/web/src/features/chat/thread/secret-destination.tsx": 1,
-        "apps/web/src/features/chat/translation/message-translation.tsx": 1,
-        "apps/web/src/features/code/components/code-workspace.tsx": 3,
-        "apps/web/src/features/develop/components/issue-list.tsx": 1,
-        "apps/web/src/features/develop/components/readiness-card.tsx": 1,
-        "apps/web/src/features/home/components/home-page.tsx": 1,
-        "apps/web/src/features/local-models/components/local-setup-guide.tsx": 1,
-        "apps/web/src/features/pages/components/page-comments-panel.tsx": 1,
-        "apps/web/src/features/pages/components/page-kept-draft.tsx": 1,
-        "apps/web/src/features/pages/components/page-tree-item.tsx": 1,
-        "apps/web/src/features/pages/components/page-view.tsx": 3,
-        "apps/web/src/features/pages/components/page-window-button.tsx": 1,
-        "apps/web/src/features/pages/components/pages-layout.tsx": 1,
-        "apps/web/src/features/pages/components/pages-sidebar.tsx": 1,
-        "apps/web/src/features/prompts/components/prompt-item.tsx": 2,
-        "apps/web/src/features/prompts/components/prompt-list-view.tsx": 1,
-        "apps/web/src/features/prompts/components/prompts-sidebar-tab.tsx": 7,
-        "apps/web/src/features/prompts/components/thread-variables-config.tsx": 1,
-        "apps/web/src/features/prompts/components/variable-definitions.tsx": 1,
-        "apps/web/src/features/settings/components/chat/default-models-settings.tsx": 3,
-        "apps/web/src/features/settings/components/chat/mcp/own-client-dialog.tsx": 1,
-        "apps/web/src/features/settings/components/personalization/memory-digest-card.tsx": 1,
-        "apps/web/src/features/settings/components/personalization/memory-item.tsx": 3,
-        "apps/web/src/features/settings/connectors/messenger/messenger-platform-card.tsx": 1,
-        "apps/web/src/features/sub-agents/components/worker-list.tsx": 2,
-        "apps/web/src/features/tasks/components/goal-list.tsx": 2,
-        "apps/web/src/features/tasks/components/task-card.tsx": 2
     },
     "unmasked-token-argument": {
         "backend/lunora/acp/checkpoints.ts": 1,

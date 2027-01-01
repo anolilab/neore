@@ -11,6 +11,7 @@ import { BookBookmarkIcon, FunnelSimpleIcon } from "@phosphor-icons/react";
 import type { KeyboardEvent } from "react";
 import { useEffect, useId, useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 import useDebouncedValue from "@/hooks/use-debounced-value";
 
 import type { IssuesSearch } from "../lib/issues-search";
@@ -94,6 +95,7 @@ const IssueFilters = ({
     search: IssuesSearch;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const moreId = useId();
     const [optionsWanted, setOptionsWanted] = useState(false);
     const [repositoriesWanted, setRepositoriesWanted] = useState(false);
@@ -117,7 +119,7 @@ const IssueFilters = ({
             return t`Me`;
         }
 
-        return value === ISSUE_NOBODY ? t`Nobody` : value;
+        return value === ISSUE_NOBODY ? t`Nobody` : shownLogin(value);
     };
     const personText = optionsQuery.isFetching ? t`Loading…` : t`Type an exact username.`;
 

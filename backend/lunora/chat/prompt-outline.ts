@@ -12,7 +12,7 @@
 import { v } from "lunorash/server";
 
 import { listActivePathPage } from "../agent/branches";
-import { viewRowsFor } from "./sensitive-terms-store";
+import { viewRowsForCaller } from "./sensitive-terms-store";
 import { listMessagesByThreadIdHandler } from "../agent/client";
 import { extractText } from "../agent/shared";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
@@ -122,7 +122,7 @@ export const getThreadPromptOutline = liteAuthQuery
 
             // A prompt masked in a shared thread reads as its author's own text to them, and as the label to anyone else; a
             // collaborator's own prompt keeps its placeholders here.
-            const viewed = await viewRowsFor(context, context.user.impersonatedBy ? null : context.user.userId, page.rows);
+            const viewed = await viewRowsForCaller(context, access.thread, context.user.userId, page.rows);
 
             for (const row of viewed) {
                 if (isUserPromptRow(row)) {

@@ -1,6 +1,7 @@
 import { api } from "@neore/backend/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps, CSSProperties, FC } from "react";
+import { useRef, useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
@@ -12,6 +13,7 @@ import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
     ADDS_TESTS,
+    agentReply,
     CHANGED_WORDS,
     HANDLES_REFUNDS,
     LARGE_CHANGE,
@@ -31,6 +33,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers } from "@/storybook/lunora";
 import { exitAnimationEnded, transitionsEnded } from "@/storybook/play";
 
+import { useComposerPrefill } from "./composer-prefill";
 import ReviewFollowUp from "./review-follow-up";
 
 type FollowUpProps = ComponentProps<typeof ReviewFollowUp>;
@@ -69,6 +72,49 @@ const inChat: Decorator<FollowUpProps> = (Story, { args, parameters }) => {
     );
 };
 
+/** One change of 80 lines. */
+const LONG_TABLE = agentReply(
+    "Every region has its own rate now.",
+    1,
+    [
+        "--- /dev/null",
+        "+++ b/src/billing/regions.ts",
+        "@@ -0,0 +1,80 @@",
+        ...Array.from({ length: 80 }, (_, row) => `+rates.set("region-${String(row)}", 0.19);`),
+        "",
+    ].join("\n"),
+);
+
+/** Stands for the message box of the chat: takes the lines a person asks about, as the coding agent's box does. */
+const MessageBox: FC = () => {
+    const [chips, setChips] = useState<{ label: string; text: string }[]>([]);
+    const box = useRef<HTMLTextAreaElement>(null);
+
+    useComposerPrefill(THREAD_IDS.main, (text, label = "") => {
+        setChips((current) => [...current, { label, text }]);
+        box.current?.focus();
+    });
+
+    return (
+        <div className="mt-4 space-y-2 rounded-xl border p-3 text-sm">
+            {chips.map(({ label, text }) => (
+                <div key={label}>
+                    <p className="font-medium">{label}</p>
+                    <pre className="text-xs whitespace-pre-wrap">{text}</pre>
+                </div>
+            ))}
+            <textarea aria-label="Message to the coding agent" className="w-full" defaultValue="Before you go on:" ref={box} />
+        </div>
+    );
+};
+
+const withMessageBox: Decorator<FollowUpProps> = (Story) => (
+    <>
+        <Story />
+        <MessageBox />
+    </>
+);
+
 const handlers = (activeStream: { streamId: typeof STREAM_ID } | null = null) => {
     return {
         lunora: lunoraHandlers(
@@ -96,9 +142,6 @@ const openDialog = async (): Promise<HTMLElement> => {
 
     const dialog = await screen.findByRole("dialog", { name: "Changes since this review" });
 
-    // The popup is mounted at `data-starting-style` (`opacity: 0`) and leaves it on a drawn frame, so no transition runs before that and
-    // `transitionsEnded` would return at once. A frame can trail by seconds on a loaded runner (`pressable` in `play.ts` waits as long).
-    await waitFor(() => expect(dialog).not.toHaveAttribute("data-starting-style"), { timeout: 5000 });
     await transitionsEnded(dialog);
 
     return dialog;
@@ -211,7 +254,7 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
 
         // Closing the whole dialog keeps it as well, beside a comment started in another reply.
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.keyboard("{Enter}Use the helper.");
         await userEvent.click(dialog.getByRole("button", { name: "Close" }));
         await exitAnimationEnded(popup);
@@ -398,6 +441,62 @@ export const DialogWhitespaceHidden: Story = {
     },
 };
 
+/** A match in a reply that was never opened: the line says which reply it is in, and going there opens it. Escape closes the search, not the dialog. */
+export const DialogSearch: Story = {
+    parameters: { chat: { replies: [ROUNDS_ONCE, ADDS_TESTS, NO_DIFF_KEPT] } satisfies ChatParameters },
+    play: async () => {
+        const element = await openDialog();
+        const dialog = within(element);
+        const second = dialog.getByRole("button", { name: reply(2) });
+
+        await expect(second).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "expect(");
+        await expect(await dialog.findByText("1 match in 1 file")).toBeVisible();
+        await expect(dialog.getByText(/The diff of 1 reply is not available, so it is not searched\./u)).toBeVisible();
+        await userEvent.keyboard("{Enter}");
+        await expect(second).toHaveAttribute("aria-expanded", "true");
+        await expect(dialog.getByText(/^Reply 2: src\/billing\/invoice\.test\.ts, line 8/u)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+
+        const bar = dialog.getByRole("search");
+
+        // The bar stays on top, and the keys of the review stop below it.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("pn");
+        await expect(document.activeElement?.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().bottom);
+        await userEvent.click(dialog.getByRole("textbox", { name: "Search in the diffs" }));
+        await userEvent.keyboard("{Escape}");
+        await expect(dialog.queryByRole("search")).toBeNull();
+        await expect(dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u })).toHaveFocus();
+        await expect(element).toBeVisible();
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
+        // From a line as well, the search is the first to close.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("{Escape}");
+        await expect(dialog.queryByRole("search")).toBeNull();
+        await expect(element).toBeVisible();
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
+        await userEvent.keyboard("{Enter}");
+    },
+};
+
+/** The same where the diffs are only read. */
+export const DialogSearchReadOnly: Story = {
+    parameters: { chat: { isShared: true, replies: [ROUNDS_ONCE, ADDS_TESTS] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal(lines)");
+        await userEvent.keyboard("{Enter}");
+        await expect(await dialog.findByText(/^Reply 2: src\/billing\/invoice\.test\.ts, line 8/u)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+    },
+};
+
 /** A large diff draws only the lines near the view, is as wide as its longest line from the start, and the keys reach the rest. */
 export const DialogLargeDiff: Story = {
     parameters: { chat: { replies: [LARGE_CHANGE] } satisfies ChatParameters },
@@ -423,13 +522,51 @@ export const DialogLargeDiff: Story = {
     },
 };
 
+/** Selected lines go beside what is typed in the message box: the dialog closes, and the box has the focus. */
+export const DialogAskAboutLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(dialog.getByRole("button", { name: "Ask about lines 39" }));
+        await expect(await screen.findByText("src/billing/invoice.ts:39")).toBeVisible();
+
+        const box = screen.getByRole("textbox", { name: "Message to the coding agent" });
+
+        await expect(screen.queryByRole("dialog")).toBeNull();
+        await expect(box).toHaveFocus();
+        await expect(box).toHaveValue("Before you go on:");
+    },
+};
+
+/** More lines than one question takes are refused whole, and the button says so before it is pressed. */
+export const DialogAskTooManyLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [LONG_TABLE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 1, added:/u }));
+        await expect(dialog.getByRole("button", { name: "Ask about lines 1" })).toHaveAttribute("aria-disabled", "false");
+        await userEvent.keyboard("{Shift>}{End}{/Shift}");
+
+        const ask = dialog.getByRole("button", { name: "Ask about lines 1-80" });
+
+        await expect(ask).toHaveAttribute("aria-disabled", "true");
+        await expect(ask).toHaveAccessibleDescription("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
+        ask.scrollIntoView({ block: "end" });
+    },
+};
+
 /** A comment on a later reply's line waits in the draft under the diffs, ready to go to the agent as the next review. */
 export const DialogDraftedComment: Story = {
     parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
     play: async () => {
         const dialog = within(await openDialog());
 
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.click(dialog.getByRole("button", { name: "Comment on lines 39" }));
         await userEvent.type(dialog.getByRole("textbox"), "Good. Use the same helper for tax.");
         await userEvent.click(dialog.getByRole("button", { name: "Add comment" }));

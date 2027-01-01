@@ -50,7 +50,7 @@ describe("<DeviceUnattended>", () => {
                     deviceId="d1"
                     name="Laptop"
                     offers={[
-                        { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" },
+                        { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", unattendedOthers: true },
                         { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" },
                     ]}
                 />
@@ -60,5 +60,11 @@ describe("<DeviceUnattended>", () => {
 
         await waitFor(() => expect(switchOff.mock.calls).toHaveLength(1));
         expect(switchOff.mock.calls[0]?.[0]).toStrictEqual({ agentKey: "codex", deviceId: "d1", folderId: "f1" });
+
+        // The part for webhooks alone, where it is on.
+        await user.click(screen.getByRole("button", { name: "Turn off starts of Claude Code by webhooks in neore on Laptop" }));
+        await waitFor(() => expect(switchOff.mock.calls).toHaveLength(2));
+        expect(switchOff.mock.calls[1]?.[0]).toStrictEqual({ agentKey: "claude", deviceId: "d1", folderId: "f1", onlyOthers: true });
+        expect(screen.queryByRole("button", { name: "Turn off starts of Codex by webhooks in neore on Laptop" })).toBeNull();
     });
 });

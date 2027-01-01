@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
+import cn from "@neore/ui/utils/cn";
 import { ArrowUpIcon, ChatCircleIcon, FlowArrowIcon, ListChecksIcon, RobotIcon, ShieldWarningIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -11,11 +12,13 @@ import type { FC, FormEvent, ReactNode } from "react";
 import { useId, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { handOffLandingMessage } from "@/features/marketing/stores/landing-store";
 import NotificationList from "@/features/notifications/components/notification-list";
 import useNotificationInbox from "@/features/notifications/hooks/use-notification-inbox";
 import { formatRelativeTime } from "@/features/notifications/lib/relative-time";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import DailyBriefOffer from "./daily-brief-offer";
 
@@ -86,7 +89,7 @@ const HomeComposer: FC = () => {
                 {t`Start a new chat`}
             </label>
             <Textarea
-                className="max-h-48 min-h-20 resize-none border-0 bg-transparent pr-12 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                className="max-h-48 min-h-20 resize-none border-0 bg-transparent pr-12 shadow-none focus-visible:ring-0 dark:bg-transparent any-pointer-coarse:pr-16"
                 id={inputId}
                 onChange={(event) => setPrompt(event.target.value)}
                 onKeyDown={(event) => {
@@ -97,7 +100,7 @@ const HomeComposer: FC = () => {
                 placeholder={t`Ask anything to start a new chat…`}
                 value={prompt}
             />
-            <Button aria-label={t`Start chat`} className="absolute right-3 bottom-3" disabled={!prompt.trim()} size="icon-sm" type="submit">
+            <Button aria-label={t`Start chat`} className={cn("absolute right-3 bottom-3", TOUCH_TARGET)} disabled={!prompt.trim()} size="icon-sm" type="submit">
                 <ArrowUpIcon aria-hidden="true" className="size-4" />
             </Button>
         </form>
@@ -168,7 +171,9 @@ const HomePage: FC = () => {
                             <ul className="divide-border/50 divide-y">
                                 {overview.approvals.map((approval) => (
                                     <Row key={approval.approvalId} meta={ago(approval.createdAt)} to={`/chat/${approval.threadId}`}>
-                                        {approval.threadTitle ? t`Waiting for your answer in ${approval.threadTitle}` : t`A chat is waiting for your answer`}
+                                        {approval.threadTitle
+                                            ? t`Waiting for your answer in ${shownChatTitle(approval.threadTitle, t`New chat`)}`
+                                            : t`A chat is waiting for your answer`}
                                     </Row>
                                 ))}
                                 {overview.reviews.map((task) => (
@@ -251,7 +256,7 @@ const HomePage: FC = () => {
                             <ul className="divide-border/50 divide-y">
                                 {overview.recentThreads.map((thread) => (
                                     <Row key={thread._id} meta={ago(thread.updatedAt)} to={`/chat/${thread._id}`}>
-                                        {thread.title ?? t`Untitled chat`}
+                                        {shownChatTitle(thread.title, t`New chat`) ?? t`Untitled chat`}
                                     </Row>
                                 ))}
                             </ul>

@@ -11,6 +11,8 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 import env from "@/lib/env";
 
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
@@ -35,13 +37,16 @@ const WebhookSetup = ({ watched }: { watched: Watched }) => {
     return (
         <div className="space-y-2 text-xs">
             {issued && (
-                <div className="surface-well space-y-1 rounded-lg p-2" role="status">
+                <div className="surface-well space-y-1 rounded-lg p-2">
                     <p>{steps[issued.secretUse ?? "signature"]}</p>
                     <p className="break-all">
-                        <span className="font-medium">{t`URL`}:</span> {webhookUrl(issued.id)}
+                        <span className="font-medium">{t`URL`}:</span> <Private label={t`URL`}>{webhookUrl(issued.id)}</Private>
                     </p>
                     <p className="break-all">
-                        <span className="font-medium">{t`Secret`}:</span> <code>{issued.secret}</code>
+                        <span className="font-medium">{t`Secret`}:</span>{" "}
+                        <code>
+                            <Private label={t`Secret`}>{issued.secret}</Private>
+                        </code>
                     </p>
                 </div>
             )}
@@ -70,6 +75,7 @@ const WebhookSetup = ({ watched }: { watched: Watched }) => {
 
 const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, number: number) => void; watched: Watched; webhooks: boolean }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const { unwatch } = useWatchMutations();
     const problems: Record<Exclude<Watched["lastStatus"], "ok">, string> = {
         forbidden: t`No access to this repository.`,
@@ -97,11 +103,7 @@ const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, 
                     {t`Stop`}
                 </Button>
             </div>
-            {watched.lastStatus !== "ok" && (
-                <p className="text-destructive text-xs" role="status">
-                    {problems[watched.lastStatus]}
-                </p>
-            )}
+            {watched.lastStatus !== "ok" && <p className="text-destructive text-xs">{problems[watched.lastStatus]}</p>}
             <p className="text-muted-foreground text-xs">{checkedNote}</p>
             {watched.requested.length > 0 && (
                 <ul aria-label={t`Review requests in ${watched.repository}`} className="surface-raised divide-border/50 divide-y overflow-hidden rounded-xl">
@@ -114,7 +116,7 @@ const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, 
                             >
                                 <span className="block truncate font-medium">{request.title}</span>
                                 <span className="text-muted-foreground">
-                                    #{request.number} · {request.authorLogin}
+                                    #{request.number} · {shownLogin(request.authorLogin)}
                                 </span>
                             </button>
                         </li>
@@ -193,6 +195,7 @@ const WatchedRepositories = ({
                     {t`Your watched repositories could not be loaded.`}
                 </p>
             )}
+            {/* repo-rule-disable-next-line live-region-mounted-with-its-message -- a loading placeholder: it is there from the first render and leaves with the data, so there is no text added to a region that was already on the page */}
             {list.isPending && <Skeleton aria-label={t`Loading`} className="h-12 w-full" role="status" />}
             {list.data && list.data.watched.length === 0 && <p className="text-muted-foreground text-sm">{t`You are not watching any repository.`}</p>}
             {list.data && list.data.watched.length > 0 && (

@@ -17,8 +17,8 @@ Most commonly used shortcuts:
 | New Chat | `Ctrl+N` | `Cmd+N` |
 | New Temporary Chat | `Ctrl+Shift+N` | `Cmd+Shift+N` |
 | Focus Search | `Ctrl+F` | `Cmd+F` |
-| Toggle Left Sidebar | `Ctrl+B` | `Cmd+B` |
-| Toggle Right Sidebar | `Ctrl+Shift+B` | `Cmd+Shift+B` |
+| Toggle chat list or admin menu | `Ctrl+B` | `Cmd+B` |
+| Toggle chat details | `Ctrl+Shift+B` | `Cmd+Shift+B` |
 | Help | `Ctrl+/` | `Cmd+/` |
 
 ## All Global Shortcuts
@@ -39,8 +39,9 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+B` / `Cmd+B` | Toggle the left sidebar |
-| `Ctrl+Shift+B` / `Cmd+Shift+B` | Toggle the right sidebar |
+| `Ctrl+B` / `Cmd+B` | Show or hide the chat list, or the menu in the admin area |
+| `Ctrl+Shift+B` / `Cmd+Shift+B` | Show or hide the chat details |
+| Not bound by default | Cover private details on this screen ([Hide private details while sharing](/docs/privacy#hide-private-details-while-sharing)). The key only turns hiding on |
 
 :::note
 `Ctrl+B` toggles the sidebar. It does **not** create a chat branch — see
@@ -53,6 +54,7 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 |---|---|
 | `Ctrl+N` / `Cmd+N` | Create a new chat |
 | `Ctrl+Shift+N` / `Cmd+Shift+N` | Create a new temporary chat |
+| `Ctrl+J` / `Cmd+J` | Go to the next chat that needs you: the chats under **Needs you**, in that order, starting over after the last one. Also in the command palette |
 | ``Ctrl+` `` (Control on macOS too) | Switch to a recent chat: hold `Ctrl` and press `` ` `` to step through them, release `Ctrl` to open the chosen one |
 | ``Ctrl+Shift+` `` | The same, stepping back |
 | `Ctrl+Shift+R` / `Cmd+Shift+R` | Start / stop audio recording |
@@ -101,7 +103,7 @@ The main button shows its own key. A button that deletes something, or a dialog 
 
 These work while the focus is in the files of a pull or merge request: click a file or a line, or move there with `Tab` first. `J`, `K`, `N` and `P` also work in the diff of a coding agent's turn. Under **Open later changes** they go on from one reply to the next and open it. They do nothing while you type a comment, and they stop at the first and the last change.
 
-In **Search in the diffs**, `Enter` and `Shift+Enter` go to the next and the previous match, and `Escape` closes it.
+In **Search in the diffs**, `Enter` and `Shift+Enter` go to the next and the previous match, and `Escape` closes it. In the diff of a coding agent's turn the next `Escape` closes the dialog.
 
 In the diff of a coding agent's turn, `↑` and `↓` go from line to line and `Shift` with them selects lines to comment on. Side by side, `←` and `→` go to the other side.
 
@@ -199,8 +201,8 @@ Some shortcuts can be rebound:
 | Increase reasoning effort (unbound by default) | |
 | Decrease reasoning effort (unbound by default) | |
 | Read latest reply aloud, or stop reading (unbound by default) | |
-| Left sidebar | |
-| Right sidebar | |
+| Chat list or admin menu | |
+| Chat details | |
 | Help | |
 | Escape | |
 

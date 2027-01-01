@@ -72,6 +72,8 @@ A task that repeats is paused after three runs in a row that could not start, or
 longer offered or your plan does not cover it. You get a notice, the task shows the reason, and **Turn back on** on the task, or saving it again, starts the schedule. Reaching your daily limit does not pause it: it goes on once
 the limit resets.
 
+A chat that a task wrote into, or that the task was proposed in, shows it above the message box: its next run or that it is paused, **Pause** and **Resume** for its schedule, and **Open** for the task. Only you see this, also in a shared chat.
+
 If a task changes somewhere else while its form is open, for example on another device, or because its schedule was paused, the form says so and does not save over it. **Show the newer version** fills the form with it, and **Put my changes back** puts what you typed on top. The form also says when saving will turn a paused schedule back on. The form of a goal works the same way, and tells you when the goal was deleted meanwhile.
 
 ##### Tasks that wait after each run
@@ -101,11 +103,12 @@ Receive HTTP POST requests from external services (Stripe, GitHub, Zapier, etc.)
 
 **Security:**
 - Every request must be signed, and a trigger accepts only the headers of its own signature scheme. A request carrying the headers of another scheme is rejected, even when its own signature is valid
-- **Neore (timestamped)**, the default: send `X-Neore-Timestamp` (Unix seconds) and `X-Signature-256: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` keyed with the secret. Requests more than 5 minutes off are rejected, and each signature is accepted once
+- **Neore (timestamped)**, the default: send `X-Neore-Timestamp` (Unix seconds) and `X-Signature-256: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` keyed with the secret. Requests more than 5 minutes off are rejected, and each signature is accepted once. A delivery that was left out before it ran (filtered out, or the trigger was off) can be sent again at once, and one that was refused (the daily limit, an unavailable model) with a new timestamp
 - **GitHub-style (`X-Hub-Signature-256`)**: `sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with the secret. It carries no timestamp, so no window can bound a replay: each signature is accepted once for as long as the trigger exists, and a delivery that did not run (filtered out, refused, or failed before it started) can be redelivered. Two byte-identical bodies are therefore one delivery
 - **GitLab secret token (`X-Gitlab-Token`)**: see [Provider presets](#provider-presets)
 - The scheme is chosen when the trigger is created, together with its secret, and cannot be changed afterwards
 - Requests without a valid signature are rejected
+- Once your daily limit is used up, deliveries do not run until the next day. You are told once a day for each trigger, and its history lists every delivery
 - **Rotating the secret**: the key button on a webhook trigger issues a new secret, shown once. The old secret stops working at once; tick "Keep accepting the old secret for 24 hours" to update the sender without a gap. The webhook URL does not change
 
 **Payload handling:**
@@ -190,6 +193,40 @@ which one. The trigger counts as one unattended run, and the workflow's agent st
 count on their own. A trigger that starts a workflow has no bot, no "check first" and no
 quiet mode, and one that watches your mail cannot start a workflow. Three workflow runs
 that fail one after the other pause the trigger, as three failed agent runs do.
+
+### Starting an agent on your computer
+
+A webhook can have a coding agent on your own computer work on each delivery. Choose the
+type **Webhook**, then **An agent on my computer** under **Starts**, and pick the agent,
+the computer and the folder. Say under **What the agent should do** what you want done.
+
+- **It takes a switch of its own.** On that computer, turn on **May be started without
+  me** and, below it, **Also by webhooks, with text others wrote**
+  ([how](/docs/devices#starts-from-your-webhooks)). The form says what is missing for each
+  agent.
+- **Whoever can send to the webhook writes part of what the agent reads.** Your words are
+  sent as they are, with no placeholder filled in. What the webhook brought follows them as
+  one quoted text, at most 10,000 characters, marked as written by others.
+- **All the agent asks waits for you** in the Neore window on that computer, for up to 30
+  minutes. No rule you ticked there answers in such a run. What the agent's own settings
+  allow happens without asking.
+- **At most 8 runs in 24 hours, one at a time.** While the computer is off or busy, a
+  delivery waits up to 15 minutes and is skipped then. The sender can deliver it again. A
+  skip costs nothing, unless the computer itself leaves the run out after it was sent
+  there: that one counts as a run.
+- **The last 2 places for worktrees in the folder stay free** for your own runs. A delivery
+  that finds no more than those is skipped.
+- **What waits ends** when you switch the trigger off or delete it, replace its secret at
+  once, change its filters or choose another agent, when failures switch it off, and when
+  you pause everything. A run
+  that is at work goes on until you stop it in its chat. So does one that the computer had
+  already taken when you paused.
+- **Nothing checks the result.** The history says **Finished** and not **Completed**. Look at
+  the changes in the chat before you build or run anything there.
+- **Only you can set one up, change it, switch it on or run it**, signed in to the Neore
+  app. An API key can read it and delete it.
+
+It has no bot, workflow, "check first", quiet mode or messenger.
 
 ## How Execution Works
 

@@ -1330,6 +1330,40 @@ describe("a run queued before its owner paused", () => {
         expect(state.mutations.map((mutation) => mutation.name)).toStrictEqual(["holdTriggerRun", "switchOffConsumedMoment"]);
     });
 
+    it.each([
+        ["leaves a claim that lapses by itself", undefined, []],
+        ["gives a permanent claim back", true, ["releaseKey"]],
+    ])("%s when it may be kept and only the answer was lost", async (_what, releaseUnlessRun, released) => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runMutation: async (ref: unknown, args: unknown) => {
+                const answer = await base.runMutation(ref, args);
+
+                if (state.mutations.at(-1)?.name === "holdTriggerRun") {
+                    throw new Error("connection lost");
+                }
+
+                return answer;
+            },
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+        const claim = { claimedAt: 1, key: "delivery-1", scope: "trigger-webhook" };
+
+        await expect(
+            (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, {
+                claim,
+                releaseUnlessRun,
+                triggerId: "trigger-1",
+            }),
+        ).rejects.toThrow("connection lost");
+        expect(names().slice(1)).toEqual(released);
+    });
+
     it("goes on to admission, which refuses it, when its owner is suspended too, with no quiet check or look before", async () => {
         state.trigger = { ...state.trigger, precheck: { sources: [{ kind: "page", url: "https://example.com/invoices" }] }, quietWhenEmpty: true };
         state.pages = { "https://example.com/invoices": "Invoice 1" };
@@ -1358,5 +1392,33 @@ describe("a run queued before its owner paused", () => {
         expect(state.judgePrompts).toStrictEqual([]);
         expect(state.runs).toStrictEqual([]);
         expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
+    });
+});
+
+describe("a webhook that starts an agent on the person's computer", () => {
+    it("hands the delivery to that computer with its claim and its body, and runs no agent of ours", async () => {
+        const claim = { claimedAt: 1, key: "delivery-1", scope: "trigger-webhook" };
+
+        state.trigger = { ...state.trigger, botId: undefined, computerAgent: { agentKey: "claude" }, type: "webhook" };
+        await run({ claim, payload: '{"title":"x"}' });
+
+        expect(state.mutations.find(({ name }) => name === "createExecution")?.args).toMatchObject({ payload: '{"title":"x"}' });
+        expect(state.mutations.find(({ name }) => name === "startDelivery")?.args).toMatchObject({
+            claim,
+            executionId: "execution-1",
+            filterPayload: '{"title":"x"}',
+        });
+        expect(names()).not.toContain("admitTriggerRun");
+        expect(state.runs).toHaveLength(0);
+    });
+
+    it("gives no agent of ours what was accepted for that computer", async () => {
+        const claim = { claimedAt: 1, key: "delivery-1", scope: "trigger-delivery" };
+
+        state.trigger = { ...state.trigger, botId: undefined, computerFrom: 2, type: "webhook" };
+        await run({ claim, computerFrom: 1, payload: "{}", releaseUnlessRun: true });
+
+        expect(names()).toEqual(["recordFilteredExecution", "releaseKey"]);
+        expect(state.runs).toHaveLength(0);
     });
 });

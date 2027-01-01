@@ -11,6 +11,9 @@ import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/sto
 
 import KeyboardShortcutsSettings from "./keyboard-shortcuts-settings";
 
+/** The defaults with Ctrl+J free: these tests record it as a chord nothing else holds. */
+const DEFAULTS = { ...defaultKeyboardShortcuts, nextWaitingChat: "" };
+
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -75,7 +78,7 @@ describe("KeyboardShortcutsSettings", () => {
         updateUserSettings.mockClear();
         act(() => {
             // Send and Next Thread is unbound by default; these tests are for a person who has bound it to Cmd/Ctrl+Enter.
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, sendAndNextThread: "ctrl+enter" } });
         });
     });
 
@@ -112,12 +115,14 @@ describe("KeyboardShortcutsSettings", () => {
             "findInThread",
             "focusSearch",
             "help",
+            "hideWhileSharing",
             "increaseEffort",
             "listNext",
             "listPrevious",
             "newChat",
             "newTemporaryChat",
             "nextTurn",
+            "nextWaitingChat",
             "openModelPicker",
             "previousTurn",
             "readAloud",
@@ -146,7 +151,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("refuses a chord that audio recording already answers to for the read mark", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, toggleThreadRead: defaultKeyboardShortcuts.audioRecord } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, toggleThreadRead: defaultKeyboardShortcuts.audioRecord } });
         });
         renderSettings();
 
@@ -157,7 +162,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("leaves a letter that is also a diff review key to the command it is bound to", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, toggleThreadRead: "j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, toggleThreadRead: "j" } });
         });
         renderSettings();
 
@@ -168,7 +173,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("does not offer Save while a binding is invalid", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, help: "not a shortcut" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, help: "not a shortcut" } });
         });
         renderSettings();
 
@@ -183,7 +188,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, jumpToLastMessage: "ctrl+shift+l" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, jumpToLastMessage: "ctrl+shift+l" } });
         });
         renderSettings();
 
@@ -197,9 +202,23 @@ describe("KeyboardShortcutsSettings", () => {
         expect((screen.getByRole("button", { name: "Save shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it("refuses the chord of the jump to a waiting chat for another action", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts } });
+        });
+        renderSettings();
+
+        recordShortcut("New chat", "j");
+
+        await waitFor(() => {
+            expect(screen.getAllByRole("alert")).toHaveLength(2);
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save shortcuts" }).disabled).toBe(true);
+    });
+
     it("refuses Save while two actions share a key combination", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "ctrl+j", commandPalette: "meta+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, newChat: "ctrl+j", commandPalette: "meta+j" } });
         });
         renderSettings();
 
@@ -219,7 +238,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("refuses Save when an archive chord is the audio-recording chord, which would fire both", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, audioRecord: "ctrl+j" } });
         });
         renderSettings();
 
@@ -233,7 +252,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("refuses Save when an archive chord is a list-navigation chord the store has bound, which would fire both", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, nextItem: "ctrl+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, nextItem: "ctrl+j" } });
         });
         renderSettings();
 
@@ -247,7 +266,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("ties a refused field to its error, so the field itself says why it was refused", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, audioRecord: "ctrl+j" } });
         });
         renderSettings();
 
@@ -365,7 +384,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("says another action owns the chord, not the send mode, when Cmd/Ctrl+Enter went to another action and Enter sends again", () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
@@ -382,7 +401,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, openModelPicker: "meta+shift+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, openModelPicker: "meta+shift+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
@@ -447,7 +466,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
@@ -466,7 +485,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+shift+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, audioRecord: "ctrl+shift+j" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
@@ -482,7 +501,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("drops the conflict hint once the other action's chord is edited away, though the saved one still owns it", async () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
@@ -545,7 +564,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("shows a saved Send and open next chat chord that the command refuses as cleared", () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+r" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, sendAndNextThread: "ctrl+r" } });
         });
         renderSettings();
 
@@ -556,7 +575,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "ctrl+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, newChat: "ctrl+j" } });
         });
         renderSettings();
 
@@ -575,7 +594,7 @@ describe("KeyboardShortcutsSettings", () => {
         const user = userEvent.setup();
 
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "ctrl+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, newChat: "ctrl+j" } });
         });
         updateUserSettings.mockRejectedValueOnce(new Error("offline"));
         renderSettings();

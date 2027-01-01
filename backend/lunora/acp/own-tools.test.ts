@@ -1,6 +1,6 @@
 /**
  * Neore's own tools for a coding agent on a paired computer (`acp/own-tools.ts`, through `POST /hosts/mcp`): off until the person turns them on,
- * reads only what the agent's owner may read from that chat, and the one tool that changes something (a pull request watch) asks every time. The harness is one database for every shard, so each refusal of another
+ * reads only what the agent's owner may read from that chat, and a pull request watch asks every time. What changes a pull request: `own-tools.changes.test.ts`. The harness is one database for every shard, so each refusal of another
  * account's data is proved by an explicit owner comparison, never by shard isolation.
  */
 import { readFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { as, pair, type Paired, type Row, run, seedSession, state, teardown } from "../../test/gateway-token-fixtures";
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 
 const provider = vi.hoisted(() => {
     return { hostOpened: 0, impersonatedBy: undefined as string | undefined };
@@ -49,6 +50,9 @@ vi.mock("../source-control/open-host", () => {
     };
 });
 
+/** The tools that change a pull request on its host. */
+const CHANGES = ["reply_to_review_comment", "resolve_review_thread", "rerun_failed_checks", "edit_pull_request"];
+
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { WORDS_MARK_VERSION } = await import("../agent/others-words");
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
@@ -82,17 +86,18 @@ describe("the switch", () => {
             "read_chat",
             "read_pull_request",
             "read_failing_checks",
+            ...CHANGES,
             "watch_pull_request",
         ]);
 
-        // Every tool but the watch is a read; the watch says it changes something, and that it deletes nothing and reaches no outside server.
-        for (const tool of listed.json.tools as Row[]) {
-            expect(tool.annotations).toEqual(
-                tool.name === "watch_pull_request"
-                    ? { destructiveHint: false, openWorldHint: false, readOnlyHint: false }
-                    : { openWorldHint: false, readOnlyHint: true },
-            );
+        const annotationsOf = new Map((listed.json.tools as Row[]).map((tool) => [tool.name as string, tool.annotations as unknown]));
+
+        for (const name of ["list_chats", "read_chat", "read_pull_request", "read_failing_checks"]) {
+            expect(annotationsOf.get(name)).toEqual({ openWorldHint: false, readOnlyHint: true });
         }
+
+        // The watch changes something, deletes nothing and reaches no outside server.
+        expect(annotationsOf.get("watch_pull_request")).toEqual({ destructiveHint: false, openWorldHint: false, readOnlyHint: false });
 
         await turnOn(false);
 
@@ -105,6 +110,15 @@ describe("the switch", () => {
         await expect(turnOn()).rejects.toThrow("acting as another person");
     });
 
+    it("is switched on by no browser extension's sign-in, which may still switch it off", async () => {
+        const extension = await signedInNotOwn(state.harness, state.owner, "extension");
+        const choose = async (allowed: boolean) =>
+            await extension.mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: "neore=tools" } as never);
+
+        await expect(choose(true)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(choose(false)).resolves.toBeNull();
+    });
+
     it("survives a change of another server's switch", async () => {
         const { device } = await ready();
         const url = "https://tracker.example/mcp";
@@ -114,7 +128,10 @@ describe("the switch", () => {
             async (ctx) =>
                 await ctx.db.insert("aiUserPreferences", { mcpServers: [{ enabled: true, name: "Tracker", protocol: "http", url }], userId: state.owner }),
         );
-        await as(state.owner).mutation(connectedServers.setCodingAgentServer as never, { allowed: true, serverKey: mcpServerKey(url) } as never);
+        await signedIn(state.harness, state.owner).mutation(
+            connectedServers.setCodingAgentServer as never,
+            { allowed: true, serverKey: mcpServerKey(url) } as never,
+        );
 
         await expect(post(device, { request: "servers" })).resolves.toMatchObject({ json: { servers: [{ id: "neore" }, { id: "server:Tracker" }] } });
     });
@@ -128,7 +145,7 @@ describe("the switch", () => {
         const unsaved = await post(device, { request: "tools", server: "neore" }, "typed-here");
 
         for (const answer of [listed, unsaved]) {
-            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks", "watch_pull_request"]);
+            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks", ...CHANGES, "watch_pull_request"]);
         }
 
         await expect(call(device, "read_chat", { chatId: "x" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -148,7 +165,7 @@ describe("the switch", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "watch_pull_request"]);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", ...CHANGES, "watch_pull_request"]);
 
         for (const name of ["read_pull_request", "read_failing_checks"]) {
             await expect(call(device, name, { number: 7, repository: "acme/site" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -691,7 +708,7 @@ describe("watching a pull request", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "read_pull_request", "read_failing_checks"]);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "read_pull_request", "read_failing_checks", ...CHANGES]);
         await expect(call(device, "watch_pull_request", wanted, { approved: "anything" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
         expect(await watching()).toHaveLength(0);
     });

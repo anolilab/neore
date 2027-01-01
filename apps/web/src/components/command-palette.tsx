@@ -27,8 +27,11 @@ import {
     ArrowElbowDownLeftIcon,
     ArrowElbowDownRightIcon,
     ArrowUpIcon,
+    ChatCircleDotsIcon,
     ChatCircleIcon,
     ClipboardIcon,
+    EyeIcon,
+    EyeSlashIcon,
     FileIcon,
     FileTextIcon,
     FolderIcon,
@@ -49,7 +52,7 @@ import type { Query } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import type { FC } from "react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
@@ -64,7 +67,9 @@ import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager"
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
+import NextWaitingChat, { useOpenNextWaitingChat, WaitingChatsRead } from "@/features/chat/thread-list/components/next-waiting-chat";
 import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
 import type { ThreadState } from "@/features/chat/thread-list/lib/derived-sections";
@@ -74,6 +79,8 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+import { setHiding, useHiding } from "@/features/hiding/lib/hiding";
+import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import convertShortcutToHotkeysHook from "@/features/keyboard/lib/shortcut-converter";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
@@ -247,6 +254,8 @@ interface GlobalCommandPaletteContentProps {
 
 const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isMounted }) => {
     const { t } = useLingui();
+    const isHidingOn = useHiding();
+    const isHidingOffered = useHidingOffered();
     const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const navigate = useNavigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard" });
@@ -270,6 +279,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const { deleteBranch, switchToBranch } = useThreadManager(shouldQuery);
     const { data: pinnedThreads } = useQuery(crpc.chat.functions.getPinnedThreads.queryOptions(shouldQuery ? {} : skipToken));
     const resumableThreadIds = useResumableThreadIds(shouldQuery);
+
+    // The chat list's "Needs you" section, read while the palette is open: its entry shows only when a chat waits.
+    const [waitingIds, setWaitingIds] = useState<string[]>([]);
+    const openNextWaitingChat = useOpenNextWaitingChat();
 
     // The palette's input text: message search follows it, and picking a project clears it.
     const [searchInput, setSearchInput] = useState("");
@@ -477,7 +490,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         now,
                     ),
                     status: metadata?.status === "archived" || threadStatus === "archived" ? "archived" : "active",
-                    title: metadata?.title || threadTitle || t`Untitled chat`,
+                    title: shownChatTitle(metadata?.title || threadTitle, t`New chat`) || t`Untitled chat`,
                 });
             }
         }
@@ -490,7 +503,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     // Stored metadata carries no run or reply state, so these rows have no state tag.
                     state: "other",
                     status: metadata.status === "archived" ? "archived" : "active",
-                    title: metadata.title || t`Untitled chat`,
+                    title: shownChatTitle(metadata.title, t`New chat`) || t`Untitled chat`,
                 });
             }
         }
@@ -711,7 +724,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 isCurrent: currentThreadId === hit.threadId,
                 isLinkedHit: true,
                 // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
-                label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled chat`,
+                label:
+                    allThreads.find((candidate) => candidate.id === hit.threadId)?.title ??
+                    shownChatTitle(hit.title ?? undefined, t`New chat`) ??
+                    t`Untitled chat`,
                 onClick: () => handleSwitchThread(hit.threadId),
                 status: hit.archived ? ("archived" as const) : ("active" as const),
                 threadId: hit.threadId,
@@ -731,6 +747,20 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         const navigationItems: Item[] = [
+            ...(isOpen && waitingIds.length > 0
+                ? [
+                      {
+                          icon: <ChatCircleDotsIcon className="size-4" />,
+                          label: t`Go to the next chat that needs you`,
+                          onClick: () => {
+                              close();
+                              openNextWaitingChat(waitingIds);
+                          },
+                          shortcut: keyboardShortcuts.nextWaitingChat || undefined,
+                          value: "nav-next-waiting-chat",
+                      },
+                  ]
+                : []),
             {
                 icon: <ChatCircleIcon className="size-4" />,
                 label: t`Go to chat`,
@@ -762,6 +792,19 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 // No "?" hint here: in the palette's search field the key types itself, so it would advertise a key that does not work.
                 value: "nav-keyboard-shortcuts",
             },
+            ...(isHidingOffered
+                ? [
+                      {
+                          icon: isHidingOn ? <EyeIcon className="size-4" /> : <EyeSlashIcon className="size-4" />,
+                          label: isHidingOn ? t`Stop hiding private details` : t`Hide private details while sharing`,
+                          onClick: () => {
+                              close();
+                              setHiding(!isHidingOn);
+                          },
+                          value: "action-hide-while-sharing",
+                      },
+                  ]
+                : []),
         ];
 
         if (unscopedRows && navigationItems.length > 0) {
@@ -911,7 +954,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             groups.push({
                 items: messageHits.map((hit) => {
                     return {
-                        detail: hit.threadTitle || t`Untitled chat`,
+                        detail: shownChatTitle(hit.threadTitle, t`New chat`) || t`Untitled chat`,
                         icon: <ArrowElbowDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
                         // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
@@ -938,7 +981,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     return {
                         icon: <SparkleIcon aria-hidden="true" className="size-4" />,
                         isMeaningHit: true,
-                        label: hit.title ?? t`Untitled chat`,
+                        label: shownChatTitle(hit.title ?? undefined, t`New chat`) ?? t`Untitled chat`,
                         onClick: () => handleSwitchThread(hit.threadId),
                         status: hit.archived ? ("archived" as const) : ("active" as const),
                         threadId: hit.threadId,
@@ -1018,6 +1061,11 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
     return (
         <>
+            {shouldQuery && (
+                <Suspense fallback={null}>
+                    <WaitingChatsRead onRead={setWaitingIds} />
+                </Suspense>
+            )}
             {confirmDialog}
             <DeleteConfirmationDialog
                 description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
@@ -1244,7 +1292,13 @@ const GlobalCommandPalette = () => {
         return null;
     }
 
-    return <GlobalCommandPaletteContent isMounted={isMounted} />;
+    return (
+        <>
+            {/* Mounted with the palette, which every signed-in page has: the shortcut works wherever the palette does. */}
+            <NextWaitingChat />
+            <GlobalCommandPaletteContent isMounted={isMounted} />
+        </>
+    );
 };
 
 export default GlobalCommandPalette;

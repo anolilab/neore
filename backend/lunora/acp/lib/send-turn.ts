@@ -1,4 +1,4 @@
-import { beginsWithCommand } from "@neore/ai/utils";
+import { beginsWithCommand, isContinuePrompt } from "@neore/ai/utils";
 import { LunoraError } from "lunorash/server";
 
 import { taintOfSession } from "./session-taint";
@@ -53,6 +53,8 @@ export const queueHostTurn = async (
         handoff?: string;
         /** An admin acting as the person began the turn. A prompt the app wrote carries no mark that says so. */
         impersonated?: boolean;
+        /** A job sends it, with nobody there. */
+        isUnwatched?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
@@ -86,7 +88,10 @@ export const queueHostTurn = async (
     const isOwn = isTyped || (args.own === true && mayBeOwn);
     // Whatever no client vouches for may hold words of others, so the computer has the agent take it as it is written: no name in it calls a command, an agent or a
     // file (`apps/desktop/src/acp/as-written.ts`, `docs/agents/acp-key-chats.md`). Looking for what others wrote would be a list of every way text gets into a box.
-    const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0;
+    // "Continue" goes on with work that may have come from words of others. It names nothing, so an agent that is up is not started again for it, which would end what it
+    // left running: the computer takes it as the prompt before. An agent that is still starting has had none, so there it is taken as written, the narrower of the two.
+    const isContinue = isContinuePrompt(text);
+    const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0 || (isContinue && session.status === "starting");
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -94,6 +99,7 @@ export const queueHostTurn = async (
         // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
         // Guidance with an imported skill in it marks the call too, so the computer asks before every action.
         const sessionTaint = mergeTaint(taintOfSession(session, handoff !== undefined), taintedBy, guidance?.tainted === true ? ["files"] : undefined);
+        const takesAsWritten = isAsWritten || guidance?.tainted === true;
         const result = await createAcpCall(
             ctx,
             {
@@ -103,7 +109,9 @@ export const queueHostTurn = async (
                     text: [handoff, restoreNotice, text].filter((part) => part !== undefined && part !== "").join("\n\n"),
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
-                    ...(origin === undefined && (isAsWritten || guidance?.tainted === true) && { asWritten: true }),
+                    ...(origin === undefined && takesAsWritten && { asWritten: true }),
+                    // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
+                    ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",
@@ -177,6 +185,8 @@ export const queueHostTurn = async (
             impersonated: isImpersonated,
             messageId: prompt._id,
             origin: origin && { marksSession, of: origin },
+            // A "Continue" counts here: whose work it goes on with is known on the computer alone, which says so at each call.
+            ownWords: isOwn && !isAsWritten && carried?.tainted !== true && args.isUnwatched !== true,
             threadId,
             turnId,
             userId,

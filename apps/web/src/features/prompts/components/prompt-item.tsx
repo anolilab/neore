@@ -24,6 +24,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { extractVariables } from "../lib/prompt-variables";
 
@@ -165,7 +166,10 @@ const PromptItem = ({
                         {onEdit && (
                             <Button
                                 aria-label={t`Edit Prompt`}
-                                className="opacity-0 transition-opacity group-hover:opacity-100"
+                                className={cn(
+                                    "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100",
+                                    TOUCH_TARGET,
+                                )}
                                 onClick={handleEdit}
                                 size="icon-sm"
                                 title={t`Edit Prompt`}
@@ -179,7 +183,10 @@ const PromptItem = ({
                                 render={
                                     <Button
                                         aria-label={t`Actions for prompt ${prompt.name}`}
-                                        className="opacity-0 transition-opacity group-hover:opacity-100"
+                                        className={cn(
+                                            "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 any-pointer-coarse:opacity-100",
+                                            TOUCH_TARGET,
+                                        )}
                                         size="icon-sm"
                                         variant="ghost"
                                     >
@@ -264,7 +271,7 @@ const PromptItem = ({
                     tabIndex={0}
                 >
                     <div className="line-clamp-4 break-words whitespace-pre-wrap">{truncatedContent}</div>
-                    <div className="bg-surface-well/70 absolute inset-0 flex items-center justify-center rounded-lg opacity-0 backdrop-blur-[1px] transition-opacity group-hover/preview:opacity-100">
+                    <div className="bg-surface-well/70 absolute inset-0 flex items-center justify-center rounded-lg opacity-0 backdrop-blur-[1px] transition-opacity group-hover/preview:opacity-100 group-focus-visible/preview:opacity-100">
                         {/* A span styled as a button: the whole preview is the button, and a nested one would break its semantics. */}
                         <span className={buttonVariants({ size: "sm", variant: "secondary" })}>
                             {copied ? (

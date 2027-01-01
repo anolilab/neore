@@ -40,3 +40,17 @@ describe("userSettings.keyboardShortcuts.sendAndNextThread", () => {
         expect(validate(settings, { keyboardShortcuts: { sendAndNextThread: 5 } })).toBe(false);
     });
 });
+
+describe("userSettings.chatWidth", () => {
+    it("takes the two widths and nothing else", () => {
+        expect(settings.parse({ chatWidth: "wide" })).toStrictEqual({ chatWidth: "wide" });
+        expect(validate(settings, { chatWidth: "standard" })).toBe(true);
+        expect(validate(settings, { chatWidth: "full" })).toBe(false);
+    });
+});
+
+describe("userSettings.keyboardShortcuts.nextWaitingChat", () => {
+    it("is kept by the input schema, not stripped as an unknown key", () => {
+        expect(settings.parse({ keyboardShortcuts: { nextWaitingChat: "ctrl+j" } }).keyboardShortcuts).toStrictEqual({ nextWaitingChat: "ctrl+j" });
+    });
+});

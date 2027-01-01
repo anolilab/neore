@@ -168,6 +168,33 @@ describe("uninstall of triggers", () => {
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: begun.installId } }))).toBeNull();
     });
 
+    it("ends what a trigger with an agent on the person's computer has not begun there, as switching it off does", async () => {
+        const { installId, triggerIds } = await installed(1);
+        const [triggerId] = triggerIds;
+        const deviceId = await run(async (context) => await context.db.insert("devices", { createdAt: 1, name: "Laptop", userId: OWNER }));
+        const computerAgent = { agentKey: "claude", agentLabel: "Claude Code", deviceId, deviceName: "Laptop", folderId: "f1", folderLabel: "neore" };
+
+        await run(async (context) => await context.db.patch("triggers", triggerId, { computerAgent }));
+
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        const read = async () => await run(async (context) => await context.db.triggers.findFirst({ where: { _id: triggerId } }));
+        const trigger = await read();
+
+        expect(trigger.computerFrom).toBeGreaterThan(0);
+
+        // Switched on again before the uninstall is over: it is kept, as it is no longer what the plugin made, and off.
+        const { generation } = begun;
+
+        await run(async (context) => await context.db.patch("triggers", triggerId, { enabled: true }));
+        await finishAll(installId, generation);
+        await expect(read()).resolves.toMatchObject({ enabled: false, pluginMarker: "" });
+
+        const { computerFrom } = await read();
+
+        expect(computerFrom).toBeGreaterThan(trigger.computerFrom);
+    });
+
     it("keeps the links when the slot release fails after the last trigger, so the retry still deletes the trigger", async () => {
         const { installId, triggerIds } = await installed(1);
         const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));

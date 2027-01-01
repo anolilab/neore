@@ -16,6 +16,8 @@ type Stream = Doc<"persistentStreams">;
 export type RunEnd = {
     /** What the computer counted in its own record of the run. */
     counts?: RunCounts;
+    /** The agent never had the prompt, for certain. */
+    neverSent?: boolean;
     /** What the agent said. */
     text: string;
 } & (
@@ -36,6 +38,8 @@ interface RunOwner {
     /** A turn that was given up because its computer was silent goes on (`revive.ts`). Only after {@link RunOwner.mayReopen}. */
     reopen: (ctx: MutationCtx, stream: Stream) => Promise<void>;
     settle: (ctx: MutationCtx, stream: Stream, end: RunEnd) => Promise<void>;
+    /** The computer said after the run was settled that its agent never had the prompt (`ingest.ts#applyTurnPost`). */
+    unreached?: (ctx: MutationCtx, stream: Stream) => Promise<void>;
 }
 
 const loadTasks = async (): Promise<RunOwner> => {
@@ -44,7 +48,13 @@ const loadTasks = async (): Promise<RunOwner> => {
     return roundOwner;
 };
 
-const SOURCES: Readonly<Record<RunSource, () => Promise<RunOwner>>> = { dependency: loadTasks, manual: loadTasks, schedule: loadTasks };
+const loadTriggers = async (): Promise<RunOwner> => {
+    const { deliveryOwner } = await import("../../triggers/computer");
+
+    return deliveryOwner;
+};
+
+const SOURCES: Readonly<Record<RunSource, () => Promise<RunOwner>>> = { dependency: loadTasks, manual: loadTasks, schedule: loadTasks, webhook: loadTriggers };
 
 const ownerOf = async (origin: PromptOrigin | undefined): Promise<RunOwner | undefined> =>
     origin?.kind === "unattended" && origin.source !== undefined ? await SOURCES[origin.source]() : undefined;
@@ -61,6 +71,12 @@ export const settleRun = async (ctx: MutationCtx, stream: Stream, end: RunEnd): 
     const owner = await ownerOf(stream.hostOrigin);
 
     await owner?.settle(ctx, stream, end);
+};
+
+export const noteRunUnreached = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+    const owner = await ownerOf(stream.hostOrigin);
+
+    await owner?.unreached?.(ctx, stream);
 };
 
 /** Whether a turn that was given up may go on, as far as the run it was is concerned. One that is no run's always may. */

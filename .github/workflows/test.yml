@@ -176,7 +176,8 @@ jobs:
               run: "pnpm --filter @neore/backend run codegen"
 
             # Run directly rather than through `vis affected`, which would pull in the backend Worker build.
-            # The app builds catch a broken bundle, which type checks and unit tests do not.
+            # The app builds catch a broken bundle, which type checks and unit tests do not. The mobile bundle's size
+            # is checked against its budget right after its build (`scripts/check-mobile-bundle.ts`).
             - name: "Build the browser extension and mobile app"
               # A bundle check, not a test input: one shard is enough.
               if: "matrix.shard == 1"
@@ -186,6 +187,7 @@ jobs:
               run: |
                   pnpm --filter @neore/browser-extension run build
                   pnpm --filter @neore/mobile run build
+                  pnpm exec tsx scripts/check-mobile-bundle.ts
 
             # The timings `files-changed` picked for this run, recorded on main by `full-test.yml`. With none, every
             # shard uses the committed seed. A miss fails on purpose: other timings would split the files differently
@@ -208,8 +210,9 @@ jobs:
                   VITEST_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}"
               run: 'pnpm exec vis affected test:coverage --if-present --base "$VIS_BASE" --head "$VIS_HEAD" --fail-fast --parallel 2'
 
-            # The split's own tests. They belong to no project, so `vis` never collects them.
-            - name: "Test the shard split"
+            # The tests of the repository's own scripts (the shard split, the mobile bundle check). They belong to no
+            # project, so `vis` never collects them.
+            - name: "Test the repository scripts"
               if: "matrix.shard == 1"
               shell: "bash"
               run: "pnpm exec vitest run --root scripts/vitest"
@@ -263,6 +266,11 @@ jobs:
                     - mode: "rtl"
                       shard: "1/2"
                     - mode: "rtl"
+                      shard: "2/2"
+                    # Every page story once more with private details covered (`src/storybook/hiding-leaks/`).
+                    - mode: "hiding"
+                      shard: "1/2"
+                    - mode: "hiding"
                       shard: "2/2"
         steps:
             - name: "Harden Runner"

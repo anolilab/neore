@@ -41,6 +41,7 @@ import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
 import { snoozeLineOf, threadText, wakeWords } from "@/chat/thread-text";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
 import { useSnoozeClock } from "@/chat/use-snooze-clock";
+import { useThreadReadAhead } from "@/chat/use-thread-read-ahead";
 import { computersText } from "@/computers/text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
@@ -52,6 +53,7 @@ import { isAtLeastAsNew, mergeRows } from "@/offline/merge";
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
+import { useResumeTick } from "@/offline/resume-tick";
 import type { ThreadPage } from "@/offline/thread-list";
 import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
@@ -185,6 +187,7 @@ const ThreadList = () => {
     const router = useRouter();
     const userId = user?.id;
     const { cache, isOffline, refreshTick, reportRead } = useOffline();
+    const resumeTick = useResumeTick();
     // New chats left with messages that did not go through: listed to reopen, gone once their messages are sent or discarded.
     const unsavedChats = useUnsavedChats(returnedPrompts);
     const startChat = useWriteControl("start");
@@ -218,6 +221,7 @@ const ThreadList = () => {
     // The chats picked in the list: it is in selection mode while any is. An action's outcome is told above the rows.
     const [picked, setPicked] = useState(NO_SELECTION);
     const [isActing, setIsActing] = useState(false);
+    const readAhead = useThreadReadAhead({ accountId: userId, cache, isBusy: isActing || picked.size > 0, isOffline, isSignedIn: status === "signed-in" && hasToken });
     const [actionNotice, setActionNotice] = useState<string | undefined>();
     // Read the list again: after a delete that removed fewer chats than it was asked to, none is known to be gone.
     const [rereadTick, setRereadTick] = useState(0);
@@ -348,6 +352,8 @@ const ThreadList = () => {
 
                     if (!isCancelled) {
                         setSettleInputs(inputs);
+                        // After the list is shown and what it settles is in.
+                        settleQuietly(readAhead.afterListRead(shown, result.startedAt));
                     }
 
                     break;
@@ -370,7 +376,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, dropRows, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status, userId]);
+    }, [cache, dropRows, hasToken, readAhead, refreshTick, reportRead, rereadTick, resumeTick, setReadAt, status, userId]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.

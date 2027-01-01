@@ -100,6 +100,8 @@ const MAX_SCHEDULED_ARGS_BYTES = 1024 * 1024 - 64 * 1024;
  */
 type WebhookTrigger = Pick<
     Doc<"triggers">,
+    | "computerAgent"
+    | "computerFrom"
     | "enabled"
     | "filters"
     | "inputTemplate"
@@ -305,7 +307,8 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
         // credential-looking header or query value never leaves this request. An empty body with no template keeps the
         // trigger's own fallback text, so nothing is rendered for it.
         const webhookPrompt =
-            body || trigger.inputTemplate
+            // One for the person's computer keeps their words and the sender's apart, and is written when it goes there (`computer-target.ts`).
+            !trigger.computerAgent && (body || trigger.inputTemplate)
                 ? renderWebhookPrompt(
                       trigger.inputTemplate,
                       {
@@ -330,7 +333,7 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
                 });
         };
 
-        if (webhookPrompt === undefined && (body || trigger.inputTemplate)) {
+        if (webhookPrompt === undefined && !trigger.computerAgent && (body || trigger.inputTemplate)) {
             const refusedAt = Date.now();
 
             await taken.giveBack();
@@ -344,6 +347,8 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
 
         const scheduled = {
             ...taken.args,
+            // As it was before the body was read: a sender can hold that back until the secret it is signed with was replaced.
+            computerFrom: trigger.computerFrom,
             invalidUtf8: strictBody === null ? true : undefined,
             payload: body || undefined,
             triggerId: triggerId as Id<"triggers">,
@@ -476,7 +481,7 @@ const SCHEMES: Record<WebhookSignatureScheme, SchemeHandler> = {
 
 /** What a delivery took to be accepted once: how the execution gives it back, and how this handler does. */
 interface ReplayGuard {
-    /** Handed to `executeTrigger`, which gives the claim back if admission refuses the delivery. */
+    /** Handed to `executeTrigger`, which gives the claim back if the delivery ends before its admission, and a permanent one also when that refuses it. */
     args: { claim: { claimedAt: number; key: string; scope: string }; releaseUnlessRun?: true };
     giveBack: () => Promise<void>;
 }
@@ -486,7 +491,8 @@ interface ReplayGuard {
  * requires a delivery id claims it with the body's digest and a `native` one claims the body's digest; both take the
  * claim for `TRIGGER_CLAIM_TTL_MS`, which `executeTrigger` stretches to `TRIGGER_DELIVERY_CLAIM_TTL_MS` (effectively
  * permanent) once the run is admitted, and both give the claim back whenever the delivery does not run. A
- * timestamped one claims its signed bytes for `TRIGGER_CLAIM_TTL_MS` and keeps nothing longer.
+ * timestamped one claims its signed bytes for `TRIGGER_CLAIM_TTL_MS` and holds them for `TRIGGER_RUN_CLAIM_TTL_MS` once the run is
+ * admitted; it goes back when the delivery ends before its admission.
  */
 const takeReplayGuard = async (
     context: HttpActionCtx,
@@ -543,7 +549,8 @@ const takeReplayGuard = async (
         args: permanent ? { claim, releaseUnlessRun: true } : { claim },
         giveBack: async () => {
             try {
-                await context.runMutation(internal.lib.claim_once.releaseKey, claim);
+                // `runOf`: the scheduler can have taken the run and only its answer was lost.
+                await context.runMutation(internal.lib.claim_once.releaseKey, { ...claim, ...(!permanent && { runOf: "" }) });
             } catch (error) {
                 if (!permanent) {
                     throw error;

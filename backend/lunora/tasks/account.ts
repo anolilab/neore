@@ -162,6 +162,13 @@ export const roundWindowEnds = async (ctx: Pick<MutationCtx, "db">, userId: stri
     return ends;
 };
 
+/** When every daily limit of this user's rounds is renewed. */
+export const dailyLimitEndsAt = async (ctx: MutationCtx, userId: string): Promise<number> => {
+    const account = await loadTaskAccount(ctx, userId);
+
+    return Math.max(ctx.now, ...(account === null ? [] : await roundWindowEnds(ctx, userId, roundQuotaKeys(account))));
+};
+
 /**
  * Gives back one unit to each of the named limits that is still in the window the charge came from: the exact keys a charge took
  * (`roundQuotaKeys` at the time), not a set derived again from the account now, and only while that window has not ended (`windowEnds`,

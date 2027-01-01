@@ -11,6 +11,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useRetryShardLookup, useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { waitOf } from "@/features/chat/thread-list/lib/thread-state-rules";
@@ -68,7 +69,7 @@ export const useTabInfo = (): Record<string, TabInfo> => {
             return t`Locked chat`;
         }
 
-        return rows.get(id)?.title ?? read[i]?.title ?? shown[i] ?? t`Chat`;
+        return shownChatTitle(rows.get(id)?.title ?? read[i]?.title ?? shown[i], t`New chat`) ?? t`Chat`;
     });
     const now = useMinuteClock();
     const info: Record<string, TabInfo> = {};

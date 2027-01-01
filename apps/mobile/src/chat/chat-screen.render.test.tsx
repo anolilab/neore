@@ -25,8 +25,13 @@ import { returnedPrompts } from "@/chat/returned-prompts";
 import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 import { giveBack } from "@/chat/test-returned-prompt";
+import { toRow } from "@/chat/thread-messages";
 import { unsentKeeper } from "@/chat/unsent-keeper";
 import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
+import { createOfflineCache } from "@/offline/cache";
+import { createReadAhead } from "@/offline/read-ahead";
+import { ResumeContext } from "@/offline/resume-tick";
+import { createTestDatabase } from "@/offline/test-database";
 import { incomingShares } from "@/share-in/share-store";
 
 import { documentTextPart } from "../../../../backend/lunora/chat/lib/attached-text";
@@ -55,6 +60,8 @@ const harness = vi.hoisted(() => {
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
         hostTurn: undefined as { hostActivity?: { silentMinutes?: number; tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
+        /** Whether the chat is the screen on top. */
+        isFocused: true,
         /** The keyboard's listeners by event, and what the screen asked the focused input to do. */
         keyboardListeners: {} as Record<string, () => void>,
         /** The message list's own handlers, which the native list calls, and the layout of the room around it. */
@@ -90,6 +97,8 @@ const harness = vi.hoisted(() => {
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Set when a newest page was handed back, after its gate: the read has landed. */
         newestPageServed: false,
+        /** How many reads of the newest page were asked for. */
+        newestReads: 0,
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
@@ -175,6 +184,10 @@ const stable = vi.hoisted(() => {
                 harness.pageArgs = args;
 
                 const cursor = args.paginationOpts?.cursor ?? null;
+
+                if (cursor === null) {
+                    harness.newestReads += 1;
+                }
 
                 if (cursor !== null) {
                     return await harness.olderPage(cursor);
@@ -394,8 +407,8 @@ vi.mock(import("expo-router"), async () => {
         useFocusEffect: (effect: () => (() => void) | undefined) => {
             useEffect(effect, [effect]);
         },
-        // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
-        useIsFocused: () => true,
+        // The chat is on screen, unless a test covers it: its reply checks run (`useReplyConfirmation`'s pause).
+        useIsFocused: () => harness.isFocused,
         useLocalSearchParams: () => {
             return { threadId: harness.routeThreadId, ...harness.routeShare !== undefined && { share: harness.routeShare }, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
         },
@@ -548,6 +561,13 @@ vi.mock(import("@/voice/use-dictation"), () => ({
 // eslint-disable-next-line no-restricted-syntax -- see above
 vi.mock(import("@/voice/voice-button"), () => ({ VoiceBar: () => null, VoiceButton: () => null } as never));
 
+/** The chat under the app's return signal, at the number the signal has reached. */
+const showChat = (root: Root | undefined, resume: number): void => {
+    act(() => {
+        root?.render(createElement(ResumeContext, { value: resume }, createElement(ChatScreen)));
+    });
+};
+
 const rendered = (text: string): number => harness.textRenders.filter((entry) => entry === text).length;
 
 describe("the chat screen streaming a reply", () => {
@@ -640,6 +660,70 @@ describe("the chat screen streaming a reply", () => {
             await Promise.resolve();
         });
     });
+
+    it("keeps a running reply, the typed draft and the scroll when the app comes back to the front", async () => {
+        const show = (resume: number) => showChat(mounted.root, resume);
+        const setBox = (value: string) => {
+            act(() => {
+                const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
+
+                if (!box) {
+                    return;
+                }
+
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, value);
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        };
+
+        show(0);
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("An earlier answer");
+        });
+        setBox("Go on");
+
+        const send = [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.getAttribute("aria-label") === "Send");
+
+        await act(async () => {
+            send?.click();
+            await vi.waitFor(() => {
+                expect(harness.onDelta).toBeDefined();
+            });
+        });
+        act(() => {
+            harness.onDelta?.({ reasoning: "", text: "Because it is." });
+        });
+        act(() => {
+            const due = [...harness.frames];
+
+            harness.frames.length = 0;
+
+            for (const frame of due) {
+                frame();
+            }
+        });
+        setBox("Next thought");
+
+        const reads = harness.newestReads;
+        const scrolls = harness.list.scrollToEnd.mock.calls.length;
+
+        show(1);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
+
+        expect(mounted.container?.textContent?.split("Because it is.").length).toBe(2);
+        expect(box?.value).toBe("Next thought");
+        expect(harness.newestReads).toBe(reads);
+        expect(harness.list.scrollToEnd.mock.calls).toHaveLength(scrolls);
+
+        await act(async () => {
+            harness.finishReply?.("finished");
+            await Promise.resolve();
+        });
+    });
 });
 
 describe("the chat screen's composer", () => {
@@ -706,6 +790,7 @@ describe("the chat screen's composer", () => {
             mounted.root?.unmount();
         });
         // Shared fixtures go back whether the test passed or not, so one failure does not leak into the next.
+        harness.isFocused = true;
         harness.newestPageGate = undefined;
         harness.newestPageServed = false;
         harness.onNewestServed = undefined;
@@ -1576,6 +1661,61 @@ describe("the chat screen's composer", () => {
         stable.offline.refreshTick = 0;
     });
 
+    describe("when the app comes back to the front", () => {
+        const show = (resume: number) => showChat(mounted.root, resume);
+
+        it("reads the newest messages once more, and keeps the ones on screen meanwhile", async () => {
+            show(0);
+            await vi.waitFor(() => {
+                expect(mounted.container?.textContent).toContain("An earlier answer");
+            });
+
+            const before = harness.newestReads;
+            const gate = Promise.withResolvers<void>();
+
+            harness.newestPageGate = async () => await gate.promise;
+            show(1);
+            await vi.waitFor(() => {
+                expect(harness.newestReads).toBe(before + 1);
+            });
+
+            expect(mounted.container?.textContent).toContain("An earlier answer");
+
+            gate.resolve();
+            harness.newestPageGate = undefined;
+            show(1);
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(harness.newestReads).toBe(before + 1);
+        });
+
+        it("reads nothing while the chat is covered, and once when it is shown again", async () => {
+            show(0);
+            await vi.waitFor(() => {
+                expect(mounted.container?.textContent).toContain("An earlier answer");
+            });
+
+            const before = harness.newestReads;
+
+            harness.isFocused = false;
+            show(1);
+            show(2);
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(harness.newestReads).toBe(before);
+
+            harness.isFocused = true;
+            show(2);
+            await vi.waitFor(() => {
+                expect(harness.newestReads).toBe(before + 1);
+            });
+        });
+    });
+
     it("shows none of a chat's cached messages when it is already refused as the screen opens", async () => {
         const cached = { createdAt: 1, id: "c1", role: "user", shareText: "", status: "success", syncedAt: 1, text: "Cached secret", threadId: "t1", updatedAt: 1 };
         let isCacheRead = false;
@@ -1617,6 +1757,43 @@ describe("the chat screen's composer", () => {
         });
 
         expect(mounted.container?.textContent).not.toContain("Cached secret");
+    });
+
+    it("shows the text a read ahead saved on its first paint, while the server has not answered", async () => {
+        const database = createTestDatabase();
+        const cache = createOfflineCache(database);
+
+        await cache.bindOwner("u1");
+
+        const scoped = cache.forOwner("u1");
+        const thread = { id: "t1", lastReplyAt: 500, lastViewedAt: 100, status: "finish", syncedAt: 1000, title: "Chat", updatedAt: 500 };
+
+        await scoped.saveThreads([thread], { syncedAt: 1000 });
+        await createReadAhead({
+            cache: scoped,
+            canRead: () => true,
+            fetchRows: async (threadId, startedAt) => {
+                return {
+                    olderCursor: null,
+                    rows: [toRow({ _creationTime: 5, id: "m9", parts: [{ text: "Finished on the web", type: "text" }], role: "assistant", status: "success" }, threadId, startedAt, "u1")],
+                };
+            },
+        }).afterListRead([thread], 1000);
+
+        stable.offline.cache = scoped as never;
+        // The live read stays out: whatever is shown comes from the saved copy.
+        harness.newestPageGate = async () => {
+            await new Promise(() => {});
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("Finished on the web");
+        });
+
+        expect(harness.newestPageServed).toBe(false);
+        database.close();
     });
 
     it("never shows or saves a deleted chat's message page, though the server still answers the read", async () => {
@@ -2997,7 +3174,8 @@ describe("the chat screen of a chat that runs on a computer", () => {
         type("My next idea");
         await press("Continue", () => expect(posted).toHaveLength(1));
 
-        expect(posted[0]?.body.text).toBe("Continue where you left off.");
+        // Said as the person's: for words that nobody vouches for, Claude Code is started again, and what it left running ends.
+        expect(posted[0]?.body).toMatchObject({ own: true, text: "Continue where you left off." });
         expect(posted[0]?.body).not.toHaveProperty("typed");
         expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
     });

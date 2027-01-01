@@ -72,6 +72,8 @@ export const userSettingsFieldsWithoutUserId = {
     chatFailedToastEnabled: v.optional(v.boolean()),
     chatFinishedToastEnabled: v.optional(v.boolean()),
     chatInputToastEnabled: v.optional(v.boolean()),
+    // Appearance: how wide the chat column is (`apps/web/src/features/appearance/lib/display-preferences.ts`). Absent = standard.
+    chatWidth: v.optional(v.union(v.literal("standard"), v.literal("wide"))),
     codeFont: v.optional(v.union(v.literal("fira-code"), v.literal("mono"), v.literal("consolas"), v.literal("jetbrains"), v.literal("source-code-pro"))),
     // Appearance: Shiki theme pair for code blocks (`apps/web/src/features/appearance/lib/code-themes.ts`).
     codeHighlightTheme: v.optional(
@@ -130,6 +132,7 @@ export const userSettingsFieldsWithoutUserId = {
             firstItem: v.optional(v.string().max(MAX_LENGTH.short)),
             focusSearch: v.optional(v.string().max(MAX_LENGTH.short)),
             help: v.optional(v.string().max(MAX_LENGTH.short)),
+            hideWhileSharing: v.optional(v.string().max(MAX_LENGTH.short)),
             increaseEffort: v.optional(v.string().max(MAX_LENGTH.short)),
             lastItem: v.optional(v.string().max(MAX_LENGTH.short)),
             listNext: v.optional(v.string().max(MAX_LENGTH.short)),
@@ -138,6 +141,7 @@ export const userSettingsFieldsWithoutUserId = {
             newTemporaryChat: v.optional(v.string().max(MAX_LENGTH.short)),
             nextItem: v.optional(v.string().max(MAX_LENGTH.short)),
             nextTurn: v.optional(v.string().max(MAX_LENGTH.short)),
+            nextWaitingChat: v.optional(v.string().max(MAX_LENGTH.short)),
             openModelPicker: v.optional(v.string().max(MAX_LENGTH.short)),
             pinThread: v.optional(v.string().max(MAX_LENGTH.short)),
             previousTurn: v.optional(v.string().max(MAX_LENGTH.short)),

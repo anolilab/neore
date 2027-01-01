@@ -605,7 +605,7 @@ const KeyboardShortcutsHandler: React.FC<{
         convertedShortcuts.sidebarLeft,
         handleSidebarLeft,
         {
-            description: "Toggle left sidebar",
+            description: "Toggle chat list",
             enabled: !!shortcuts.sidebarLeft && typeof shortcuts.sidebarLeft === "string",
             enableOnContentEditable: false,
             enableOnFormTags: false,
@@ -618,7 +618,7 @@ const KeyboardShortcutsHandler: React.FC<{
         convertedShortcuts.sidebarRight,
         handleSidebarRight,
         {
-            description: "Toggle right sidebar",
+            description: "Toggle chat details",
             enabled: !!shortcuts.sidebarRight && typeof shortcuts.sidebarRight === "string",
             enableOnContentEditable: false,
             enableOnFormTags: false,
@@ -642,6 +642,12 @@ const KeyboardShortcutsHandler: React.FC<{
 
     return (
         <>
+            <RecordedShortcut
+                command="nextWaitingChat"
+                description="Go to the next chat that needs you"
+                onShortcut={onShortcut}
+                shortcut={shortcuts.nextWaitingChat}
+            />
             <RecordedShortcut command="nextTurn" description="Go to the next turn" onShortcut={onShortcut} shortcut={shortcuts.nextTurn} />
             <RecordedShortcut command="previousTurn" description="Go to the previous turn" onShortcut={onShortcut} shortcut={shortcuts.previousTurn} />
             <RecordedShortcut

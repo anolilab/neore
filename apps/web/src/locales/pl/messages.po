@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Zapytaj o wiersze {lines}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -139,6 +143,18 @@ msgstr "Odrzucono „{truncatedName}” i {moreCount} innych"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "Odrzucono „{truncatedName}”"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "„<0>{chat}</0>” zmienił te same pliki w tym folderze. Sprawdź, czy żadna praca nie została nadpisana."
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote” jest wyłączone. Włącz je w oknie Neore na tamtym komputerze, w Coding agents → Agents, poniżej “May be started without me”."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote” jest włączone"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
@@ -387,8 +403,8 @@ msgstr "{0, plural, one {# komentarz} few {# komentarze} many {# komentarzy} oth
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, one {# diff jest skrócony: jego koniec nie jest przeszukiwany.} few {# diffy są skrócone: ich końce nie są przeszukiwane.} many {# diffów jest skróconych: ich końce nie są przeszukiwane.} other {# diffu jest skrócone: ich końce nie są przeszukiwane.}}"
 
@@ -403,7 +419,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, one {# zmieniony plik} few {# zmienione pliki} many {# zmienionych plików} other {# zmienionego pliku}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, one {# plik nie ma diffu do przeszukania.} few {# pliki nie mają diffu do przeszukania.} many {# plików nie ma diffu do przeszukania.} other {# pliku nie ma diffu do przeszukania.}}"
 
@@ -412,9 +428,11 @@ msgstr "{0, plural, one {# plik nie ma diffu do przeszukania.} few {# pliki nie 
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, one {# plik nie został tym razem odczytany} few {# pliki nie zostały tym razem odczytane} many {# plików nie zostało tym razem odczytanych} other {# pliku nie odczytano tym razem}}: zaimportuj ponownie, aby dodać resztę."
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
@@ -448,7 +466,7 @@ msgstr "{0, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wie
 #~ msgstr "{0, plural, one {# dopasowanie} few {# dopasowania} many {# dopasowań} other {# dopasowania}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}} w {fileCount, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
 
@@ -841,7 +859,7 @@ msgstr "{0} z ocen: {1}"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "Wejście: {0}, wyjście: {1} za 1 mln tokenów"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr "{0} nie figuruje już w katalogu firmowym (organizacja {organizationName}), więc nie można go tutaj używać. Jeśli to pomyłka, zwróć się do administratora firmy albo do naszego wsparcia o kopię swoich danych osobowych lub o ich usunięcie."
@@ -909,7 +927,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "Na tym komputerze jest jeszcze {0} umiejętności, których nie ma na liście."
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "Nowe powiadomienia: {0}"
 
@@ -1113,7 +1131,7 @@ msgstr "Nieprzeczytane: {0}"
 msgid "{0} uses"
 msgstr "Użycia: {0}"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1151,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}, uczestnicy: {1}. Jego uczestnicy są dołączeni jako umiejętności."
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, jako {1}"
@@ -2003,6 +2021,18 @@ msgstr "{label} przyjął token, ale odrzuca to konto lub ten adres. Zapytaj adm
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden"
+msgstr "{label}, ukryte"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it for a moment"
+msgstr "{label}, ukryte. Pokaż na chwilę"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it to read or edit it"
+msgstr "{label}, ukryte. Pokaż, aby przeczytać lub edytować"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "{LAST_SECONDS} seconds left"
 msgstr "Pozostało {LAST_SECONDS} s"
@@ -2109,7 +2139,7 @@ msgstr "{months} mies. temu"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, one {Jeszcze # nierozwiązany komentarz} few {Jeszcze # nierozwiązane komentarze} many {Jeszcze # nierozwiązanych komentarzy} other {Jeszcze # nierozwiązanego komentarza}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, one {Jeszcze # plik. Wpisz więcej jego ścieżki.} few {Jeszcze # pliki. Wpisz więcej ścieżki.} many {Jeszcze # plików. Wpisz więcej ścieżki.} other {Jeszcze # pliku. Wpisz więcej ścieżki.}}"
 
@@ -2316,7 +2346,7 @@ msgstr "{namesText}, +{more} więcej"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, one {# węzeł} few {# węzły} many {# węzłów} other {# węzła}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "{number} z {count}"
 
@@ -2336,7 +2366,7 @@ msgstr "{open, plural, one {Co najmniej # nierozwiązany wątek.} few {Co najmni
 msgid "{openCount} open comments"
 msgstr "Otwarte komentarze: {openCount}"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "Organizacja {organizationName} zezwala na dostęp tylko ze swojej sieci, a Twój adres to {0}. Połącz się z nią, na przykład przez firmowy VPN, i spróbuj ponownie."
@@ -2353,17 +2383,17 @@ msgstr "Organizacja {organizationName} wymaga od członków regularnego ponowneg
 msgid "{organizationName} has closed this account"
 msgstr "Organizacja {organizationName} zamknęła to konto"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
 msgstr "Organizacja {organizationName} wymaga własnego logowania jednokrotnego. Zaloguj się nim, aby kontynuować jako {0}."
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
 msgstr "Organizacja {organizationName} wymaga logowania dwuskładnikowego od każdego członka. Aby kontynuować, dodaj aplikację uwierzytelniającą do konta {0}."
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 msgstr "Organizacja {organizationName} wymaga logowania dwuskładnikowego. Wpisz kod, aby kontynuować jako {0}."
@@ -2377,15 +2407,16 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# strona} few {# strony} many {# stron} other {# strony}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}, wiersz {0}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}, stary plik, wiersz {0}"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -2470,6 +2501,10 @@ msgstr "{refusedLabel} nie ma formatu wymaganego w tej prośbie, więc nic nie z
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, one {# nazwa zaczynała się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczyna się od id-} few {# nazwy zaczynały się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-} many {# nazw zaczynało się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-} other {# nazwy zaczynało się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-}}."
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, one {Diff # odpowiedzi jest niedostępny, więc nie jest przeszukiwany.} few {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.} many {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.} other {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -3348,6 +3383,10 @@ msgstr "Agent programistyczny na Twoim komputerze też je dostaje, jeśli pozwol
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "Agent kodujący, który zgłasza swój plan, na przykład Claude Code lub Codex, pojawi się tu po następnej odpowiedzi."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "Agent programujący pracuje nad każdą dostawą na twoim komputerze, także pod twoją nieobecność. Wynik sprawdzasz samodzielnie."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
@@ -5905,6 +5944,7 @@ msgstr "Agenta"
 msgid "An agent (skill)"
 msgstr "Agent (umiejętność)"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "Agent na moim komputerze"
@@ -6072,6 +6112,10 @@ msgstr "analityka"
 #: src/routes/admin/gateway.tsx
 msgid "Analytics"
 msgstr "Analityka"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "i jeszcze {more}"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
@@ -6371,6 +6415,10 @@ msgstr "API"
 msgid "API format"
 msgstr "Format API"
 
+#: src/features/auth/components/settings/api-key/api-key-cell.tsx
+#: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -7024,6 +7072,10 @@ msgstr "Wymagaj od wszystkich drugiego składnika"
 msgid "ask first"
 msgstr "najpierw zapytaj"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Poproś o zmiany"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "Zapytaj ze skryptu"
@@ -7118,8 +7170,8 @@ msgstr "Adres Assertion consumer service (ACS)"
 msgid "Assigned to"
 msgstr "Przypisane do"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"
@@ -7191,7 +7243,7 @@ msgstr "W tym tempie wyczerpany: {at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "W tym tempie wystarczy do odnowienia"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "Pracuje na {deviceName}"
 
@@ -7688,6 +7740,7 @@ msgid "Backup code is required"
 msgstr "Kod zapasowy jest wymagany"
 
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Backup codes"
 msgstr "Kody zapasowe"
 
@@ -8215,6 +8268,7 @@ msgstr "Burza mózgów"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -8800,6 +8854,7 @@ msgstr "Kanada"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -9402,6 +9457,8 @@ msgid "Chat deleted."
 msgstr "Usunięto czat."
 
 #: src/features/chat/assistant.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat details"
 msgstr "Szczegóły czatu"
 
@@ -9436,6 +9493,11 @@ msgstr "Skopiowano link do czatu"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Chat list"
 msgstr "Lista czatów"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "Lista czatów lub menu administratora"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9554,6 +9616,15 @@ msgstr "Czat przywrócono z odłożenia"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "Zmienne czatu"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Szerokość czatu"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Zaktualizowano szerokość czatu"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -9706,6 +9777,10 @@ msgstr "Sprawdź ponownie"
 msgid "Check every (minutes)"
 msgstr "Sprawdzaj co (minuty)"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "Sprawdzenie po ostatniej zmianie plików nie powiodło się:"
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "Najpierw sprawdź"
@@ -9721,6 +9796,14 @@ msgstr "Sprawdzić stare pakiety"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "Sprawdź teraz"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "Sprawdzenie po ostatniej zmianie plików zakończyło się powodzeniem:"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "Wynik sprawdzenia po ostatniej zmianie plików jest nieznany:"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10136,8 +10219,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "Claude Code, Codex i inni agenci w aplikacji na komputer mogą wywoływać jego narzędzia. Twoje logowanie zostaje w Neore. Wszystko, co nie jest tylko do odczytu, najpierw pyta Cię o zgodę. Zmiana działa w nowych czatach."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex i inni agenci w aplikacji desktopowej mogą czytać to, co wpisałeś we własnych czatach, także w czatach z agentem programistycznym na jednym z Twoich komputerów, z tej samej przestrzeni i z projektów tego komputera, oraz {requestNouns} powiązane z ich czatem. Mogą też czytać odpowiedzi asystenta w czatach w chmurze, w których nigdy nie było cudzych słów, ale nigdy odpowiedzi agenta na komputerze. Mogą zmienić tylko jedno: rozpocząć obserwowanie jednego z powiązanych z ich czatem elementów ({requestNouns}). Za każdym razem jesteś o to pytany, a obserwowanie powiadamia o zmianach Ciebie, nie ich. Nigdy nie widzą czatów udostępnionych innym ani czatów grupowych, publicznych lub zablokowanych. Agent może wysłać to, co przeczyta, wszędzie, dokąd ma dostęp, więc włącz to tylko dla zaufanych agentów. Nowe czaty uwzględniają zmianę."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex i inni agenci w aplikacji desktopowej mogą czytać to, co wpisałeś we własnych czatach, także w czatach z agentem programistycznym na jednym z Twoich komputerów, z tej samej przestrzeni i z projektów tego komputera, oraz {requestNouns} powiązane z ich czatem. Mogą też czytać odpowiedzi asystenta w czatach w chmurze, w których nigdy nie było cudzych słów, ale nigdy odpowiedzi agenta na komputerze. Mogą też w Twoim imieniu zmieniać powiązane z ich czatem elementy ({requestNouns}): odpowiadać na komentarz, oznaczać wątek jako rozwiązany, ponownie uruchamiać testy, edytować tytuł i opis oraz rozpocząć obserwowanie, które powiadamia Cię o zmianach. Za każdym razem pojawia się pytanie o zgodę, chyba że to narzędzie jest ustawione na Auto, a wiadomość, nad którą pracują, pochodzi od Ciebie. O obserwowanie zawsze trzeba zapytać, a scalać nie mogą nigdy. Nigdy nie widzą czatów udostępnionych innym ani czatów grupowych, publicznych lub zablokowanych. Agent może wysłać to, co przeczyta, wszędzie, dokąd ma dostęp, więc włącz to tylko dla zaufanych agentów. Nowe czaty uwzględniają zmianę."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10428,6 +10511,7 @@ msgstr "Twój komputer klonuje repozytorium. To może potrwać minutę."
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10489,7 +10573,7 @@ msgstr "Zamknij ulepszanie promptu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "Zamknij wyszukiwanie"
 
@@ -10572,10 +10656,12 @@ msgstr "Konta dostawców chmury"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -10615,6 +10701,11 @@ msgstr "Zaktualizowano motyw podświetlania kodu"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Code is required"
 msgstr "Kod jest wymagany"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Code key"
+msgstr "Klucz kodu"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Code mode is not available for your account yet."
@@ -10870,6 +10961,10 @@ msgstr "Koloryzuj"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Koloruj dni według"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "kolumna"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -12792,12 +12887,20 @@ msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "Nie udało się skopiować automatycznie. Skopiuj poniższy link do migawki."
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Invite link: {inviteLink}"
-msgstr "Nie udało się skopiować automatycznie. Link zaproszenia: {inviteLink}"
+#~ msgid "Could not copy automatically. Invite link: {inviteLink}"
+#~ msgstr "Nie udało się skopiować automatycznie. Link zaproszenia: {inviteLink}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Public link: {publicLink}"
-msgstr "Nie udało się skopiować automatycznie. Link publiczny: {publicLink}"
+msgid "Could not copy automatically. Invite link: <0>{inviteLink}</0>"
+msgstr "Nie udało się skopiować automatycznie. Link zaproszenia: <0>{inviteLink}</0>"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#~ msgid "Could not copy automatically. Public link: {publicLink}"
+#~ msgstr "Nie udało się skopiować automatycznie. Link publiczny: {publicLink}"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Could not copy automatically. Public link: <0>{publicLink}</0>"
+msgstr "Nie udało się skopiować automatycznie. Link publiczny: <0>{publicLink}</0>"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "Could not copy the file."
@@ -13544,6 +13647,10 @@ msgstr "kraj"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Counts from the day a chat was archived, or from its last activity after that."
 msgstr "Liczy się od dnia zarchiwizowania czatu lub od jego ostatniej późniejszej aktywności."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Cover private details on this screen. The key only turns hiding on. Not bound by default."
+msgstr "Zakrywa prywatne dane na tym ekranie. Klawisz tylko włącza ukrywanie. Domyślnie nieprzypisany."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -15349,6 +15456,7 @@ msgid "Deselect image"
 msgstr "Odznacz obraz"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -16372,6 +16480,10 @@ msgstr "Każdego kodu można użyć tylko raz. Przechowuj je bezpiecznie i trakt
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "Każde połączenie ma własny adres webhooka, na który aplikacja wysyła nowe wiadomości."
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "Każda dostawa zaczyna nowy czat we własnej kopii projektu (git worktree), po jednej naraz i najwyżej {MAX_OTHERS_RUNS_A_DAY} w ciągu 24 godzin. Gdy komputer jest wyłączony lub zajęty, dostawa czeka {RUN_WAIT_MINUTES} minut, a potem jest pomijana."
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "Każdy kanał Discord tworzy osobny czat w Neore Chat. AI będzie automatycznie odpowiadać na kanale."
@@ -16904,8 +17016,18 @@ msgstr "e-mail"
 msgid "Email"
 msgstr "E-mail"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/audit-log-card.tsx
+#: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
+#: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 msgid "Email address"
 msgstr "Adres e-mail"
 
@@ -18602,6 +18724,10 @@ msgstr "Nie udało się anulować zadania"
 msgid "Failed to change tag color"
 msgstr "Nie udało się zmienić koloru tagu"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Failed to change the schedule"
+msgstr "Nie udało się zmienić harmonogramu"
+
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Failed to change what coding agents can use"
 msgstr "Nie udało się zmienić tego, czego mogą używać agenci programistyczni"
@@ -19856,6 +19982,10 @@ msgstr "Przesyłanie pliku"
 msgid "File upload rejected."
 msgstr "Odrzucono przesłanie pliku."
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "Plik bez nazwy"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "Hooki zdarzeń plików pozostają wyłączone w worktree, dopóki ich nie zatwierdzisz w aplikacji desktopowej na swoim komputerze."
@@ -19868,9 +19998,9 @@ msgstr "zapisane bez projektu: nie możesz już dodawać czatów do projektu zad
 msgid "Filename cannot be empty"
 msgstr "Nazwa pliku nie może być pusta"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Pliki"
@@ -20092,7 +20222,7 @@ msgstr "Dane finansowe i API połączeń bankowych"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "Znajdź czat po tytule, projekcie, folderze lub komputerze i przywróć go na listę czatów."
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "Znajdź plik"
 
@@ -20152,6 +20282,7 @@ msgstr "Dokończ recenzję"
 msgid "Finish setting up \"{0}\""
 msgstr "Dokończ konfigurację „{0}”"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "Zakończone"
@@ -20432,6 +20563,10 @@ msgstr "Stopka"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For {name}"
 msgstr "Dla: {name}"
+
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "For a call or a recording: covers your name, email addresses, billing details, keys, codes and share links on this screen. Press a cover to see one for a moment. What you save, send and copy stays the same. It does not cover what is written in chats, pictures or previews. On this device only."
+msgstr "Na czas rozmowy lub nagrania: zakrywa na tym ekranie twoje imię i nazwisko, adresy e-mail, dane rozliczeniowe, klucze, kody i linki udostępniania. Naciśnij zakryte miejsce, aby zobaczyć wartość przez chwilę. To, co zapisujesz, wysyłasz i kopiujesz, nie zmienia się. Nie zakrywa tekstu czatów, obrazów ani podglądów. Tylko na tym urządzeniu."
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
@@ -21455,6 +21590,12 @@ msgstr "Przejdź do slajdu {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Przejdź do kroku {0}"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Przejdź do następnego czatu wymagającego twojej uwagi"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "Przejdź do następnego promptu"
@@ -22042,7 +22183,7 @@ msgstr "Ma komputer. Uruchamia się przy pierwszym poleceniu bota."
 msgid "Has a home project"
 msgstr "Ma projekt domowy"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "Ma do ciebie pytanie. Odpowiedz w jego czacie lub w oknie Neore na {deviceName}, do {until}"
 
@@ -22132,6 +22273,26 @@ msgstr "Oto one: planowanie, budżet i kolejne kroki."
 msgid "Hidden characters were removed from your message."
 msgstr "Z wiadomości usunięto ukryte znaki."
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/team/add-team-member-dialog.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/projects/components/team-note-sharing.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/routes/auth/extension.tsx
+msgid "Hidden email address"
+msgstr "Ukryty adres e-mail"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
@@ -22147,9 +22308,17 @@ msgstr "Ukryty przed git"
 msgid "Hidden in the model picker"
 msgstr "Ukryte w wyborze modeli"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "Ukryty adres IP"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
 msgstr "ukryte laboratoria"
+
+#: src/features/hiding/components/cover.tsx
+msgid "Hidden: {label}. Show"
+msgstr "Ukryte: {label}. Pokaż"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22203,6 +22372,16 @@ msgstr "Ukryj hasło"
 msgid "Hide personal information"
 msgstr "Ukryj dane osobowe"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Hide private details"
+msgstr "Ukryj prywatne dane"
+
+#: src/components/command-palette.tsx
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "Hide private details while sharing"
+msgstr "Ukryj prywatne dane podczas udostępniania ekranu"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Hide raw"
 msgstr "Ukryj surowe dane"
@@ -22234,9 +22413,21 @@ msgstr "Ukryj obejrzane pliki"
 msgid "Hide whitespace changes"
 msgstr "Ukryj zmiany białych znaków"
 
+#: src/features/hiding/components/cover.tsx
+msgid "Hide: {label}"
+msgstr "Ukryj: {label}"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "Ukrywa twoje imię i e-mail w interfejsie."
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is already on. Turn it off at the bottom of the window."
+msgstr "Ukrywanie jest już włączone. Wyłącz je na dole okna."
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is on"
+msgstr "Ukrywanie włączone"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/chat/thread/widgets/stock-widget.tsx
@@ -22603,6 +22794,10 @@ msgstr "Jak się przenieść"
 msgid "How triggers work"
 msgstr "Jak działają wyzwalacze"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "Szerokość wiadomości i pola wiadomości na dużym ekranie. Mały ekran jest zawsze wypełniony."
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -22873,13 +23068,14 @@ msgid "image generation"
 msgstr "generowanie obrazów"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
+#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image generation"
 msgstr "Generowanie obrazów"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Image Generation"
-msgstr "Generowanie obrazów"
+#~ msgid "Image Generation"
+#~ msgstr "Generowanie obrazów"
 
 #: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
@@ -23944,6 +24140,7 @@ msgstr "Utworzono zaproszenie"
 msgid "Invite for the summer party"
 msgstr "Zaproszenie na letnie przyjęcie"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite link"
 msgstr "Link z zaproszeniem"
@@ -23984,7 +24181,7 @@ msgstr "Zaprasza: {0}"
 msgid "Invited to join"
 msgstr "Zaproszenie do dołączenia"
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "Zaproszono: {0}"
@@ -24008,6 +24205,10 @@ msgstr "Wywołaj umiejętność"
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "iOS and Android, still early"
 msgstr "iOS i Android, wciąż na wczesnym etapie"
+
+#: src/features/admin/components/user-sessions-dialog.tsx
+msgid "IP address"
+msgstr "Adres IP"
 
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
@@ -24410,6 +24611,10 @@ msgstr "Nie można użyć jego pól: {problem}"
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its folder was not removed."
 msgstr "Jego folder nie został usunięty."
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "Własna kopia folderu"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -25115,6 +25320,10 @@ msgstr "najnowszy"
 msgid "Latest and most capable from Kling"
 msgstr "Najnowszy i najbardziej zaawansowany model Kling"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "Ostatnie zmiany"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "Najnowsza generacja Codex z ulepszonymi możliwościami"
@@ -25391,6 +25600,10 @@ msgstr "Lewo"
 msgid "Left empty, it is today."
 msgstr "Puste pole oznacza dzisiaj."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "Pozostało w planie twojego agenta"
+
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
 msgstr "Opuszczono organizację"
@@ -25483,8 +25696,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Niech Codex sprawdzi, dlaczego test logowania czasem się nie powodzi."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "Pozwól agentom programistycznym czytać moje czaty i {requestNouns}"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "Pozwól agentom programistycznym czytać moje czaty i pracować nad: {requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
@@ -25670,6 +25883,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "długość wiersza"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -26467,6 +26684,7 @@ msgid "Locked"
 msgstr "Zablokowana"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -26659,6 +26877,10 @@ msgstr "Sprawdź, czego jeszcze wymaga przegląd {requestNoun} {address}: recenz
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
 msgstr "Szukaj umiejętności"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "Zbadaj zgłoszony błąd, napraw go i dodaj test."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
@@ -27132,7 +27354,7 @@ msgstr "Marathi"
 msgid "Marathi (India)"
 msgstr "Marathi (Indie)"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "Oznacz wszystkie jako przeczytane"
 
@@ -27226,7 +27448,7 @@ msgstr "URL maski (opcjonalnie)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Ogromny model MoE 235B od Alibaba"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "Uwzględniaj wielkość liter"
 
@@ -28550,10 +28772,14 @@ msgstr "Więcej"
 msgid "More about you"
 msgstr "Więcej o tobie"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
+#: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
 msgstr "Więcej akcji"
 
@@ -28575,7 +28801,7 @@ msgstr "Dostępne są kolejne zarchiwizowane czaty."
 msgid "More creative variation"
 msgstr "Większa kreatywna różnorodność"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "Kolejne pliki są jeszcze wczytywane."
 
@@ -28774,6 +29000,10 @@ msgstr "Przejdź do ostatniej kolumny (ten sam wiersz)"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "Przejdź do ostatniego wiersza (ta sama kolumna)"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Przenieś do pola wiadomości"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -28976,6 +29206,7 @@ msgstr "nazwa"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -29512,13 +29743,25 @@ msgstr "Nowy przypadek"
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/search/recent-chats.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/work-on-issue.tsx
+#: src/features/diagnostics/components/chat-name.tsx
+#: src/features/home/components/home-page.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
+#: src/features/settings/components/chat/thread-select.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "New chat"
@@ -29783,9 +30026,9 @@ msgstr "Następny element w menu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "Następne dopasowanie"
 
@@ -29820,6 +30063,7 @@ msgid "Next run: {moment}"
 msgstr "Następne uruchomienie: {moment}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Next run: {next}"
 msgstr "Następne uruchomienie: {next}"
 
@@ -30047,6 +30291,10 @@ msgstr "Żaden czat nie pracował jeszcze nad tym zgłoszeniem."
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Żaden model czatu nie byłby dostępny: żaden identyfikator z list nie jest modelem czatu dozwolonego dostawcy, więc członkowie nie mogliby czatować."
 
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Żaden czat nie wymaga teraz twojej uwagi."
+
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
 msgstr "Żaden czat nie zużył tyle, by być przyczyną."
@@ -30087,6 +30335,10 @@ msgstr "Brak czatów. Rozpocznij jeden powyżej."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "Na jej najnowszym commicie nie rozpoczęła się żadna kontrola, więc być może nie ma na co czekać."
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "Po ostatniej zmianie plików nie zauważono żadnego sprawdzenia."
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -30269,7 +30521,7 @@ msgstr "Nie znaleziono pól."
 msgid "No file matches"
 msgstr "Brak pasujących plików"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "Żaden plik tej zmiany nie ma tego w ścieżce."
 
@@ -31517,8 +31769,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "Przepływy powiadomień, kanały i preferencje odbiorców"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "Powiadomienia"
 
@@ -31530,7 +31785,7 @@ msgstr "Powiadomienia dla tej witryny są zablokowane w przeglądarce."
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "Powiadomienia dla tej witryny są zablokowane w przeglądarce. Zezwól na nie w ustawieniach witryny, aby to włączyć."
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "Powiadomienia, nieprzeczytane: {badge}"
 
@@ -31671,6 +31926,10 @@ msgstr "Domyślnie wyłączone. Gdy kontekst czatu zapełni tyle okna modelu, st
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Domyślnie wyłączone. Gdy długi czat jest bezczynny, starsze wiadomości są streszczane w notatki, aby asystent o nich pamiętał. Zużywa niewielką ilość kredytów. Wyłączenie usuwa już utworzone podsumowania."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "Wyłączone dla webhooków. Uruchomienie, które już pracuje, trwa, dopóki nie zatrzymasz go w jego czacie."
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
@@ -32326,6 +32585,10 @@ msgstr "Tylko ty możesz ją widzieć i używać."
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "Tylko Ty możesz skonfigurować, zmienić lub uruchomić takie zadanie, po zalogowaniu w aplikacji Neore."
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "Tylko ty możesz skonfigurować, zmienić lub włączyć taki wyzwalacz, po zalogowaniu w aplikacji Neore. Wyłączenie go lub zastąpienie jego sekretu kończy to, co czeka."
+
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
 msgstr "Dopóki nie włączysz udostępniania, notatki zespołu widzisz tylko Ty."
@@ -32355,6 +32618,7 @@ msgstr "Krycie"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "Otwórz"
@@ -32454,6 +32718,7 @@ msgstr "Otwórz bieżący URL"
 msgid "Open device settings"
 msgstr "Otwórz ustawienia urządzenia"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Otwórz diff"
@@ -32474,7 +32739,7 @@ msgstr "Otwórz pełną listę zmian"
 msgid "Open Graph Image"
 msgstr "Obraz Open Graph"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "Otwórz stronę główną"
 
@@ -32689,6 +32954,11 @@ msgstr "Otwórz listę modeli w nowym czacie, przełącz ją z „Pojedynczy” 
 msgid "Open the model picker in the composer ({0})"
 msgstr "Otwórz selektor modeli w kompozytorze ({0})"
 
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Otwiera następny czat czekający na twoje zatwierdzenie lub odpowiedź, w kolejności listy czatów ({0})"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
 msgstr "Otwórz pull request z czatu. Jego testy, komentarze i przycisk scalania też są w Neore."
@@ -32715,6 +32985,10 @@ msgstr "Otwórz stronę logowania"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's chat"
 msgstr "Otwórz czat podagenta"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Open the task {title}"
+msgstr "Otwórz zadanie {title}"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -32991,7 +33265,7 @@ msgstr "Otwarto {tabLabel}: {label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "Otwarto cofający {requestNoun} w {hostLabel}."
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -34015,6 +34289,7 @@ msgstr "Ścieżka"
 #: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Pause"
 msgstr "Pauza"
 
@@ -34036,10 +34311,19 @@ msgstr "Wstrzymaj teraz"
 msgid "Pause the computer of {0}"
 msgstr "Wstrzymaj komputer bota {0}"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Pause the schedule of {title}"
+msgstr "Wstrzymaj harmonogram zadania {title}"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Paused"
 msgstr "Wstrzymano"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Paused after runs could not start or failed"
+msgstr "Wstrzymane, bo uruchomienia nie mogły się rozpocząć lub się nie powiodły"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will resume when the limit resets"
@@ -35161,9 +35445,9 @@ msgstr "Poprzedni element w menu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "Poprzednie dopasowanie"
 
@@ -36043,6 +36327,11 @@ msgstr "Wstawia do kompozytora prompt, który robi rebase tej gałęzi na {base}
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "Wstawia do kompozytora prompt, który w lokalnej kopii robi rebase gałęzi tego forka na {base}, rozwiązuje konflikty oraz sprawdza build i testy. Nie jest wykonywany push. Nic nie zostaje wysłane."
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "QR code"
+msgstr "Kod QR"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/media-run-settings.tsx
@@ -37379,7 +37668,7 @@ msgstr "Usuń klucz"
 msgid "Remove member"
 msgstr "Usuń członka"
 
-#. placeholder {0}: member.user.name || member.user.email
+#. placeholder {0}: member.user.name || standIn(member.user.email, hiddenEmail)
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Remove member {0}"
 msgstr "Usuń członka {0}"
@@ -37716,6 +38005,10 @@ msgstr "Odpowiedź {number}"
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"
 msgstr "Odpowiedź {number} po recenzji"
+
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "Odpowiedź {reply}:"
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -38150,6 +38443,7 @@ msgstr "Wyniki dla „{0}”"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Resume"
 msgstr "Wznów"
 
@@ -38165,6 +38459,10 @@ msgstr "Wznów po limicie użycia"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "Wznów import"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Resume the schedule of {title}"
+msgstr "Wznów harmonogram zadania {title}"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -39667,7 +39965,8 @@ msgstr "Szukaj w repozytoriach i kodzie GitHub"
 #~ msgid "Search in"
 #~ msgstr "Szukaj w"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "Szukaj w diffach"
@@ -39883,9 +40182,17 @@ msgstr "Szukaj..."
 msgid "Searched the latest messages only"
 msgstr "Przeszukano tylko najnowsze wiadomości"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "Przeszukuje wiersze diffów, także w zamkniętych i ukrytych plikach, oraz te, które pokazano wokół nich."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "Przeszukuje wiersze diffów, także w zamkniętych odpowiedziach."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "Przeszukuje wiersze diffów."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -39918,6 +40225,8 @@ msgstr "sekret"
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Secret"
 msgstr "Sekret"
 
@@ -40309,6 +40618,7 @@ msgstr "Półrealistyczny styl wizualny"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -40568,6 +40878,10 @@ msgstr "Wysłane przez Ciebie"
 msgid "Sent by your task “{name}”"
 msgstr "Wysłane przez Twoje zadanie „{name}”"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "Wysłane przez twój wyzwalacz „{name}”, z tekstem napisanym przez innych"
+
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Sent from <0>{0}</0>"
@@ -40672,6 +40986,10 @@ msgstr "Serwery przez SSH"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "Usługa"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "Sesja"
 
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
@@ -41149,6 +41467,10 @@ msgstr "Pokazuj działania dla zaznaczonego tekstu"
 msgid "Show all"
 msgstr "Pokaż wszystko"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "Pokaż wszystko ({count})"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "Pokaż wszystkie ({changes})"
@@ -41438,6 +41760,10 @@ msgstr "Panel boczny"
 msgid "Side question"
 msgstr "Pytanie poboczne"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "Pytania poboczne"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
 msgstr "Pytania poboczne nie są dostępne dla tego czatu albo pytanie jest zbyt długie."
@@ -41448,13 +41774,13 @@ msgstr "Pasek boczny"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar left"
-msgstr "Lewy pasek boczny"
+#~ msgid "Sidebar left"
+#~ msgstr "Lewy pasek boczny"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar right"
-msgstr "Prawy pasek boczny"
+#~ msgid "Sidebar right"
+#~ msgstr "Prawy pasek boczny"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -41720,7 +42046,7 @@ msgstr "Podpis"
 msgid "Signed in"
 msgstr "Zalogowano"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "Zalogowano · {0}"
@@ -42465,7 +42791,7 @@ msgstr "Solidna wydajność w większości typów zadań"
 msgid "some comments not read"
 msgstr "część komentarzy nieodczytana"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "Nie udało się wczytać niektórych plików."
 
@@ -42977,6 +43303,10 @@ msgstr "Standard"
 msgid "Standard — fast & efficient"
 msgstr "Standardowa — szybko i wydajnie"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Standardowy (domyślny)"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "Standardowa karta"
@@ -43026,6 +43356,11 @@ msgstr "Oznaczone gwiazdką"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Start"
 msgstr "Początek"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Rozpocznij"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
@@ -43261,6 +43596,10 @@ msgstr "Uruchamianie {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Rozpoczynanie importu..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Rozpoczęcie oznacza, słowami agenta: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -43515,6 +43854,10 @@ msgstr "Zatrzymaj generowanie"
 msgid "Stop hands-free mode (Esc)"
 msgstr "Zatrzymaj tryb bez użycia rąk (Esc)"
 
+#: src/components/command-palette.tsx
+msgid "Stop hiding private details"
+msgstr "Przestań ukrywać prywatne dane"
+
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "Stop Impersonating"
 msgstr "Zakończ podszywanie"
@@ -43572,10 +43915,12 @@ msgstr "Zatrzymać to, co pozostawił „{name}”?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Stopped"
 msgstr "Zatrzymano"
 
@@ -44829,6 +45174,10 @@ msgstr "W tym projekcie nie można tworzyć zadań, więc zadanie otwiera się b
 msgid "Tasks for {0}"
 msgstr "Zadania dla {0}"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Tasks of this chat"
+msgstr "Zadania tego czatu"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 msgstr "Zadania wymagające możliwości wizyjnych xAI i dostępu do informacji w czasie rzeczywistym przez Grok 3"
@@ -45546,6 +45895,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "Nie można tu odczytać adresu tego repozytorium. Gałąź jest wypchnięta."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Ta prośba już nie czeka."
 
@@ -46379,18 +46729,6 @@ msgstr "Nie dokończono łączenia: {reason}"
 msgid "The connection was not completed."
 msgstr "Nie dokończono łączenia."
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "kontekst się zapełnia"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "kontekst jest pełny"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "kontekst jest prawie pełny"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "Rozmowa jest właśnie skracana. Spróbuj ponownie za chwilę."
@@ -46545,7 +46883,7 @@ msgstr "Plik eksportu nie został wygenerowany. Poproś o nowy eksport."
 msgid "The extension could not be connected."
 msgstr "Nie udało się połączyć rozszerzenia."
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "Rozszerzenie będzie mogło czytać i wysyłać czaty jako {0}. Możesz je w każdej chwili rozłączyć, wylogowując się w rozszerzeniu lub kończąc jego sesję w ustawieniach konta."
@@ -47236,7 +47574,7 @@ msgstr "Aplikacja Neore na tym komputerze jest na to zbyt stara."
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "Aplikacja Neore na tamtym komputerze jest na to za stara. Zaktualizuj ją tam."
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
 msgstr "Aplikacja Neore na tym urządzeniu zostanie zalogowana jako {0}. Kontynuuj tylko wtedy, gdy przed chwilą rozpoczęto logowanie z aplikacji."
@@ -47264,6 +47602,10 @@ msgstr "Nowe zapytanie jest zindeksowane. Bez dodatkowego obiegu."
 #: src/features/usage/components/agent-resets.tsx
 msgid "The next one expires on {day}"
 msgstr "Następny wygasa {day}"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "The next run follows this one"
+msgstr "Następne uruchomienie nastąpi po tym"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
@@ -47379,6 +47721,10 @@ msgstr "Obraz to narysowany przykład."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Symbole zastępcze zastępują Twoje wrażliwe terminy w promptach do obrazów, wideo i muzyki oraz w zamianie tekstu na mowę. Model, który rysuje, filmuje, komponuje lub je wypowiada, nigdy nie widzi tych słów, więc obraz, klip, utwór lub głos mogą ich nie pokazać ani nie wypowiedzieć. Domyślnie wyłączone."
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "Plan odrzucono, ale Twoja wiadomość nie została wysłana."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -48124,7 +48470,7 @@ msgstr "Następnie wpisz dane otrzymane od dostawcy tożsamości:"
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "Komentarzy jest więcej, niż odczytano: niektóre mogą być nierozwiązane."
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "Jest ich więcej: na liście jest tylko pierwszych {MAX_SEARCH_MATCHES}."
 
@@ -50306,9 +50652,40 @@ msgstr "przełącz"
 msgid "Toggle {0}"
 msgstr "Przełącz {0}"
 
+#: src/routes/admin/route.tsx
+msgid "Toggle admin menu"
+msgstr "Przełącz menu administratora"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle cell selection"
 msgstr "Przełącz zaznaczenie komórki"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat details"
+msgstr "Przełącz szczegóły czatu"
+
+#. placeholder {0}: defaultShortcut("sidebarRight")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat details ({0})"
+msgstr "Przełącz szczegóły czatu ({0})"
+
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
+#: src/features/layout/components/shell-rail-top.tsx
+msgid "Toggle chat list"
+msgstr "Przełącz listę czatów"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "Przełącz listę czatów lub menu administratora"
+
+#. placeholder {0}: defaultShortcut("sidebarLeft")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "Przełącz listę czatów lub menu administratora ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -50325,13 +50702,13 @@ msgstr "Przełącz interaktywność"
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/shell-rail-top.tsx
-msgid "Toggle left sidebar"
-msgstr "Przełącz lewy pasek boczny"
+#~ msgid "Toggle left sidebar"
+#~ msgstr "Przełącz lewy pasek boczny"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle left sidebar ({0})"
-msgstr "Przełącz lewy pasek boczny ({0})"
+#~ msgid "Toggle left sidebar ({0})"
+#~ msgstr "Przełącz lewy pasek boczny ({0})"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
@@ -50339,13 +50716,13 @@ msgstr "Przełącz panel właściwości"
 
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle right sidebar"
-msgstr "Przełącz prawy pasek boczny"
+#~ msgid "Toggle right sidebar"
+#~ msgstr "Przełącz prawy pasek boczny"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle right sidebar ({0})"
-msgstr "Przełącz prawy pasek boczny ({0})"
+#~ msgid "Toggle right sidebar ({0})"
+#~ msgstr "Przełącz prawy pasek boczny ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle the filter menu"
@@ -50927,6 +51304,14 @@ msgstr "Uruchomienie wyzwalacza nie powiodło się"
 msgid "Trigger run finished"
 msgstr "Uruchomienie wyzwalacza zakończone"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "Uruchomienie wyzwalacza pominięte"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "Uruchomienie wyzwalacza zatrzymane"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 msgid "Trigger type"
@@ -51144,6 +51529,7 @@ msgstr "Włącz"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/switch-off-row.tsx
+#: src/features/hiding/components/hiding-host.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Wyłącz"
@@ -51172,6 +51558,10 @@ msgstr "Wyłącz dla tego czatu"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "Wyłącz uruchamianie kluczami API na {name}"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "Wyłącz uruchamianie {agentLabel} przez webhooki w {folderLabel} na {name}"
 
 #: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
@@ -51843,6 +52233,7 @@ msgstr "Bez tytułu"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -52498,6 +52889,7 @@ msgid "user"
 msgstr "użytkownik"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx
@@ -52992,8 +53384,12 @@ msgid "video generation"
 msgstr "generowanie wideo"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Video Generation"
+msgid "Video generation"
 msgstr "Generowanie wideo"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Video Generation"
+#~ msgstr "Generowanie wideo"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Video generation (Runway, Luma, Kling)"
@@ -53184,7 +53580,7 @@ msgstr "Obejrzano {viewedCount} z {0} plików"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "Obejrzano {viewedCount} z {0} plików, zapisane w Neore"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "Obejrzany i ukryty poniżej"
 
@@ -53521,7 +53917,7 @@ msgstr "Oczekiwanie na twoje zalogowanie się"
 msgid "Waiting for your answer"
 msgstr "Oczekiwanie na twoją odpowiedź"
 
-#. placeholder {0}: approval.threadTitle
+#. placeholder {0}: shownChatTitle(approval.threadTitle, t`New chat`)
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "Czeka na twoją odpowiedź w: {0}"
@@ -53546,7 +53942,7 @@ msgstr "Oczekuje na twoje zatwierdzenie"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "Oczekiwanie na serwer modeli, miejsce {0} w kolejce"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "Czeka na Twoją odpowiedź w oknie Neore na {deviceName}, do {until}"
 
@@ -53555,11 +53951,11 @@ msgstr "Czeka na Twoją odpowiedź w oknie Neore na {deviceName}, do {until}"
 msgid "Waits on: {0}"
 msgstr "Czeka na: {0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "Czeka do {until}, aż {deviceName} się połączy"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "Czeka do {until} na inne uruchomienia na {deviceName}"
 
@@ -53756,6 +54152,10 @@ msgstr "WeChat Token"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "Śr"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "Tydzień"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
@@ -53974,6 +54374,7 @@ msgstr "Ile kosztuje Neore: za darmo z 20 wiadomościami dziennie, Pro za 20 $ m
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "To zobaczą czytelnicy. Sekrety są ukryte, a pliki nie są dołączone."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -54008,6 +54409,10 @@ msgstr "Co zostaje?"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "Co agent zlecał twoim urządzeniom w ciągu ostatnich 30 dni."
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "Co ma zrobić agent"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "Co ma zrobić agent…"
@@ -54020,6 +54425,7 @@ msgstr "Co widzi przeglądarka agenta"
 msgid "What the agent's browser sees on {site}"
 msgstr "Co widzi przeglądarka agenta w {site}"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "To, na co pozwalają własne ustawienia agenta na tym komputerze, robi on bez pytania, a Neore nie widzi tych reguł."
@@ -54404,6 +54810,10 @@ msgstr "Kogo obejmuje plan"
 msgid "Who works on it"
 msgstr "Kto nad tym pracuje"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "Kto może wysyłać do tego webhooka, pisze część tego, co czyta agent, i może próbować skłonić go do czegoś innego. Dlatego w takim uruchomieniu nie odpowiada żadna zaznaczona reguła: to, o co prosi, czeka na ciebie w oknie Neore na tamtym komputerze."
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
 msgstr "Każdy, kto ma ten klucz, może zlecać pracę agentowi programistycznemu na Twoich komputerach, a z uprawnieniem do odczytu także czytać jego odpowiedzi. Działa to tylko na komputerze, na którym włączono uruchamianie kluczami API w aplikacji Neore."
@@ -54437,6 +54847,14 @@ msgstr "Dlaczego: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "Dlaczego?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "szeroki"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Szeroki"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"
@@ -55386,6 +55804,11 @@ msgstr "Musisz się zalogować, aby uzyskać dostęp do tej strony."
 msgid "You no longer have control of the browser."
 msgstr "Nie sterujesz już przeglądarką."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "You paused this schedule."
+msgstr "Ten harmonogram został przez Ciebie wstrzymany."
+
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "Płacisz za plan Team tych organizacji. Usunięcie konta natychmiast go anuluje, a ich członkowie stracą funkcje Team:"
@@ -56101,6 +56524,10 @@ msgstr "Twój własny klucz OpenAI — używany dla modeli OpenAI i wymagany do 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "Twoje własne użycie pozostaje bezpłatne, w sekcji „Moje”."
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "Twoje własne słowa, wysyłane bez zmian. To, co przyniósł webhook, następuje po nich jako jeden cytowany tekst, oznaczony jako napisany przez innych: najwyżej {bodyLimit} znaków, a żaden symbol zastępczy nie jest wypełniany. Nie podawaj nazwy polecenia z ukośnikiem ani umiejętności."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

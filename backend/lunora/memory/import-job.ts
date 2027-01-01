@@ -59,7 +59,8 @@ const dropBatches = async (ctx: MutationCtx, jobId: Id<"memoryImportJobs">): Pro
 
 /** Ends an active job as failed and deletes its stored entries. */
 const failJob = async (ctx: MutationCtx, job: Doc<"memoryImportJobs">, error: string): Promise<void> => {
-    await ctx.db.patch("memoryImportJobs", job._id, { error, status: "failed", updatedAt: ctx.now });
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+    await ctx.db.patch("memoryImportJobs", job._id, { error, status: "failed", updatedAt: Date.now() });
     await dropBatches(ctx, job._id);
 };
 
@@ -119,7 +120,8 @@ export const prepareImportJob = internalMutation
             await ctx.db.delete("memoryImportJobs", old._id);
         }
 
-        const { now } = ctx;
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        const now = Date.now();
         const jobId = await ctx.db.insert("memoryImportJobs", {
             batchCount: args.batchCount,
             createdAt: now,
@@ -190,7 +192,8 @@ export const beginImportJob = internalMutation
             return false;
         }
 
-        await ctx.db.patch("memoryImportJobs", job._id, { status: "queued", updatedAt: ctx.now });
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        await ctx.db.patch("memoryImportJobs", job._id, { status: "queued", updatedAt: Date.now() });
         await armQueuedReaper(ctx, job, 0);
 
         return true;
@@ -242,7 +245,8 @@ export const claimImportBatch = internalMutation
             return null;
         }
 
-        await ctx.db.patch("memoryImportJobs", job._id, { claimedBatch: args.index, status: "running", updatedAt: ctx.now });
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        await ctx.db.patch("memoryImportJobs", job._id, { claimedBatch: args.index, status: "running", updatedAt: Date.now() });
         // Timed from now, not from the enqueue: the message may have waited in the queue.
         await runAfterOnShard(
             ctx.scheduler,
@@ -287,7 +291,8 @@ export const completeImportBatch = internalMutation
             imported: job.imported + args.imported,
             invalid: job.invalid + args.invalid,
             updated: job.updated + args.updated,
-            updatedAt: ctx.now,
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+            updatedAt: Date.now(),
         };
 
         if (job.status === "failed") {
