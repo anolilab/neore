@@ -76,7 +76,8 @@ export const WorktreeDetail: FC<{ ended: boolean; worktree: HostWorktreeInfo }> 
             <PopoverHeader>
                 <PopoverTitle>{title}</PopoverTitle>
                 <PopoverDescription>{detail}</PopoverDescription>
-                {state === "active" && branch !== undefined && (
+                {/* A kept or removed worktree still has its branch, and a place that cuts a long name sends the person here for the rest. */}
+                {state !== undefined && state !== "failed" && branch !== undefined && (
                     <p className="text-foreground font-mono break-all" data-testid="worktree-branch">
                         {branch}
                     </p>
