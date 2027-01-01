@@ -15,11 +15,12 @@
  * **What a file is shown from.** An agent may report the edited passage instead of the file, and then neither the
  * line numbers nor a joined before and after mean anything.
  * - Where the turn's two states were recorded (`checkpoints/`), a listed file is diffed from their bytes, so the
- *   patch is the file's own, also with whatever else changed that file during the turn. Changes too far apart for
- *   the line matching (`unified-diff.ts`) would show as a rewrite: such a file is shown from what was reported.
+ *   patch is the file's own, also with whatever else changed that file during the turn; it is marked `recorded`.
+ *   A change the line matching gives up on (`unified-diff.ts`) would show as a rewrite: such a file is shown from
+ *   what was reported, and so are the passages of one whose own diff does not fit, with the recorded counts.
  * - Otherwise, and for a file the states cannot give (not captured, over the caps, not text), from what was
- *   reported. A file that then does not hold the last reported text shows each reported edit on its own, its hunks
- *   marked as excerpts (`excerptHeading`). So does a file that cannot be read whose edits do not follow on.
+ *   reported. A file that does not hold the last reported text, or cannot be read, shows each reported edit on its
+ *   own, its hunks marked as excerpts (`excerptHeading`).
  *
  * Everything in a call is the agent's text. Paths are resolved against the approved folder and refused outside it
  * (`..`, an absolute path elsewhere, a symlink that leaves it), a refused path is never read, and sizes are bounded:
@@ -119,13 +120,22 @@ const joined = (edits: ReadonlyArray<Edit>, edit: Edit): Edit[] => {
 };
 
 const LAST_NEWLINE = /\n$/u;
+const BYTE_ORDER_MARK = /^\u{FEFF}/u;
 
-/** The same text, however its line endings and its last newline are written. */
-const plain = (text: string): string => text.replaceAll("\r\n", "\n").replace(LAST_NEWLINE, "");
+/** The same text, however its byte order mark, its line endings and its last newline are written. */
+const plain = (text: string): string => text.replace(BYTE_ORDER_MARK, "").replaceAll("\r\n", "\n").replace(LAST_NEWLINE, "");
 
-/** Whether the file, read just after the call, holds something other than the text reported for it. Unreadable and gone say nothing. */
-const isPassage = (held: string | null | undefined, reported: string | null): boolean | undefined =>
-    typeof held === "string" && reported !== null ? plain(held) !== plain(reported) : undefined;
+/**
+ * Whether the reported text is a passage of the file, by what the file holds just after the call: not the text, or nothing that can be read.
+ * Undefined where the file is gone and text was reported for it, which says neither.
+ */
+const isPassage = (held: string | null | undefined, reported: string | null): boolean | undefined => {
+    if (held === null) {
+        return reported === null || reported === "" ? false : undefined;
+    }
+
+    return held === undefined || reported === null || plain(held) !== plain(reported);
+};
 
 /**
  * The recorded sides of a file as texts, when they can stand in for the reported ones. A state without the file says only that it was not
@@ -147,16 +157,20 @@ const storedEdit = (stored: RecordedSides | undefined, reported: Edit): Edit | u
 };
 
 /** A file's patch: of its recorded sides when there are any, else of what was reported. */
-const diffOf = (relative: string, state: Tracked, stored: RecordedSides | undefined, limits: DiffLimits): FileDiff & { ends: Edit } => {
+const diffOf = (relative: string, state: Tracked, stored: RecordedSides | undefined, limits: DiffLimits): FileDiff & { ends: Edit; recorded?: true } => {
     const reported = endsOf(state.edits);
     const recorded = storedEdit(stored, reported);
+    const exact = recorded && unifiedDiff(relative, recorded.before, recorded.after, limits, { isExactOnly: true });
 
-    if (recorded !== undefined) {
-        const exact = unifiedDiff(relative, recorded.before, recorded.after, limits, { isExactOnly: true });
-
-        if (exact.coarse !== true) {
-            return { ...exact, ends: recorded };
+    if (recorded !== undefined && exact !== undefined && exact.coarse !== true) {
+        if (exact.overflow !== true) {
+            return { ...exact, ends: recorded, recorded: true };
         }
+
+        // The passages are small where the file's own diff is not (a long line): they are shown, and the counts stay the file's.
+        const passages = state.isExcerpt ? excerptDiff(relative, state.edits, limits, true) : undefined;
+
+        return passages !== undefined && passages.overflow !== true ? { ...exact, ends: recorded, overflow: false, patch: passages.patch } : { ...exact, ends: recorded };
     }
 
     const diff = state.isExcerpt ? excerptDiff(relative, state.edits, limits) : unifiedDiff(relative, reported.before, reported.after, limits);
@@ -488,7 +502,8 @@ export class TurnChanges {
     }
 
     /**
-     * Adds what a call reported of a file; a side that cannot be known drops the file. Where the turn has no room for every passage, the file
+     * Adds what a call reported of a file; a side that cannot be known drops the file. A passage is never joined to the edit before it:
+     * passages of two places can follow on, or cancel out, by chance. Where the turn has no room for every passage, the file
      * keeps its first earlier and its latest later text alone.
      */
     private record(relative: string, reported: ReadonlyArray<Edit> | undefined, passage: boolean | undefined): void {
@@ -507,7 +522,7 @@ export class TurnChanges {
         let edits = known?.edits ?? [];
 
         for (const edit of reported) {
-            edits = joined(edits, edit);
+            edits = passage === true ? [...edits, edit] : joined(edits, edit);
         }
 
         const kept = known?.size ?? 0;
@@ -527,8 +542,8 @@ export class TurnChanges {
         }
 
         this.bytes += size - kept;
-        // One joined edit stands or falls with the latest read. Several stay passages once any of them was one, or where no read can say.
-        const isExcerpt = passage === true || (edits.length > 1 && (passage === undefined || known?.isExcerpt === true));
+        // One edit stands or falls with its read. Several stay passages once any of them was one, or where this read cannot say.
+        const isExcerpt = edits.length === 1 ? passage === true : passage !== false || known?.isExcerpt === true;
 
         this.tracked.set(relative, { edits, isExcerpt, size });
     }
@@ -559,12 +574,16 @@ export class TurnChanges {
                 continue;
             }
 
-            files.push({ added: diff.added, path: shown, removed: diff.removed });
+            const patch = this.scrub(diff.patch);
+            // Only hunks that are sent as the states have them: masked ones are not the file's bytes.
+            const isRecorded = diff.recorded === true && patch === diff.patch && shown === relative;
+
+            files.push({ added: diff.added, path: shown, ...(isRecorded && { recorded: true as const }), removed: diff.removed });
 
             if (diff.overflow === true) {
                 overflow = true;
             } else {
-                patches.push(this.scrub(diff.patch));
+                patches.push(patch);
             }
         }
 

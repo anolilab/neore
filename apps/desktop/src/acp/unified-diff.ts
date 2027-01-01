@@ -6,9 +6,15 @@
 /** Marks a last line that had no newline; the text of a file cannot hold a NUL (`changes.ts` refuses those). */
 const NO_EOL = "\u{0}";
 const CONTEXT_LINES = 3;
-/** The most cells the line-matching table may have (4 bytes each). Past it, the changed middle is shown as removed, then added. */
+/** The most cells the line-matching table may have (4 bytes each). Past it, a shortest edit script is searched for. */
 const MAX_TABLE_CELLS = 4_000_000;
-/** The same for a whole turn: past it, every further file is counted as all removed, then all added. */
+
+/**
+ * The most differing lines that search goes to: its trace is about this squared, the table's own size. Past it too, the changed middle is
+ * shown as removed, then added.
+ */
+const MAX_EDITS = 2000;
+/** The cells of both, for a whole turn: past it, every further file is counted as all removed, then all added. */
 const MAX_TURN_CELLS = 16_000_000;
 
 interface Op {
@@ -102,13 +108,116 @@ const matchTable = (a: string[], b: string[]): Uint32Array => {
     return table;
 };
 
-/** The edit script of two short runs of lines, walked along the table; undefined past what the table may hold. */
+/** The matched pairs of lines of the shortest edit script, read back from the furthest points each round of the search reached. */
+const matchedPairs = (trace: ReadonlyArray<Int32Array>, n: number, m: number): [number, number][] => {
+    const pairs: [number, number][] = [];
+    let x = n;
+    let y = m;
+
+    for (let d = trace.length - 1; d >= 0; d -= 1) {
+        // Round `d` holds the diagonals `-d - 1` to `d + 1`.
+        const furthest = (diagonal: number): number => trace[d][diagonal + d + 1];
+        const k = x - y;
+        const previous = k === -d || (k !== d && furthest(k - 1) < furthest(k + 1)) ? k + 1 : k - 1;
+        const previousX = furthest(previous);
+        const previousY = previousX - previous;
+
+        while (x > previousX && y > previousY) {
+            x -= 1;
+            y -= 1;
+            pairs.push([x, y]);
+        }
+
+        x = previousX;
+        y = previousY;
+    }
+
+    // eslint-disable-next-line unicorn/no-array-reverse -- built here; this package's TypeScript lib predates `toReversed`
+    return pairs.reverse();
+};
+
+/** The script of the matched pairs: what lies before each, and after the last, is removed, then added. */
+const scriptOf = (pairs: ReadonlyArray<[number, number]>, a: string[], b: string[]): Op[] => {
+    const parts: Op[][] = [];
+    let i = 0;
+    let j = 0;
+
+    for (const [x, y] of [...pairs, [a.length, b.length] as const]) {
+        parts.push(ops("-", a.slice(i, x)), ops("+", b.slice(j, y)), ops(" ", a.slice(x, x + 1)));
+        i = x + 1;
+        j = y + 1;
+    }
+
+    return parts.flat();
+};
+
+/**
+ * One round of the search: the furthest each diagonal gets with `d` lines that differ. `matched` is the equal lines walked over, and
+ * `isDone` says one diagonal reached the end of both.
+ */
+const searchRound = (furthest: Int32Array, offset: number, d: number, a: string[], b: string[]): { isDone: boolean; matched: number } => {
+    let matched = 0;
+
+    for (let k = -d; k <= d; k += 2) {
+        const isDown = k === -d || (k !== d && furthest[offset + k - 1] < furthest[offset + k + 1]);
+        let x = isDown ? furthest[offset + k + 1] : furthest[offset + k - 1] + 1;
+        let y = x - k;
+
+        while (x < a.length && y < b.length && a[x] === b[y]) {
+            x += 1;
+            y += 1;
+            matched += 1;
+        }
+
+        // eslint-disable-next-line no-param-reassign -- the search's own rows, kept from round to round
+        furthest[offset + k] = x;
+
+        if (x >= a.length && y >= b.length) {
+            return { isDone: true, matched };
+        }
+    }
+
+    return { isDone: false, matched };
+};
+
+/**
+ * Myers' shortest edit script, for two runs too long for the table that differ in few lines: two changes far apart in a long file. Every
+ * round and every matched line is spent from the turn's cells. Undefined past {@link MAX_EDITS} or the budget.
+ */
+const searchedMiddle = (a: string[], b: string[], limits: DiffLimits): Op[] | undefined => {
+    const max = Math.min(a.length + b.length, MAX_EDITS);
+    const offset = max + 1;
+    const furthest = new Int32Array(2 * max + 3);
+    const trace: Int32Array[] = [];
+
+    for (let d = 0; d <= max; d += 1) {
+        trace.push(furthest.slice(offset - d - 1, offset + d + 2));
+
+        const { isDone, matched } = searchRound(furthest, offset, d, a, b);
+
+        if (!limits.spendCells(2 * d + 3 + matched)) {
+            return undefined;
+        }
+
+        if (isDone) {
+            return scriptOf(matchedPairs(trace, a.length, b.length), a, b);
+        }
+    }
+
+    return undefined;
+};
+
+/** The edit script of the changed middle; undefined when neither the table nor the search could match it. */
 const diffMiddle = (a: string[], b: string[], limits: DiffLimits): Op[] | undefined => {
+    // One side empty is all removed or all added, with nothing to match.
+    if (a.length === 0 || b.length === 0) {
+        return [...ops("-", a), ...ops("+", b)];
+    }
+
     const cells = (a.length + 1) * (b.length + 1);
 
     if (cells > MAX_TABLE_CELLS || !limits.spendCells(cells)) {
-        // One side empty is all removed or all added whatever the table would say.
-        return a.length === 0 || b.length === 0 ? [...ops("-", a), ...ops("+", b)] : undefined;
+        return searchedMiddle(a, b, limits);
     }
 
     const width = b.length + 1;
@@ -262,9 +371,10 @@ export const unifiedDiff = (
 
 /**
  * The heading of a hunk whose texts are a part of a file: its numbers count within the part. `part` keeps the headers of one file apart,
- * which is how the clients tell its hunks. Every reader of a patch takes a heading.
+ * which is how the clients tell its hunks. `isPartial`: the file's own diff is known and did not fit. Every reader of a patch takes a heading.
  */
-export const excerptHeading = (part: number): string => ` excerpt ${String(part)}: line numbers are not the file's`;
+export const excerptHeading = (part: number, isPartial = false): string =>
+    ` excerpt ${String(part)}: line numbers are not the file's${isPartial ? "; the whole change is too large to show" : ""}`;
 
 /** One change of one text into another; `null` for a side that does not exist. */
 export interface Edit {
@@ -274,17 +384,25 @@ export interface Edit {
 
 /**
  * Edits reported as parts of a file, each diffed on its own under one file header: joining the first part to the last would show a change
- * nobody made.
+ * nobody made. A file that ends up deleted shows that alone, as the read that saw it go had it: no line added is how a reader tells.
  */
-export const excerptDiff = (path: string, edits: ReadonlyArray<Edit>, limits: DiffLimits): FileDiff => {
-    const diffs = edits.map(({ after, before }, index) => unifiedDiff(path, before, after, limits, { heading: excerptHeading(index + 1) }));
-    const printed = diffs.map(({ patch }) => patch).filter((patch) => patch !== "");
+export const excerptDiff = (path: string, edits: ReadonlyArray<Edit>, limits: DiffLimits, isPartial = false): FileDiff => {
+    const first = edits[0]?.before ?? null;
+    const last = edits.at(-1);
+
+    if (last !== undefined && last.after === null) {
+        return unifiedDiff(path, first === null ? null : last.before, null, limits);
+    }
+
+    const diffs = edits.map(({ after, before }, index) => unifiedDiff(path, before, after, limits, { heading: excerptHeading(index + 1, isPartial) }));
+    // Each without its own two header lines: the file's is from its first side to its last.
+    const hunks = diffs.map(({ patch }) => patch.slice(patch.indexOf("\n@@ ") + 1)).filter((patch) => patch.startsWith("@@ "));
+    const header = `--- ${first === null ? "/dev/null" : `a/${path}`}\n+++ b/${path}\n`;
 
     return {
         added: diffs.reduce((total, { added }) => total + added, 0),
         removed: diffs.reduce((total, { removed }) => total + removed, 0),
         ...(diffs.some(({ overflow }) => overflow === true) && { overflow: true }),
-        // Without its two header lines, every patch after the first.
-        patch: printed.map((patch, index) => (index === 0 ? patch : patch.slice(patch.indexOf("\n@@ ") + 1))).join(""),
+        patch: hunks.length === 0 ? "" : header + hunks.join(""),
     };
 };

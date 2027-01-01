@@ -92,8 +92,11 @@ export const statPaths = async (run: RunGit, tree: string, files: ReadonlyArray<
     return found;
 };
 
-/** The bytes of some blobs, read from the store without checking anything out. A blob the store lacks throws. */
-export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number): Promise<Map<string, Buffer>> => {
+/**
+ * The bytes of some blobs, read from the store without checking anything out. A blob the store lacks throws. A `timeoutMs` that is a function
+ * is asked before each group, for one deadline over all of them.
+ */
+export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number | (() => number)): Promise<Map<string, Buffer>> => {
     const found = new Map<string, Buffer>();
     const wanted = [...new Set(oids)];
 
@@ -105,7 +108,11 @@ export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeou
         }
 
         // eslint-disable-next-line no-await-in-loop -- sixteen blobs at a time keeps one answer small
-        const out = await run(["cat-file", "--batch"], { input: `${group.join("\n")}\n`, maxBytes: 96 * 1024 * 1024, timeoutMs });
+        const out = await run(["cat-file", "--batch"], {
+            input: `${group.join("\n")}\n`,
+            maxBytes: 96 * 1024 * 1024,
+            timeoutMs: typeof timeoutMs === "function" ? timeoutMs() : timeoutMs,
+        });
         let at = 0;
 
         for (const oid of group) {

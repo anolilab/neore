@@ -110,8 +110,8 @@ const reasonOf = (error: unknown): NotRecordedReason => {
     return error instanceof GitError && error.missing ? "git_missing" : "unreadable";
 };
 
-/** How long one git step of a summary's read may take: the root's lock is held meanwhile, and a prompt may wait for it. */
-const SUMMARY_STEP_MS = 5000;
+/** How long a summary's whole read may take, its wait for the root's lock included: a prompt, a commit or a restore waits for that lock. */
+const SUMMARY_READ_MS = 5000;
 
 /** How often every store is looked at while the app is open; it is at launch too. */
 const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -335,7 +335,21 @@ export class Checkpoints {
             return undefined;
         }
 
+        const deadline = this.deps.clock() + SUMMARY_READ_MS;
+        const left = (): number => {
+            const remaining = deadline - this.deps.clock();
+
+            if (remaining <= 0) {
+                throw new Error("the recorded files were not read in time");
+            }
+
+            return remaining;
+        };
+
         return await this.exclusive(root, async () => {
+            // The wait for the lock can have used it all, and then the caller has gone on.
+            left();
+
             const store = await this.open(root, { create: false });
             const index = await store.readIndex();
             const found = index.checkpoints.findLast((record) => record.turnId === turnId);
@@ -345,25 +359,25 @@ export class Checkpoints {
             }
 
             const run = store.gitFor(undefined);
-            const before = await statPaths(run, found.before.tree, paths, SUMMARY_STEP_MS);
-            const after = await statPaths(run, found.after.tree, paths, SUMMARY_STEP_MS);
+            const before = await statPaths(run, found.before.tree, paths, left());
+            const after = await statPaths(run, found.after.tree, paths, left());
             const isReadable = (entry: { mode: string; size: number } | undefined): boolean =>
                 entry === undefined || ((entry.mode === "100644" || entry.mode === "100755") && entry.size <= limits.maxFileBytes);
             const taken: string[] = [];
-            let left = limits.maxBytes;
+            let room = limits.maxBytes;
 
             for (const file of paths) {
                 const sides = [before.get(file), after.get(file)];
                 const size = (sides[0]?.size ?? 0) + (sides[1]?.size ?? 0);
 
-                if (sides.every((side) => isReadable(side)) && size <= left) {
-                    left -= size;
+                if (sides.every((side) => isReadable(side)) && size <= room) {
+                    room -= size;
                     taken.push(file);
                 }
             }
 
             const oids = taken.flatMap((file) => [before.get(file)?.oid, after.get(file)?.oid].filter((oid) => oid !== undefined));
-            const blobs = await readBlobs(run, oids, SUMMARY_STEP_MS);
+            const blobs = await readBlobs(run, oids, left);
             const bytesOf = (oid: string | undefined): Buffer | null => (oid === undefined ? null : (blobs.get(oid) ?? null));
 
             return new Map(taken.map((file) => [file, { after: bytesOf(after.get(file)?.oid), before: bytesOf(before.get(file)?.oid) }]));

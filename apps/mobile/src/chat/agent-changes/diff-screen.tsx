@@ -144,7 +144,7 @@ const FileHeader = ({ change, onOpen, opened }: { change: AgentFileDiff["change"
                 {opened.path}
             </Text>
             {file && (
-                <Text accessibilityLabel={fill(agentChangesText().lineCounts, file)} style={{ color: colors.muted, fontSize: 12 }}>
+                <Text accessibilityLabel={fill(agentChangesText().lineCounts, { added: file.added, removed: file.removed })} style={{ color: colors.muted, fontSize: 12 }}>
                     {[...change === undefined ? [] : [text.fileStates[change]], `+${String(file.added)} −${String(file.removed)}`].join(" · ")}
                 </Text>
             )}

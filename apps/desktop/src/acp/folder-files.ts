@@ -26,8 +26,11 @@ export interface FileIo {
     realpath: (file: string) => Promise<string>;
 }
 
-/** Invalid UTF-8 is not text: decoded loosely, two different binary files could read the same and an edit vanish. */
-const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
+/**
+ * Invalid UTF-8 is not text: decoded loosely, two different binary files could read the same and an edit vanish. A byte order mark is kept,
+ * or adding and removing one would read as no change.
+ */
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** The bytes as text, or `undefined` for a binary file (a NUL byte) and for bytes that are not UTF-8. */
 export const textOf = (bytes: Buffer): string | undefined => {

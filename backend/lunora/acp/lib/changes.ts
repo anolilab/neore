@@ -5,7 +5,8 @@
  */
 
 export interface HostChanges {
-    files: { added: number; path: string; removed: number }[];
+    /** `recorded`: the file's hunks in `patch` are the computer's recorded states', not what the agent reported. */
+    files: { added: number; path: string; recorded?: true; removed: number }[];
     /** The unified diff; absent when the host sent none, `tooLarge` when it did not fit. */
     patch?: string | { tooLarge: true };
 }
@@ -32,7 +33,12 @@ export const readHostChanges = (providerMetadata: unknown): HostChanges | undefi
         return undefined;
     }
 
-    return { files: stored.files, ...(stored.patch !== undefined && { patch: stored.patch }) };
+    // Built field by field: a procedure's output refuses a key its validator does not name.
+    const files = stored.files.map(({ added, path, recorded, removed }) => {
+        return { added, path, ...(recorded === true && { recorded }), removed };
+    });
+
+    return { files, ...(stored.patch !== undefined && { patch: stored.patch }) };
 };
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
