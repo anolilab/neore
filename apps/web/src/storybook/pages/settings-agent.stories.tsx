@@ -126,7 +126,7 @@ export const TriggerOnComputerHistory: Story = {
     play: async () => {
         const modal = within(await settingsDialog());
 
-        await userEvent.click(await modal.findByRole("button", { name: "Execution History" }, PAGE_WAIT));
+        await userEvent.click(await modal.findByRole("button", { name: "Execution history" }, PAGE_WAIT));
         await expect(await modal.findByText(/^Waits for your answer in the Neore window on Ada's MacBook Pro/u, undefined, PAGE_WAIT)).toBeVisible();
         await expect(modal.getByText(/^Waits until .* for the other runs on Ada's MacBook Pro$/u)).toBeInTheDocument();
         // Nobody checked it, and nothing of one that was stopped is broken.
@@ -145,7 +145,7 @@ export const TriggerOnComputerForm: Story = {
     play: async () => {
         const modal = within(await settingsDialog());
 
-        await userEvent.click(await modal.findByRole("button", { name: "New Trigger" }, PAGE_WAIT));
+        await userEvent.click(await modal.findByRole("button", { name: "New trigger" }, PAGE_WAIT));
         await userEvent.type(modal.getByRole("textbox", { name: "Name" }), "Shop issues");
         await expect(modal.queryByRole("combobox", { name: "Starts" })).toBeNull();
         await userEvent.click(modal.getByRole("button", { name: /^Webhook/u }));
@@ -153,7 +153,7 @@ export const TriggerOnComputerForm: Story = {
         await userEvent.click(await screen.findByRole("option", { name: "An agent on my computer" }, PAGE_WAIT));
 
         const free = await modal.findByRole("radio", { name: "Claude Code · storefront · Ada's MacBook Pro" }, PAGE_WAIT);
-        const save = modal.getByRole("button", { name: "Create Trigger" });
+        const save = modal.getByRole("button", { name: "Create trigger" });
 
         await expect(modal.getByRole("radio", { name: "Claude Code · api · Studio desktop" })).toHaveAttribute("aria-disabled", "true");
         await expect(modal.getByText(/^“Also by webhooks, with text others wrote” is off/u)).toBeInTheDocument();
@@ -162,7 +162,7 @@ export const TriggerOnComputerForm: Story = {
         await expect(save).toBeDisabled();
         await userEvent.type(modal.getByRole("textbox", { name: "What the agent should do" }), "Look into the reported issue.");
         await expect(save).toBeEnabled();
-        await expect(modal.queryByRole("textbox", { name: "System Prompt (optional)" })).toBeNull();
+        await expect(modal.queryByRole("textbox", { name: "System prompt (optional)" })).toBeNull();
     },
 };
 
