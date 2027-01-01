@@ -106,9 +106,7 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts,
                     </div>
                 )}
                 {setup === "loading" && !setupElsewhere && (
-                    <p className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm" role="status">
-                        {t`Loading…`}
-                    </p>
+                    <p className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm">{t`Loading…`}</p>
                 )}
                 {showSetup && <CodeSetup devices={[...hosts.values()]} />}
                 {/* The host prompt only once setup has answered: while it loads, the pane showing the steps says so and this one waits. */}

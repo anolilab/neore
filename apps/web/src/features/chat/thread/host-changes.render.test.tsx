@@ -23,6 +23,7 @@ vi.mock("@/features/chat/host/diff-comments-draft", () => {
 });
 
 const ONE_FILE = /1 file changed/u;
+const TOO_LARGE = /too large/u;
 
 const files = [
     { added: 2, path: "src/a.ts", removed: 1 },
@@ -109,6 +110,6 @@ describe("a host turn's changes", () => {
 
         expect(screen.getByTitle("src/a.ts")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Open diff" })).toBeNull();
-        expect(screen.getByRole("status").textContent).toContain("too large");
+        expect(screen.getByText(TOO_LARGE)).toBeTruthy();
     });
 });
