@@ -51,7 +51,7 @@ const FindFile = ({
                     spellCheck={false}
                     startAddon={<MagnifyingGlassIcon />}
                 />
-                <ComboboxPopup aria-label={t`Find a file`}>
+                <ComboboxPopup aria-label={t`Find a file`} className="ph-no-capture">
                     <ComboboxEmpty>{t`No file of this change has that in its path.`}</ComboboxEmpty>
                     <ComboboxList aria-label={t`Files`}>
                         {(path: string) => (
