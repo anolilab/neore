@@ -1,4 +1,6 @@
 /** Finding a file of a change by its path, and a text in the diffs of all of them. Everything here looks at what was loaded already. */
+import { cutText } from "@neore/ai/utils";
+
 import type { FileLine } from "./diff-gaps";
 import type { DiffSide } from "./pull-request-diff";
 import { diffLineTarget, numberDiffLines } from "./pull-request-diff";
@@ -94,7 +96,7 @@ const linesOf = (file: SearchedFile): ReadonlyArray<SearchedLine> => {
  * searched. A blank query finds nothing.
  */
 export const searchDiffs = (files: ReadonlyArray<SearchedFile>, query: string, matchCase: boolean): DiffSearch => {
-    const wanted = query.slice(0, MAX_SEARCH_CHARS);
+    const wanted = cutText(query, MAX_SEARCH_CHARS);
 
     if (wanted.trim() === "") {
         return NOTHING;
