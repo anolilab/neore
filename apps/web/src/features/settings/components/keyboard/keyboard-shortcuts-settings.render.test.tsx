@@ -15,6 +15,9 @@ const { updateUserSettings } = vi.hoisted(() => {
     return { updateUserSettings: vi.fn(async (_variables: unknown) => null) };
 });
 
+/** The defaults with Ctrl+J free: these tests record it as a chord nothing else holds. */
+const DEFAULTS = { ...defaultKeyboardShortcuts, nextWaitingChat: "" };
+
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -78,7 +81,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
     beforeEach(() => {
         updateUserSettings.mockClear();
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS } });
         });
     });
 
@@ -122,7 +125,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
     it("refuses a Control chord that a Command binding of another command overlaps on a Mac", async () => {
         platform.modifier = "cmd";
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "cmd+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, newChat: "cmd+j" } });
         });
 
         try {

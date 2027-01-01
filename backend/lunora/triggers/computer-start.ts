@@ -9,9 +9,11 @@ import type { RunWait } from "../acp/lib/run-place";
 import { judgeOthersPlace, RUN_LOOK_MS, RUN_WAIT_MS } from "../acp/lib/run-place";
 import { HOST_START_CODES } from "../acp/lib/start";
 import { startRun } from "../acp/run-start";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { deliveryPrompt } from "./computer-target";
 import { dropDelivery, PAUSED_DELIVERY, skipDelivery, STALE_DELIVERY } from "./computer";
@@ -25,6 +27,9 @@ const MAX_WAITING = 5;
 
 /** A look at a computer comes this much behind its time. */
 const LOOK_SLACK_MS = 2000;
+
+/** How long after the end of a wait its last look had its chance: a look that comes late too, and one more. */
+const OVERDUE_MS = 3 * RUN_LOOK_MS;
 
 /** Said again at each look, since the row does not hold it: the delivery's own claim, and how much of its admission still counts. */
 const DELIVERY = {
@@ -71,6 +76,35 @@ const keptOf = ({ claim, computerFrom, releaseUnlessRun }: Delivery) => {
     };
 };
 
+type Unsent = Parameters<typeof dropDelivery>[1];
+
+/** The wait is over: the delivery is left out for what stood in its way at the last look. */
+const skipWaited = async (ctx: MutationCtx, unsent: Unsent, { reason }: { reason: "computer_busy" | "computer_offline" }): Promise<void> => {
+    await skipDelivery(ctx, unsent, reason === "computer_busy" ? "busy" : "offline");
+};
+
+/** Leaves a delivery out that was called off while it was on its way, or waited. Whether it did. */
+const dropCalledOff = async (ctx: MutationCtx, unsent: Unsent, computerFrom: number | undefined): Promise<boolean> => {
+    const { trigger } = unsent;
+
+    // Asked at every look: the pause can have begun while it waited. One that is over by now has changed the mark below.
+    if ((await pauseScopeOf(ctx, { userId: trigger.userId })) !== undefined) {
+        await dropDelivery(ctx, unsent, PAUSED_DELIVERY);
+
+        return true;
+    }
+
+    if (trigger.computerAgent === undefined || computerFrom !== trigger.computerFrom) {
+        // Accepted before the trigger was switched, given another secret or changed, and read from the queue after it. Compared with the mark it was accepted under and
+        // not by time: when a delivery came is known only once all of it is there, and its sender decides when that is.
+        await dropDelivery(ctx, unsent, STALE_DELIVERY);
+
+        return true;
+    }
+
+    return false;
+};
+
 /** It looks again in a minute, until {@link RUN_WAIT_MS} after its first look. Then it is left out, and not made up for. */
 const waitForComputer = async (
     ctx: MutationCtx,
@@ -115,6 +149,18 @@ const waitForComputer = async (
             wait: { lookAt: now + RUN_LOOK_MS, reason: `computer_${reason}`, until },
         },
     });
+
+    if (isFirst) {
+        // In this transaction, unlike the looks: the queue can lose one, and nothing else would end the wait.
+        await runAfterWithRetry(
+            ctx.scheduler,
+            until - now + OVERDUE_MS,
+            internal.triggers.computer_start.endOverdueWait,
+            { executionId: execution._id },
+            CLEANUP_RETRY,
+        );
+    }
+
     await enqueueJob(
         internal.triggers.computer_start.sendWaiting,
         {
@@ -145,25 +191,19 @@ export const startDelivery = internalMutation
         const { execution, trigger } = found;
         const at = trigger.computerAgent;
 
-        // Asked at every look: the pause can have begun while it waited. One that is over by now has changed the mark below.
-        if ((await pauseScopeOf(ctx, { userId: trigger.userId })) !== undefined) {
-            await dropDelivery(ctx, { ...args, execution, trigger }, PAUSED_DELIVERY);
-
+        if ((await dropCalledOff(ctx, { ...args, execution, trigger }, args.computerFrom)) || at === undefined) {
             return null;
         }
 
-        if (at === undefined || args.computerFrom !== trigger.computerFrom) {
-            // Accepted before the trigger was switched, given another secret or changed, and read from the queue after it. Compared with the mark it was accepted under and
-            // not by time: when a delivery came is known only once all of it is there, and its sender decides when that is.
-            await dropDelivery(ctx, { ...args, execution, trigger }, STALE_DELIVERY);
-
-            return null;
-        }
+        const wait = execution.computer?.wait;
 
         // The next look is on its way: this is a second delivery of the one before.
-        if (execution.computer?.wait !== undefined && ctx.now < execution.computer.wait.lookAt) {
+        if (wait !== undefined && ctx.now < wait.lookAt) {
             return null;
         }
+
+        // The queue can bring a look late. What starts on a computer belongs to its moment, also when there is room by now.
+        const overdue = wait !== undefined && ctx.now >= wait.until ? wait : undefined;
 
         let hasRoom = false;
         const refusal = await admitRun(ctx, {
@@ -173,12 +213,14 @@ export const startDelivery = internalMutation
             hasRoom: async () => {
                 const standing = await judgeOthersPlace(ctx, trigger.userId, at);
 
-                hasRoom = standing === "free";
+                hasRoom = standing === "free" && overdue === undefined;
 
                 if (standing !== "free") {
                     await ("skip" in standing
                         ? skipDelivery(ctx, { ...args, execution, trigger }, standing.skip)
                         : waitForComputer(ctx, { execution, trigger }, args, standing.wait));
+                } else if (overdue !== undefined) {
+                    await skipWaited(ctx, { ...args, execution, trigger }, overdue);
                 }
 
                 return hasRoom;
@@ -191,7 +233,14 @@ export const startDelivery = internalMutation
         if (typeof refusal === "string") {
             const hasLeft = isLeftOrganizationRefusal(refusal);
 
-            await settleExecution(ctx, { error: refusal, executionId: execution._id, permanent: hasLeft, status: "failed", userFixable: hasLeft });
+            await settleExecution(ctx, {
+                error: refusal,
+                executionId: execution._id,
+                isDelivery: args.manual !== true,
+                permanent: hasLeft,
+                status: "failed",
+                userFixable: hasLeft,
+            });
         }
 
         if (refusal !== null || !hasRoom) {
@@ -228,6 +277,28 @@ export const startDelivery = internalMutation
         return null;
     });
 
+/** The end of a wait whose last look never came: the delivery is left out as by that look. */
+export const endOverdueWait = internalMutation
+    .input({ executionId: v.id("triggerExecutions") })
+    .output(v.null())
+    .mutation(async ({ args: { executionId }, ctx }) => {
+        const found = await unsentOf(ctx, executionId);
+        const computer = found?.execution.computer;
+
+        if (found === undefined || computer?.wait === undefined) {
+            return null;
+        }
+
+        const { claim, computerFrom, wait } = computer;
+        const unsent = { ...found, claim, releaseUnlessRun: claim?.releaseUnlessRun };
+
+        if (!(await dropCalledOff(ctx, unsent, computerFrom))) {
+            await skipWaited(ctx, unsent, wait);
+        }
+
+        return null;
+    });
+
 /** A start was refused, and all of it was taken back: the delivery waits when that may pass, and has failed with the words otherwise. Nothing for one that did start. */
 export const refuseDelivery = internalMutation
     .input({ ...DELIVERY, code: v.optional(v.string()), error: v.string() })
@@ -259,7 +330,7 @@ export const refuseDelivery = internalMutation
         });
 
         if (delivery.claim) {
-            await giveBackClaim(ctx, delivery.claim, found.trigger._id, delivery.releaseUnlessRun === true);
+            await giveBackClaim(ctx, delivery.claim, found.trigger._id, delivery.releaseUnlessRun === true, delivery.executionId);
         }
 
         return null;

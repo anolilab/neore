@@ -3,7 +3,8 @@ import { stripHiddenText } from "@neore/ai/utils";
 import type { LunoraError } from "lunorash/server";
 
 import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
-import { MAX_SEND_CHARS, type SendResult } from "../send";
+import type { SendResult } from "../send";
+import { MAX_SEND_CHARS } from "./constants";
 import { HOST_NOT_UNDER_AUTO } from "./organization-cap";
 import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./start";
 

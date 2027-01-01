@@ -21964,6 +21964,12 @@ msgstr "Vai al passo {step}"
 msgid "Go to the guide"
 msgstr "Vai alla guida"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Vai alla prossima chat che richiede la tua attenzione"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "Vai al prompt successivo"
@@ -30814,6 +30820,10 @@ msgstr "Nessuna chat ha ancora lavorato a questa issue."
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Nessun modello di chat sarebbe utilizzabile: nessun ID nelle liste è un modello di chat di un provider consentito, quindi i membri non potrebbero chattare."
 
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Al momento nessuna chat richiede la tua attenzione."
+
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
 msgstr "Nessuna chat ha usato abbastanza da esserne la causa."
@@ -33623,6 +33633,11 @@ msgstr "Apri l’elenco dei modelli in una nuova chat, passa da «Singolo» a «
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Apri il selettore dei modelli nel composer ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Apre la prossima chat in attesa della tua approvazione o risposta, nell'ordine dell'elenco chat ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."

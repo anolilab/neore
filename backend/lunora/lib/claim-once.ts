@@ -10,9 +10,10 @@
  * | scope              | key                      | ttl                           | who                          |
  * | ------------------ | ------------------------ | ----------------------------- | ---------------------------- |
  * | `messenger`        | `<connectionId>:<event>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/webhooks.ts`      |
- * | `trigger-webhook`  | `<triggerId>:<sig hex>`  | {@link TRIGGER_CLAIM_TTL_MS}   | `triggers/http.ts`           |
+ * | `trigger-webhook`  | `<triggerId>:<sha256 of the signed bytes>` | {@link TRIGGER_CLAIM_TTL_MS}, {@link TRIGGER_RUN_CLAIM_TTL_MS} once its run is charged; its `result` is the execution that was charged or refused | `triggers/http.ts` |
  * | `trigger-delivery` | `<triggerId>:<event uuid>:<body sha256>` (`gitlab-token`), `<triggerId>:body:<body sha256>` (`native`) | {@link TRIGGER_DELIVERY_CLAIM_TTL_MS} | `triggers/http.ts` |
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
+ * | `trigger-limit-told` | `<triggerId>`          | until the daily limit is renewed; tagged with the user | `triggers/functions.ts` (`isLimitNews`: one notice however many deliveries the limit refuses) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
  * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
@@ -156,6 +157,12 @@ export const AI_DISCLOSURE_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
 /** Trigger webhooks: must outlast the signed-timestamp window on either side (`lib/crypto.ts`). */
 export const TRIGGER_CLAIM_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * The same claim once its run is admitted. A delivery that failed before its run gives its claim back and is tried again by the scheduler, and that try
+ * can be held through a pause for the 28 days a held run is kept (`triggers/held-runs.ts`): by then the redelivery that took the key and ran must still hold it.
+ */
+export const TRIGGER_RUN_CLAIM_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 
 /**
  * A `gitlab-token` or `native` trigger's deliveries (`triggers/http.ts`): neither sender gives a timestamp, so no window ends
@@ -432,11 +439,15 @@ export const completeClaim = async (ctx: ClaimCtx, scope: string, key: string): 
  * With a `claimedAt` (the one {@link claimFence} returned), only that claim is
  * deleted. Work that outlives its claim's TTL releases late, and by then a
  * redelivery may hold the key; that claim is not ours to clear.
+ *
+ * With `runOf` (a trigger's execution, or `""` for none), a claim that names the run it was used for (`result`) is
+ * deleted for that run alone: every try of one job has the same `claimedAt`, and an earlier one may have run.
  */
-export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number): Promise<void> => {
+export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number, runOf?: string): Promise<void> => {
     const existing = await findClaim(ctx, scope, key);
+    const isAnothers = runOf !== undefined && existing?.result !== undefined && existing.result !== runOf;
 
-    if (existing && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
+    if (existing && !isAnothers && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
         await ctx.db.delete("idempotencyClaims", existing._id);
     }
 };
@@ -623,10 +634,10 @@ export const claimHeld = internalQuery
     .query(async ({ args: { key, scope }, ctx }) => await hasClaim(ctx, scope, key));
 
 export const releaseKey = internalMutation
-    .input({ claimedAt: v.optional(v.number()), key: v.string(), scope: v.string() })
+    .input({ claimedAt: v.optional(v.number()), key: v.string(), runOf: v.optional(v.string()), scope: v.string() })
     .output(v.null())
-    .mutation(async ({ args: { claimedAt, key, scope }, ctx }) => {
-        await releaseClaim(ctx, scope, key, claimedAt);
+    .mutation(async ({ args: { claimedAt, key, runOf, scope }, ctx }) => {
+        await releaseClaim(ctx, scope, key, claimedAt, runOf);
 
         return null;
     });

@@ -21964,6 +21964,12 @@ msgstr "ステップ {step} へ"
 msgid "Go to the guide"
 msgstr "ガイドへ"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "対応が必要な次のチャットに移動"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "次のプロンプトに移動"
@@ -30814,6 +30820,10 @@ msgstr "この Issue に取り組んだチャットはまだありません。"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "使えるチャットモデルがなくなります。リストにある ID のうち、許可されたプロバイダーのチャットモデルがひとつもないため、メンバーはチャットできません。"
 
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "現在、対応が必要なチャットはありません。"
+
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
 msgstr "原因となるほど使用したチャットはありません。"
@@ -33623,6 +33633,11 @@ msgstr "新しいチャットでモデル一覧を開き、「単一」から「
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "コンポーザーのモデルピッカーを開く（{0}）"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "承認または回答を待っている次のチャットを、チャット一覧の順に開きます（{0}）"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."

@@ -54,6 +54,7 @@ const useShortcutLabels = () => {
         newTemporaryChat: t`New temporary chat`,
         nextItem: t`Next item`,
         nextTurn: t`Go to the next prompt`,
+        nextWaitingChat: t`Go to the next chat that needs you`,
         nextTab: t`Next chat tab (split view)`,
         openModelPicker: t`Open model picker`,
         prevItem: t`Previous item`,

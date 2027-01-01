@@ -21964,6 +21964,12 @@ msgstr "Przejdź do kroku {step}"
 msgid "Go to the guide"
 msgstr "Przejdź do przewodnika"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Przejdź do następnego czatu wymagającego twojej uwagi"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "Przejdź do następnego promptu"
@@ -30814,6 +30820,10 @@ msgstr "Żaden czat nie pracował jeszcze nad tym zgłoszeniem."
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Żaden model czatu nie byłby dostępny: żaden identyfikator z list nie jest modelem czatu dozwolonego dostawcy, więc członkowie nie mogliby czatować."
 
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Żaden czat nie wymaga teraz twojej uwagi."
+
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
 msgstr "Żaden czat nie zużył tyle, by być przyczyną."
@@ -33623,6 +33633,11 @@ msgstr "Otwórz listę modeli w nowym czacie, przełącz ją z „Pojedynczy” 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Otwórz selektor modeli w kompozytorze ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Otwiera następny czat czekający na twoje zatwierdzenie lub odpowiedź, w kolejności listy czatów ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."

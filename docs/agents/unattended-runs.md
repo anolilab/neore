@@ -132,8 +132,23 @@ A webhook's delivery holds words anybody who can send to it wrote (`RunSource::b
 - **One transaction** judges, charges and sends (`startDelivery`), as a task's round. A wait or a skip before that costs nothing, and a skip gives the replay claim back, so the sender can deliver again. The
   computer can still leave out what was sent (`left_out`): the claim is kept with the run (`computer.claim`) and goes back then too, as it does for every end of which the agent never had the prompt (`RunEnd.neverSent`), but the charge stays, so such a run counts toward the 8 (`runsOfDay`,
   `withUnreached`), or a sender could spend the person's daily limit with runs that never happen.
-- **The last places of a folder** (`PLACES_KEPT_FROM_OTHERS`) are the person's: a run's worktree stays while anything is in it, so senders could fill the folder.
-- **What ends what waits:** the trigger switched off or on, deleted, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`), and a pause of everything (`endUnsentOfPerson`). A delivery that is still in a queue has no row to end, so the
+- **The last places of a folder** (`PLACES_KEPT_FROM_OTHERS`) are the person's: a run's worktree stays while anything is in it, so senders could fill the folder. The backend judges them by the
+  computer's last report, before anything is charged. The computer has the last word (`acp_worktree.rs#admission`): as the start arrives, and as the worktree is registered, since the folder can fill while git
+  makes it. It refuses with the words of a full folder, which every backend knows, so neither side has to go out first.
+- **The end of a wait** has a job of its own, scheduled in the transaction that begins the wait (`endOverdueWait`). The looks go by the queue, which can lose one, and nothing else ends such a delivery. It
+  is left out then, as by a look that comes after the 15 minutes, and never started late, whatever the computer could take by that time.
+- **The daily limit** is told once until it is renewed, for each webhook trigger (`functions.ts#isLimitNews`), whatever it starts. By a claim and not by the notice's own key: a notice can be deleted. What the
+  person ran themselves is told each time.
+- **Redelivery.** What ends before its admission gives the replay claim back, also one that would lapse by itself (a timestamped delivery's): the trigger was off or changed, the job failed, a pause had no
+  place left. Such a one stays where whoever holds one signed request could do something with it each time: what the admission refuses (the day, the model, the account), or fails at, writes a failed run, and can pause
+  the trigger, and a run of ours that fails after the charge spends one of the day's. Neither is over in the 5 minutes its signature counts. The admission writes on the claim which execution it was, and from then
+  on only that may give it back, as a run on the computer does whose agent never had the prompt: another try of the job would free the key of what ran. Until the admission a redelivery can take the original's place, with headers and a query of its own: no signature covers
+  those, and a template says which it reads. What keeps the original and its redelivery from both running is
+  the admission, which asks that no other delivery holds the key (`holdClaim`), for every kind of claim. Of a timestamped one it asks before it writes a refusal too, and holds it once the run is charged for longer than the original can be kept: a job that failed is tried
+  again by the scheduler, and that try can be held through a pause for 28 days (`TRIGGER_RUN_CLAIM_TTL_MS`; one that is older than that, after several pauses, is skipped). Where a run can have been kept for the end of a pause and only the answer was lost, a claim
+  that lapses by itself is left to lapse.
+- **What ends what waits:** the trigger switched off or on, deleted, its secret replaced without the day's overlap, other filters, another pair, and every switch-off nobody asked for: the pause after failures, the end of its plugin (`endUnsent`, but for the merge of a guest, who can have no computer; a new way to
+  switch one off calls it too), and a pause of everything (`endUnsentOfPerson`). A delivery that is still in a queue has no row to end, so the
   trigger has a mark that each of these changes (`computerFrom`), and a delivery carries the one it was accepted under, also once it was sent (`computer.computerFrom`, compared as the computer takes the call). It is compared as it is and never by time: the webhook route reads the trigger before the
   body, and a sender can hold the body back. That also stops deliveries that were meant for an agent of ours, or kept through a pause. A turn that was given up
   because its computer slept is taken up again only under the same mark (`mayReopen`): nothing could end it meanwhile.
