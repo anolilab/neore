@@ -14,6 +14,7 @@ import SettingsRow from "@/components/settings/settings-row";
 import { Private } from "@/features/hiding/components/private";
 import { useStandIn } from "@/features/hiding/lib/hiding";
 import env from "@/lib/env";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import {
     useCreateMessengerConnection,
@@ -163,7 +164,14 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                 )}
                                 {isPaused ? t`Resume` : t`Pause`}
                             </Button>
-                            <Button aria-label={t`Disconnect ${name}`} disabled={isAnyPending} onClick={handleDisconnect} size="icon-sm" variant="destructive">
+                            <Button
+                                aria-label={t`Disconnect ${name}`}
+                                className={TOUCH_TARGET}
+                                disabled={isAnyPending}
+                                onClick={handleDisconnect}
+                                size="icon-sm"
+                                variant="destructive"
+                            >
                                 {deleteConnection.isPending ? (
                                     <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 ) : (
