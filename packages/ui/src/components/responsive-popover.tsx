@@ -6,6 +6,7 @@ import * as React from "react";
 import { useMediaMatch } from "rooks";
 
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "./drawer";
+import DrawerPart from "./drawer-part";
 import type { PopoverContentProps, PopoverProps } from "./popover";
 import {
     Popover as BasePopover,
@@ -43,26 +44,14 @@ const Popover = ({ children, onOpenChange, open, ...props }: React.PropsWithChil
 /**
  * Responsive popover trigger.
  */
-const PopoverTrigger = ({ children, className, render, ...rest }: React.ComponentProps<typeof BasePopoverTrigger>) => {
+const PopoverTrigger = (props: React.ComponentProps<typeof BasePopoverTrigger>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        if (render) {
-            return <DrawerTrigger asChild>{render}</DrawerTrigger>;
-        }
-
-        return (
-            <DrawerTrigger className={typeof className === "function" ? undefined : className} {...(rest as React.ComponentProps<typeof DrawerTrigger>)}>
-                {children}
-            </DrawerTrigger>
-        );
+        return <DrawerPart as={DrawerTrigger} {...props} />;
     }
 
-    return (
-        <BasePopoverTrigger className={className} render={render} {...rest}>
-            {children}
-        </BasePopoverTrigger>
-    );
+    return <BasePopoverTrigger {...props} />;
 };
 
 /**
