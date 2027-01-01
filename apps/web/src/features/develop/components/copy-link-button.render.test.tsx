@@ -80,7 +80,6 @@ class FakeClipboardItem {
 // `Promise.withResolvers` is not in this project's `lib` target.
 const deferred = () => {
     let finish: () => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
     const promise = new Promise<void>((resolve) => {
         finish = resolve;
     });

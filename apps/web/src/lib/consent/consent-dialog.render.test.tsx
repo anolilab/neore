@@ -77,7 +77,6 @@ describe(ConsentDialog, () => {
     it("keeps the banner until a slow dialog arrives, then opens it", async () => {
         const user = userEvent.setup();
         let arrive: (dialog: ComponentType) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const dialog = new Promise<ComponentType>((resolve) => {
             arrive = resolve;
         });

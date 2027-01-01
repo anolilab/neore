@@ -91,7 +91,6 @@ describe(OnboardingDialog, () => {
         let answer: (settings: { onboardingCompleted: boolean }) => void = () => {};
 
         readSettings.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise((resolve) => {
                 answer = resolve;
             }),

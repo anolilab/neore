@@ -541,7 +541,6 @@ describe("ReviewDiff: a new comment whose save is under way when the line goes",
     );
     const startSave = async (patch: string) => {
         let release: (value: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ status: string }>((resolve) => {
             release = resolve;
         });

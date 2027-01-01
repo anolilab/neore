@@ -1584,7 +1584,6 @@ describe("project rule files imported from the project's repository", () => {
         backend.repoRead.mockImplementation(
             async () =>
                 // The configured Node range predates `Promise.withResolvers`.
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
                 await new Promise((resolve) => {
                     answer = resolve;
                 }),
@@ -1883,7 +1882,6 @@ describe("project rule files imported from the project's repository", () => {
         backend.repos = [REPO];
         backend.save.mockImplementation(async ({ ruleFiles }: { ruleFiles: unknown[] }) => {
             // The configured Node range predates `Promise.withResolvers`.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
             await new Promise<void>((resolve) => {
                 finishSave = resolve;
             });
