@@ -19,6 +19,7 @@ import {
 } from "../../devices/lib/state";
 import type { PlaceRefusal } from "../../devices/validators";
 import type { RunOutcome } from "../../triggers/failure-streak";
+import { MAX_SEND_CHARS } from "./constants";
 import { ORIGINS, originTurnsOn, saysUnreached } from "./origin";
 import {
     AGENTS_PLACE,
@@ -48,8 +49,9 @@ const TURNS_READ = 200;
 /** What the signed call holds beside the text: ids alone. */
 const CALL_ROOM_BYTES = 1024;
 
-/** Whether the signed call takes this text: counted as it is written there, where a letter can be three bytes and a line end two. */
-export const fitsRunCall = (text: string): boolean => utf8Length(JSON.stringify(text)) <= MAX_DEVICE_INPUT_BYTES - CALL_ROOM_BYTES;
+/** Whether a send takes this text and the signed call does: that one counts it as it is written there, where a letter can be three bytes and a line end two. */
+export const fitsRunCall = (text: string): boolean =>
+    text.length <= MAX_SEND_CHARS && utf8Length(JSON.stringify(text)) <= MAX_DEVICE_INPUT_BYTES - CALL_ROOM_BYTES;
 
 /** Why a run does not go to its computer: the place takes none ({@link placeRefusal}), or not at this time. */
 export type RunRefusal = PlaceRefusal | "busy" | "day_full" | "late" | "no_room" | "offline";

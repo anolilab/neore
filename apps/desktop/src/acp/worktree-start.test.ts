@@ -196,6 +196,20 @@ describe("a start that asks for a worktree", () => {
         expect(core.acpSessionRoot).toHaveBeenCalledWith("claude", "f1", ID);
     });
 
+    it("has the core told when it brings text others wrote, and passes on that the folder's last places are not for it", async () => {
+        const folder = await makeRepo();
+        const full = "too many worktrees; remove one first";
+        const core = fakeCore(folder);
+
+        await resolveStartFolder(requestOf(folder), core, { bringsOthersText: true, create: withRoom, isUnattended: true });
+        expect(core.registered).toMatchObject([{ bringsOthersText: true, unattended: true }]);
+
+        const filled = await makeRepo();
+
+        await expect(resolveStartFolder(requestOf(filled), fakeCore(filled, [], full), { bringsOthersText: true, create: withRoom })).rejects.toMatchObject({ phrase: full });
+        expect(existsSync(path.join(`${filled}.neore-worktrees`, ID))).toBe(false);
+    });
+
     it("reuses the worktree the thread already has while its folder is there, and makes nothing", async () => {
         const folder = await makeRepo();
         const first = fakeCore(folder);

@@ -195,7 +195,7 @@ export const describeRange = (range: Pick<DiffLineRange, "from" | "side" | "to">
     return range.side === "old" ? `${numbers} (${removed})` : numbers;
 };
 
-/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/send.ts`). */
+/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/lib/constants.ts`). */
 export const MAX_COMMENT_MESSAGE_CHARS = 30_000;
 
 /**

@@ -52,10 +52,11 @@ export const holdTriggerRun = internalMutation
         const trigger = await ctx.db.get("triggers", triggerId);
         const { claim, firing, payload, releaseUnlessRun, sensitive } = args as HeldArgs;
 
-        /** Nothing of this run is kept: a permanent claim would refuse the sender's redelivery of a run that never happened. */
+        /** Nothing of this run is kept: its claim would refuse the sender's redelivery of a run that never happened. */
         const drop = async () => {
-            if (claim && releaseUnlessRun) {
-                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
+            if (claim) {
+                // One that would lapse by itself stays when an earlier try of this job ran (`giveBackClaim` in `functions.ts`).
+                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt, releaseUnlessRun ? undefined : "");
             }
 
             return "dropped" as const;
@@ -76,12 +77,7 @@ export const holdTriggerRun = internalMutation
 
             await recordFiltered(ctx, triggerId, PAUSED_DELIVERY, firing);
 
-            // One that would lapse by itself too: the sender can deliver it again as soon as the pause is over.
-            if (claim) {
-                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
-            }
-
-            return "dropped" as const;
+            return await drop();
         }
 
         // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt
@@ -93,6 +89,14 @@ export const holdTriggerRun = internalMutation
             .first();
 
         if (repeat) {
+            const kept = repeat.args as HeldArgs;
+
+            // The same delivery again, which had given its claim back before this redelivery of it took the key: it runs once, as the one that is kept, which needs
+            // the key at the end of the pause. Of claims that lapse by themselves alone: those say whether their delivery ran (`admitRun`).
+            if (claim && releaseUnlessRun !== true && kept.claim?.key === claim.key && kept.claim.claimedAt !== claim.claimedAt) {
+                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt, "");
+            }
+
             return "held" as const;
         }
 
