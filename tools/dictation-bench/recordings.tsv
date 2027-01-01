@@ -1,0 +1,246 @@
+ours-01-en	en	1	Please refactor the login handler so it returns early when the session token is missing, and add a test for the expired token case.
+ours-02-en	en	1	Open the settings modal, find the notifications tab, and turn off email alerts for finished tasks.
+ours-03-de	de	1	Bitte schreib eine Funktion, die alle leeren Zeilen aus der Datei entfernt, und füge danach einen kurzen Test hinzu.
+ours-04-de	de	1	Erkläre mir den Unterschied zwischen einer Warteschlange und einem Zeitplan in diesem Projekt.
+ours-05-es	es	1	Por favor, revisa el archivo de configuración y dime por qué el servidor no arranca en el puerto ocho mil.
+ours-06-es	es	1	Crea una nueva rama, corrige el error de traducción y abre una solicitud de cambios.
+ours-07-fr	fr	1	Peux-tu ajouter une colonne pour la date de création et trier le tableau par ordre décroissant ?
+ours-08-fr	fr	1	Résume les trois dernières réponses et propose une liste de tâches pour demain.
+ours-09-it	it	1	Per favore aggiungi un controllo che impedisca di salvare il modulo quando il campo email è vuoto.
+ours-10-it	it	1	Spiegami perché il test fallisce solo sul server di integrazione continua.
+ours-11-pl	pl	1	Dodaj proszę obsługę błędów do tej funkcji i zapisz komunikat w dzienniku zdarzeń.
+ours-12-pl	pl	1	Pokaż mi wszystkie miejsca, w których używamy tej zmiennej środowiskowej.
+ours-13-pt	pt	1	Por favor, atualize as dependências do projeto e verifique se todos os testes continuam passando.
+ours-14-pt	pt	1	Escreva um resumo curto desta conversa e envie como rascunho.
+ours-15-ja	ja	1	このファイルの重複したコードを関数にまとめて、テストを追加してください。
+ours-16-ja	ja	1	昨日の変更点を三つにまとめて説明してください。
+ours-17-zh	zh	1	请把这个函数改成异步的，并且在出错的时候返回清楚的错误信息。
+ours-18-zh	zh	1	帮我列出这个项目里所有没有测试的模块。
+timing-10s	en	1	Please refactor the login handler so it returns early when the session token is missing, add a test for the expired token case, and tell me which files you changed.
+fast-01-en	en	0.8	Bump the pnpm lockfile, run oxlint and Vitest, then redeploy the Cloudflare worker for Neore with Lunora.
+fast-02-en	en	0.6	Bump the pnpm lockfile, run oxlint and Vitest, then redeploy the Cloudflare worker for Neore with Lunora.
+numbers-001-en-phone	en	1	My number is 0 1 7 1 2 3 4 5 6 7 8 9. Please call me back.
+numbers-002-en-amount	en	1	The invoice is over 1,250,000 dollars, and the deposit was 8,000 dollars.
+numbers-003-en-date	en	1	The release was on March 14, 2025, and the next one is on November 30, 2027.
+numbers-004-en-time	en	1	The call starts at 10:45 and ends at 17:30.
+numbers-005-en-version	en	1	Please update the package to v2.13.4 and the runtime to version 22.11.0.
+numbers-006-en-serial	en	1	The serial number is 7 7 4 0 9 1 3 3 5 8 2 6 1. Write it down.
+numbers-007-en-spelled	en	1	My name is spelled B A N N E R T, and the code is X K 4 7 Q.
+numbers-008-de-phone	de	1	Meine Nummer ist 0 1 7 1 2 3 4 5 6 7 8 9. Bitte ruf mich zurück.
+numbers-009-de-amount	de	1	Die Rechnung beträgt 1.250.000 Euro, und die Anzahlung war 8.000 Euro.
+numbers-010-de-date	de	1	Die Veröffentlichung war am 14. März 2025, und die nächste ist am 30. November 2027.
+numbers-011-de-time	de	1	Das Gespräch beginnt um 10:45 Uhr und endet um 17:30 Uhr.
+numbers-012-de-version	de	1	Bitte aktualisiere das Paket auf Version 2.13.4 und Node auf 22.11.0.
+numbers-013-de-serial	de	1	Die Seriennummer ist 7 7 4 0 9 1 3 3 5 8 2 6 1. Schreib sie auf.
+numbers-014-de-spelled	de	1	Mein Name wird B A N N E R T geschrieben, und der Code ist X K 4 7 Q.
+numbers-015-es-phone	es	1	Mi número es 0 1 7 1 2 3 4 5 6 7 8 9. Llámame, por favor.
+numbers-016-es-amount	es	1	La factura es de 1.250.000 euros y el anticipo fue de 8.000 euros.
+numbers-017-es-date	es	1	El lanzamiento fue el 14 de marzo de 2025 y el próximo es el 30 de noviembre de 2027.
+numbers-018-es-time	es	1	La llamada empieza a las 10:45 y termina a las 17:30.
+numbers-019-es-version	es	1	Actualiza el paquete a la versión 2.13.4 y Node a la 22.11.0.
+numbers-020-es-serial	es	1	El número de serie es 7 7 4 0 9 1 3 3 5 8 2 6 1. Apúntalo.
+numbers-021-es-spelled	es	1	Mi nombre se escribe B A N N E R T y el código es X K 4 7 Q.
+numbers-022-fr-phone	fr	1	Mon numéro est le 0 1 7 1 2 3 4 5 6 7 8 9. Rappelle-moi, s'il te plaît.
+numbers-023-fr-amount	fr	1	La facture est de 1 250 000 euros, et l'acompte était de 8 000 euros.
+numbers-024-fr-date	fr	1	La sortie a eu lieu le 14 mars 2025, et la prochaine est le 30 novembre 2027.
+numbers-025-fr-time	fr	1	L'appel commence à 10h45 et finit à 17h30.
+numbers-026-fr-version	fr	1	Mets à jour le paquet vers la version 2.13.4 et Node vers la 22.11.0.
+numbers-027-fr-serial	fr	1	Le numéro de série est 7 7 4 0 9 1 3 3 5 8 2 6 1. Note-le.
+numbers-028-fr-spelled	fr	1	Mon nom s'écrit B A N N E R T, et le code est X K 4 7 Q.
+numbers-029-it-phone	it	1	Il mio numero è 0 1 7 1 2 3 4 5 6 7 8 9. Richiamami, per favore.
+numbers-030-it-amount	it	1	La fattura è di 1.250.000 euro e l'acconto era di 8.000 euro.
+numbers-031-it-date	it	1	Il rilascio è stato il 14 marzo 2025 e il prossimo è il 30 novembre 2027.
+numbers-032-it-time	it	1	La chiamata inizia alle 10:45 e finisce alle 17:30.
+numbers-033-it-version	it	1	Aggiorna il pacchetto alla versione 2.13.4 e Node alla 22.11.0.
+numbers-034-it-serial	it	1	Il numero di serie è 7 7 4 0 9 1 3 3 5 8 2 6 1. Scrivilo.
+numbers-035-it-spelled	it	1	Il mio nome si scrive B A N N E R T e il codice è X K 4 7 Q.
+numbers-036-pl-phone	pl	1	Mój numer to 0 1 7 1 2 3 4 5 6 7 8 9. Proszę, oddzwoń.
+numbers-037-pl-amount	pl	1	Faktura jest na 1 250 000 złotych, a zaliczka wynosiła 8 000 złotych.
+numbers-038-pl-date	pl	1	Wydanie było 14 marca 2025 roku, a następne będzie 30 listopada 2027 roku.
+numbers-039-pl-time	pl	1	Rozmowa zaczyna się o 10:45 i kończy o 17:30.
+numbers-040-pl-version	pl	1	Zaktualizuj pakiet do wersji 2.13.4, a Node do 22.11.0.
+numbers-041-pl-serial	pl	1	Numer seryjny to 7 7 4 0 9 1 3 3 5 8 2 6 1. Zapisz go.
+numbers-042-pl-spelled	pl	1	Moje nazwisko pisze się B A N N E R T, a kod to X K 4 7 Q.
+numbers-043-pt-phone	pt	1	Meu número é 0 1 7 1 2 3 4 5 6 7 8 9. Me ligue de volta, por favor.
+numbers-044-pt-amount	pt	1	A fatura é de 1.250.000 reais, e o adiantamento foi de 8.000 reais.
+numbers-045-pt-date	pt	1	O lançamento foi em 14 de março de 2025, e o próximo é em 30 de novembro de 2027.
+numbers-046-pt-time	pt	1	A ligação começa às 10:45 e termina às 17:30.
+numbers-047-pt-version	pt	1	Atualize o pacote para a versão 2.13.4 e o Node para a 22.11.0.
+numbers-048-pt-serial	pt	1	O número de série é 7 7 4 0 9 1 3 3 5 8 2 6 1. Anote.
+numbers-049-pt-spelled	pt	1	Meu nome se escreve B A N N E R T, e o código é X K 4 7 Q.
+numbers-050-ja-phone	ja	1	私の番号は 0 1 7 1 2 3 4 5 6 7 8 9 です。折り返し電話してください。
+numbers-051-ja-amount	ja	1	請求額は1,250,000円で、前払いは8,000円でした。
+numbers-052-ja-date	ja	1	リリースは2025年3月14日で、次は2027年11月30日です。
+numbers-053-ja-time	ja	1	電話は10時45分に始まり、17時30分に終わります。
+numbers-054-ja-version	ja	1	パッケージをバージョン2.13.4に、Nodeを22.11.0に更新してください。
+numbers-055-ja-serial	ja	1	シリアル番号は 7 7 4 0 9 1 3 3 5 8 2 6 1 です。書き留めてください。
+numbers-056-ja-spelled	ja	1	名前のつづりは B A N N E R T で、コードは X K 4 7 Q です。
+numbers-057-zh-phone	zh	1	我的号码是 0 1 7 1 2 3 4 5 6 7 8 9。请给我回电话。
+numbers-058-zh-amount	zh	1	发票金额是1250000元，定金是8000元。
+numbers-059-zh-date	zh	1	发布日期是2025年3月14日，下一次是2027年11月30日。
+numbers-060-zh-time	zh	1	电话十点四十五分开始，十七点三十分结束。
+numbers-061-zh-version	zh	1	请把软件包更新到2.13.4版本，把Node更新到22.11.0。
+numbers-062-zh-serial	zh	1	序列号是 7 7 4 0 9 1 3 3 5 8 2 6 1。请记下来。
+numbers-063-zh-spelled	zh	1	我的名字拼写是 B A N N E R T，代码是 X K 4 7 Q。
+sentence-en-1	en	1	Check the logs and the tests.
+sentence-en-2	en	1	The last version is far too long.
+sentence-en-3	en	1	The answer to your question is no.
+sentence-en-4	en	1	No, do not do that yet.
+sentence-en-5	en	1	The server handles 3,000 requests an hour.
+sentence-en-6	en	1	The budget is 80,000 dollars.
+sentence-en-7	en	1	Open the window and close the door.
+sentence-en-8	en	1	After that, open the window again.
+sentence-de-1	de	1	Prüfe die Protokolle und die Tests.
+sentence-de-2	de	1	Die letzte Version ist viel zu lang.
+sentence-de-3	de	1	Die Antwort auf deine Frage ist nein.
+sentence-de-4	de	1	Nein, mach das noch nicht.
+sentence-de-5	de	1	Der Server hat 3.000 Anfragen in der Stunde.
+sentence-de-6	de	1	Das Budget sind 80.000 Euro.
+sentence-de-7	de	1	Öffne das Fenster und schließ die Tür.
+sentence-de-8	de	1	Danach öffne das Fenster wieder.
+sentence-es-1	es	1	Revisa los registros y las pruebas.
+sentence-es-2	es	1	La última versión es demasiado larga.
+sentence-es-3	es	1	La respuesta a tu pregunta es no.
+sentence-es-4	es	1	No lo hagas todavía.
+sentence-es-5	es	1	El servidor atiende 3.000 peticiones por hora.
+sentence-es-6	es	1	El presupuesto es de 80.000 euros.
+sentence-es-7	es	1	Abre la ventana y cierra la puerta.
+sentence-es-8	es	1	Después abre la ventana otra vez.
+sentence-fr-1	fr	1	Vérifie les journaux et les tests.
+sentence-fr-2	fr	1	La dernière version est beaucoup trop longue.
+sentence-fr-3	fr	1	La réponse à ta question est non.
+sentence-fr-4	fr	1	Non, ne fais pas encore cela.
+sentence-fr-5	fr	1	Le serveur traite 3 000 requêtes par heure.
+sentence-fr-6	fr	1	Le budget est de 80 000 euros.
+sentence-fr-7	fr	1	Ouvre la fenêtre et ferme la porte.
+sentence-fr-8	fr	1	Après cela, ouvre encore la fenêtre.
+sentence-it-1	it	1	Controlla i registri e i test.
+sentence-it-2	it	1	La versione più recente è troppo lunga.
+sentence-it-3	it	1	La risposta alla tua domanda è no.
+sentence-it-4	it	1	No, non farlo ancora.
+sentence-it-5	it	1	Il server gestisce 3.000 richieste all'ora.
+sentence-it-6	it	1	Il budget è di 80.000 euro.
+sentence-it-7	it	1	Apri la finestra e chiudi la porta.
+sentence-it-8	it	1	Dopo, apri di nuovo la finestra.
+sentence-pl-1	pl	1	Sprawdź dzienniki i testy.
+sentence-pl-2	pl	1	Ostatnia wersja jest o wiele za długa.
+sentence-pl-3	pl	1	Odpowiedź na twoje pytanie brzmi nie.
+sentence-pl-4	pl	1	Nie rób tego jeszcze.
+sentence-pl-5	pl	1	Serwer obsługuje 3 000 zapytań na godzinę.
+sentence-pl-6	pl	1	Budżet wynosi 80 000 złotych.
+sentence-pl-7	pl	1	Otwórz okno i zamknij drzwi.
+sentence-pl-8	pl	1	Potem znowu otwórz okno.
+sentence-pt-1	pt	1	Verifique os registros e os testes.
+sentence-pt-2	pt	1	A última versão é longa demais.
+sentence-pt-3	pt	1	A resposta para a sua pergunta é não.
+sentence-pt-4	pt	1	Não faça isso ainda.
+sentence-pt-5	pt	1	O servidor atende 3.000 pedidos por hora.
+sentence-pt-6	pt	1	O orçamento é de 80.000 reais.
+sentence-pt-7	pt	1	Abra a janela e feche a porta.
+sentence-pt-8	pt	1	Depois abra a janela outra vez.
+sentence-ja-1	ja	1	ログとテストを確認してください。
+sentence-ja-2	ja	1	最後のバージョンは長すぎます。
+sentence-ja-3	ja	1	あなたの質問への答えは、いいえです。
+sentence-ja-4	ja	1	いいえ、まだしないでください。
+sentence-ja-5	ja	1	サーバーは一時間に三千件のリクエストを処理します。
+sentence-ja-6	ja	1	予算は八万円です。
+sentence-ja-7	ja	1	窓を開けて、ドアを閉めてください。
+sentence-ja-8	ja	1	それから窓をもう一度開けてください。
+sentence-zh-1	zh	1	请检查日志和测试。
+sentence-zh-2	zh	1	最后一个版本太长了。
+sentence-zh-3	zh	1	你的问题的答案是不行。
+sentence-zh-4	zh	1	不行，先不要这样做。
+sentence-zh-5	zh	1	服务器每小时处理三千个请求。
+sentence-zh-6	zh	1	预算是八万元。
+sentence-zh-7	zh	1	请打开窗户，关上门。
+sentence-zh-8	zh	1	然后再打开窗户。
+short-01-en	en	1	Stop.
+short-02-en	en	1	Undo.
+short-03-en	en	1	Yes.
+short-04-en	en	1	Cancel.
+short-05-en	en	1	Continue.
+short-06-en	en	1	Open settings.
+short-07-en	en	1	Next page.
+short-08-en	en	1	Run tests.
+short-09-en	en	1	Thank you.
+short-10-en	en	1	Try again.
+short-11-de	de	1	Stopp.
+short-12-de	de	1	Löschen.
+short-13-de	de	1	Ja.
+short-14-de	de	1	Abbrechen.
+short-15-de	de	1	Weiter.
+short-16-de	de	1	Einstellungen öffnen.
+short-17-de	de	1	Nächste Seite.
+short-18-de	de	1	Tests starten.
+short-19-de	de	1	Vielen Dank.
+short-20-de	de	1	Noch einmal.
+short-21-es	es	1	Para.
+short-22-es	es	1	Borrar.
+short-23-es	es	1	Sí.
+short-24-es	es	1	Cancelar.
+short-25-es	es	1	Continuar.
+short-26-es	es	1	Abrir ajustes.
+short-27-es	es	1	Página siguiente.
+short-28-es	es	1	Ejecutar pruebas.
+short-29-es	es	1	Muchas gracias.
+short-30-es	es	1	Otra vez.
+short-31-fr	fr	1	Stop.
+short-32-fr	fr	1	Supprimer.
+short-33-fr	fr	1	Oui.
+short-34-fr	fr	1	Annuler.
+short-35-fr	fr	1	Continuer.
+short-36-fr	fr	1	Ouvrir réglages.
+short-37-fr	fr	1	Page suivante.
+short-38-fr	fr	1	Lancer tests.
+short-39-fr	fr	1	Merci beaucoup.
+short-40-fr	fr	1	Encore une.
+short-41-it	it	1	Ferma.
+short-42-it	it	1	Elimina.
+short-43-it	it	1	Sì.
+short-44-it	it	1	Annulla.
+short-45-it	it	1	Continua.
+short-46-it	it	1	Apri impostazioni.
+short-47-it	it	1	Pagina successiva.
+short-48-it	it	1	Esegui test.
+short-49-it	it	1	Grazie mille.
+short-50-it	it	1	Ancora una.
+short-51-pl	pl	1	Stop.
+short-52-pl	pl	1	Usuń.
+short-53-pl	pl	1	Tak.
+short-54-pl	pl	1	Anuluj.
+short-55-pl	pl	1	Dalej.
+short-56-pl	pl	1	Otwórz ustawienia.
+short-57-pl	pl	1	Następna strona.
+short-58-pl	pl	1	Uruchom testy.
+short-59-pl	pl	1	Dziękuję bardzo.
+short-60-pl	pl	1	Jeszcze raz.
+short-61-pt	pt	1	Pare.
+short-62-pt	pt	1	Apagar.
+short-63-pt	pt	1	Sim.
+short-64-pt	pt	1	Cancelar.
+short-65-pt	pt	1	Continuar.
+short-66-pt	pt	1	Abrir configurações.
+short-67-pt	pt	1	Próxima página.
+short-68-pt	pt	1	Executar testes.
+short-69-pt	pt	1	Muito obrigado.
+short-70-pt	pt	1	Outra vez.
+short-71-ja	ja	1	停止。
+short-72-ja	ja	1	削除。
+short-73-ja	ja	1	はい。
+short-74-ja	ja	1	キャンセル。
+short-75-ja	ja	1	続けて。
+short-76-ja	ja	1	設定を開く。
+short-77-ja	ja	1	次のページ。
+short-78-ja	ja	1	テスト実行。
+short-79-ja	ja	1	ありがとう。
+short-80-ja	ja	1	もう一度。
+short-81-zh	zh	1	停止。
+short-82-zh	zh	1	删除。
+short-83-zh	zh	1	是的。
+short-84-zh	zh	1	取消。
+short-85-zh	zh	1	继续。
+short-86-zh	zh	1	打开设置。
+short-87-zh	zh	1	下一页。
+short-88-zh	zh	1	运行测试。
+short-89-zh	zh	1	谢谢你。
+short-90-zh	zh	1	再来一次。

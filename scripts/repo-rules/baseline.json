@@ -478,19 +478,9 @@
         "apps/web/src/features/settings/components/privacy/data-export.tsx": 2,
         "apps/web/src/features/settings/connectors/connectors-page.tsx": 1,
         "apps/web/src/features/settings/connectors/messenger/messenger-platform-card.tsx": 1,
-        "apps/web/src/features/skills/components/bundle-export-dialog.tsx": 2,
         "apps/web/src/features/skills/components/bundle-import-dialog.tsx": 1,
-        "apps/web/src/features/skills/components/computer-skills-dialog.tsx": 1,
-        "apps/web/src/features/skills/components/marketplace-skill-detail-dialog.tsx": 1,
-        "apps/web/src/features/skills/components/skill-builder-review.tsx": 1,
         "apps/web/src/features/sub-agents/components/worker-composer.tsx": 1,
-        "apps/web/src/features/tasks/components/task-detail-dialog.tsx": 1,
-        "apps/web/src/features/tasks/components/task-form-dialog.tsx": 4,
-        "apps/web/src/features/tasks/components/task-scope-fields.tsx": 1,
-        "apps/web/src/features/tasks/components/tasks-page.tsx": 1,
-        "apps/web/src/features/vault/components/site-logins.tsx": 2,
-        "apps/web/src/features/workflow/components/canvas/execution-history-panel.tsx": 2,
-        "apps/web/src/features/workflow/components/run/run-step.tsx": 1
+        "apps/web/src/features/tasks/components/task-form-dialog.tsx": 4
     },
     "long-agents-md-item": {
         "apps/desktop/AGENTS.md": 4,
