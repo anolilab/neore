@@ -107,8 +107,7 @@ describe(parseAzureOpenAIEndpoint, () => {
     });
 
     it.each([
-        // Plain http is exactly what this case refuses.
-        // eslint-disable-next-line sonarjs/no-clear-text-protocols, unicorn/prefer-https
+        // eslint-disable-next-line sonarjs/no-clear-text-protocols, unicorn/prefer-https -- Plain http is exactly what this case refuses
         "http://my-res.openai.azure.com",
         "https://evil.example.com",
         "https://openai.azure.com.evil.example.com",

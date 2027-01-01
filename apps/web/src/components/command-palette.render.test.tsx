@@ -52,12 +52,29 @@ const harness = vi.hoisted(() => {
         linkedArgs: [] as unknown[],
         /** The signed-in account; a test may switch it. */
         userId: "user-1",
+        /** The chats under "Needs you"; a test may replace them. */
+        waiting: [] as string[],
     };
 });
 
 // An admin impersonating the owner hides the chat's archive and delete; these tests act as the owner themselves.
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => false };
+});
+
+// The list's grouping has tests of its own: here only its answer matters.
+vi.mock("@/features/chat/thread-list/components/waiting-chats-read", async () => {
+    const { useEffect } = await import("react");
+
+    const WaitingChatsRead = ({ onRead }: { onRead: (ids: string[]) => void }) => {
+        useEffect(() => {
+            onRead(harness.waiting);
+        }, [onRead]);
+
+        return null;
+    };
+
+    return { default: WaitingChatsRead };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -99,9 +116,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                         };
                     }
 
-                    if (query.startsWith("delta")) {
-                        // A prompt that quotes lines of a file, found by a word inside the quoted lines.
-                        const quoted = "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const delta = 1;\n> const rows = 2;\n\nwhy two rows?";
+                    if (query.startsWith("delta") || query.startsWith("epsilon")) {
+                        // A prompt that holds lines of a file, or of a diff, found by a word inside those lines.
+                        const quoted = query.startsWith("delta")
+                            ? "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const delta = 1;\n> const rows = 2;\n\nwhy two rows?"
+                            : "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+const epsilon = 1;\n```\n\nwhy one?";
 
                         return {
                             continueCursor: "",
@@ -400,6 +419,13 @@ describe("command palette message search", () => {
         const quoted = await screen.findByRole("option", { name: (name) => name.includes("const delta = 1;") }, { timeout: 3000 });
 
         expect(quoted.className).toContain("ph-no-capture");
+
+        await user.clear(input);
+        await user.type(input, "epsilon");
+
+        const asked = await screen.findByRole("option", { name: (name) => name.includes("const epsilon = 1;") }, { timeout: 3000 });
+
+        expect(asked.className).toContain("ph-no-capture");
     });
 
     it("opens the hit's thread at the message", async () => {
@@ -1261,5 +1287,32 @@ describe("command palette pull request references", () => {
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
         expect(lookups()).toHaveLength(0);
+    });
+});
+
+const NEXT_WAITING = /Go to the next chat that needs you/;
+
+describe("command palette: the next chat that needs you", () => {
+    beforeEach(() => {
+        Element.prototype.getAnimations = () => [];
+        stubResizeObserver();
+        harness.waiting = [];
+        useCommandDialogStore.getState().close();
+    });
+
+    it("lists the entry only while a chat waits", async () => {
+        harness.waiting = ["0193c1b2-7d1e-7a3c-9f00-000000000001"];
+        renderPalette();
+        await openPalette();
+
+        expect(await screen.findByRole("option", { name: NEXT_WAITING })).toBeTruthy();
+    });
+
+    it("leaves the entry out when none waits", async () => {
+        renderPalette();
+        await openPalette();
+
+        expect(await screen.findByRole("option", { name: "Go to chat" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: NEXT_WAITING })).toBeNull();
     });
 });

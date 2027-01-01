@@ -5837,6 +5837,27 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         expect(rows[1]?.className).not.toContain("ph-no-capture");
     });
 
+    it("keeps a queued question about lines of a diff out of analytics capture, and in the tab's storage for a reload", async () => {
+        const user = userEvent.setup();
+
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        act(() => prefillComposer("thread-1", "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+const diffTotal = 1;\n```", "src/a.ts:1"));
+
+        const chip = await within(await screen.findByRole("list", { name: "Added to your message" })).findByRole("listitem");
+
+        expect(chip.className).toContain("ph-no-capture");
+        await user.type(box, "why one?");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
+
+        const row = await within(await screen.findByRole("region", { name: "Queued messages" })).findByRole("listitem");
+
+        expect(row.className).toContain("ph-no-capture");
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-1")).toContain("diffTotal");
+    });
+
     it("keeps a selection taken from a prompt that quoted a file known as such once queued: its row is masked and nothing is stored", async () => {
         const user = userEvent.setup();
 

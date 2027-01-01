@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `/chat/media` checks the saved prompt and the request's negative prompt with the gateway's prompt check before it resolves the
  * references (which take claims) and before it charges the day's units: a flagged prompt is the text path's 400 `BANNED_CONTENT`, a check

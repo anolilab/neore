@@ -139,7 +139,6 @@ const pullRequestEntry = (input: GuidePromptInput, bodyMax: number): string =>
 
 const instructionsOf = (instructions: string): string => (instructions.trim() === "" ? "(none)" : `${quote(instructions.trim())} (the reviewer's own words)`);
 
-/** The prompt the gateway-routed model gets: the diff itself, within a budget. Files past it keep their line in the list. */
 /**
  * The first part of a patch that fits the budget, with its hidden characters written out. The patch is escaped one character
  * at a time and stops when the next character would not fit, so a large diff costs no more than the budget.
@@ -170,6 +169,7 @@ const boundedPatch = (patch: string, budget: number): string => {
     return shown;
 };
 
+/** The prompt the gateway-routed model gets: the diff itself, within a budget. Files past it keep their line in the list. */
 export const buildCloudGuidePrompt = (given: GuidePromptInput): { prompt: string; system: string } => {
     const input = cleanedInput(given);
     let budget = PATCH_BUDGET_CHARS;

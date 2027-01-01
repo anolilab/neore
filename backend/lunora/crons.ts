@@ -169,6 +169,7 @@ export const deleteExpiredTemporaryChats = internalMutation
                 await leaseTemporaryThreadMarkers(context.db, threadId, context.now + TEMPORARY_THREAD_LEASE_MS);
 
                 // Delete the thread and all its associated data (messages, streams).
+                // repo-rule-disable-next-line run-inside-transaction -- a failed delete keeps what it wrote (no savepoint); the lease above stays, so the thread is picked again when it lapses and the delete goes on from where it stopped
                 await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, {
                     threadId,
                 });
@@ -366,7 +367,7 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
     },
     // 0 0 * * *
     {
-        // eslint-disable-next-line no-secrets/no-secrets
+        // eslint-disable-next-line no-secrets/no-secrets -- a function name, not a secret: the rule scores it on entropy
         name: "handleGdprRequestTimeouts",
         ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts,
         schedule: { hourUTC: 0, kind: "daily", minuteUTC: 0 },

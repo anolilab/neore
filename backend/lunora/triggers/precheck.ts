@@ -121,8 +121,7 @@ export interface PrecheckPorts extends JudgePorts {
     claim: (args: { expectedRev: number | undefined; startedAt: number; token: string }) => Promise<boolean>;
     /** Counts, per source, the slots in a row it was unreadable for a reason the owner can fix, and clears a count that is over. Best effort. */
     reportReadability: (args: { at: number; readable: string[]; unreadable: string[] }) => Promise<void>;
-    /** Gives the cursors back, remembering what the model found nothing to do for. */
-    /** Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
+    /** Gives the cursors back, remembering what the model found nothing to do for. Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
     settleSkip: (args: {
         /** Cursors of threads that held no reply, moved past those rows in the same write as the verdict: a skip must not leave a scan stuck behind them. */
         advance: PrecheckCursor[];
@@ -364,6 +363,7 @@ export const standingPrecheckReason = (trigger: Pick<Doc<"triggers">, "precheck"
 
 /** Takes the cursors for one run; see the file header. */
 export const claimPrecheck = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one run (a random id minted per run); it names that claim and opens nothing else
     .input({ expectedRev: v.optional(v.number()), startedAt: v.number(), token: v.string(), triggerId: v.id("triggers") })
     .output(v.boolean())
     .mutation(async ({ args: { expectedRev, startedAt, token, triggerId }, ctx }) => {
@@ -400,6 +400,7 @@ export const settlePrecheck = internalMutation
         judged: v.optional(v.array(v.object({ key: v.string(), signature: v.string() }))),
         keys: v.array(v.string()),
         startedAt: v.number(),
+        // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one run (a random id minted per run); it names that claim and opens nothing else
         token: v.string(),
         triggerId: v.id("triggers"),
     })

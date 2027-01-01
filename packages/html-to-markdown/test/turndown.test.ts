@@ -192,8 +192,7 @@ describe("CDATA sections in DOM input", () => {
 
         second.textContent = "b";
         appendCdataSection(paragraph, "x");
-        // Domino has no ParentNode.append().
-        // eslint-disable-next-line unicorn/prefer-dom-node-append
+        // eslint-disable-next-line unicorn/prefer-dom-node-append -- Domino has no ParentNode.append()
         paragraph.appendChild(second);
 
         expect(new TurndownService().turndown(paragraph)).toBe("*a*x*b*");

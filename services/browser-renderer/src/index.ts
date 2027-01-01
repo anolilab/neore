@@ -278,7 +278,6 @@ const validateUrl = (url: string): string | null => {
 
 // ─── Browser Action Handler ─────────────────────────────────────────────────────
 
-/** Default timeout for page operations (ms) */
 /** The per-action payload merged into the response next to `sessionId`. */
 interface ActionResult {
     /** The element is on a checkout: a form with card or bank fields, or a page whose address says so (`visibleOnly` reads only). */
@@ -311,6 +310,7 @@ interface ActionResult {
     viewport?: { height: number; width: number };
 }
 
+/** Default timeout for page operations (ms) */
 const PAGE_TIMEOUT = 30_000;
 /** Max time to wait for navigation (ms) */
 const NAV_TIMEOUT = 60_000;

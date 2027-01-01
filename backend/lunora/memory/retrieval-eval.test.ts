@@ -502,7 +502,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         const { overall: all, ...categories } = BASELINE;
         const pct = (x: number | undefined) => (x === undefined ? "-" : x.toFixed(3));
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table(
             Object.fromEntries(
                 Object.entries(results).map(([name, s]) => [
@@ -590,7 +590,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
             ReturnType<typeof summary>
         >;
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table(
             Object.fromEntries(
                 ["overall", ...SLICES].map((c) => [
@@ -646,7 +646,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         >;
         const arrow = (a: number | undefined, b: number | undefined) => `${a?.toFixed(3) ?? "-"} → ${b?.toFixed(3) ?? "-"}`;
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table(
             Object.fromEntries(
                 ["overall", ...SLICES].map((c) => [
@@ -741,7 +741,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         const twins = leaks((id) => id !== "p7");
         const crowded = leaks((id) => id === "p7");
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table({
             "p1 to p6": { questions: fixture.queries.filter((q) => q.persona !== "p7").length, "questions that inject a project row": twins.length },
             p7: { questions: 10, "questions that inject a project row": crowded.length },
@@ -789,7 +789,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
             };
         }
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table(table);
 
         // Unfiltered (a shard whose walk is not done) the crowding is real and only the vector leg's: every question's fetch
@@ -820,7 +820,7 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
 
         const arrow = (a: number | undefined, b: number | undefined) => `${a?.toFixed(3) ?? "-"} → ${b?.toFixed(3) ?? "-"}`;
 
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the eval's report is its output: the person running it reads the console
         console.table({
             "dilution, filtered": {
                 "abstain rate": arrow(without.abstainRate, results.dilution!.abstainRate),

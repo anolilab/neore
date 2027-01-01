@@ -51,6 +51,31 @@ const parentModelOf = (context: ToolContext): string | undefined => {
     return typeof languageModel?.modelId === "string" ? languageModel.modelId : undefined;
 };
 
+/** The task and the name are also those of a worker that a coding agent on the person's computer starts (`acp/own-tools.ts`). */
+export const delegateToSubAgentInputSchema = z
+    .object({
+        host: z
+            .object({
+                agentKey: z.string().min(1).max(128).meta({ description: "The agent the computer offered" }),
+                deviceId: z.string().min(1).max(128).meta({ description: "The computer's id" }),
+                folderId: z.string().min(1).max(128).meta({ description: "The folder the computer offered for that agent" }),
+            })
+            .strict()
+            .optional()
+            .meta({ description: "Run the worker on a coding agent on one of the user's computers (persistent only; asks the user)" }),
+        name: z.string().min(1).max(WORKER_NAME_MAX).optional().meta({ description: "A short name for the worker (persistent only)" }),
+        persistent: z.boolean().optional().meta({ description: "Start a worker the user can open and message, which keeps its context between messages" }),
+        role: z.enum(SUB_AGENT_ROLE_NAMES).optional().meta({ description: "The kind of work, from SUB-AGENT ROLES; runs on the user's model for it" }),
+        skill: z.string().min(1).max(SUB_AGENT_SKILL_SLUG_MAX).optional().meta({ description: "Slug of an enabled skill for the sub-agent to use" }),
+        task: z.string().min(1).max(SUB_AGENT_TASK_MAX).meta({ description: "The task, with all the context the sub-agent needs" }),
+        tools: z
+            .array(z.string().min(1).max(128))
+            .max(SUB_AGENT_MAX_TOOLS)
+            .optional()
+            .meta({ description: "Restrict the sub-agent to these tool names; omit for its normal tool set" }),
+    })
+    .strict();
+
 const delegateToSubAgentTool = createTool<DelegateToSubAgentInput, DelegateToSubAgentOutput, ToolContext>({
     description: `Delegate a self-contained piece of work to a sub-agent that runs on its own, in its own thread, while you continue.
 Use it for work that splits cleanly off the conversation — researching one side question, drafting a section, comparing options — especially several independent pieces at once (up to ${String(SUB_AGENT_MAX_CONCURRENT)} at a time). Do not use it for a quick answer you can give yourself. If you have checkLimits, call it before you start several: it says how many may still start.
@@ -115,29 +140,7 @@ This tool returns as soon as the sub-agent has started. By default do not wait: 
             ...(created.workerId && { workerId: created.workerId }),
         };
     },
-    inputSchema: z
-        .object({
-            host: z
-                .object({
-                    agentKey: z.string().min(1).max(128).meta({ description: "The agent the computer offered" }),
-                    deviceId: z.string().min(1).max(128).meta({ description: "The computer's id" }),
-                    folderId: z.string().min(1).max(128).meta({ description: "The folder the computer offered for that agent" }),
-                })
-                .strict()
-                .optional()
-                .meta({ description: "Run the worker on a coding agent on one of the user's computers (persistent only; asks the user)" }),
-            name: z.string().min(1).max(WORKER_NAME_MAX).optional().meta({ description: "A short name for the worker (persistent only)" }),
-            persistent: z.boolean().optional().meta({ description: "Start a worker the user can open and message, which keeps its context between messages" }),
-            role: z.enum(SUB_AGENT_ROLE_NAMES).optional().meta({ description: "The kind of work, from SUB-AGENT ROLES; runs on the user's model for it" }),
-            skill: z.string().min(1).max(SUB_AGENT_SKILL_SLUG_MAX).optional().meta({ description: "Slug of an enabled skill for the sub-agent to use" }),
-            task: z.string().min(1).max(SUB_AGENT_TASK_MAX).meta({ description: "The task, with all the context the sub-agent needs" }),
-            tools: z
-                .array(z.string().min(1).max(128))
-                .max(SUB_AGENT_MAX_TOOLS)
-                .optional()
-                .meta({ description: "Restrict the sub-agent to these tool names; omit for its normal tool set" }),
-        })
-        .strict(),
+    inputSchema: delegateToSubAgentInputSchema,
     // Starting a worker on a computer needs a click whatever the tool's mode, a timed allow included, and so does work that
     // would run on another model than this reply (`sub-agents/delegation-model.ts`). A headless run has nobody to click: it is
     // not asked, and the mutation refuses a computer instead.

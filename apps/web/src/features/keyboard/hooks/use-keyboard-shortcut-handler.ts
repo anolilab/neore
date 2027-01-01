@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
+import { NEXT_WAITING_CHAT_EVENT } from "@/features/chat/thread-list/lib/next-waiting-chat";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 
@@ -162,6 +163,15 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
                 case "toggleThreadRead": {
                     // The open chat listens: `thread-minimap.tsx` for the turns, `thread-shortcuts-listener.tsx` for the read mark.
                     globalThis.dispatchEvent(new CustomEvent(action));
+                    break;
+                }
+                case "nextWaitingChat": {
+                    // A held key repeats its keydown: one press opens one chat.
+                    if (!event.repeat) {
+                        // `chat/thread-list/components/next-waiting-chat.tsx` reads the list and opens the chat.
+                        globalThis.dispatchEvent(new CustomEvent(NEXT_WAITING_CHAT_EVENT));
+                    }
+
                     break;
                 }
                 case "openModelPicker": {

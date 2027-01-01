@@ -418,6 +418,9 @@ export const cleanupDeleteUserRecord = internalMutation
         return { held: true };
     });
 
+/** The run id a cleared marker carries for the instant between its conditional take and its delete: no run has it. */
+const CLEARED_RUN = "cleared-by-admin";
+
 /**
  * Clears the cleanup run's erasing marker of one named account, and nothing else: another kind of marker, the account deletion's erasing
  * marker, or another account's, stays. For a cleanup run that crashed and left the account refused to every later run
@@ -425,9 +428,6 @@ export const cleanupDeleteUserRecord = internalMutation
  * run is still working, and clearing its marker would let it and another run act on the account together. A marker with `deletionBegunAt`
  * set is left too, however old: it records that the guest's data is partly erased, and without it a later merge would copy what is left.
  */
-/** The run id a cleared marker carries for the instant between its conditional take and its delete: no run has it. */
-const CLEARED_RUN = "cleared-by-admin";
-
 export const clearCleanupMarker = adminMutation
     .use(rateLimit("admin/write"))
     .input({ userId: v.string().max(MAX_LENGTH.id) })

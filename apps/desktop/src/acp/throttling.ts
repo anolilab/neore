@@ -36,11 +36,8 @@ const percentile = (sorted: number[], p: number): number | undefined => {
  * something to judge on both counts: an hour with no commands measured nothing about the relay.
  */
 export const summarize = (claims: ClaimSample[], heartbeats: number[]): ThrottlingSummary => {
-    // `sort` on a fresh copy: the desktop's tsconfig `lib` predates `toSorted`.
-    // eslint-disable-next-line unicorn/no-array-sort
-    const latencies = claims.map((claim) => claim.claimedAt - claim.createdAt).sort((a, b) => a - b);
-    // eslint-disable-next-line unicorn/no-array-sort
-    const beats = [...new Set(heartbeats)].sort((a, b) => a - b);
+    const latencies = claims.map((claim) => claim.claimedAt - claim.createdAt).toSorted((a, b) => a - b);
+    const beats = [...new Set(heartbeats)].toSorted((a, b) => a - b);
     const gaps = beats.slice(1).map((beat, index) => beat - (beats[index] as number));
     const claimP95Ms = percentile(latencies, 0.95);
     const maxHeartbeatGapMs = gaps.length === 0 ? undefined : Math.max(...gaps);

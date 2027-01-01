@@ -20,7 +20,7 @@ interface Rig {
     held: { threadId: string; turnId: string; user: string }[];
     /** Whether the backend was told of each end that the agent never got the message. */
     neverSent: (boolean | undefined)[];
-    sent: { context?: string; keepStanding?: boolean; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
+    sent: { context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -59,12 +59,12 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, { context, keepStanding, origin, turnId }) => {
+        send: (sessionId, text, { context, holdToAsking, keepStanding, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, ...keepStanding !== undefined && { keepStanding }, ...origin !== undefined && { origin }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...holdToAsking !== undefined && { holdToAsking }, ...keepStanding !== undefined && { keepStanding }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -108,12 +108,12 @@ describe("Continue", () => {
         const subject = rig();
 
         subject.setStatus("s1", "idle");
-        subject.early.submit({ ...message("u1"), keepStanding: true }, call("c1"));
+        subject.early.submit({ ...message("u1"), holdToAsking: true, keepStanding: true }, call("c1"));
         subject.setStatus("s1", "starting");
-        subject.early.submit({ ...message("u2"), keepStanding: true }, call("c2"));
+        subject.early.submit({ ...message("u2"), holdToAsking: true, keepStanding: true }, call("c2"));
         subject.early.opened("s1");
 
-        expect(subject.sent).toEqual([{ ...message("u1"), keepStanding: true }, { ...message("u2"), keepStanding: true }]);
+        expect(subject.sent).toEqual([{ ...message("u1"), holdToAsking: true, keepStanding: true }, { ...message("u2"), holdToAsking: true, keepStanding: true }]);
     });
 });
 

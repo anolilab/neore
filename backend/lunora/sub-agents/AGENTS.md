@@ -31,7 +31,7 @@
   holding the session (`holdsSession`) does not, the run polls every 30 s until it ends. A worker run's stop sends
   `acp_cancel` with `keepQueue` (signed; the core copies it into the command) so the worker's other queued messages
   survive; every other Stop leaves it out and the desktop drops what it queued.
-  `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically.
+  `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically. **A lead on a computer** (`computerLeadProblem`; `acp/own-tools.ts#start_worker`) is a chat of a coding agent: a tool call there starts only so many workers a turn, only in the turn it was admitted in (`fromComputer`), none from a worker's chat; a cloud worker of it gets `PUBLIC_LOOKUP_TOOLS` alone and no profile (`leadOnComputer`, copied to every run). A result waits for the end of a computer turn, which releases it.
 - **A child asks at least as much as the chat that started it** (`chat/tool-permissions.ts#modeOfThread`, `chat/lib/lead-mode.ts`): its thread is
   `supervised` while its lead, or one above it, is, read live over the `subagent` links and never copied. That one read covers a run
   (`leadThreadId`), a resume, the owner typing in the child's chat, an MCP app there, and the setter, which refuses a wider mode

@@ -257,10 +257,10 @@ describe("coding agents on a server", () => {
         const { acp, early } = servers.get(SERVER);
         const sessionId = await acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
         const ends = () => posts.flatMap(({ post }) => post.events).filter((event) => event.kind === "turn_end");
-        const send = async (turnId: string, asWritten: boolean, keepStanding = false): Promise<void> => {
+        const send = async (turnId: string, asWritten: boolean, keepStanding = false, holdToAsking = false): Promise<void> => {
             const before = ends().length;
 
-            early.submit({ asWritten, keepStanding, sessionId, text: "hello", turnId }, { callId: turnId, expiresAt: Date.now() + 60_000, origin: undefined, threadId: "thread-1" });
+            early.submit({ asWritten, holdToAsking, keepStanding, sessionId, text: "hello", turnId }, { callId: turnId, expiresAt: Date.now() + 60_000, origin: undefined, threadId: "thread-1" });
             await expect.poll(() => ends().length, { timeout: 8000 }).toBe(before + 1);
         };
 
@@ -285,6 +285,10 @@ describe("coding agents on a server", () => {
         projectFiles = [];
         await send("turn-3", false);
         expect(scratch.methods().filter((method) => method === "session/resume")).toHaveLength(2);
+
+        // The chat can have begun elsewhere with what nobody typed: this agent says no mode, so nobody knows that it asks.
+        await send("turn-held", true, false, true);
+        expect(ends().at(-1)).toMatchObject({ error: expect.stringContaining("does not go on with work"), reason: "failed" });
     });
 
     it("runs the turn through the server's host and posts it to the ingest signed as that server", async () => {
