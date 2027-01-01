@@ -172,7 +172,7 @@ export const withGaps = (
 
     return [
         ...rows.flatMap((row) => {
-            const gap = row.kind === "hunk" ? above.get(row.at) : undefined;
+            const gap = row.kind === "hunk" || row.kind === "folded" ? above.get(row.at) : undefined;
 
             return gap === undefined ? [row] : [...rowsOf(gap), row];
         }),

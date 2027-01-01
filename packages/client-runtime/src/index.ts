@@ -33,6 +33,7 @@ export * from "./pull-request-diff";
 export * from "./pull-request-review";
 export * from "./pull-request-writes";
 export * from "./query-client";
+export * from "./quiet-diff";
 export * from "./recent-searches";
 export * from "./restore-own-text";
 export * from "./retire-reason";

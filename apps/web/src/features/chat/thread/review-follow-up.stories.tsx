@@ -17,6 +17,7 @@ import {
     LARGE_CHANGE,
     LONG_LINES,
     LONG_REVIEW,
+    MOVED_IN,
     NO_DIFF_KEPT,
     RESUMES_AT_CURSOR,
     REVIEW,
@@ -369,6 +370,28 @@ export const DialogChangedWords: Story = {
             await userEvent.click(toggle);
             await check();
         }
+    },
+};
+
+/** Lines that were only moved in are drawn unchanged, a hunk with nothing else is one line of the list, and Enter shows it. */
+export const DialogWhitespaceHidden: Story = {
+    beforeEach: () => () => {
+        useDiffViewStore.setState({ hideWhitespace: false });
+    },
+    parameters: { chat: { replies: [MOVED_IN] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("button", { name: "Hide whitespace changes" }));
+        await expect(await dialog.findByText("2 whitespace changes are hidden.")).toBeVisible();
+        await expect(dialog.getByRole("option", { name: /^Line 23, unchanged: const amount/u })).toBeVisible();
+
+        const folded = dialog.getByRole("option", { name: /^Only whitespace has changed in lines \d+ to \d+\./u });
+
+        folded.focus();
+        await userEvent.keyboard("{Enter}");
+        await expect(dialog.getByRole("option", { name: /, unchanged: const rounded/u })).toHaveFocus();
+        await expect(await dialog.findByText("1 whitespace change is hidden.")).toBeVisible();
     },
 };
 

@@ -1701,6 +1701,10 @@ msgstr "前のプロンプトから {gap} 後"
 msgid "{handoff} credits"
 msgstr "{handoff} クレジット"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+msgstr "{hidden, plural, other {空白の変更 # 件を非表示にしています。}}"
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
 msgstr "{hidden, plural, other {さらに # 行を表示}}"
@@ -2641,6 +2645,10 @@ msgstr "{success, plural, one {# 件の{requestNoun}をリンクしました。}
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（{attempts} 回試行して断念しました）"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "{text} Press Enter to show them."
+msgstr "{text} Enter キーで表示します。"
 
 #: src/features/settings/components/chat/usage-tokens.tsx
 msgid "{thinking} thinking"
@@ -22247,6 +22255,12 @@ msgstr "翻訳を非表示"
 msgid "Hide viewed files"
 msgstr "表示済みのファイルを隠す"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Hide whitespace changes"
+msgstr "空白の変更を非表示"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "UI から名前とメールアドレスを非表示にします。"
@@ -32322,6 +32336,14 @@ msgstr "含む場合のみ（任意）"
 msgid "Only when:"
 msgstr "条件:"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in lines {from} to {to}."
+msgstr "{from} 行目から {to} 行目は空白だけが変更されています。"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in this file."
+msgstr "このファイルは空白だけが変更されています。"
+
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
 msgstr "今後、このスキルを見つけて使えるのはあなただけになります。ほかの人がすでに作ったコピーはそのまま残ります。"
@@ -41372,6 +41394,10 @@ msgstr "最大 {rowLimit} 行を表示 ({byteCount} バイト)"
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Show what it will send"
 msgstr "送信内容を表示"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Show whitespace changes"
+msgstr "空白の変更を表示"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx

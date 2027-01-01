@@ -1701,6 +1701,10 @@ msgstr "{gap} après le prompt précédent"
 msgid "{handoff} credits"
 msgstr "{handoff} crédits"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+msgstr "{hidden, plural, one {# modification d’espaces est masquée.} other {# modifications d’espaces sont masquées.}}"
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
 msgstr "{hidden, plural, one {Afficher # ligne de plus} other {Afficher # lignes de plus}}"
@@ -2641,6 +2645,10 @@ msgstr "{success, plural, one {# {requestNoun} liée.} other {# {requestNouns} l
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (abandon après {attempts} tentatives)"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "{text} Press Enter to show them."
+msgstr "{text} Appuyez sur Entrée pour les afficher."
 
 #: src/features/settings/components/chat/usage-tokens.tsx
 msgid "{thinking} thinking"
@@ -22247,6 +22255,12 @@ msgstr "Masquer la traduction"
 msgid "Hide viewed files"
 msgstr "Masquer les fichiers vus"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Hide whitespace changes"
+msgstr "Masquer les modifications d’espaces"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "Masque votre nom et votre e-mail dans l’interface."
@@ -32322,6 +32336,14 @@ msgstr "Uniquement si elle contient (facultatif)"
 msgid "Only when:"
 msgstr "Uniquement si :"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in lines {from} to {to}."
+msgstr "Seuls des espaces ont changé aux lignes {from} à {to}."
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in this file."
+msgstr "Seuls des espaces ont changé dans ce fichier."
+
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
 msgstr "Désormais, vous seul pourrez trouver et utiliser cette compétence. Les copies déjà faites par d'autres restent les leurs."
@@ -41372,6 +41394,10 @@ msgstr "Afficher jusqu’à {rowLimit} lignes ({byteCount} octets)"
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Show what it will send"
 msgstr "Afficher ce qui sera envoyé"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Show whitespace changes"
+msgstr "Afficher les modifications d’espaces"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx

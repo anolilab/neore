@@ -27,6 +27,12 @@ interface DiffBlocksProps {
      * by the diff's own lines alone, so rows that come in move none to another block.
      */
     rowKinds?: ReadonlyArray<RowKind>;
+
+    /**
+     * Where each row stands in the whole diff, where some of its lines are not drawn: blocks are cut by this, so a line that is shown or
+     * hidden moves none to another block.
+     */
+    rowPlaces?: ReadonlyArray<number>;
     /** How many lines the whole diff has, where these are one file of it: many small files are a large diff too. */
     total?: number;
 }
@@ -34,11 +40,17 @@ interface DiffBlocksProps {
 interface Row {
     kind: RowKind;
     node: ReactNode;
+    place: number | undefined;
+}
+
+interface Block {
+    name: number;
+    rows: Row[];
 }
 
 /** The rows by hundreds of the diff's own lines. What is put in between belongs with the line after it, and at the end with the last one. */
-const cutBlocks = (rows: ReadonlyArray<Row>): Row[][] => {
-    const blocks: Row[][] = [[]];
+const cutBlocks = (rows: ReadonlyArray<Row>): Block[] => {
+    const blocks: Block[] = [{ name: 0, rows: [] }];
     let own = 0;
     let between: Row[] = [];
 
@@ -46,20 +58,23 @@ const cutBlocks = (rows: ReadonlyArray<Row>): Row[][] => {
         between.push(row);
 
         if (row.kind === "patch") {
-            if (own === BLOCK_LINES) {
-                blocks.push([]);
-                own = 0;
-            }
+            const name = Math.floor((row.place ?? own) / BLOCK_LINES);
 
             own += 1;
-            blocks.at(-1)?.push(...between);
+
+            // Never back to an earlier one: the rows stand in their order.
+            if (name > (blocks.at(-1)?.name ?? 0)) {
+                blocks.push({ name, rows: [] });
+            }
+
+            blocks.at(-1)?.rows.push(...between);
             between = [];
         }
     }
 
-    blocks.at(-1)?.push(...between);
+    blocks.at(-1)?.rows.push(...between);
 
-    return blocks;
+    return blocks.filter((block) => block.rows.length > 0);
 };
 
 /** Runs of put-in lines longer than a block, by hundreds; every other row as it stands. */
@@ -96,7 +111,7 @@ const cutRuns = (rows: ReadonlyArray<Row>): (Row | Row[])[] => {
  * The rows of a diff. Those of a large one stand in blocks that the browser styles, lays out and paints only near the viewport (`.diff-block`
  * in `global.css`). Every row is in the page all the time, so find in page, selection, focus and screen readers have the whole diff.
  */
-const DiffBlocks = ({ as: Block = "div", children, className, gutter, lines, rowKinds, total = children.length }: DiffBlocksProps) => {
+const DiffBlocks = ({ as: Block = "div", children, className, gutter, lines, rowKinds, rowPlaces, total = children.length }: DiffBlocksProps) => {
     const isLarge = total > BLOCKS_FROM;
 
     if (!isLarge && rowKinds === undefined) {
@@ -125,10 +140,10 @@ const DiffBlocks = ({ as: Block = "div", children, className, gutter, lines, row
                 : part.node,
         );
     const rows = children.map((node, index): Row => {
-        return { kind: rowKinds?.[index] ?? "patch", node };
+        return { kind: rowKinds?.[index] ?? "patch", node, place: rowPlaces?.[index] };
     });
 
-    return isLarge ? cutBlocks(rows).map((own, index) => block(String(index), own.length, draw(own))) : draw(rows);
+    return isLarge ? cutBlocks(rows).map(({ name, rows: own }) => block(String(name), own.length, draw(own))) : draw(rows);
 };
 
 export default DiffBlocks;
