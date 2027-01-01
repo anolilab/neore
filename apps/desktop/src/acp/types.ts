@@ -37,7 +37,6 @@ export interface SpawnPlan {
     secretsLine?: string;
 }
 
-/** `acpView` from the core: names only, never a variable's value. */
 /** An approval the user gave in this window: one agent in one folder. */
 export interface AcpConsent {
     agentKey: string;
@@ -146,6 +145,7 @@ export interface FolderFeatures {
 /** The coding agents the desktop has rules of its own for, as the core knows them by their command line (`acp.rs#program_of`). */
 export type AgentProgram = "claude" | "codex" | "opencode" | "pi";
 
+/** `acpView` from the core: names only, never a variable's value. */
 export interface AcpView {
     agents: {
         args: string[];

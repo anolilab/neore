@@ -3375,6 +3375,10 @@ msgstr "Um agente de programação não pode verificar páginas ou conversas pri
 msgid "A coding agent needs a repository to work on"
 msgstr "Um agente de código precisa de um repositório para trabalhar"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "Um agente de programação no teu computador também pode propor um, se o deixares usar as ferramentas do Neore: só enquanto trabalha numa mensagem que tu escreveste, e o que ele configura não tem acesso às tuas contas."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "Um agente de programação no seu computador também os recebe, se você permitir que o Neore os compartilhe lá."
@@ -7072,6 +7076,10 @@ msgstr "Pedir a todos um segundo fator"
 msgid "ask first"
 msgstr "perguntar primeiro"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Pedir alterações"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "Pergunte a partir de um script"
@@ -8850,6 +8858,7 @@ msgstr "Canadá"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -15451,6 +15460,7 @@ msgid "Deselect image"
 msgstr "Desmarcar imagem"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21583,6 +21593,12 @@ msgstr "Ir para o slide {slideNumber}"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "Ir para a etapa {0}"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Ir para o próximo chat que precisa de você"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28760,9 +28776,12 @@ msgstr "Mais"
 msgid "More about you"
 msgstr "Mais sobre você"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -28985,6 +29004,10 @@ msgstr "Ir para a última coluna (mesma linha)"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "Ir para a última linha (mesma coluna)"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Mover para a caixa de mensagem"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -30271,6 +30294,10 @@ msgstr "Nenhuma conversa trabalhou nesta issue ainda."
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Nenhum modelo de chat seria utilizável: nenhum ID das listas é um modelo de chat de um provedor permitido, então os membros não poderiam conversar."
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Nenhum chat precisa de você no momento."
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32930,6 +32957,11 @@ msgstr "Abra a lista de modelos em um novo chat, mude de “Único” para “Pa
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Abre o seletor de modelos no compositor ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Abre o próximo chat que aguarda sua aprovação ou resposta, na ordem da lista de chats ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -40590,6 +40622,7 @@ msgstr "Estilo visual semirrealista"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43328,6 +43361,11 @@ msgstr "Marcados com estrela"
 msgid "Start"
 msgstr "Início"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Iniciar"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -43562,6 +43600,10 @@ msgstr "Iniciando {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Iniciando importação..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Iniciar significa, nas palavras do agente: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45857,6 +45899,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "O endereço desse repositório não pôde ser lido aqui. A branch foi enviada."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Essa solicitação não está mais aguardando."
 
@@ -47683,6 +47726,10 @@ msgstr "A imagem é um exemplo desenhado."
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Os marcadores substituem os seus termos sensíveis em prompts de imagem, vídeo e música e na conversão de texto em fala. O modelo que desenha, filma, compõe ou dá voz nunca vê as palavras, então a imagem, o clipe, a faixa ou a voz podem não mostrá-las nem dizê-las. Desativado por padrão."
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "O plano foi recusado, mas a sua mensagem não foi enviada."
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
 msgstr "A política mudou desde que você a abriu"
@@ -48595,6 +48642,10 @@ msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido.
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Eles são anexados; nada é enviado até você enviar."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "Também podem iniciar workers, outros agentes que fazem uma única tarefa num chat próprio: na nuvem, onde um worker só pode pesquisar e ler a web pública, ou neste computador, na mesma pasta. Com os acompanhamentos do assistente ativados nas tuas definições, também podem propor lembretes e tarefas recorrentes. És consultado antes de cada acompanhamento e de cada worker num computador, e antes de um worker na nuvem, a menos que tenhas definido Delegate To Sub Agent como Auto e a mensagem em que trabalham seja tua."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."
@@ -54331,6 +54382,7 @@ msgstr "Quanto custa o Neore: grátis com 20 mensagens por dia, Pro por US$ 20 p
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "O que os leitores verão. Os segredos ficam ocultos e os arquivos não são incluídos."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"

@@ -931,12 +931,6 @@ const owedRefund = async (ctx: Pick<ActionCtx, "runMutation">, linkId: Id<"pullR
     }
 };
 
-/**
- * Rolls the chat back to where the turn found it: every message after `markOrder` is deleted, through the same delete helper
- * (`deleteMessage`, which releases the rows' embeddings and file references) a run's aborted rows use, a page at a time. The turn's prompt and any partial reply go, so a failed or fenced turn leaves no trace and a
- * retry does not add the wake to the chat again. Done while the lease is still held, before the failure is recorded; a step that fails
- * is logged and the rows stay (the chat can show the wake twice, never lose its own messages: only rows after the mark are touched).
- */
 /** One page of the rollback: the chat's messages after `markOrder`, deleted one at a time (a delete releases file references read-modify-write). */
 export const deleteWakeMessages = internalMutation
     .input({ markOrder: v.number(), threadId: v.id("threads") })
@@ -954,6 +948,12 @@ export const deleteWakeMessages = internalMutation
         return { isDone: rows.length < ROLLBACK_PAGE_SIZE };
     });
 
+/**
+ * Rolls the chat back to where the turn found it: every message after `markOrder` is deleted, through the same delete helper
+ * (`deleteMessage`, which releases the rows' embeddings and file references) a run's aborted rows use, a page at a time. The turn's prompt and any partial reply go, so a failed or fenced turn leaves no trace and a
+ * retry does not add the wake to the chat again. Done while the lease is still held, before the failure is recorded; a step that fails
+ * is logged and the rows stay (the chat can show the wake twice, never lose its own messages: only rows after the mark are touched).
+ */
 const rollBackWakeMessages = async (ctx: Pick<ActionCtx, "runMutation">, threadId: string, markOrder: number): Promise<void> => {
     try {
         for (let page = 0; page < ROLLBACK_PAGES; page += 1) {

@@ -8,6 +8,7 @@ import type { FC } from "react";
 import { useId } from "react";
 
 import { showError, showSuccess } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /** The user's unsaved text after they reloaded someone else's version — to copy back what they need. */
 const PageKeptDraft: FC<{ markdown: string; onDismiss: () => void }> = ({ markdown, onDismiss }) => {
@@ -23,6 +24,7 @@ const PageKeptDraft: FC<{ markdown: string; onDismiss: () => void }> = ({ markdo
                 <div className="flex gap-1">
                     <Button
                         aria-label={t`Copy your unsaved version`}
+                        className={TOUCH_TARGET}
                         onClick={() => {
                             void (async () => {
                                 try {

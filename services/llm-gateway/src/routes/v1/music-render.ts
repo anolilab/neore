@@ -474,6 +474,12 @@ export const runMusicRender = async (message: MusicRenderMessage, env: AppEnv, t
     }
 };
 
+/** DOM/fetch error names that map to a retryable network condition. */
+const TRANSIENT_ERROR_NAMES = new Set(["AbortError", "TimeoutError", "TypeError"]);
+
+/** Retryable HTTP status codes as they surface inside provider error messages. */
+const TRANSIENT_STATUS_IN_MESSAGE_RE = /\b(?:500|502|503|504|429)\b/;
+
 /**
  * Heuristic: which errors are worth retrying via the queue?
  *
@@ -481,12 +487,6 @@ export const runMusicRender = async (message: MusicRenderMessage, env: AppEnv, t
  * - `GatewayError` with statusCode 5xx / 429 → transient.
  * - Validation, auth, model-not-found → terminal.
  */
-/** DOM/fetch error names that map to a retryable network condition. */
-const TRANSIENT_ERROR_NAMES = new Set(["AbortError", "TimeoutError", "TypeError"]);
-
-/** Retryable HTTP status codes as they surface inside provider error messages. */
-const TRANSIENT_STATUS_IN_MESSAGE_RE = /\b(?:500|502|503|504|429)\b/;
-
 const isTransient = (error: unknown): boolean => {
     if (!error) return false;
 

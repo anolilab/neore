@@ -22,6 +22,7 @@ import {
     MIN_KEY_START_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_ASKING_START_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_RETIRE_PROTOCOL,
@@ -188,6 +189,10 @@ export const isResumedAllowCapable = (device: Pick<DeviceKind, "hostProtocol">):
 /** Whether the computer starts an agent on a chosen model (a start's `model`), for its servers too. Unreported is NOT capable: an older build drops the key and starts on the default model. */
 export const isStartModelCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_START_MODEL_PROTOCOL;
+
+/** Whether the computer opens an agent in the mode in which it asks, or not at all (a start's `asks`). Unreported is NOT capable: an older build drops the key. */
+export const isAskingStartCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
+    device.hostProtocol !== undefined && device.hostProtocol >= MIN_ASKING_START_PROTOCOL;
 
 /** Whether the computer answers `acp_retire` and keeps the run of a worktree it makes: the desktop app itself, with a protocol that knows both. Unreported is NOT capable. */
 export const isRetireCapable = (device: DeviceKind): boolean =>

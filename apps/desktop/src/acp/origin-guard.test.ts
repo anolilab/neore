@@ -26,7 +26,7 @@ const guarded = (turns: { current: Turn; last?: Turn }) => {
         stopAgent: vi.fn(),
         stopTurn: vi.fn(),
     } satisfies GuardedSession;
-    const guard = new OriginGuard(session, { firstParty: false });
+    const guard = new OriginGuard(session, { firstParty: false, hasToAsk: false });
 
     guard.mode.identify(CLAUDE);
     guard.mode.opened("native");

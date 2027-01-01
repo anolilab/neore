@@ -15,6 +15,7 @@ import type { Pane } from "@/features/code/lib/layout";
 import { hostTabId, MAX_PANES } from "@/features/code/lib/layout";
 import { useCodeLayoutStore } from "@/features/code/stores/code-layout-store";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
@@ -100,7 +101,13 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts,
             <section aria-label={t`Pane ${index + 1}`} className="flex h-full min-w-0 flex-col" onFocusCapture={focus} onPointerDownCapture={focus}>
                 {canClose && (
                     <div className="border-border/50 flex justify-end border-b p-1">
-                        <Button aria-label={t`Close pane`} onClick={() => dispatch({ paneIndex: index, type: "closePane" })} size="icon-sm" variant="ghost">
+                        <Button
+                            aria-label={t`Close pane`}
+                            className={TOUCH_TARGET}
+                            onClick={() => dispatch({ paneIndex: index, type: "closePane" })}
+                            size="icon-sm"
+                            variant="ghost"
+                        >
                             <XIcon aria-hidden="true" />
                         </Button>
                     </div>
@@ -168,7 +175,7 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts,
                         {canSplit && (
                             <Button
                                 aria-label={t`Split right`}
-                                className="hidden md:inline-flex"
+                                className={cn("hidden md:inline-flex", TOUCH_TARGET)}
                                 onClick={() => dispatch({ paneIndex: index, type: "split" })}
                                 size="icon-sm"
                                 title={t`Split right`}
@@ -180,6 +187,7 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts,
                         {canClose && (
                             <Button
                                 aria-label={t`Close pane`}
+                                className={TOUCH_TARGET}
                                 onClick={() => dispatch({ paneIndex: index, type: "closePane" })}
                                 size="icon-sm"
                                 title={t`Close pane`}

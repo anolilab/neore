@@ -170,7 +170,7 @@ not nest, so `chat/group`, `chat/tags` etc. are all `chat`.
   FUNCTIONS over `ctx.db`, not procedures: the write stays in the caller's
   transaction, shard and RLS-guarded `ctx.db`. The docs' fix
   (`ctx.runMutation(internal.<owner>.fn)`) is only for a caller that is an
-  action — from a mutation it would be a separate transaction. Their patch
+  action — from a mutation it rides the caller's transaction (no savepoint). Their patch
   types list the columns other modules may write; widening one is the owner's
   decision. Patches run through `withoutUndefined` (`undefined` = unchanged).
 - **The helpers hide inserts from `owner_field_from_args_not_auth`.** The row

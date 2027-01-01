@@ -127,16 +127,14 @@ const shouldOfferBrief = async (
 };
 
 /**
- * Pending approvals past `PENDING_APPROVAL_TTL_MS` are not filtered here — a
- * query must not read the clock (it re-runs on every relevant write). They are
- * purged on the next pause in that shard, and answering one fails closed.
- */
-/**
  * `offer` is the home page's own: only it computes the Daily Brief offer (and
  * pays its reads). Other readers of the snapshot get `dailyBriefOffer: false`.
  */
 export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string, offer = false): Promise<HomeOverview> => {
     const [approvalRows, reviewRows, taskRows, agentRows, subAgentRows, threadRows, unreadRows, unreadCount, settings] = await Promise.all([
+        // Pending approvals past `PENDING_APPROVAL_TTL_MS` are not filtered here — a
+        // query must not read the clock (it re-runs on every relevant write). They are
+        // purged on the next pause in that shard, and answering one fails closed.
         ctx.db.toolApprovalRuns.findMany({
             limit: HOME_SECTION_LIMIT,
             orderBy: [{ createdAt: "desc" }],

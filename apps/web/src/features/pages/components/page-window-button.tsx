@@ -4,6 +4,7 @@ import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 
 import { openPageWindow } from "@/lib/native/bridge";
 import { useNativeCapability } from "@/lib/native/use-native-capability";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /**
  * Opens the page in its own window of the desktop shell. It renders nothing in a browser or in a shell
@@ -21,6 +22,7 @@ const PageWindowButton = ({ pageId }: { pageId: string }) => {
     return (
         <Button
             aria-label={t`Open in new window`}
+            className={TOUCH_TARGET}
             onClick={() => {
                 void openPageWindow(pageId);
             }}

@@ -20,7 +20,7 @@ import { deleteIfUnchanged, trimPushDevices } from "./push-device-writes";
 /** Expo push tokens: `ExponentPushToken[…]` (and the newer `ExpoPushToken[…]`). */
 const EXPO_PUSH_TOKEN = /^Expo(?:nent)?PushToken\[[\w-]+\]$/u;
 
-const vExpoPushToken = v.string().check((value) => value.length <= 200 && EXPO_PUSH_TOKEN.test(value), { message: "Invalid push token" });
+const vExpoPushToken = v.sensitive(v.string().check((value) => value.length <= 200 && EXPO_PUSH_TOKEN.test(value), { message: "Invalid push token" }));
 
 const vPlatform = v.union(v.literal("android"), v.literal("ios"));
 
@@ -199,7 +199,7 @@ export const registerPushDevice = authMutation
  */
 export const unregisterPushDevice = authMutation
     .use(rateLimit("notifications/pushRelease"))
-    .input({ token: v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid push token" }) })
+    .input({ token: v.sensitive(v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid push token" })) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const sessionId = callerSignIn(await ctx.auth.getIdentity());
