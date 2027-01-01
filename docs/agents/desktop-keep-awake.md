@@ -15,6 +15,8 @@ awake is a convenience, not a condition of the work.
 The sleep lock above does not cover the lid: closing it suspends the computer whatever an app holds. `src/lid-awake/` does, for a
 person who switches it on in the device window. It is fed by the same `SleepLock` reports, and holds only while the switch is on,
 a turn is busy, the laptop is on mains and the switch is younger than `LID_LIMIT_MS`. A turn that waits for the person is busy too.
+It stays 30 seconds past the last turn (`LID_LINGER_MS`): a session is idle before its turn's end has reached the account, and
+letting go of a shut laptop suspends it at once. Queued prompts keep a session busy, so there is no gap between them.
 
 The switch is never stored. It is off after a restart and after the limit, so nobody finds a months-old choice still in force, and
 macOS asks for the password only at the moment the person flips it. The limit counts from the switch-on, so a chain of runs cannot
@@ -34,5 +36,6 @@ stretch it. A setting left on outlives the app and a closed laptop can overheat,
   before the prompt makes the next start ask, through the same prompt, to restore it. A prompt for each run was not an option.
   **Not yet run on a Mac.**
 - **Windows is not offered.** Closing the lid is a stored power plan value (`LIDACTION`); power requests end on lid close. Putting the
-  value back raises no new lid event, so a laptop unplugged while shut would stay running, and the value survives a killed helper.
-  Offering it needs a way to read the lid's state and put the computer to sleep.
+  value survives a killed helper. Not settled from the documentation: whether writing it needs elevation, and whether putting it
+  back sleeps a laptop that is already shut. Until it does, unplugging could leave a shut laptop running, so offering Windows needs
+  a way to read the lid's state and put the computer to sleep.

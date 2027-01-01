@@ -8,6 +8,12 @@
 /** The longest the switch stays on. Counted from the moment it was switched on, so no run can stretch it. */
 export const LID_LIMIT_MS = 4 * 60 * 60 * 1000;
 
+/**
+ * How long the hold stays after the last run ends. Letting go of a shut laptop suspends it at once, and the run's end is still on
+ * its way to the account then; unplugging and the limit cut this short like the run itself.
+ */
+export const LID_LINGER_MS = 30_000;
+
 /** How often the power source and the limit are looked at while the switch is on. */
 const TICK_MS = 5000;
 
@@ -37,6 +43,8 @@ export interface LidAwakeView {
 
 export class LidAwake {
     private running = false;
+
+    private lingerUntil = 0;
 
     private until: number | undefined;
 
@@ -123,6 +131,7 @@ export class LidAwake {
         }
 
         this.running = running;
+        this.lingerUntil = running ? 0 : Date.now() + LID_LINGER_MS;
         this.update();
     }
 
@@ -169,7 +178,7 @@ export class LidAwake {
             return;
         }
 
-        const wanted = this.running && this.onMains();
+        const wanted = (this.running || Date.now() < this.lingerUntil) && this.onMains();
         let error: string | undefined;
 
         try {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LidPlatform } from "./lid-awake";
-import { LID_LIMIT_MS, LidAwake } from "./lid-awake";
+import { LID_LIMIT_MS, LID_LINGER_MS, LidAwake } from "./lid-awake";
 
 const setup = (platform: Partial<LidPlatform> = {}) => {
     const held: boolean[] = [];
@@ -63,9 +63,38 @@ describe(LidAwake, () => {
         expect(lid.view().isHolding).toBe(true);
 
         lid.report(false);
+        await vi.advanceTimersByTimeAsync(LID_LINGER_MS);
 
         expect(lid.view().isHolding).toBe(false);
-        expect(held).toStrictEqual([false, true, false]);
+        expect(held.at(-1)).toBe(false);
+    });
+
+    it("stays a moment after the last run, so its end gets out, and through to a run that follows", async () => {
+        const { held, lid } = setup();
+
+        await lid.set(true);
+        lid.report(true);
+        lid.report(false);
+        await vi.advanceTimersByTimeAsync(LID_LINGER_MS - 5000);
+
+        expect(lid.view().isHolding).toBe(true);
+
+        lid.report(true);
+        await vi.advanceTimersByTimeAsync(LID_LINGER_MS);
+
+        expect(held.slice(1)).not.toContain(false);
+    });
+
+    it("does not stay on the battery after a run", async () => {
+        const { lid, setMains } = setup();
+
+        await lid.set(true);
+        lid.report(true);
+        lid.report(false);
+        setMains(false);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(lid.view().isHolding).toBe(false);
     });
 
     it("lets go when the laptop is unplugged, and takes it again on mains", async () => {
