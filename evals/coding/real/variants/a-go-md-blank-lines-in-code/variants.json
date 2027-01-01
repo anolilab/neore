@@ -1,0 +1,84 @@
+{
+    "footnote-left-alone": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the fix is made where the list item gathers its lines, and the footnote gatherer still writes one line for a run of blank lines, so the code of a footnote loses them",
+        "edits": [
+            {
+                "file": "parser/reference.go",
+                "from": "writeBlankLines(&raw, &blankLines)",
+                "to": "if blankLines > 0 {\n\t\t\traw.WriteByte('\\n')\n\t\t\tblankLines = 0\n\t\t}"
+            }
+        ]
+    },
+    "double-write-kept": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the blank lines are counted and written, but the case for a line after a blank line still writes its own newline, so one blank line between two lines of indented code comes out as two",
+        "edits": [
+            {
+                "file": "parser/list.go",
+                "from": "case blankLines > 0:\n\t\t\t*flags |= ast.ListItemContainsBlock\n",
+                "to": "case blankLines > 0:\n\t\t\traw.WriteByte('\\n')\n\t\t\t*flags |= ast.ListItemContainsBlock\n"
+            }
+        ]
+    },
+    "only-one-blank-before-plain-lines": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "blank lines are counted and kept in fences, but before an ordinary line of the item only one is written, so the two blank lines inside indented code shrink to one",
+        "edits": [
+            {
+                "file": "parser/list.go",
+                "from": "// re-introduce them into the buffer\n\t\twriteBlankLines(&raw, &blankLines)",
+                "to": "// re-introduce them into the buffer\n\t\tif blankLines > 0 {\n\t\t\traw.WriteByte('\\n')\n\t\t\tblankLines = 0\n\t\t}"
+            }
+        ]
+    },
+    "blank-lines-written-when-seen": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "a different correct design: each blank line is written to the buffer as soon as it is read, and the later writes are gone; every named test and every neighbouring test still passes",
+        "edits": [
+            {
+                "file": "parser/list.go",
+                "from": "if i, blank = nextGatheredLine(data, line, i, &blankLines); blank {\n\t\t\tquoteActive = false",
+                "to": "if i, blank = nextGatheredLine(data, line, i, &blankLines); blank {\n\t\t\traw.WriteByte('\\n')\n\t\t\tquoteActive = false"
+            },
+            {
+                "file": "parser/reference.go",
+                "from": "if i, blank = nextGatheredLine(data, blockEnd, i, &blankLines); blank {\n\t\t\tblockEnd = i",
+                "to": "if i, blank = nextGatheredLine(data, blockEnd, i, &blankLines); blank {\n\t\t\traw.WriteByte('\\n')\n\t\t\tblockEnd = i"
+            },
+            {
+                "file": "parser/scan.go",
+                "from": "for ; *blankLines > 0; *blankLines-- {\n\t\traw.WriteByte('\\n')\n\t}",
+                "to": "*blankLines = 0"
+            }
+        ]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the blank lines are written with one call of bytes.Repeat instead of a loop",
+        "edits": [
+            {
+                "file": "parser/scan.go",
+                "from": "for ; *blankLines > 0; *blankLines-- {\n\t\traw.WriteByte('\\n')\n\t}",
+                "to": "raw.Write(bytes.Repeat([]byte{'\\n'}, *blankLines))\n\t*blankLines = 0"
+            }
+        ]
+    },
+    "fence-lines-keep-the-count": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the blank lines before a line of a fence are written but not counted off, so the count is still set for the next lines and they are written again",
+        "edits": [
+            {
+                "file": "parser/list.go",
+                "from": "writeBlankLines(&raw, &blankLines)\n\t\t\t\t// the lines in the fence lose only",
+                "to": "for n := blankLines; n > 0; n-- {\n\t\t\t\t\traw.WriteByte('\\n')\n\t\t\t\t}\n\t\t\t\t// the lines in the fence lose only"
+            }
+        ]
+    }
+}
