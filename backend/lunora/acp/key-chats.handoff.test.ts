@@ -245,6 +245,49 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
     });
 
+    it("is not held by a command alone where another agent works on the person's own words", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await patchNewest(threadId, LOADED);
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await answered(await typed(threadId));
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await answered(await typed(threadId, { text: "/compact" }));
+
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await typed(threadId, CONTINUE);
+
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is not held for a command sent on the key's version of a chat, once the person went back to their own", async () => {
+        const { threadId } = await start();
+
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await answered(await send(threadId));
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await answered(await typed(threadId, { text: "/status" }));
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        await expect(textOf()).resolves.not.toContain("And the tests");
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
     it("holds it for a key's prompt the person sent again and the computer refused, once a handoff takes that to another agent", async () => {
         const sent = await start();
         const threadId = sent.threadId as string;

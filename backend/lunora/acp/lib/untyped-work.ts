@@ -35,8 +35,11 @@ const leftUntypedWork = (row: Row): boolean => (row.providerMetadata as { neore?
  */
 export const beginsNoWork = (text: string, marks: NotTypedMarks): boolean => isContinuePrompt(text) || NO_WORK.test(text) || isUnclaimedByComputer(marks);
 
-/** Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. */
-const judge = (row: Row): boolean | undefined => {
+/**
+ * Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. `isSentToAgent`: the row is in this agent's own
+ * session. What a command or a hook's prompt brought along reached that agent alone, and says nothing of the chat's path, which shows such work itself.
+ */
+const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } = {}): boolean | undefined => {
     const message = row.message as (Message & { role?: string }) | undefined;
 
     if (message?.role !== "user") {
@@ -53,11 +56,13 @@ const judge = (row: Row): boolean | undefined => {
         return undefined;
     }
 
-    if (leftUntypedWork(row)) {
+    const text = extractText(message) ?? "";
+
+    if (leftUntypedWork(row) && (isSentToAgent || isContinuePrompt(text))) {
         return true;
     }
 
-    return beginsNoWork(extractText(message) ?? "", notTypedMarksOfMessage(message)) || isUnreceivedPrompt(row) ? undefined : false;
+    return beginsNoWork(text, notTypedMarksOfMessage(message)) || isUnreceivedPrompt(row) ? undefined : false;
 };
 
 /**
@@ -109,7 +114,7 @@ export const goesOnWithUntypedWork = async (
             answerOf = (row) => (isContextResetRow(row) ? false : judge(row)),
             atTop = isMarked,
         }: {
-            answerOf?: typeof judge;
+            answerOf?: (row: Row) => boolean | undefined;
             atTop?: boolean;
         } = {},
     ): Promise<boolean> => {
@@ -150,7 +155,7 @@ export const goesOnWithUntypedWork = async (
                 return isBefore;
             }
 
-            return holds(row) ? judge(row) : undefined;
+            return holds(row) ? judge(row, { isSentToAgent: true }) : undefined;
         },
         atTop: isBefore,
     });

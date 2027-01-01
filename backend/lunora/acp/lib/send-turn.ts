@@ -161,7 +161,8 @@ export const queueHostTurn = async (
         messages: [
             {
                 message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
-                ...(leavesUntypedWork && { providerMetadata: UNTYPED_WORK }),
+                // A command is no work, and it says something new only where it brought the agent the conversation.
+                ...(leavesUntypedWork && (isContinue || handoff !== undefined) && { providerMetadata: UNTYPED_WORK }),
                 status: "success",
             },
         ],
