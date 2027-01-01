@@ -419,9 +419,11 @@ msgstr "{0, plural, one {# file has no diff to search.} other {# files have no d
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# file} other {# files}}"
@@ -2405,6 +2407,7 @@ msgstr "{path}, line {0}"
 msgid "{path}, old file, line {0}"
 msgstr "{path}, old file, line {0}"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -8248,6 +8251,7 @@ msgstr "Brainstorming"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -24566,6 +24570,10 @@ msgstr "Its fields cannot be used: {problem}"
 msgid "Its folder was not removed."
 msgstr "Its folder was not removed."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "Its own copy of the folder"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -25270,6 +25278,10 @@ msgstr "latest"
 msgid "Latest and most capable from Kling"
 msgstr "Latest and most capable from Kling"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "Latest changes"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "Latest Codex generation with improved capabilities"
@@ -25545,6 +25557,10 @@ msgstr "Left"
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "Left empty, it is today."
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "Left on your agent's plan"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
@@ -32644,6 +32660,7 @@ msgstr "Open current URL"
 msgid "Open device settings"
 msgstr "Open device settings"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Open diff"
@@ -40906,6 +40923,10 @@ msgstr "Servers over SSH"
 msgid "Service"
 msgstr "Service"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "Session"
+
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
 msgstr "Session and address limits"
@@ -41382,6 +41403,10 @@ msgstr "Show actions for selected text"
 msgid "Show all"
 msgstr "Show all"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "Show all ({count})"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "Show all {changes}"
@@ -41670,6 +41695,10 @@ msgstr "Side panel"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
 msgstr "Side question"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "Side questions"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
@@ -54040,6 +54069,10 @@ msgstr "WeChat Token"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "Wed"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "Week"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
