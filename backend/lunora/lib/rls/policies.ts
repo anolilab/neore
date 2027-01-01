@@ -181,6 +181,7 @@ const OWNER_TABLES = [
     "browserSessions",
     "chatImportJobs",
     "codingAgentRuns",
+    "composerDrafts",
     "dailyBriefState",
     "deviceCalls",
     "deviceCode",

@@ -18,6 +18,7 @@ export * from "./device-start";
 export * from "./diff-comments";
 export * from "./diff-gaps";
 export * from "./diff-rows";
+export * from "./draft-sync";
 export * from "./host-commit";
 export * from "./host-send";
 export * from "./hydrate-auth-token";
