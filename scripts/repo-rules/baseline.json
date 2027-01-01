@@ -216,7 +216,6 @@
         "apps/web/src/features/prompts/components/thread-variables-config.tsx": 1,
         "apps/web/src/features/settings/components/personalization/learned-procedures-settings.render.test.tsx": 4,
         "apps/web/src/features/settings/components/personalization/memory-file-import.render.test.tsx": 3,
-        "apps/web/src/features/skills/components/bundle-import-dialog.render.test.tsx": 1,
         "apps/web/src/features/sub-agents/components/sub-agents-panel.tsx": 2,
         "apps/web/src/features/tasks/components/task-suggestions.render.test.tsx": 3,
         "apps/web/src/features/vault/components/site-logins.render.test.tsx": 5,

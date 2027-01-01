@@ -81,7 +81,7 @@ describe("BundleImportDialog while importing", () => {
         expect((screen.getByRole("button", { name: "Choose bundle file" }) as HTMLButtonElement).disabled).toBe(true);
 
         // The input is hidden from the accessibility tree (a button opens it), so Testing Library has no query for it.
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- the file input is hidden from the accessibility tree, so no query finds it
         const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 
         // Reading the file is under the test's control: without the guard the read starts, finishes here and previews the file.
@@ -129,7 +129,7 @@ describe("BundleImportDialog plan limit", () => {
         });
         render(<BundleImportDialog onClose={vi.fn()} onImported={vi.fn()} open />);
 
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- the file input is hidden from the accessibility tree, so no query finds it
         const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 
         // repo-rule-disable-next-line fire-event-for-user-input -- the hidden file input has no user-event path for a chosen file
