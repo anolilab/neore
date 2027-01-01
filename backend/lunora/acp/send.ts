@@ -107,10 +107,10 @@ export interface SendToHostInput {
     hostContext?: boolean;
     /** An admin acting as the person sends it: said here for a prompt the app wrote, which carries no mark. */
     impersonated?: boolean;
-    /** The marks of text the person did not type, saved on the prompt. */
-    notTyped?: NotTypedMarks;
     /** A job sends the person's prompt again, with nobody there: still their words, but their Auto lifts nothing in its turn. */
     isUnwatched?: boolean;
+    /** The marks of text the person did not type, saved on the prompt. */
+    notTyped?: NotTypedMarks;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
     /** The API key that sends it, if one does (`lib/origin.ts`): said by every caller, since a key's prompt sent without it would be the person's. */
@@ -435,6 +435,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             context,
             handoff,
             impersonated: args.impersonated,
+            isUnwatched: args.isUnwatched,
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},
@@ -444,7 +445,6 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
                     ? { draft: "assistantText" }
                     : {},
             ),
-            isUnwatched: args.isUnwatched,
             origin: args.origin,
             own,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,

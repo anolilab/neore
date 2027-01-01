@@ -352,6 +352,8 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
+    /** The session opens in the mode in which its agent asks the person, or not at all, and its agent is stopped when it leaves that mode by itself: an agent started it (`start_worker`), and the person was told that it asks. */
+    hasToAsk?: true;
     /** Whether the session is held for a move: the agent begins no turn of its own then, since its session is about to be replaced. */
     heldForMove?: () => boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
@@ -845,7 +847,7 @@ export class AgentSession {
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),
             },
-            { firstParty: options.firstParty === true },
+            { firstParty: options.firstParty === true, hasToAsk: options.hasToAsk === true },
         );
         this.startModel = options.startModel === undefined ? undefined : new StartModelTaker(options.startModel, options.process);
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
@@ -943,12 +945,7 @@ export class AgentSession {
 
             this.replayEarlyUpdates();
 
-            const { forkSessionId, resumeSessionId } = this.options;
-            const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
-
-            if (isOriginChat) {
-                await this.guard.takeMode();
-            }
+            await this.takeAskingMode(agentSessionId);
 
             // What the agent offered is known now, so the report says whether it has models, reasoning effort and modes.
             if (this.report !== undefined) {
@@ -1893,6 +1890,20 @@ export class AgentSession {
         return this.adoptOpened(sessionId, response);
     }
 
+    /** Puts a chat that the person did not begin in the mode in which its agent asks them. One an agent asked for does not open in any other. */
+    private async takeAskingMode(agentSessionId: string): Promise<void> {
+        const { agentLabel, forkSessionId, hasToAsk, resumeSessionId } = this.options;
+        const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
+
+        if (isOriginChat || hasToAsk === true) {
+            await this.guard.takeMode();
+        }
+
+        if (hasToAsk === true && !this.guard.mode.asks) {
+            throw new Error(`${agentLabel} could not be put in a mode in which it asks you first, so it was not started`);
+        }
+    }
+
     /** Puts the opened session on the model it was started for, or ends the start (`start-model-taker.ts`). */
     private async takeStartModel(startModel: StartModelTaker, sessionId: string): Promise<void> {
         const configOptions = await startModel.take(
@@ -2704,13 +2715,13 @@ export class AgentSession {
         return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
     }
 
-    /** What the guard says of the prompt as it is about to go out: of one nobody typed, and of one that goes on with the work of such a prompt. */
+    /** What the guard says of the prompt as it is about to go out: of one nobody typed, of one that goes on with the work of such a prompt, and of any other. */
     private mayLeave(turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): boolean {
         if (turn.origin !== undefined) {
             return this.guard.takesPrompt(turn, turn.origin, prompt);
         }
 
-        return !turn.goesOnWithUntyped || this.guard.takesContinued(turn);
+        return turn.goesOnWithUntyped ? this.guard.takesContinued(turn) : this.guard.takesTyped(turn);
     }
 
     private async lookAfterOrigin(turn: Turn): Promise<void> {
@@ -3061,7 +3072,7 @@ export class AgentSession {
 
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
-            void this.observeEnd(wasRunning, said);
+            void this.observeEnd(wasRunning, this.guard.cutReasonOf(wasRunning) ?? said);
         }
 
         if (wasRunning?.heldTo === "unattended") {

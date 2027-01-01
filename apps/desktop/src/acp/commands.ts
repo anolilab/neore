@@ -135,6 +135,8 @@ export type AcpCommand =
       | {
           agentKey: string;
           agentLabel: string;
+          /** The session opens in the mode in which its agent asks the person, or not at all. */
+          asks?: boolean;
           folderId: string;
           folderLabel: string;
           folderPath: string;

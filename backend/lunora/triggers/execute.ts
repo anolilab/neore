@@ -615,7 +615,8 @@ export const executeTrigger = internalAction
                     // Memories are read into the run, never written from it. A webhook or event run's prompt is an outside payload,
                     // and a schedule run's is a saved instruction (or a manual test input), none of it the owner's words in a chat.
                     learn: false,
-                    memory: true,
+                    // What a coding agent on a computer set up is told nothing of the person's: its text can be shaped by files anyone wrote.
+                    memory: trigger.fromComputer !== true,
                     model,
                     onGenerationStart: () => {
                         started = true;
@@ -627,7 +628,7 @@ export const executeTrigger = internalAction
                     },
                     organizationId: trigger.organizationId ?? null,
                     origin: "trigger",
-                    personalization: "full",
+                    personalization: trigger.fromComputer === true ? "none" : "full",
                     prompt: inputMessage,
                     system: systemPrompt,
                     thread: { tags: [TRIGGER_THREAD_TAG], title: `Trigger: ${trigger.name}` },

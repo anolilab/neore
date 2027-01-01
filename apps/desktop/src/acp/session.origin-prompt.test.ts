@@ -51,9 +51,11 @@ const open = async ({
     behind = [],
     cancelGraceMs,
     cancelSettleMs,
+    deaf,
     firstParty,
     fork,
     gate = { outcome: "cancelled" },
+    hasToAsk,
     hold = false,
     isOriginChat,
     open: opened,
@@ -72,11 +74,14 @@ const open = async ({
     cancelGraceMs?: number;
     /** How long what waits stands back after a stop. */
     cancelSettleMs?: number;
+    /** It does not answer a cancel. */
+    deaf?: boolean;
     firstParty?: boolean;
     /** The agent's saved session to fork. */
     fork?: string;
     /** What the core says of each request. */
     gate?: { outcome: "cancelled" | "expired" };
+    hasToAsk?: true;
     hold?: boolean;
     isOriginChat?: SessionOptions["isOriginChat"];
     open: Frame;
@@ -121,7 +126,10 @@ const open = async ({
                 break;
             }
             case "session/cancel": {
-                finish();
+                if (deaf !== true) {
+                    finish();
+                }
+
                 break;
             }
             case "session/fork":
@@ -214,6 +222,7 @@ const open = async ({
             },
         },
         ...fork !== undefined && { forkSessionId: fork },
+        ...hasToAsk === true && { hasToAsk },
         ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
         onRun,
@@ -560,6 +569,65 @@ describe("a key's message and the person's own", () => {
             { typed: false, user: "of a key" },
             { typed: true, user: "typed" },
         ]);
+    });
+});
+
+describe("a session that an agent asked for", () => {
+    const starting = async (agent: string, set?: (value: string) => Frame | undefined) =>
+        await opened({ agent, hasToAsk: true, open: { configOptions: [modeOption(agent, MODES[agent]?.decides[0] ?? "")] }, set });
+
+    it.each([CLAUDE, CODEX])("is put in the mode in which its agent asks before it is open to a prompt: %s", async (agent) => {
+        const rig = await starting(agent);
+
+        expect(rig.sent.filter(({ method }) => method === "session/set_config_option").map(({ params }) => params.value)).toStrictEqual([MODES[agent]?.asks[0]]);
+        expect(rig.told).toHaveLength(1);
+    });
+
+    it("is stopped when its agent leaves that mode by itself, which says why, and gets no prompt until it asks again", async () => {
+        const rig = await opened({ agent: CLAUDE, hasToAsk: true, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const leave = { currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" };
+
+        send(rig.session, "u1");
+        await settle();
+        rig.say(leave);
+        await settle();
+
+        expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
+        // A failure and no Stop of the person's: the chat that asked is told so.
+        expect(rig.ended).toMatchObject([{ reason: "failed", turnId: "u1" }]);
+        expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
+
+        send(rig.session, "u2");
+        await expect.poll(() => rig.ended.length).toBe(2);
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended[1]).toMatchObject({ neverSent: true, reason: "failed", turnId: "u2" });
+        expect(rig.ended[1]?.error).toContain("does not ask you first");
+
+        // The person's own choice in the device window holds.
+        await rig.session.pickMode("acceptEdits");
+        send(rig.session, "u3");
+        await expect.poll(rig.prompts).toBe(2);
+    });
+
+    it("says why it was cut also when its agent does not stop and the session ends for it", async () => {
+        const rig = await opened({ agent: CLAUDE, cancelGraceMs: 1, deaf: true, hasToAsk: true, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1");
+        await settle();
+        rig.say({ currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" });
+        await expect.poll(() => rig.ended.length).toBe(1);
+
+        expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
+    });
+
+    it("does not open when its agent refuses that mode, or is one nobody knows to ask", async () => {
+        const refuses = (): Frame => {
+            return { error: { code: -32_603, message: "no" } };
+        };
+
+        await expect(starting(CLAUDE, refuses)).rejects.toThrow("could not be put in a mode in which it asks you first");
+        await expect(opened({ agent: "some-other-agent", hasToAsk: true, open: {} })).rejects.toThrow("could not be put in a mode in which it asks you first");
     });
 });
 
