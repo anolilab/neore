@@ -7,7 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_COMMIT_PLAN_PROTOCOL, MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
+import { MIN_ASKING_START_PROTOCOL, MIN_COMMIT_PLAN_PROTOCOL, MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
 import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
@@ -416,8 +416,8 @@ describe("planCommit", () => {
         });
     });
 
-    it("sends neither a plan nor a commit of one to a computer that would ignore the token", async () => {
-        const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL - 1);
+    it("sends neither a plan nor a commit of one to a computer that would ignore the token, one with the asking start included", async () => {
+        const { threadId } = await readySession(MIN_ASKING_START_PROTOCOL);
 
         await expect(planOf(threadId)).resolves.toStrictEqual({ reason: "outdated", sent: false });
         await expect(start(threadId, { planToken: TOKEN })).resolves.toStrictEqual({ reason: "outdated", sent: false });
@@ -508,8 +508,8 @@ describe("a queued commit at the claim", () => {
             await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "pending" }));
         }
 
-        // The computer now reports an older app: it reads the commit and drops `planToken`.
-        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_COMMIT_PLAN_PROTOCOL - 1 }));
+        // The computer now reports an older app (the asking start, no commit plan): it reads the commit and drops `planToken`.
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_ASKING_START_PROTOCOL }));
 
         await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
         await expect(status(threadId, callId)).resolves.toEqual({ state: "running" });
@@ -530,6 +530,19 @@ describe("a queued commit at the claim", () => {
             ),
         ).resolves.toEqual({ accepted: true });
         await expect(status(threadId, callId)).resolves.toMatchObject({ branch: "feature", state: "done" });
+    });
+
+    it("is not handed out the first time to an app with the asking start and no commit plan, and says why", async () => {
+        const { device, threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+        const { callId } = (await start(threadId, { planToken: "0123456789abcdef".repeat(2) })) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_ASKING_START_PROTOCOL }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
+        await expect(status(threadId, callId)).resolves.toMatchObject({
+            reason: "The app on that computer is out of date; update it, then try again.",
+            state: "failed",
+        });
     });
 
     it("is handed out again after its lease lapsed even if the chat was locked meanwhile, and keeps the result the computer signs", async () => {

@@ -143,8 +143,8 @@ describe("commit plan protocol floor", () => {
         const reported = Number(REPORTED.exec(envelope)?.[1]);
 
         expect(MIN_COMMIT_PLAN_PROTOCOL).toBeLessThanOrEqual(reported);
-        // A build that reports protocol 25 drops `planToken` and would commit without the check.
-        expect(MIN_COMMIT_PLAN_PROTOCOL).toBeGreaterThan(25);
+        // A build that has the asking start and no more drops `planToken` and would commit without the check.
+        expect(MIN_COMMIT_PLAN_PROTOCOL).toBeGreaterThan(MIN_ASKING_START_PROTOCOL);
     });
 });
 
