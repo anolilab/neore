@@ -17,6 +17,12 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - The columns (`projects.workflowContent`, `workflowVersions.content`) stay as declared: the drift gate counts a new optional key in an object column as breaking, and
   `defineMigration` does not reach `.global()`. Both keep an undeclared key (`groups.test.ts` pins it).
 
+## SAVING THE GRAPH
+
+- **One writer: `write-graph.ts#writeGraph`** (`saveWorkflowPatch` sends what changed and the revision it started from; `updateWorkflowContent` sends a whole graph, for tabs opened before patches). `write-graph.guard.test.ts` names the files that may name the column. A new one goes through `writeGraph`, or moves `workflowRevision` itself (an erasure does).
+- **Merge by `rev`** (`graph-patch.ts`, pure): a step's `rev` is the revision at which its content last changed, stamped by the server (a move keeps it; a copy starts with none). A step put or removed against a newer `rev` is refused for that step, with the step as it stands; the rest of the save is taken; a step put just as it is stored is done, so a resend changes nothing; a step named twice in one save counts once, and a save names at most `MAX_PATCH_ITEMS` of a kind. A client more than `MAX_PATCH_LAG` revisions back, or ahead, gets `behind`. A put with a `rev` of a step that is gone is refused (`removed`); one with none adds a step, so send `rev: 0` for a step loaded with none.
+- **`projects` is `.global()`: no transaction from the read to the write.** `patchProjectGraphIf` writes only while `workflowRevision` is the one read (`maxAttempts: 1`); a miss reads and merges again, `MAX_SAVE_ROUNDS` times, then `CONFLICT`; a commit inside `patchIf` itself throws `occ` with `maxAttempts: 1`, which the write turns into a miss. The row is read and written past the policy (`systemDb`) after the owner is proved on the primary row. `rev` is declared in `vWorkflowNode`, not on the column (the drift gate counts a key there as breaking); the column keeps it.
+
 ## THE ENGINE
 
 - **A run is rows, never a loop.** `workflowExecutions` is the run over the graph as it was at its start; `nodeExecutions` is one row a

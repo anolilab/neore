@@ -23,6 +23,7 @@ import {
     vThreadDoc as vThreadDocument,
 } from "./validators";
 import { admitOrganization } from "../lib/rls/scope";
+import { withoutRevs } from "../workflow/graph-patch";
 import { withNormalizedGroups } from "../workflow/group-shape";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount } from "./files";
@@ -39,7 +40,7 @@ import type { ProjectSubAgentRoles, SubAgentRoleName } from "../sub-agents/roles
  * the owner-granted files it adds and releases the ones it drops — as message
  * `fileIds` do.
  */
-const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefined, previousContent: unknown, nextContent: unknown): Promise<void> => {
+export const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefined, previousContent: unknown, nextContent: unknown): Promise<void> => {
     if (!ownerId) {
         return;
     }
@@ -224,7 +225,8 @@ export const createProject = internalMutation
         const insertedId = await ctx.db.insert("projects", {
             ...args,
             createdAt: ctx.now,
-            ...(args.workflowContent && { workflowContent: withNormalizedGroups(args.workflowContent) }),
+            // A graph made here starts with no `rev`s: a copy or an import carries those of the graph it came from (`workflow/graph-patch.ts`).
+            ...(args.workflowContent && { workflowContent: withoutRevs(withNormalizedGroups(args.workflowContent)) }),
         });
         const projectId = insertedId as Id<"projects">;
 
@@ -248,7 +250,6 @@ export const projectFieldsSupportingPatch = [
     "defaultEnabledFeatures" as const,
     "organizationId" as const,
     "projectType" as const,
-    "workflowContent" as const,
     "isPublic" as const,
     "publicAccessToken" as const,
     "galleryCategory" as const,
@@ -288,7 +289,6 @@ export const updateProject = internalMutation
         // way of saying "remove it", which `patchRow` does for an `undefined`.
         const changes: Record<string, unknown> = {
             ...withoutUndefined(args.patch),
-            ...(args.patch.workflowContent && { workflowContent: withNormalizedGroups(args.patch.workflowContent) }),
             updatedAt: ctx.now,
             ...(args.contextByOthers === true &&
                 args.patch.context !== undefined &&
@@ -325,10 +325,6 @@ export const updateProject = internalMutation
             await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, { before: ctx.now, itemId: project._id, kind: "ruleFile" });
         } else {
             await patchRow(ctx.db, "projects", project, changes);
-        }
-
-        if (args.patch.workflowContent !== undefined) {
-            await recountWorkflowImages(ctx, project.userId, project.workflowContent, args.patch.workflowContent);
         }
 
         const updatedProject = await ctx.db.projects.findFirst({ where: { _id: args.projectId } });

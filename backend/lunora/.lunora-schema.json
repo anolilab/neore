@@ -33497,6 +33497,12 @@
               }
             }
           }
+        },
+        "workflowRevision": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         }
       },
       "indexes": {

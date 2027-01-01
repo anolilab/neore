@@ -1,0 +1,634 @@
+/**
+ * Saving a workflow's graph from several tabs (`saveWorkflowPatch`, and the whole-graph `updateWorkflowContent` of tabs opened before it),
+ * against the real schema: `projects` is a `.global()` table, so the merge is a read, then a write guarded on the revision that was read.
+ */
+import { DatabaseSync } from "node:sqlite";
+
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
+import { registeredApi, registerModule } from "../../test/registered-api";
+
+import { getProject, listProjects } from "../agent/projects";
+import type { WorkflowNode, WorkflowPatch, WorkflowPatchResult } from "../agent/validators";
+import schema from "../schema";
+import { createWorkflow, saveWorkflowPatch, updateWorkflowContent } from "./functions";
+import { restoreVersion, saveVersion } from "./presence";
+import { MAX_PATCH_ITEMS, MAX_PATCH_LAG, mergePatch } from "./graph-patch";
+import { MAX_SAVE_ROUNDS } from "./write-graph";
+
+const { hooks, sessionFrom } = vi.hoisted(() => {
+    return {
+        hooks: { beforeWrite: undefined as ((db: any, project: { _id: string }) => Promise<void>) | undefined },
+        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+beforeAll(async () => {
+    registerModule(registry, "agent_projects", await import("../agent/projects"));
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+vi.mock("../lib/audit-triggers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/audit-triggers")>()),
+        auditTriggersFor: () => {
+            return {};
+        },
+    };
+});
+// A hook between the merge's read and its guarded write: what another save does in that gap.
+vi.mock("../agent/table-writes", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../agent/table-writes")>();
+
+    return {
+        ...actual,
+        patchProjectGraphIf: async (...args: Parameters<typeof actual.patchProjectGraphIf>) => {
+            await hooks.beforeWrite?.(args[0], args[1]);
+
+            return await actual.patchProjectGraphIf(...args);
+        },
+    };
+});
+
+const step = (id: string, label = id, extra: Partial<WorkflowNode> = {}): WorkflowNode => {
+    return { data: { label }, id, position: { x: 10, y: 20 }, type: "text", ...extra };
+};
+
+const graph = () => {
+    return {
+        edges: [
+            { id: "ab", source: "a", target: "b" },
+            { id: "bc", source: "b", target: "c" },
+        ],
+        nodes: [step("a"), step("b"), step("c")],
+    };
+};
+
+const rawPrepare = DatabaseSync.prototype.prepare;
+const GUARDED_UPDATE = /^UPDATE "projects" SET .*"_version" = COALESCE/u;
+
+/**
+ * Runs `rival`, a raw statement, between the read and the write that `patchIf` makes of a `projects` row: a commit inside it, where a hook before
+ * the call cannot reach. The write names the version it read, so it then matches nothing.
+ */
+const inGapOfPatchIf = async <R>(rival: (database: DatabaseSync) => void, run: () => Promise<R>): Promise<R> => {
+    let fired = false;
+    const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function prepareWithRival(this: DatabaseSync, sql: string) {
+        const statement = rawPrepare.call(this, sql);
+
+        if (GUARDED_UPDATE.test(sql)) {
+            for (const method of ["all", "get", "run"] as const) {
+                const original = statement[method].bind(statement);
+
+                statement[method] = ((...parameters: never[]) => {
+                    if (!fired) {
+                        fired = true;
+                        rival(this);
+                    }
+
+                    return original(...parameters);
+                }) as never;
+            }
+        }
+
+        return statement;
+    });
+
+    try {
+        return await run();
+    } finally {
+        spy.mockRestore();
+    }
+};
+
+const labelOf = (node: { data?: unknown } | undefined) => (node?.data as { label?: string } | undefined)?.label;
+const NOT_A_PROJECT = /.$/u;
+
+describe("saving a graph from several tabs", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        hooks.beforeWrite = undefined;
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const seed = async (fields: Record<string, unknown> = {}, userId = "owner") =>
+        (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("projects", { createdAt: 1, projectType: "workflow", title: "W", userId, workflowContent: graph(), ...fields }),
+        )) as string;
+
+    const as = (userId = "owner") => harness.withIdentity({ userId });
+
+    const save = async (projectId: string, baseRevision: number, changes: WorkflowPatch, userId = "owner") =>
+        (await as(userId).mutation(saveWorkflowPatch as never, { baseRevision, changes, projectId } as never)) as WorkflowPatchResult;
+
+    const row = async (projectId: string) =>
+        (await harness.run(async (ctx: any) => await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } }))) as {
+            updatedAt?: number;
+            workflowContent: { edges: { id: string }[]; nodes: WorkflowNode[] };
+            workflowRevision?: number;
+        };
+
+    const nodesOf = async (projectId: string) => {
+        const { workflowContent } = await row(projectId);
+
+        return workflowContent.nodes;
+    };
+
+    const titleOf = async (projectId: string) => {
+        const project = (await harness.run(async (ctx: any) => await ctx.db.projects.findFirst({ where: { _id: projectId } }))) as { title: string };
+
+        return project.title;
+    };
+
+    const revisionOf = async (projectId: string) => {
+        const { workflowRevision } = await row(projectId);
+
+        return workflowRevision;
+    };
+
+    const labelsOf = (nodes: WorkflowNode[]) => nodes.map((node) => labelOf(node));
+
+    it("keeps the work of two tabs that change different steps", async () => {
+        const projectId = await seed();
+        const first = await save(projectId, 0, { putNodes: [step("a", "from tab one", { rev: 0 })] });
+        const second = await save(projectId, 0, { putNodes: [step("b", "from tab two", { rev: 0 })] });
+
+        expect([first, second]).toEqual([
+            { droppedEdges: [], refused: [], revision: 1, status: "merged" },
+            { droppedEdges: [], refused: [], revision: 2, status: "merged" },
+        ]);
+
+        const stored = await row(projectId);
+
+        expect(stored.workflowRevision).toBe(2);
+        expect(stored.workflowContent.nodes.map((node) => [node.id, labelOf(node), node.rev])).toEqual([
+            ["a", "from tab one", 1],
+            ["b", "from tab two", 2],
+            ["c", "c", undefined],
+        ]);
+    });
+
+    it("refuses the later change to one step, names it with the step as it stands, and keeps the rest", async () => {
+        const projectId = await seed();
+
+        await save(projectId, 0, { putNodes: [step("a", "from tab one", { rev: 0 })] });
+
+        const second = await save(projectId, 0, { putNodes: [step("a", "from tab two", { rev: 0 }), step("c", "also from tab two", { rev: 0 })] });
+
+        expect(second.refused).toHaveLength(1);
+        expect(second.refused[0]).toMatchObject({ id: "a", reason: "changed" });
+        expect(labelOf(second.refused[0]?.current ?? undefined)).toBe("from tab one");
+        expect(second.revision).toBe(2);
+        expect(labelsOf(await nodesOf(projectId))).toEqual(["from tab one", "b", "also from tab two"]);
+    });
+
+    it("changes nothing when the same save arrives twice", async () => {
+        const projectId = await seed();
+        const changes = { putNodes: [step("a", "once", { rev: 0 })], removeNodes: [{ id: "c", rev: 0 }] };
+        const first = await save(projectId, 0, changes);
+        const before = await row(projectId);
+        const { cost, result } = await measureDb(async () => await save(projectId, 0, changes));
+
+        expect(result).toEqual({ ...first, droppedEdges: [] });
+        expect(await row(projectId)).toEqual(before);
+        // The read, and no write.
+        expect(cost.global).toBe(1);
+    });
+
+    it("tells a client that is far behind to load the graph, and takes nothing", async () => {
+        const projectId = await seed({ workflowRevision: MAX_PATCH_LAG + 50 });
+        const untouched = await row(projectId);
+
+        for (const baseRevision of [49, MAX_PATCH_LAG + 51]) {
+            expect(await save(projectId, baseRevision, { putNodes: [step("a", "late", { rev: 0 })] })).toEqual({
+                droppedEdges: [],
+                refused: [],
+                revision: MAX_PATCH_LAG + 50,
+                status: "behind",
+            });
+        }
+
+        expect(await row(projectId)).toEqual(untouched);
+        const inReach = await save(projectId, 50, { putNodes: [step("a", "in reach", { rev: 0 })] });
+
+        expect(inReach.status).toBe("merged");
+    });
+
+    it("refuses a change to a step another tab removed, and a removal of one another tab changed", async () => {
+        const projectId = await seed();
+
+        await save(projectId, 0, { putNodes: [step("b", "edited", { rev: 0 })], removeNodes: [{ id: "a", rev: 0 }] });
+
+        const late = await save(projectId, 0, { putNodes: [step("a", "edit of a removed step", { rev: 0 })], removeNodes: [{ id: "b", rev: 0 }] });
+
+        expect(late.refused.map(({ current, id, reason }) => [id, reason, labelOf(current ?? undefined)])).toEqual([
+            ["a", "removed", undefined],
+            ["b", "changed", "edited"],
+        ]);
+    });
+
+    it("drops a wire to a step that is gone, and puts a group before its members", async () => {
+        const projectId = await seed();
+        const result = await save(projectId, 0, {
+            putEdges: [{ id: "cx", source: "c", target: "x" }],
+            putNodes: [step("m", "member", { parentId: "g" }), step("g", "group", { type: "group" })],
+        });
+
+        expect(result.droppedEdges).toEqual(["cx"]);
+
+        const { workflowContent } = await row(projectId);
+
+        expect(workflowContent.nodes.map((node) => node.id)).toEqual(["a", "b", "c", "g", "m"]);
+        expect(workflowContent.edges.map((edge) => edge.id)).toEqual(["ab", "bc"]);
+    });
+
+    it("refuses a graph past the size of a document", async () => {
+        const projectId = await seed();
+
+        await expect(save(projectId, 0, { putNodes: [step("big", "x".repeat(2_100_000))] })).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+        expect(await nodesOf(projectId)).toHaveLength(3);
+    });
+
+    it("saves only the owner's own workflow", async () => {
+        const projectId = await seed();
+        const chat = await harness.run(async (ctx: any) => await ctx.db.insert("projects", { createdAt: 1, title: "C", userId: "owner" }));
+        const changes = { putNodes: [step("a", "not yours", { rev: 0 })] };
+
+        // Another person's row is hidden from them by row-level security, as it is for every read of it.
+        await expect(save(projectId, 0, changes, "stranger")).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(save(chat as string, 0, changes)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        await expect(save(projectId.replace(NOT_A_PROJECT, "z"), 0, changes)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        expect(await revisionOf(projectId)).toBeUndefined();
+    });
+
+    describe("next to the whole-graph save of a tab opened before patches", () => {
+        it("raises the revision, and stamps only the steps whose content it changed", async () => {
+            const projectId = await seed();
+            const whole = { ...graph(), nodes: [step("a", "a", { position: { x: 99, y: 99 } }), step("b", "changed by the old tab"), step("c")] };
+
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: whole } as never);
+
+            const stored = await row(projectId);
+
+            expect(stored.workflowRevision).toBe(1);
+            expect(stored.workflowContent.nodes.map((node) => [node.id, node.rev])).toEqual([
+                ["a", undefined],
+                ["b", 1],
+                ["c", undefined],
+            ]);
+
+            // A new tab that started before it: the step the old tab left alone is still merged, the one it changed is refused.
+            const late = await save(projectId, 0, { putNodes: [step("a", "from a new tab", { rev: 0 }), step("b", "from a new tab", { rev: 0 })] });
+
+            expect(late.refused.map(({ id }) => id)).toEqual(["b"]);
+            expect(late.revision).toBe(2);
+        });
+
+        it("still replaces the graph, as it always did, and raises the revision so a new tab can see it", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "from a new tab", { rev: 0 })] });
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: graph() } as never);
+
+            const stored = await row(projectId);
+
+            expect(stored.workflowContent.nodes.map((node) => labelOf(node))).toEqual(["a", "b", "c"]);
+            expect(stored.workflowRevision).toBe(2);
+        });
+
+        it("writes nothing when the graph is what is stored, and keeps the revision when only the view moved", async () => {
+            const projectId = await seed({ workflowContent: { ...graph(), viewport: { x: 0, y: 0, zoom: 1 } } });
+            const viewport = { x: 40, y: 0, zoom: 1 };
+            const same = await measureDb(
+                async () =>
+                    await as().mutation(
+                        updateWorkflowContent as never,
+                        { projectId, workflowContent: { ...graph(), viewport: { x: 0, y: 0, zoom: 1 } } } as never,
+                    ),
+            );
+
+            expect(same.cost.global).toBe(1);
+
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: { ...graph(), viewport } } as never);
+
+            expect(await row(projectId)).toMatchObject({ workflowContent: { viewport } });
+            expect((await revisionOf(projectId)) ?? 0).toBe(0);
+        });
+    });
+
+    describe("two saves at the same time", () => {
+        /**
+         * What another save does in the gap between this one's read and its write: its own guarded write lands first. The harness runs
+         * one mutation at a time, so the other save cannot be a second call; it is its write, made here with the merge it would have made.
+         */
+        const land = async (db: any, projectId: string, patch: WorkflowPatch) => {
+            const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+            const revision = (project.workflowRevision ?? 0) + 1;
+
+            await db.patch("projects", projectId, {
+                workflowContent: mergePatch(project.workflowContent, patch, revision).content,
+                workflowRevision: revision,
+            });
+        };
+
+        it("reads and merges again when another save landed between the read and the write, and both survive", async () => {
+            const projectId = await seed();
+
+            hooks.beforeWrite = async (db) => {
+                hooks.beforeWrite = undefined;
+                await land(db, projectId, { putNodes: [step("rival", "rival")] });
+            };
+
+            const result = await save(projectId, 0, { putNodes: [step("a", "mine", { rev: 0 })] });
+            const stored = await row(projectId);
+
+            expect(result).toMatchObject({ refused: [], revision: 2, status: "merged" });
+            expect(stored.workflowRevision).toBe(2);
+            expect(stored.workflowContent.nodes.map((node) => [node.id, labelOf(node), node.rev])).toEqual([
+                ["a", "mine", 2],
+                ["b", "b", undefined],
+                ["c", "c", undefined],
+                ["rival", "rival", 1],
+            ]);
+        });
+
+        it("refuses the step that another save changed in that gap", async () => {
+            const projectId = await seed();
+
+            hooks.beforeWrite = async (db) => {
+                hooks.beforeWrite = undefined;
+                await land(db, projectId, { putNodes: [step("a", "the rival's", { rev: 0 })] });
+            };
+
+            const result = await save(projectId, 0, { putNodes: [step("a", "mine", { rev: 0 }), step("b", "mine too", { rev: 0 })] });
+
+            expect(result.refused.map(({ id, reason }) => [id, reason])).toEqual([["a", "changed"]]);
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["the rival's", "mine too", "c"]);
+        });
+
+        // The harness runs one mutation at a time: these start together, and merge one after the other.
+        it("keeps the work of saves started together", async () => {
+            const projectId = await seed();
+            const saves = ["a", "b", "c"].map(async (id) => await save(projectId, 0, { putNodes: [step(id, `tab ${id}`, { rev: 0 })] }));
+            const results = await Promise.all(saves);
+
+            expect(results.map((result) => result.status)).toEqual(["merged", "merged", "merged"]);
+            expect(results.map((result) => result.revision).toSorted((a, b) => a - b)).toEqual([1, 2, 3]);
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["tab a", "tab b", "tab c"]);
+        });
+
+        it("gives up with a conflict after the rounds it is allowed, within the statements a request may use", async () => {
+            const projectId = await seed();
+            let writes = 0;
+
+            hooks.beforeWrite = async (db) => {
+                writes += 1;
+                await land(db, projectId, { putNodes: [step(`rival${String(writes)}`, "rival")] });
+            };
+            await warmGlobalDb(harness);
+
+            const { cost } = await measureDb(async () => {
+                await expect(save(projectId, 0, { putNodes: [step("a", "never lands", { rev: 0 })] })).rejects.toMatchObject({ code: "CONFLICT" });
+            });
+
+            expect(writes).toBe(MAX_SAVE_ROUNDS);
+            expect(cost.global).toBeLessThanOrEqual(25);
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["a", "b", "c", "rival", "rival", "rival"]);
+        });
+    });
+
+    describe("what a save costs", () => {
+        const large = (edit = false) => {
+            const nodes = Array.from({ length: 60 }, (_, index) => step(`n${String(index)}`, `step ${String(index)} ${"x".repeat(400)}`));
+
+            return {
+                edges: nodes.slice(1).map((node, index) => {
+                    return { id: `e${String(index)}`, source: `n${String(index)}`, target: node.id };
+                }),
+                nodes: edit ? nodes.map((node) => (node.id === "n1" ? step("n1", "changed") : node)) : nodes,
+            };
+        };
+
+        // Before: the whole-graph save was 5 statements and 5 rows on `projects`, and sent the whole graph (31,756 bytes here).
+        it("reads and writes the row once for a patch, which sends only the step", async () => {
+            const projectId = await seed({ workflowContent: large() });
+
+            await warmGlobalDb(harness);
+
+            const patch = { putNodes: [step("n1", "changed", { rev: 0 })] };
+            const { cost } = await measureDb(async () => await save(projectId, 0, patch));
+
+            expect(cost.byTable).toEqual({ projects: 3 });
+            expect(cost.rowsRead).toBeLessThanOrEqual(3);
+            expect(JSON.stringify({ baseRevision: 0, changes: patch, projectId }).length).toBeLessThan(500);
+        });
+
+        it("costs the whole-graph save of a tab opened before patches no more than that", async () => {
+            const projectId = await seed({ workflowContent: large() });
+
+            await warmGlobalDb(harness);
+
+            const args = { projectId, workflowContent: large(true) };
+            const { cost } = await measureDb(async () => await as().mutation(updateWorkflowContent as never, args as never));
+
+            expect(cost.byTable).toEqual({ projects: 3 });
+            expect(JSON.stringify(args).length).toBeGreaterThan(30_000);
+        });
+    });
+
+    describe("what else reads the row", () => {
+        it("lists and reads a project whose graph was saved as a patch", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "patched", { rev: 0 })] });
+
+            const read = (await as().query(getProject as never, { projectId } as never)) as { workflowRevision?: number };
+            const listed = (await as().query(listProjects as never, { paginationOpts: { cursor: null, numItems: 10 }, userId: "owner" } as never)) as {
+                page: { workflowRevision?: number }[];
+            };
+
+            expect(read.workflowRevision).toBe(1);
+            expect(listed.page.map((project) => project.workflowRevision)).toEqual([1]);
+        });
+
+        it("starts a graph made from another with no revs, so a copy is not refused for the original's", async () => {
+            const made = (await as().mutation(
+                createWorkflow as never,
+                {
+                    title: "Copy",
+                    workflowContent: { edges: [], nodes: [step("a", "a", { rev: 7 })] },
+                } as never,
+            )) as string;
+
+            const [copied] = await nodesOf(made);
+            const edit = await save(made, 0, { putNodes: [step("a", "edited", { rev: 0 })] });
+
+            expect(copied?.rev).toBeUndefined();
+            expect(edit.refused).toEqual([]);
+        });
+    });
+
+    describe("a commit inside the guarded write", () => {
+        it("takes the save on the next round when another save moved the revision there", async () => {
+            const projectId = await seed();
+            const result = await inGapOfPatchIf(
+                (database) => {
+                    const { workflowContent } = rawPrepare.call(database, 'SELECT "workflowContent" FROM "projects" WHERE "id" = ?').get(projectId) as {
+                        workflowContent: string;
+                    };
+                    const merged = mergePatch(JSON.parse(workflowContent), { putNodes: [step("rival", "rival")] }, 1).content;
+
+                    rawPrepare
+                        .call(
+                            database,
+                            'UPDATE "projects" SET "workflowContent" = ?, "workflowRevision" = 1, "_version" = COALESCE("_version", 0) + 1 WHERE "id" = ?',
+                        )
+                        .run(JSON.stringify(merged), projectId);
+                },
+                async () => await save(projectId, 0, { putNodes: [step("a", "mine", { rev: 0 })] }),
+            );
+
+            expect(result).toMatchObject({ refused: [], revision: 2, status: "merged" });
+            const nodes = await nodesOf(projectId);
+
+            expect(nodes.map((node) => [node.id, labelOf(node), node.rev])).toEqual([
+                ["a", "mine", 2],
+                ["b", "b", undefined],
+                ["c", "c", undefined],
+                ["rival", "rival", 1],
+            ]);
+        });
+
+        it("takes the save on the next round when the row changed there in a column that is not the graph", async () => {
+            const projectId = await seed();
+            const result = await inGapOfPatchIf(
+                (database) => {
+                    rawPrepare
+                        .call(database, 'UPDATE "projects" SET "title" = ?, "_version" = COALESCE("_version", 0) + 1 WHERE "id" = ?')
+                        .run("Renamed", projectId);
+                },
+                async () => await save(projectId, 0, { putNodes: [step("a", "mine", { rev: 0 })] }),
+            );
+
+            expect(result).toMatchObject({ refused: [], revision: 1, status: "merged" });
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["mine", "b", "c"]);
+            expect(await titleOf(projectId)).toBe("Renamed");
+        });
+    });
+
+    describe("what comes back", () => {
+        it("names a step once however often the save names it", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "other", { rev: 0 }), step("b", "other", { rev: 0 })] });
+
+            const late = await save(projectId, 0, {
+                putNodes: Array.from({ length: 20 }, (_, index) => step("a", `mine ${String(index)}`, { rev: 0 })),
+                removeNodes: Array.from({ length: 20 }, () => {
+                    return { id: "b", rev: 0 };
+                }),
+            });
+
+            expect(late.refused.map(({ id }) => id)).toEqual(["a", "b"]);
+        });
+
+        it("refuses a save that names more steps than a person changes at once", async () => {
+            const projectId = await seed();
+            const many = Array.from({ length: MAX_PATCH_ITEMS + 1 }, (_, index) => {
+                return { id: `x${String(index)}` };
+            });
+
+            await expect(save(projectId, 0, { removeNodes: many })).rejects.toThrow("args.changes");
+        });
+
+        it("answers a refused step as it is stored when its picture cannot be signed, and keeps the save", async () => {
+            const projectId = await seed();
+            const fileId = await harness.run(async (ctx: any) => {
+                const id = await ctx.db.insert("chatFiles", {
+                    hash: "img1",
+                    lastTouchedAt: 0,
+                    mediaType: "image/png",
+                    refcount: 1,
+                    storageId: "agent-files/img1",
+                });
+
+                await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId: "owner" });
+
+                return id as string;
+            });
+            const picture = (label: string) => step("a", label, { data: { imageFileId: fileId, label }, rev: 0 });
+
+            await warmGlobalDb(harness);
+
+            const first = await measureDb(async () => await save(projectId, 0, { putNodes: [picture("first")] }));
+            const late = await save(projectId, 0, { putNodes: [picture("second")] });
+            const [refusal] = late.refused;
+
+            expect(first.result.refused).toEqual([]);
+            expect(refusal).toMatchObject({ id: "a", reason: "changed" });
+            // The harness has no storage to sign with: the step comes back as stored, with its file.
+            expect((refusal?.current?.data as { imageFileId?: string }).imageFileId).toBe(fileId);
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["first", "b", "c"]);
+            // A step that brings a picture adds the reads of its file grants and the count of its files: 10 statements against the 3 of a text step, far under 25.
+            expect(first.cost.global).toBeLessThanOrEqual(10);
+        });
+
+        it("counts a save sent again as done when its parent is no group", async () => {
+            const projectId = await seed();
+            const changes = { putNodes: [step("m", "member", { parentId: "nothing" })] };
+
+            await save(projectId, 0, changes);
+
+            const again = await save(projectId, 0, changes);
+
+            expect(again).toMatchObject({ refused: [], revision: 1 });
+        });
+    });
+
+    describe("a version of the graph", () => {
+        it("keeps no rev, so a graph restored from it starts from none", async () => {
+            const projectId = await seed();
+            const { versionId } = (await as().mutation(
+                saveVersion as never,
+                {
+                    content: { edges: [], nodes: [step("a", "a", { rev: 4 })] },
+                    projectId,
+                } as never,
+            )) as { versionId: string };
+            const restored = (await as().query(restoreVersion as never, { versionId } as never)) as { nodes: WorkflowNode[] };
+
+            expect(restored.nodes.map((node) => node.rev)).toEqual([undefined]);
+        });
+    });
+});
