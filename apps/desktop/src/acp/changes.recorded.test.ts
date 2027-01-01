@@ -274,10 +274,9 @@ describe("a turn whose states were recorded", () => {
             (text) => text.replaceAll("hunter2", "•••"),
         );
 
-        await expect(changes.summary(recordedOf(made))).resolves.toMatchObject({ files: [{ added: 1, path: "a.txt", removed: 1 }] });
         const summary = await changes.summary(recordedOf(made));
 
-        expect(summary?.files[0]).not.toHaveProperty("recorded");
+        expect(summary?.files).toStrictEqual([{ added: 1, path: "a.txt", removed: 1 }]);
     });
 
     it("does not show a file that grew past the capture's size cap as deleted", async () => {
