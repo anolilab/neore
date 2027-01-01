@@ -545,17 +545,6 @@ const app = defineApp<Env>()
     })
     .build();
 
-/**
- * …and every entry point runs inside the shard's own ALS context
- * (`lib/shard-context.ts`), so work it hands off — `ctx.scheduler` jobs,
- * `enqueueJob` — defaults to THIS shard instead of `__root__`. The key is the
- * DO's name (`ctx.id.name`), which is what the runtime resolved to reach it.
- *
- * `abstract` for the type checker only: `createShardDO` is typed as returning
- * the abstract base, whose `handleRpc` the generated class implements at
- * runtime. JavaScript has no abstract classes, so wrangler instantiates this
- * like any other.
- */
 type TimingEnvLike = Parameters<typeof isTimingEnabled>[0];
 
 /**
@@ -568,6 +557,16 @@ type TimingEnvLike = Parameters<typeof isTimingEnabled>[0];
  * 200 and wrote nothing. Codegen now emits both, inserting with
  * `allowExplicitId` so a source database's `_id`s carry across verbatim, which
  * is what keeps every cross-tier foreign key valid without a remapping pass.
+ *
+ * …and every entry point runs inside the shard's own ALS context
+ * (`lib/shard-context.ts`), so work it hands off — `ctx.scheduler` jobs,
+ * `enqueueJob` — defaults to THIS shard instead of `__root__`. The key is the
+ * DO's name (`ctx.id.name`), which is what the runtime resolved to reach it.
+ *
+ * `abstract` for the type checker only: `createShardDO` is typed as returning
+ * the abstract base, whose `handleRpc` the generated class implements at
+ * runtime. JavaScript has no abstract classes, so wrangler instantiates this
+ * like any other.
  */
 export abstract class ShardDO extends app.ShardDO {
     /** Requests currently inside this DO's `fetch` — reported by `SHARD_TIMING`. */
