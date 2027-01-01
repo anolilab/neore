@@ -4,11 +4,13 @@ import { useLingui } from "@lingui/react/macro";
 import { LM_STUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
+import cn from "@neore/ui/utils/cn";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 
 import env from "@/lib/env";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { SetupOs } from "../lib/setup-commands";
 import { buildOllamaOriginSteps, buildOllamaServeCommand, detectSetupOs, LM_STUDIO_SERVE_COMMAND } from "../lib/setup-commands";
@@ -42,7 +44,7 @@ const CommandBlock: FC<{ command: string; label: string }> = ({ command, label }
             </pre>
             <Button
                 aria-label={isCopied ? t`Copied` : t`Copy command: ${label}`}
-                className="shrink-0"
+                className={cn("shrink-0", TOUCH_TARGET)}
                 onClick={() => {
                     void navigator.clipboard.writeText(command).then(() => setIsCopied(true));
                 }}

@@ -37,6 +37,7 @@ import { useGatewayModels, useGatewayModelsLoaded, useGatewayModelsSettled, useR
 import { useFilteredModels } from "@/hooks/use-model-filter-rules";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import BackgroundModelSetting from "./background-model-setting";
 import ModelSelect from "./model-select";
@@ -294,6 +295,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </span>
                                     <Button
                                         aria-label={t`Move ${name} up`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked || index === 0}
                                         onClick={() =>
                                             // At the top, "up" is disabled: focus moves to "down". A refused move puts the entry back, and "up" with it.
@@ -307,6 +309,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </Button>
                                     <Button
                                         aria-label={t`Move ${name} down`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked || index === chosen.length - 1}
                                         onClick={() =>
                                             save(
@@ -323,6 +326,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                     </Button>
                                     <Button
                                         aria-label={t`Remove ${name}`}
+                                        className={TOUCH_TARGET}
                                         disabled={locked}
                                         onClick={() => {
                                             const next = chosen[index + 1] ?? chosen[index - 1];
