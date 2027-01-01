@@ -387,6 +387,11 @@ msgstr "{0, plural, other {# 件のコメント}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {# 日}}"
 
+#. placeholder {0}: limits.cut
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
+msgstr "{0, plural, other {# 件の差分は途中で切れているため、末尾は検索されません。}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -396,6 +401,11 @@ msgstr "{0, plural, other {# 件の絵文字が見つかりました}}"
 #: src/features/chat/thread/host-changes.tsx
 msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, other {# 個のファイルが変更されました}}"
+
+#. placeholder {0}: limits.missing
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
+msgstr "{0, plural, other {# 個のファイルには検索できる差分がありません。}}"
 
 #. placeholder {0}: read.notRead
 #: src/features/projects/components/project-rule-files.tsx
@@ -436,6 +446,11 @@ msgstr "{0, plural, other {# 行}}"
 #: src/features/chat/thread-list/thread-node.tsx
 #~ msgid "{0, plural, one {# match} other {# matches}}"
 #~ msgstr "{0, plural, other {# 件一致}}"
+
+#. placeholder {0}: matches.length
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
+msgstr "{fileCount, plural, other {# 個のファイル}}に {0, plural, other {# 件}}"
 
 #. placeholder {0}: team.memberCount
 #: src/features/auth/components/team/team-cell.tsx
@@ -2094,6 +2109,10 @@ msgstr "{months} か月前"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, other {ほかに未解決のコメントが # 件}}"
 
+#: src/features/develop/components/find-file.tsx
+msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
+msgstr "{more, plural, other {ほかに # 個のファイル。パスをさらに入力してください。}}"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
@@ -2297,6 +2316,10 @@ msgstr "{namesText}、他 {more} 件"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 個のノード}}"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "{number} of {count}"
+msgstr "{count}中 {number} 件目"
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{onlineCount} online"
 msgstr "{onlineCount} 人がオンライン"
@@ -2352,6 +2375,16 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
+
+#. placeholder {0}: current.line
+#: src/features/develop/components/diff-search.tsx
+msgid "{path}, line {0}"
+msgstr "{path}、{0} 行目"
+
+#. placeholder {0}: current.line
+#: src/features/develop/components/diff-search.tsx
+msgid "{path}, old file, line {0}"
+msgstr "{path}、変更前のファイル、{0} 行目"
 
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
@@ -10481,6 +10514,7 @@ msgstr "プロンプト改善を閉じる"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Close search"
 msgstr "検索を閉じる"
 
@@ -15545,6 +15579,7 @@ msgstr "もしかして: {suggestion}？"
 msgid "Diff review (focus in the files)"
 msgstr "差分のレビュー（ファイルにフォーカスがあるとき）"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Diff view"
 msgstr "差分の表示"
@@ -19893,6 +19928,7 @@ msgstr "ファイル名を空にすることはできません"
 
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "ファイル"
@@ -20113,6 +20149,10 @@ msgstr "金融データと銀行接続の API"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "タイトル、プロジェクト、フォルダ、コンピュータ名でチャットを探し、チャット一覧に戻せます。"
+
+#: src/features/develop/components/find-file.tsx
+msgid "Find a file"
+msgstr "ファイルを検索"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "find chat"
@@ -27263,6 +27303,10 @@ msgstr "マスク URL (任意)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Alibaba の大規模 235B MoE モデル"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "Match case"
+msgstr "大文字と小文字を区別"
+
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
@@ -28608,6 +28652,10 @@ msgstr "ほかにもアーカイブ済みチャットがあります。"
 msgid "More creative variation"
 msgstr "よりクリエイティブなバリエーション"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "More files are still loading."
+msgstr "ほかのファイルを読み込み中です。"
+
 #: src/features/chat/files/files-tab.tsx
 msgid "More files match. Type more of the name to narrow the list."
 msgstr "ほかにも一致するファイルがあります。名前をさらに入力して絞り込んでください。"
@@ -29824,6 +29872,7 @@ msgstr "メニューの次の項目"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "次の一致"
 
@@ -30306,6 +30355,10 @@ msgstr "フィールドが見つかりません。"
 #: src/features/chat/files/files-tab.tsx
 msgid "No file matches"
 msgstr "一致するファイルはありません"
+
+#: src/features/develop/components/find-file.tsx
+msgid "No file of this change has that in its path."
+msgstr "この変更に、パスにそれを含むファイルはありません。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "No file was changed in this chat."
@@ -35203,6 +35256,7 @@ msgstr "メニューの前の項目"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "前の一致"
 
@@ -39714,6 +39768,11 @@ msgstr "GitHub のリポジトリとコードを検索"
 #~ msgid "Search in"
 #~ msgstr "検索対象"
 
+#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Search in the diffs"
+msgstr "差分内を検索"
+
 #: src/features/develop/components/issue-filters.tsx
 msgid "Search issues"
 msgstr "Issue を検索"
@@ -39924,6 +39983,10 @@ msgstr "検索..."
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "Searched the latest messages only"
 msgstr "最新のメッセージのみを検索しました"
+
+#: src/features/develop/components/diff-search.tsx
+msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
+msgstr "閉じたファイルや非表示のファイルも含む差分の行と、その周囲に表示した行を検索します。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -41149,7 +41212,9 @@ msgid "Should this be sent?"
 msgstr "これを送信しますか？"
 
 #: src/features/chat/search/search-results.tsx
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/develop/components/whitespace-notes.tsx
 msgid "Show"
 msgstr "表示"
 
@@ -41454,7 +41519,7 @@ msgstr "縮小"
 msgid "side by side"
 msgstr "横並び"
 
-#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Side by side, where there is room"
 msgstr "左右に並べる（幅が足りるとき）"
@@ -42514,6 +42579,10 @@ msgstr "ほとんどのタスクで堅実な性能"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "一部のコメントは未読み込み"
+
+#: src/features/develop/components/diff-search.tsx
+msgid "Some files could not be loaded."
+msgstr "一部のファイルを読み込めませんでした。"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
@@ -48173,6 +48242,10 @@ msgstr "次に、ID プロバイダーから提供される情報を入力して
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "読み込んだ数より多くのコメントがあります。未解決のものが残っている可能性があります。"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
+msgstr "ほかにもあります。最初の {MAX_SEARCH_MATCHES} 件だけを表示します。"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "There are no credits left to answer this. Add credits and try again."
 msgstr "これに回答するためのクレジットが残っていません。クレジットを追加して、もう一度お試しください。"
@@ -53239,6 +53312,10 @@ msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み"
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み（Neore に保存）"
+
+#: src/features/develop/components/find-file.tsx
+msgid "Viewed, and hidden below"
+msgstr "確認済みのため下では非表示"
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Viewing: {selectedNodeId}"

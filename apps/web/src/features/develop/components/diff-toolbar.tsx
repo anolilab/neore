@@ -11,20 +11,28 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
-import { ArrowsInLineVerticalIcon, ArrowUDownLeftIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { ArrowsInLineVerticalIcon, ArrowUDownLeftIcon, MagnifyingGlassIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import type { RefObject } from "react";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 
 /** How the diffs below are shown: one group with the choices made often, and a menu with all of them by name. */
 const DiffToolbar = ({
     canHideViewed,
+    isSearching,
     isSideBySide,
     onCollapseAll,
+    onSearch,
+    searchButton,
 }: {
     canHideViewed: boolean;
+    isSearching: boolean;
     /** The diffs are side by side now, where long lines always wrap. */
     isSideBySide: boolean;
     onCollapseAll: () => void;
+    /** Opens the search in the diffs, or closes it; `undefined` where there are none. */
+    onSearch: (() => void) | undefined;
+    searchButton: RefObject<HTMLButtonElement | null>;
 }) => {
     const { t } = useLingui();
     const { groupByKind, hideViewed, hideWhitespace, setGroupByKind, setHideViewed, setHideWhitespace, setSideBySide, setWrapLines, sideBySide, wrapLines } =
@@ -32,6 +40,20 @@ const DiffToolbar = ({
 
     return (
         <ButtonGroup aria-label={t`Diff view`}>
+            {onSearch !== undefined && (
+                <Button
+                    aria-expanded={isSearching}
+                    aria-label={t`Search in the diffs`}
+                    className="aria-expanded:bg-muted"
+                    onClick={onSearch}
+                    ref={searchButton}
+                    size="icon"
+                    title={t`Search in the diffs`}
+                    variant="outline"
+                >
+                    <MagnifyingGlassIcon aria-hidden />
+                </Button>
+            )}
             <Button
                 aria-label={t`Wrap long lines`}
                 aria-pressed={wrapLines || isSideBySide}
