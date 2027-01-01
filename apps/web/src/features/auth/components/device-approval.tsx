@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { DeviceCodeDetails, DeviceCodeForm, MachineCodeDetails, normalizeCode } from "@/features/auth/components/device-code-parts";
 import useAuthenticate from "@/features/auth/hooks/use-authenticate";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { authClient } from "@/lib/auth/client";
 import type { DeviceProblem } from "@/lib/auth/device-problem";
 import { problemOf } from "@/lib/auth/device-problem";
@@ -112,8 +113,10 @@ interface ReviewProps {
     userCode: string;
 }
 
-const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
+const Review = ({ email: ownEmail, lookup, onRefresh, userCode }: ReviewProps) => {
     const { t } = useLingui();
+    const standIn = useStandIn();
+    const email = standIn(ownEmail, t`Hidden email address`);
     const [pending, setPending] = useState<Decision>();
     const [error, setError] = useState<string>();
     const [problem, setProblem] = useState<Problem>();

@@ -681,7 +681,7 @@ export const ForkMaintainerEdits: Story = {
     parameters: { msw: { handlers: handlers({ pull: FORKED_PULL }) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("switch", { name: "Let maintainers push to this branch" }, PAGE_WAIT)).toBeChecked();
-        await expect(canvas.getByText("Reviewers: ada, grace")).toBeVisible();
+        await expect(canvas.getByText("Reviewers: ada, grace, linus@acme.test")).toBeVisible();
     },
 };
 

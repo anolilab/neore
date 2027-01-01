@@ -16,6 +16,7 @@ import { useActiveOrganization } from "@/features/auth/hooks/organization-manage
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import { getLocalizedError } from "../../lib/utilities";
 
@@ -111,19 +112,21 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                                 <field.FormItem>
                                     <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
 
-                                    <field.FormControl>
-                                        <Input
-                                            autoComplete="email"
-                                            className={classNames?.input}
-                                            onBlur={field.handleBlur}
-                                            onChange={(e) => {
-                                                field.handleChange(e.target.value);
-                                            }}
-                                            placeholder={t`Enter email address`}
-                                            type="email"
-                                            value={field.state.value}
-                                        />
-                                    </field.FormControl>
+                                    <PrivateField label={t`Email`} value={field.state.value}>
+                                        <field.FormControl>
+                                            <Input
+                                                autoComplete="email"
+                                                className={classNames?.input}
+                                                onBlur={field.handleBlur}
+                                                onChange={(e) => {
+                                                    field.handleChange(e.target.value);
+                                                }}
+                                                placeholder={t`Enter email address`}
+                                                type="email"
+                                                value={field.state.value}
+                                            />
+                                        </field.FormControl>
+                                    </PrivateField>
 
                                     <field.FormMessage />
                                 </field.FormItem>

@@ -22,6 +22,7 @@ import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { User } from "@/features/auth/types/auth-core-types";
+import { Private, PrivateBlock } from "@/features/hiding/components/private";
 
 export interface TwoFactorFormProperties {
     className?: string;
@@ -253,7 +254,9 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                             </a>
                             , {t`scan this QR code. it will generate a 6 digit code for you to enter below.`}
                         </div>
-                        <QrCodeSvg className={cn("border-border/50 mx-auto rounded-lg border", classNames?.qrCode)} value={totpURI} />
+                        <PrivateBlock label={t`QR code`}>
+                            <QrCodeSvg className={cn("border-border/50 mx-auto rounded-lg border", classNames?.qrCode)} value={totpURI} />
+                        </PrivateBlock>
 
                         {totpSecret && (
                             <div className="max-w-sm space-y-2">
@@ -261,7 +264,9 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                                     {t`Scan not working? Copy this code key and enter it manually in your authentication app.`}
                                 </p>
                                 <div className="surface-well flex items-center justify-center gap-2 rounded-lg p-3">
-                                    <code className="font-mono text-sm break-all">{totpSecret}</code>
+                                    <code className="font-mono text-sm break-all">
+                                        <Private label={t`Code key`}>{totpSecret}</Private>
+                                    </code>
                                     <CopyButton textToCopy={totpSecret} />
                                 </div>
                             </div>

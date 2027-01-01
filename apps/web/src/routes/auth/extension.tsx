@@ -9,6 +9,7 @@ import useAuthenticate from "@/features/auth/hooks/use-authenticate";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import type { AppSignInRefusal } from "@/features/auth/lib/app-sign-in-refusal";
 import appSignInRefusal from "@/features/auth/lib/app-sign-in-refusal";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import getSessionToken from "@/lib/auth/server-functions";
 import env from "@/lib/env";
 import { seo } from "@/lib/seo";
@@ -46,6 +47,8 @@ const asString = (value: unknown): string | undefined => (typeof value === "stri
 
 const ExtensionAuthorize = () => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
+    const hiddenEmail = t`Hidden email address`;
     const search = Route.useSearch();
     const { data, isPending } = useAuthenticate();
     const { isAnonymous } = useIsAnonymous();
@@ -135,8 +138,8 @@ const ExtensionAuthorize = () => {
             <h1 className={AUTH_TITLE}>{isNativeApp ? t`Sign in to the Neore desktop app` : t`Connect the Neore browser extension`}</h1>
             <p className="text-muted-foreground text-base">
                 {isNativeApp
-                    ? t`The Neore app on this device will be signed in as ${data.user.email}. Only continue if you started signing in from the app just now.`
-                    : t`The extension will be able to read and send chats as ${data.user.email}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings.`}
+                    ? t`The Neore app on this device will be signed in as ${standIn(data.user.email, hiddenEmail)}. Only continue if you started signing in from the app just now.`
+                    : t`The extension will be able to read and send chats as ${standIn(data.user.email, hiddenEmail)}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings.`}
             </p>
             {error && (
                 <p className="text-destructive text-base" role="alert">

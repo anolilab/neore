@@ -19,6 +19,7 @@ import { toast } from "sonner";
 
 import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { Private, PrivateField } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /** Bots one login may name; the server's `MAX_SITE_LOGIN_TEAMMATES`. */
@@ -506,7 +507,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium">{login.label ? `${login.label} · ${login.site}` : login.site}</p>
                                     <p className="text-muted-foreground truncate text-xs">
-                                        {login.username} · {t`Password set`} · {access}
+                                        <Private label={t`Username or email`}>{login.username}</Private> · {t`Password set`} · {access}
                                     </p>
                                     {login.signInUrl && <p className="text-muted-foreground truncate text-xs">{t`Sign-in page: ${login.signInUrl}`}</p>}
                                 </div>
@@ -570,14 +571,16 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor={usernameId}>{t`Username or email`}</Label>
-                        <Input
-                            autoComplete="off"
-                            id={usernameId}
-                            maxLength={320}
-                            onChange={(event) => setDraft({ ...draft, username: event.target.value })}
-                            required
-                            value={draft.username}
-                        />
+                        <PrivateField label={t`Username or email`} value={draft.username}>
+                            <Input
+                                autoComplete="off"
+                                id={usernameId}
+                                maxLength={320}
+                                onChange={(event) => setDraft({ ...draft, username: event.target.value })}
+                                required
+                                value={draft.username}
+                            />
+                        </PrivateField>
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor={passwordId}>{t`Password`}</Label>

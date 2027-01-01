@@ -214,7 +214,7 @@ export const adminFixtures = (options: AdminFixtureOptions = {}): LunoraFixture[
                 eligibleCount: 52,
                 mode: "dry_run",
                 runAt: ago(2 * DAY),
-                triggeredBy: "grace@example.com",
+                triggeredBy: "user_grace",
             },
             {
                 _creationTime: ago(8 * DAY),

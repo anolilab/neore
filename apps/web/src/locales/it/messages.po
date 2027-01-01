@@ -841,7 +841,7 @@ msgstr "{0} da {1} valutazioni"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "{0} in input, {1} in output per 1 M di token"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr "{0} non è più nella directory aziendale di {organizationName}, quindi non si può usare qui. Se è un errore, rivolgiti all’amministratore dell’azienda, oppure al nostro supporto per avere una copia dei tuoi dati personali o per eliminarli."
@@ -1113,7 +1113,7 @@ msgstr "{0} non lette"
 msgid "{0} uses"
 msgstr "{0} utilizzi"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1133,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}, {1} partecipanti. I suoi partecipanti sono inclusi come skill."
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, come {1}"
@@ -2003,6 +2003,18 @@ msgstr "{label} ha accettato il token, ma rifiuta questo account o questo indiri
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden"
+msgstr "{label}, nascosto"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it for a moment"
+msgstr "{label}, nascosto. Mostra per un momento"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it to read or edit it"
+msgstr "{label}, nascosto. Mostra per leggere o modificare"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "{LAST_SECONDS} seconds left"
 msgstr "Ancora {LAST_SECONDS} secondi"
@@ -2336,7 +2348,7 @@ msgstr "{open, plural, one {Almeno # thread non risolto.} other {Almeno # thread
 msgid "{openCount} open comments"
 msgstr "{openCount} commenti aperti"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "{organizationName} consente l’accesso solo dalla propria rete, e tu sei in {0}. Collegati a quella rete, per esempio con la VPN aziendale, e riprova."
@@ -2353,17 +2365,17 @@ msgstr "{organizationName} chiede ai membri di accedere di nuovo regolarmente, e
 msgid "{organizationName} has closed this account"
 msgstr "{organizationName} ha chiuso questo account"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
 msgstr "{organizationName} richiede il proprio single sign-on. Accedi con quello per continuare come {0}."
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
 msgstr "{organizationName} richiede l’accesso a due fattori a tutti i membri. Aggiungi un’app di autenticazione a {0} per continuare."
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 msgstr "{organizationName} richiede l’accesso a due fattori. Inserisci un codice per continuare come {0}."
@@ -6371,6 +6383,10 @@ msgstr "API"
 msgid "API format"
 msgstr "Formato API"
 
+#: src/features/auth/components/settings/api-key/api-key-cell.tsx
+#: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -7118,8 +7134,8 @@ msgstr "Indirizzo dell’Assertion consumer service (ACS)"
 msgid "Assigned to"
 msgstr "Assegnata a"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"
@@ -7688,6 +7704,7 @@ msgid "Backup code is required"
 msgstr "Il codice di backup è obbligatorio"
 
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Backup codes"
 msgstr "Codici di backup"
 
@@ -10576,10 +10593,12 @@ msgstr "Account dei provider cloud"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -10619,6 +10638,11 @@ msgstr "Tema di evidenziazione del codice aggiornato"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Code is required"
 msgstr "Il codice è obbligatorio"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Code key"
+msgstr "Chiave del codice"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Code mode is not available for your account yet."
@@ -12796,12 +12820,20 @@ msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "Impossibile copiare automaticamente. Copia qui sotto il link dell'istantanea."
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Invite link: {inviteLink}"
-msgstr "Copia automatica non riuscita. Link di invito: {inviteLink}"
+#~ msgid "Could not copy automatically. Invite link: {inviteLink}"
+#~ msgstr "Copia automatica non riuscita. Link di invito: {inviteLink}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Public link: {publicLink}"
-msgstr "Copia automatica non riuscita. Link pubblico: {publicLink}"
+msgid "Could not copy automatically. Invite link: <0>{inviteLink}</0>"
+msgstr "Copia automatica non riuscita. Link di invito: <0>{inviteLink}</0>"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#~ msgid "Could not copy automatically. Public link: {publicLink}"
+#~ msgstr "Copia automatica non riuscita. Link pubblico: {publicLink}"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Could not copy automatically. Public link: <0>{publicLink}</0>"
+msgstr "Copia automatica non riuscita. Link pubblico: <0>{publicLink}</0>"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "Could not copy the file."
@@ -13548,6 +13580,10 @@ msgstr "paese"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Counts from the day a chat was archived, or from its last activity after that."
 msgstr "Conta dal giorno in cui la chat è stata archiviata o dalla sua ultima attività successiva."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Cover private details on this screen. The key only turns hiding on. Not bound by default."
+msgstr "Copre i dati privati su questo schermo. Il tasto attiva soltanto l'occultamento. Non assegnato per impostazione predefinita."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -16908,8 +16944,18 @@ msgstr "email"
 msgid "Email"
 msgstr "Email"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/audit-log-card.tsx
+#: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
+#: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 msgid "Email address"
 msgstr "Indirizzo email"
 
@@ -20437,6 +20483,10 @@ msgstr "Piè di pagina"
 msgid "For {name}"
 msgstr "Per {name}"
 
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "For a call or a recording: covers your name, email addresses, billing details, keys, codes and share links on this screen. Press a cover to see one for a moment. What you save, send and copy stays the same. It does not cover what is written in chats, pictures or previews. On this device only."
+msgstr "Per una chiamata o una registrazione: copre il tuo nome, gli indirizzi email, i dati di fatturazione, le chiavi, i codici e i link di condivisione su questo schermo. Premi su un dato coperto per vederlo un momento. Ciò che salvi, invii e copi resta uguale. Non copre il testo delle chat, le immagini e le anteprime. Solo su questo dispositivo."
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "Per un account eliminato"
@@ -22136,6 +22186,26 @@ msgstr "Eccoli: pianificazione, budget e prossimi passi."
 msgid "Hidden characters were removed from your message."
 msgstr "Sono stati rimossi caratteri nascosti dal tuo messaggio."
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/team/add-team-member-dialog.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/projects/components/team-note-sharing.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/routes/auth/extension.tsx
+msgid "Hidden email address"
+msgstr "Indirizzo email nascosto"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
@@ -22151,9 +22221,17 @@ msgstr "Nascosto a git"
 msgid "Hidden in the model picker"
 msgstr "Nascosti nel selettore dei modelli"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "Indirizzo IP nascosto"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
 msgstr "laboratori nascosti"
+
+#: src/features/hiding/components/cover.tsx
+msgid "Hidden: {label}. Show"
+msgstr "Nascosto: {label}. Mostra"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22207,6 +22285,16 @@ msgstr "Nascondi password"
 msgid "Hide personal information"
 msgstr "Nascondi informazioni personali"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Hide private details"
+msgstr "Nascondi i dati privati"
+
+#: src/components/command-palette.tsx
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "Hide private details while sharing"
+msgstr "Nascondi i dati privati durante la condivisione"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Hide raw"
 msgstr "Nascondi il formato grezzo"
@@ -22238,9 +22326,21 @@ msgstr "Nascondi i file visti"
 msgid "Hide whitespace changes"
 msgstr "Nascondi le modifiche di spazi"
 
+#: src/features/hiding/components/cover.tsx
+msgid "Hide: {label}"
+msgstr "Nascondi: {label}"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "Nasconde il tuo nome e la tua email nell'interfaccia."
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is already on. Turn it off at the bottom of the window."
+msgstr "L'occultamento è già attivo. Disattivalo in fondo alla finestra."
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is on"
+msgstr "Occultamento attivo"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/chat/thread/widgets/stock-widget.tsx
@@ -23949,6 +24049,7 @@ msgstr "Invito creato"
 msgid "Invite for the summer party"
 msgstr "Invito alla festa d’estate"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite link"
 msgstr "Link di invito"
@@ -23989,7 +24090,7 @@ msgstr "Invitato da {0}"
 msgid "Invited to join"
 msgstr "Invitato a unirti a"
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "Invitato: {0}"
@@ -24013,6 +24114,10 @@ msgstr "Richiama skill"
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "iOS and Android, still early"
 msgstr "iOS e Android, ancora in fase iniziale"
+
+#: src/features/admin/components/user-sessions-dialog.tsx
+msgid "IP address"
+msgstr "Indirizzo IP"
 
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
@@ -28982,6 +29087,7 @@ msgstr "nome"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -33009,7 +33115,7 @@ msgstr "Aperto {tabLabel}: {label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "Aperta una {requestNoun} di revert su {hostLabel}."
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -36062,6 +36168,11 @@ msgstr "Inserisce nel composer un prompt per fare il rebase di questo branch su 
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "Inserisce nel composer un prompt per fare il rebase del branch di questo fork su {base} in una copia locale, risolvere i conflitti e verificare build e test. Non viene fatto push. Non viene inviato nulla."
 
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "QR code"
+msgstr "Codice QR"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
@@ -37397,7 +37508,7 @@ msgstr "Rimuovi chiave"
 msgid "Remove member"
 msgstr "Rimuovi membro"
 
-#. placeholder {0}: member.user.name || member.user.email
+#. placeholder {0}: member.user.name || standIn(member.user.email, hiddenEmail)
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Remove member {0}"
 msgstr "Rimuovi il membro {0}"
@@ -39936,6 +40047,8 @@ msgstr "segreto"
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Secret"
 msgstr "Segreto"
 
@@ -41738,7 +41851,7 @@ msgstr "Firma"
 msgid "Signed in"
 msgstr "Accesso effettuato"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "Accesso effettuato · {0}"
@@ -43532,6 +43645,10 @@ msgstr "Interrompi la generazione"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Stop hands-free mode (Esc)"
 msgstr "Interrompi la modalità a mani libere (Esc)"
+
+#: src/components/command-palette.tsx
+msgid "Stop hiding private details"
+msgstr "Non nascondere più i dati privati"
 
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "Stop Impersonating"
@@ -46563,7 +46680,7 @@ msgstr "Il file di esportazione non è stato generato. Richiedi una nuova esport
 msgid "The extension could not be connected."
 msgstr "Impossibile collegare l'estensione."
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "L'estensione potrà leggere e inviare chat come {0}. Puoi scollegarla in qualsiasi momento disconnettendoti dall'estensione o terminando la sua sessione nelle impostazioni dell'account."
@@ -47254,7 +47371,7 @@ msgstr "L'app Neore su quel computer è troppo vecchia per questo."
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "L’app Neore su quel computer è troppo vecchia per questo. Aggiornala lì."
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
 msgstr "L'app Neore su questo dispositivo accederà come {0}. Continua solo se hai appena avviato l'accesso dall'app."
@@ -51191,6 +51308,7 @@ msgstr "Attivalo"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/switch-off-row.tsx
+#: src/features/hiding/components/hiding-host.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Disattiva"
@@ -52545,6 +52663,7 @@ msgid "user"
 msgstr "utente"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx
