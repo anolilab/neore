@@ -7,6 +7,7 @@
 
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Popover, PopoverTrigger } from "@neore/ui/components/popover";
+import { formatNumber } from "@neore/ui/utils/locale-format";
 import { ChatCircleDotsIcon, GaugeIcon, GitBranchIcon, PlusMinusIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -34,7 +35,8 @@ const SHOWN_QUESTIONS = 3;
 /** How often the desktop app is asked again what is left of a plan. */
 const PLAN_REFRESH_MS = 60_000;
 
-const ACTION_CLASS = "focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2";
+/** A touch screen gets the 44 px a finger needs; a mouse keeps the panel's density. */
+const ACTION_CLASS = "focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11";
 
 const BranchRow: FC<{ branch: string; ended: boolean; worktree: HostWorktreeInfo }> = ({ branch, ended, worktree }) => {
     const { t } = useLingui();
@@ -71,7 +73,7 @@ export const HostBranchRow: FC<{ ended: boolean; worktree?: HostWorktreeInfo }> 
  * file again for every turn that touched it and keep one that a later turn undid, and older replies are not even loaded.
  */
 export const LatestChangesRow: FC = () => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const { messages } = useChatMessages();
     const reply = messages.findLast((message) => (message.hostChanges?.files.length ?? 0) > 0);
     const changes = reply?.hostChanges;
@@ -89,7 +91,8 @@ export const LatestChangesRow: FC = () => {
                 <span className="me-auto">
                     <Plural one="# file" other="# files" value={changes.files.length} />{" "}
                     <span className="text-xs tabular-nums" dir="ltr">
-                        <span className="text-success-foreground">+{added}</span> <span className="text-destructive">−{removed}</span>
+                        <span className="text-success-foreground">+{formatNumber(added, i18n.locale)}</span>{" "}
+                        <span className="text-destructive">−{formatNumber(removed, i18n.locale)}</span>
                     </span>
                 </span>
                 {typeof changes.patch === "string" && (
@@ -109,7 +112,7 @@ export const LatestChangesRow: FC = () => {
 
 /** The side questions asked in this browser session; each opens on its answer in the Ask tab. */
 export const SideQuestionsRow: FC<{ threadId: string }> = ({ threadId }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const entries = useAsideStore((state) => state.byThread[threadId]);
     const showEntry = useShowAsideEntry();
     const openAside = useOpenAside();
@@ -118,7 +121,7 @@ export const SideQuestionsRow: FC<{ threadId: string }> = ({ threadId }) => {
         return null;
     }
 
-    const count = entries.length;
+    const count = formatNumber(entries.length, i18n.locale);
 
     return (
         <ContextRow icon={ChatCircleDotsIcon} label={t`Side questions`}>
@@ -138,7 +141,7 @@ export const SideQuestionsRow: FC<{ threadId: string }> = ({ threadId }) => {
                     </li>
                 ))}
             </ul>
-            {count > SHOWN_QUESTIONS && (
+            {entries.length > SHOWN_QUESTIONS && (
                 <button className={`${ACTION_CLASS} min-h-6 text-xs underline underline-offset-2`} onClick={openAside} type="button">
                     {t`Show all (${count})`}
                 </button>

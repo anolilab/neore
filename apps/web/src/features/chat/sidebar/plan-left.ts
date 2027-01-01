@@ -34,8 +34,10 @@ export const planLeftOf = (
     // The shell's own name of a report: which server (`null` for this computer) and which agent (`apps/desktop/src/acp/quota.ts#idOf`).
     const id = JSON.stringify([isThisComputer ? null : session.deviceId, session.agentKey]);
     const pools = quotas.find((quota) => quota.id === id)?.pools ?? [];
-    // The plan's own pool, never the limit of a single model beside it.
-    const plan = pools.find((pool) => pool.id === "plan" || pool.id === "codex") ?? (pools.length === 1 ? pools[0] : undefined);
+    // The plan's own pool, never the limit of a single model: that one can be all that is left once the plan's windows are over. An agent
+    // that names no pool has only the one.
+    const [only] = pools.length === 1 ? pools : [];
+    const plan = pools.find((pool) => pool.id === "plan" || pool.id === "codex") ?? (only?.id === undefined ? only : undefined);
 
     return WINDOWS.flatMap((window) => {
         const meter = plan?.meters.find((candidate) => candidate.id === window.id) ?? plan?.meters.find((candidate) => candidate.windowMs === window.windowMs);

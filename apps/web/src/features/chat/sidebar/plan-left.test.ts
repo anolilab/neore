@@ -45,6 +45,18 @@ describe(planLeftOf, () => {
         expect(planLeftOf([HERE, THERE], shell, { agentKey, deviceId })).toStrictEqual([]);
     });
 
+    it("never shows a single model's limit as the plan, also when it is the only one left", () => {
+        const model = quota('[null,"claude"]', [{ id: "opus", meters: [{ id: "seven_day", usedPercent: 99 }] }]);
+
+        expect(planLeftOf([model], SHELL, { agentKey: "claude", deviceId: "d1" })).toStrictEqual([]);
+    });
+
+    it("takes the one pool of an agent that names none", () => {
+        const unnamed = quota('[null,"claude"]', [{ meters: [{ id: "five_hour", usedPercent: 50 }] }]);
+
+        expect(planLeftOf([unnamed], SHELL, { agentKey: "claude", deviceId: "d1" })).toStrictEqual([{ key: "session", left: 0.5 }]);
+    });
+
     it("leaves out a limit without a share", () => {
         const unmeasured = quota('[null,"claude"]', [{ id: "plan", meters: [{ id: "five_hour", status: "warning" }] }]);
 
