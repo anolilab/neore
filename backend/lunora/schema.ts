@@ -402,8 +402,8 @@ export const schema = defineSchema({
         capabilities: v.optional(vCapabilityReport),
         // The files this chat's turns changed in the folder itself, newest first, as short hashes of their paths, and when the latest did
         // (`acp/lib/file-overlap.ts`): another chat's turn is compared with them. Apart from it for the index: only a session with a change carries it.
-        // Unset on a session in a worktree. `fileOverlaps` names the other chats that changed the same files, shown until `until`. Neither is in the data
-        // export, which carries no file path of a coding agent's chat.
+        // Unset on a session in a worktree. `fileOverlaps` names the other chats that changed the same files, shown until `until`; a warning past that stays
+        // on the row until this session next records a change. Neither is in the data export.
         changedAt: v.optional(v.number()),
         changedFiles: v.optional(v.array(v.object({ at: v.number(), hash: v.string().max(16) }))),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins

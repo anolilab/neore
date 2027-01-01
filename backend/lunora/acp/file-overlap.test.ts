@@ -1,6 +1,7 @@
 /**
  * Two of a person's chats changing the same file in the same folder of one computer (`lib/file-overlap.ts`): which ends of a turn warn both chats, which
- * stay silent, and what the owner is shown. Turns are sent and ended as the app and the computer do; only the clock is moved.
+ * stay silent, and what the owner is shown. Turns are sent and ended as the app and the computer do, and the job each end queues is then run by hand;
+ * only the clock is moved.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,41 @@ import type { Device, Row } from "../../test/acp-host-fixtures";
 import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
+
+/** What a test makes throw: the comparison itself (through the hash it takes of each path), or the queueing of its job. */
+const broken = vi.hoisted(() => {
+    return { compare: false, queue: false };
+});
+
+vi.mock("../lib/crypto", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/crypto")>();
+
+    return {
+        ...original,
+        sha256Hex: async (text: string) => {
+            if (broken.compare && text.endsWith(".ts")) {
+                throw new Error("no hash");
+            }
+
+            return await original.sha256Hex(text);
+        },
+    };
+});
+
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/shard-scheduler")>();
+
+    return {
+        ...original,
+        runAfterOnShard: async (...args: Parameters<typeof original.runAfterOnShard>) => {
+            if (broken.queue) {
+                throw new Error("no scheduler");
+            }
+
+            return await original.runAfterOnShard(...args);
+        },
+    };
+});
 
 vi.mock("../_generated/internal", async (importOriginal) => {
     const { registeredApi } = await import("../../test/registered-api");
@@ -24,7 +60,9 @@ vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
 
 const { registerModule } = await import("../../test/registered-api");
 const { default: schema } = await import("../schema");
+const { recordChangedFiles } = await import("./file-overlap");
 const { getHostSession } = await import("./functions");
+const { applyHostEvents } = await import("./ingest");
 const { finishHostTurn } = await import("./lib/finish");
 const { OVERLAP_CLOSE_MS, OVERLAP_SHOWN_MS } = await import("./lib/file-overlap");
 const { liveHostStream } = await import("./lib/waiting-requests");
@@ -48,10 +86,30 @@ const chat = async (hostSessionId: string, on: Device = device): Promise<string>
 
 const send = async (threadId: string): Promise<void> => {
     expect(await sendText(threadId)).toMatchObject({ outcome: "sent" });
+    // The computer took the prompt: a few unclaimed commands are all it may have waiting.
+    const calls = await rows("deviceCalls", { status: "pending" });
+
+    for (const call of calls) {
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call["_id"], { status: "completed" }));
+    }
+};
+
+const ran = new Set<string>();
+
+/** Runs the comparisons that ends of turns queued, and no other job: the harness would run every timeout with them. */
+const compare = async (): Promise<void> => {
+    for (const job of harness.scheduler.list()) {
+        if (job.functionPath !== "acp_file_overlap:recordChangedFiles" || ran.has(job.id)) {
+            continue;
+        }
+
+        ran.add(job.id);
+        await run(async (ctx) => await ctx.runMutation(recordChangedFiles, job.args));
+    }
 };
 
 /** Ends the chat's running turn, as the computer's `turn_end` with a summary of `paths` does. */
-const end = async (threadId: string, paths: string[]): Promise<void> => {
+const endUncompared = async (threadId: string, paths: string[]): Promise<void> => {
     await run(async (ctx) => {
         const stream = await liveHostStream(ctx, threadId as never);
         const files = paths.map((path) => {
@@ -60,6 +118,11 @@ const end = async (threadId: string, paths: string[]): Promise<void> => {
 
         await finishHostTurn(ctx, stream as never, { reason: "finished", ...(files.length > 0 && { changes: { files } }) }, Date.now());
     });
+};
+
+const end = async (threadId: string, paths: string[]): Promise<void> => {
+    await endUncompared(threadId, paths);
+    await compare();
 };
 
 const turn = async (threadId: string, ...paths: string[]): Promise<void> => {
@@ -90,6 +153,9 @@ const patchThread = async (threadId: string, fields: Row): Promise<void> => {
 };
 
 beforeEach(async () => {
+    broken.compare = false;
+    broken.queue = false;
+    ran.clear();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
     harness = lunoraTest(schema as never);
@@ -163,9 +229,19 @@ describe("the warning for two chats that changed the same file", () => {
 
         await turn(first, "a.ts");
         await turn(second, "a.ts");
+
+        expect(await overlapsOf(first)).toHaveLength(1);
+
         await later(OVERLAP_SHOWN_MS + 1);
 
         expect(await overlapsOf(first)).toEqual([]);
+
+        // The stored warning goes with the chat's next change.
+        await turn(first, "b.ts");
+
+        const [session] = await rows("acpSessions", { threadId: first });
+
+        expect(session).not.toHaveProperty("fileOverlaps");
     });
 
     it("stays silent for a chat in a worktree, and warns for one that fell back to the folder", async () => {
@@ -198,6 +274,15 @@ describe("the warning for two chats that changed the same file", () => {
         expect(await overlapsOf(first)).toEqual([]);
         expect(await overlapsOf(otherComputer)).toEqual([]);
         expect(await overlapsOf(otherFolder)).toEqual([]);
+
+        const sameFolder = await chat("s4");
+
+        await later(1000);
+        await turn(first, "a.ts");
+        await turn(sameFolder, "a.ts");
+        await turn(first, "a.ts");
+
+        expect(await overlapsOf(first)).toMatchObject([{ threadId: sameFolder }]);
     });
 
     it("ends the turn and still finds the newest chats when more sessions changed files than one turn reads", async () => {
@@ -234,6 +319,142 @@ describe("the warning for two chats that changed the same file", () => {
 
         expect(await overlapsOf(second)).toEqual([]);
         expect(await overlapsOf(second, stranger)).toEqual([]);
+
+        const mineToo = await chat("s3");
+
+        await turn(mineToo, "a.ts");
+
+        expect(await overlapsOf(mineToo)).toMatchObject([{ threadId: second }]);
+    });
+
+    it("stays silent when a chat takes a file over from one that changed it before the chat existed, until the first changes it again", async () => {
+        const first = await chat("s1");
+
+        await turn(first, "a.ts");
+        await later(20 * 60_000);
+
+        const second = await chat("s2");
+
+        await turn(second, "a.ts");
+
+        expect(await overlapsOf(first)).toEqual([]);
+        expect(await overlapsOf(second)).toEqual([]);
+
+        await turn(first, "a.ts");
+
+        expect(await overlapsOf(first)).toMatchObject([{ threadId: second }]);
+        expect(await overlapsOf(second)).toMatchObject([{ threadId: first }]);
+    });
+
+    it("warns a new chat about a file changed before it existed while the earlier chat still works", async () => {
+        const first = await chat("s1");
+
+        await turn(first, "a.ts");
+        await send(first);
+        await later(20 * 60_000);
+
+        const second = await chat("s2");
+
+        await turn(second, "a.ts");
+
+        expect(await overlapsOf(second)).toMatchObject([{ threadId: first }]);
+    });
+
+    it("finds a live chat behind more trashed ones than it warns about", async () => {
+        const live = await chat("s1");
+        const mine = await chat("s0");
+        const trashed: string[] = [];
+
+        await turn(live, "a.ts");
+
+        for (let index = 0; index < 5; index += 1) {
+            const threadId = await chat(`gone-${String(index)}`);
+
+            await later(1000);
+            await turn(threadId, "a.ts");
+            trashed.push(threadId);
+        }
+
+        for (const threadId of trashed) {
+            await patchThread(threadId, { deleted: true });
+        }
+
+        await later(1000);
+        await turn(mine, "a.ts");
+
+        expect(await overlapsOf(mine)).toMatchObject([{ threadId: live }]);
+    });
+
+    it("neither records nor names a temporary chat", async () => {
+        const temporary = await chat("s1");
+        const first = await chat("s2");
+        const second = await chat("s3");
+
+        await patchThread(temporary, { isTemporary: true });
+        await turn(temporary, "a.ts");
+        await turn(first, "a.ts");
+
+        expect(await overlapsOf(first)).toEqual([]);
+
+        await turn(second, "a.ts");
+
+        expect(await overlapsOf(second)).toMatchObject([{ threadId: first }]);
+
+        await patchThread(first, { isTemporary: true });
+
+        expect(await overlapsOf(second)).toEqual([]);
+    });
+
+    it("takes the files from the computer's own turn_end post", async () => {
+        const first = await chat("s1");
+        const second = await chat("s2");
+
+        await turn(first, "src/a.ts");
+        await send(second);
+
+        const stream = await run(async (ctx) => await liveHostStream(ctx, second as never));
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [
+                        { kind: "turn_start", text: "x" },
+                        { kind: "turn_end", reason: "finished", summary: { files: [{ added: 1, path: "src/a.ts", removed: 0 }] } },
+                    ],
+                    firstSeq: 0,
+                    sessionId: "s2",
+                    threadId: second,
+                    turnId: stream?.hostTurnId,
+                }),
+        );
+        await compare();
+
+        expect(await overlapsOf(second)).toMatchObject([{ files: ["src/a.ts"], threadId: first }]);
+    });
+
+    it("never costs a turn its reply: not when comparing its files throws, nor when the job cannot be queued", async () => {
+        const first = await chat("s1");
+        const ended = async (): Promise<void> => {
+            const replies = await rows("messages", { threadId: first });
+
+            expect(replies.filter((message) => (message["message"] as Row)["role"] === "assistant")).not.toHaveLength(0);
+            expect(await run(async (ctx) => await liveHostStream(ctx, first as never))).toBeNull();
+        };
+
+        await send(first);
+        broken.compare = true;
+        await endUncompared(first, ["a.ts"]);
+
+        await ended();
+        await expect(compare()).rejects.toThrow("no hash");
+
+        broken.compare = false;
+        broken.queue = true;
+        await send(first);
+        await endUncompared(first, ["a.ts"]);
+
+        await ended();
     });
 
     it("does not name a locked chat, drops a deleted one, and shows nothing inside a locked one", async () => {
