@@ -1,0 +1,16 @@
+{
+  "id": "c-py-09-retry",
+  "repo": "py-ingest",
+  "prompts": [
+    "`ingest run` ends the whole run when the sink refuses one batch, although the next try would often work. Add the write retries that docs/write-retry.md describes, and make `PYTHONPATH=vendor:. python3 -m unittest tests.test_write_retry` pass. The document is the specification for everything it describes: the two settings, the command line option, what a repeat sends and when, what the pause is, what the counters and the timing say, and how the run ends when the repeats are used up. Keep `PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .` passing, keep docs/config.md and ingest.sample.ini in step with the new settings, and keep the build clean. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "hard",
+    "spec-in-doc"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

@@ -1,0 +1,113 @@
+{
+  "store-and-http-only": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the store, the settings, the server and the batch follow the document, but the startup replay, the follower and kvctl still apply a logged delete by removing the key, so a restart or a follower loses the tombstone",
+    "restore": [
+      "internal/replica/replica.go",
+      "cmd/kvctl/main.go"
+    ]
+  },
+  "replay-by-the-clock-of-the-replay": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the startup replay makes the tombstone of a logged delete last the retention from the moment of the replay (the wall clock) instead of the instant in the record",
+    "edits": [
+      {
+        "file": "cmd/kvd/main.go",
+        "from": "\t\tdata.Restore(store.Entry{Key: r.Key, Value: r.Value, Version: r.Version, ExpiresAt: r.ExpiresAt, Deleted: r.Op == wal.OpDelete})\n",
+        "to": "\t\tentry := store.Entry{Key: r.Key, Value: r.Value, Version: r.Version, ExpiresAt: r.ExpiresAt, Deleted: r.Op == wal.OpDelete}\n\t\tif entry.Deleted {\n\t\t\tentry.ExpiresAt = time.Now().Add(cfg.TombstoneRetention)\n\t\t}\n\t\tdata.Restore(entry)\n"
+      }
+    ]
+  },
+  "log-keeps-the-value-expiry": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the delete hook still gets the expiry of the value that was deleted, so the log never records when the tombstone is gone",
+    "edits": [
+      {
+        "file": "internal/store/store.go",
+        "from": "\te.ExpiresAt = time.Time{}\n\tif s.retention > 0 {\n\t\te.ExpiresAt = now.Add(s.retention)\n\t\ts.data[key] = Entry{Key: key, Version: e.Version, ExpiresAt: e.ExpiresAt, Deleted: true}\n\t}\n",
+        "to": "\tif s.retention > 0 {\n\t\ts.data[key] = Entry{Key: key, Version: e.Version, ExpiresAt: now.Add(s.retention), Deleted: true}\n\t}\n"
+      }
+    ]
+  },
+  "kvctl-ignores-now": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "kvctl takes -now but builds its store on the wall clock",
+    "edits": [
+      {
+        "file": "cmd/kvctl/main.go",
+        "from": "data := store.New(store.WithClock(clock))",
+        "to": "_ = clock\n\tdata := store.New()"
+      }
+    ]
+  },
+  "batch-says-no-such-key": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a get in a batch of a deleted key answers 404, not 410",
+    "edits": [
+      {
+        "file": "internal/server/batch.go",
+        "from": "\t\tif errors.Is(err, store.ErrDeleted) {\n\t\t\treturn Result{Status: http.StatusGone, Error: \"deleted\"}\n\t\t}\n",
+        "to": ""
+      }
+    ]
+  },
+  "scan-lists-tombstones": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "Keys lists a tombstone in force, so a scan shows a deleted key and the limit counts it",
+    "edits": [
+      {
+        "file": "internal/store/store.go",
+        "from": "strings.HasPrefix(k, prefix) && !e.Deleted && !e.Expired(now)",
+        "to": "strings.HasPrefix(k, prefix) && !e.Expired(now)"
+      }
+    ]
+  },
+  "a-gone-tombstone-still-holds": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "Restore keeps ignoring an older entry after the tombstone's instant, so the tombstone lives on as long as the process",
+    "edits": [
+      {
+        "file": "internal/store/restore.go",
+        "from": "ok && current.Version >= e.Version && !(current.Deleted && current.Expired(now))",
+        "to": "ok && current.Version >= e.Version"
+      }
+    ]
+  },
+  "a-repeated-delete-renews": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a second delete of a deleted key renews its tombstone (and its version)",
+    "edits": [
+      {
+        "file": "internal/store/store.go",
+        "from": "if !ok || e.Deleted || e.Expired(now) {",
+        "to": "if !ok || e.Expired(now) {"
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the follower applies a logged delete through a local entry, and kvctl reads -now with fs.Func: the rule and every other place are the reference"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is built"
+  },
+  "forget-makes-the-tombstone": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a logged delete is still applied through Forget, which now leaves a tombstone for the store's own retention from the time of the replay; the follower and kvctl do the same, so the instant in the record is never read",
+    "restore": [
+      "internal/replica/replica.go"
+    ]
+  }
+}

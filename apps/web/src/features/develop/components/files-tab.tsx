@@ -17,6 +17,8 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import DiffSearch from "@/components/diff/diff-search";
+import FindFile from "@/components/diff/find-file";
 import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
@@ -30,14 +32,12 @@ import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
-import DiffSearch from "./diff-search";
 import DiffToolbar from "./diff-toolbar";
 import DiffView from "./diff-view";
 import type { DraftEditStore } from "./draft-edits";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
-import FindFile from "./find-file";
 import KeepInPlace from "./keep-in-place";
 import NewCommentCard, { useNewComments } from "./new-comment-card";
 import type { NewCommentStore } from "./new-comment-session";
@@ -953,6 +953,7 @@ const FilesTabContent = ({
                 <DiffSearch
                     container={filesElement}
                     files={searched}
+                    hint={t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
                     limits={{
                         cut: listed.filter((file) => file.patchState === "truncated").length,
                         hasFailed: failure !== undefined,

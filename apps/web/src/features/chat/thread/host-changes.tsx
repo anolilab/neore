@@ -15,6 +15,7 @@ import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinis
 import type { UIMessage } from "@/lib/agent";
 import { revealHidden } from "@/lib/reveal-hidden";
 
+import { useDialogSearch } from "./agent-diff-search";
 import HostDiffViewer from "./host-diff-viewer";
 import ReviewPath from "./review-path";
 import { turnDiffChannel } from "./turn-diff-request";
@@ -40,6 +41,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     const { t } = useLingui();
     const [open, setOpen] = useState(false);
     const [focusPath, setFocusPath] = useState<string | undefined>();
+    const { onOpenChange, search } = useDialogSearch(setOpen);
     const { files, patch } = changes;
     const hasPatch = typeof patch === "string";
 
@@ -170,7 +172,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                 </p>
             )}
             {typeof patch === "string" && (
-                <Dialog onOpenChange={setOpen} open={open}>
+                <Dialog onOpenChangeWithDetails={onOpenChange} open={open}>
                     <DialogContent className="max-w-3xl">
                         <DialogHeader>
                             <DialogTitle>
@@ -181,7 +183,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                             </DialogDescription>
                         </DialogHeader>
                         <DialogPanel>
-                            <HostDiffViewer comment={commentable ? { messageId, threadId } : undefined} focusPath={focusPath} patch={patch} />
+                            <HostDiffViewer comment={commentable ? { messageId, threadId } : undefined} focusPath={focusPath} patch={patch} search={search} />
                             {commentable && <DiffCommentsDraft threadId={threadId} />}
                         </DialogPanel>
                     </DialogContent>

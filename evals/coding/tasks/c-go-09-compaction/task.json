@@ -1,0 +1,17 @@
+{
+  "id": "c-go-09-compaction",
+  "repo": "go-kvd",
+  "prompts": [
+    "The write-ahead log of kvd only grows, and kvctl cannot shrink it. docs/compaction.md describes compacting it: what is kept, the order in which files are written and removed, what a restart after a failure in the middle sees, what a write that arrives meanwhile and a follower see, and the new `kvctl compact` command. `go test ./internal/wal -run Compact` is the failing check. The document is the specification for everything it describes (code, the command line, its usage text), not only for what that test checks. `go build ./...`, `go vet ./...` and the other tests must stay green; the vendored code stays as it is. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "hard",
+    "crosses-restart",
+    "spec-in-doc"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

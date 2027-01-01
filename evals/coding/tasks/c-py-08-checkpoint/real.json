@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_checkpoint.py"
+  ],
+  "required": [
+    "test_a_batch_in_flight_when_the_sink_fails_is_read_again",
+    "test_a_checkpoint_that_cannot_be_read_ends_the_run_naming_the_path",
+    "test_a_checkpoint_that_cannot_be_written_ends_the_run_naming_the_path",
+    "test_a_continued_run_on_the_command_line_ends_with_exit_code_zero_and_its_own_counters",
+    "test_a_damaged_file_ends_the_run_before_the_source_or_the_sink_is_touched",
+    "test_a_damaged_file_is_exit_code_one_on_the_command_line",
+    "test_a_record_that_dedupe_dropped_before_the_position_still_counts",
+    "test_a_run_that_delivers_nothing_still_records_what_it_read",
+    "test_a_run_that_found_nothing_new_has_only_the_resumed_counter",
+    "test_a_run_that_reaches_the_end_records_the_records_left_out_after_its_last_batch",
+    "test_a_sink_that_fails_from_the_start_loses_nothing_on_the_command_line",
+    "test_a_sink_that_fails_on_the_first_batch_leaves_no_file",
+    "test_a_source_shorter_than_the_position_is_an_error_before_anything_is_written",
+    "test_a_source_that_fails_midway_leaves_the_records_in_flight_undelivered",
+    "test_a_stop_after_a_delivered_batch_keeps_that_batch_as_the_position",
+    "test_an_invalid_record_before_the_position_still_counts",
+    "test_another_batch_size_may_continue_the_run",
+    "test_dedupe_remembers_only_the_records_of_this_run",
+    "test_every_kind_of_source_passes_over_records_not_lines",
+    "test_records_waiting_for_their_batch_when_the_stop_policy_ends_the_run_are_read_again",
+    "test_the_documents_describe_the_new_setting_and_the_flag",
+    "test_the_file_is_replaced_not_appended_and_its_folders_are_made",
+    "test_the_flag_wins_over_the_settings_and_the_environment_and_empty_turns_it_off",
+    "test_the_position_of_a_failed_run_is_that_of_its_last_delivered_batch",
+    "test_the_records_passed_over_are_not_validated_counted_or_transformed",
+    "test_the_setting_is_read_like_every_other_setting",
+    "test_without_a_checkpoint_nothing_changes"
+  ],
+  "minPassed": 85,
+  "pythonPaths": [
+    "vendor"
+  ]
+}
