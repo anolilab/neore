@@ -114,7 +114,12 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
     const addErrorKind = asideErrorKind({ code: entry.addErrorCode });
 
     return (
-        <li className="surface-flat space-y-2 rounded-xl p-3 text-sm" data-aside-entry-id={entry.id}>
+        // Takes focus from the details panel's list of side questions (`useShowAsideEntry`).
+        <li
+            className="surface-flat focus-visible:ring-ring space-y-2 rounded-xl p-3 text-sm outline-none focus-visible:ring-2"
+            data-aside-entry-id={entry.id}
+            tabIndex={-1}
+        >
             <div className="flex items-start gap-2">
                 <p className="text-foreground grow font-medium break-words whitespace-pre-line" data-find-text="">
                     {entry.question}
