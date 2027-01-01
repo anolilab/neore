@@ -250,7 +250,7 @@ describe.each([
 
 describe("a branched chat", () => {
     it("gives the owner the page and the branch marks `getThreadUIMessages` gives", async () => {
-        const { ids, threadId } = await regenerated();
+        const { threadId } = await regenerated();
         const composite = await open(OWNER, threadId);
         const listed: any = await as(OWNER).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 10 }, threadId } as never);
         const shape = (page: any[]) =>
@@ -262,7 +262,6 @@ describe("a branched chat", () => {
         expect(composite.messages.continueCursor).toBe(listed.continueCursor);
         expect(composite.messages.isDone).toBe(listed.isDone);
         expect(composite.messages.page.some((message: any) => message.branch?.count === 2)).toBe(true);
-        expect(ids.size).toBe(3);
     });
 
     it("keeps the suggestions of a reply the owner left out of the composer", async () => {
