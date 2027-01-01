@@ -64,6 +64,13 @@ repo-relative. Project-wide rules stay in the root `AGENTS.md`.
   a palette there, or it falls back to GitHub. Streamdown's own default pair is
   `["poimandres", "min-light"]` in `use-streamdown-appearance.ts`, a dark theme in the LIGHT slot;
   that predates the swap and was kept as is. `fumadocs` still bundles Shiki for the docs pages.
+  A grammar cannot be interrupted, and its time grows with the square or the cube of some text and
+  doubles with every JSX tag that does not close, so `code-highlighter` cuts a block at the first
+  line that breaks a limit (`TOKENIZER_LIMITS`, shared with the diff path; the rest stays plain) and
+  hands the JSX grammars only the text before the third tag it cannot show closing
+  (`jsx-safe-length.ts`, run on the exact text each grammar receives, a Markdown fence included),
+  where the TypeScript grammar reads on. After a bump of `@tanstack/highlight` or a new grammar,
+  time repeated openers (`<Row icon={`, `/*`, `[`) per language at 24,000 characters.
 - **Cloudflare Access in front of staging and preview is opt-in** (`ACCESS_ENABLED=true`, an
   environment variable). It gates the web Worker only, to the `ADMIN` addresses: the browser
   calls the backend and gateway cross-origin, where the web hostname's Access login does not
