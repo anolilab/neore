@@ -1105,7 +1105,7 @@ const AGENT_SWITCHES = [
         afterOff: offerToStopKeyTurns,
         id: "key-starts",
         question:
-            "Let your API keys start coding agents on this computer and write to your chats here? Whoever holds such a key decides what the agent is asked to do. What it asks you is answered in this window only, but some commands that only read run without asking, and what its own settings let it do, it does without asking.",
+            "Let your API keys start coding agents on this computer and write to your chats here? Whoever holds such a key decides what the agent is asked to do. Codex takes no message from a key. What an agent asks you is answered in this window only, but some commands that only read run without asking, and what its own settings let it do, it does without asking.",
         setting: "keyStarts",
     },
 ] as const;

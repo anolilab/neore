@@ -479,7 +479,7 @@
                                 <label for="key-starts">Let my API keys start agents and write to them</label
                                 ><input type="checkbox" role="switch" id="key-starts" aria-describedby="key-starts-help" disabled />
                             </div>
-                            <p class="muted">Whoever has such a key can start an agent here and write to your chats on this computer.</p>
+                            <p class="muted">Whoever has such a key can start an agent here and write to your chats on this computer. Codex takes none.</p>
                             <details>
                                 <summary>What exactly this allows</summary>
                                 <p id="key-starts-help" class="muted">
@@ -492,10 +492,9 @@
                                     is not asked about: the rules in its settings in your home folder, agents and hooks of yours there, and in a chat of yours
                                     those of a project you trust. A Codex “allow” rule runs its command with no sandbox at all. For example, an agent file in
                                     <code>~/.claude/agents</code> with <code>permissionMode: acceptEdits</code> writes files without a question, also for a key.
-                                    Most agents read files without one. Claude Code also runs some commands that only read without asking, and Codex runs any
-                                    command that changes nothing and needs no network, which can read whatever your account can read. For a key's message
-                                    Codex works without web search: the message is not sent in a chat where its agent is already running with search on.
-                                    Pairing or unpairing turns this off.
+                                    Most agents read files without one. Claude Code also runs some commands that only read without asking. Codex takes no
+                                    message from a key at all: it runs any command that changes nothing and needs no network, which can read whatever your
+                                    account can read, and the key would get that back in the reply. Pairing or unpairing turns this off.
                                 </p>
                             </details>
                             <p id="key-starts-unpaired" class="reason" hidden>Pair this computer to use this.</p>

@@ -72,7 +72,7 @@ import type { UnacceptedStanding } from "./untrusted-project";
 import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
 import type { WebSearchOff } from "./web-search-off";
-import { needsSearchOff, SESSION_TITLE } from "./web-search-off";
+import { isCodex, SESSION_TITLE } from "./web-search-off";
 import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
 import { WITHOUT_PROJECT_NOTE } from "./without-project";
@@ -851,13 +851,14 @@ export class AgentSession {
                 current: () => this.current,
                 failTurn: (turn, reason) => this.finishTurn(turn, "failed", reason),
                 folder: options.folder,
+                isCodex: () => isCodex(this.agent?.agentId ?? ""),
                 isFirst: (turn) => this.runTurn.isFirst(turn),
                 isStopping: () => this.cancelRequested,
                 isTooOld: () => this.asWritten.isTooOld,
                 isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
                 log: (message) => options.log?.(message),
-                maySearchTheWeb: () => needsSearchOff(this.agent?.agentId ?? "") && !this.isSearchOff,
+                maySearchTheWeb: () => isCodex(this.agent?.agentId ?? "") && !this.isSearchOff,
                 offered: () => this.offered,
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),

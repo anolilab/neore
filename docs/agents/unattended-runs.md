@@ -48,8 +48,8 @@ message of the person's or of another kind waits for goes on.
 
 The core's words: `unattended_off`, `unattended_not_here`, `unattended_late`, `unattended_day_full`, and, as for a key, `not_recorded` and `already_sent`. The desktop adds
 `unattended_turns_full`: at most three at once on one computer, counted apart from the turns of keys, and `unattended_unanswered`: the run was stopped, since nobody answered.
-`web_search_on` is the desktop's too, and holds for a key's: Codex gets such a prompt only with web search off ([acp-key-chats.md](acp-key-chats.md), "Web search"). A run
-begins a chat of its own, which is started so, and meets it only with an adapter that is too old.
+`web_search_on` is the desktop's too: Codex gets a run's prompt only with web search off ([acp-key-chats.md](acp-key-chats.md), "Web search"). A run begins a chat of its
+own, which is started so, and meets it only with an adapter that is too old. A key's prompt Codex gets not at all (`key_codex_refused`, "Codex takes no key" there).
 The backend knows them all (`ORIGIN_REFUSALS`), and has one of its own for a call that waits to be taken: `unattended_called_off`, when its round is over by then.
 
 **Thirty minutes.** What a run has to ask waits for the person as in any turn. When nobody answers a request (`WAIT` in `acp_permission.rs`) or a form in that time, the agent hears a cancel,

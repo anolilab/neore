@@ -1,7 +1,7 @@
 /** What becomes of a key's prompts in a CLOUD chat (`outsideAgentTextPart`, which names no key) once that chat goes on with an agent on a computer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CAN_LOAD_AND_FORK, CODEX, MODEL, OFFERS, type Row, state } from "../../test/key-chat-fixtures";
+import { CAN_LOAD_AND_FORK, CODEX, GEMINI, MODEL, OFFERS, type Row, state } from "../../test/key-chat-fixtures";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const fixtures = await import("../../test/key-chat-fixtures");
@@ -204,8 +204,8 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         await forgetMarks(threadId);
         await expect(isHeld(threadId)).resolves.toBe(true);
 
-        await report({ acpOffers: [...OFFERS, CODEX] });
-        await switchTo(threadId, agent(CODEX));
+        await report({ acpOffers: [...OFFERS, GEMINI] });
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await expect(isHeld(threadId)).resolves.toBe(true);
         await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
@@ -308,8 +308,8 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         // Sent before a "Continue" said on its row what it went on with.
         await say(threadId, CONTINUE.text);
         await patchNewest(threadId, LOADED);
-        await report({ acpOffers: [...OFFERS, CODEX] });
-        await switchTo(threadId, agent(CODEX));
+        await report({ acpOffers: [...OFFERS, GEMINI] });
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
         await expect(isHeld(threadId)).resolves.toBe(false);
@@ -474,5 +474,38 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
 
         await expect(newestSession(threadId)).resolves.not.toHaveProperty("originPrompted");
         await expect(isHeld(threadId)).resolves.toBe(true);
+    });
+});
+
+describe("Codex and a cloud chat a key wrote to", () => {
+    const REFUSED_FOR_KEY = { data: { code: "AGENT_SWITCH_KEY_CODEX" } };
+
+    beforeEach(async () => {
+        await report({ acpOffers: [...OFFERS, CODEX] });
+    });
+
+    it("is not moved to Codex, while it still goes to another agent", async () => {
+        const cloud = await cloudChat(KEY_PROMPT);
+
+        await expect(switchTo(cloud, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+        await expect(rows("acpSessions")).resolves.toHaveLength(0);
+        await expect(moved(cloud)).resolves.toBeDefined();
+    });
+
+    it("reaches Codex by way of another agent no more, also where that move left no mark", async () => {
+        const onClaude = await moved(await cloudChat(KEY_PROMPT));
+
+        await expect(switchTo(onClaude, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+
+        await forgetMarks(onClaude);
+        await expect(switchTo(onClaude, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+    });
+
+    it("is not held for a chat of the person's own, moved to Codex", async () => {
+        const onClaude = await moved(await cloudChat("Look around"));
+
+        await patchNewest(onClaude, { status: "idle" });
+        await expect(switchTo(onClaude, agent(CODEX))).resolves.toBeDefined();
+        await expect(newestSession(onClaude)).resolves.toMatchObject({ agentKey: "codex" });
     });
 });

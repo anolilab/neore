@@ -85,7 +85,7 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
 - **Going on with such work is held to the mode too**, though the person sends it: "Continue where you left off." after it, and the prompt itself when they run it again after a
   usage limit, send it again or edit it. They may send it from another room, and the work is still a stranger's. The agent gets it only in a mode in which it asks (a mode the person
   chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). The mode
-  is judged, and for codex-acp that web search is off ("Web search"): not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
+  is judged, and for codex-acp whose work it is ("Codex takes no key") and that web search is off ("Web search"): not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
   Two know it, and either is enough, since both only narrow:
   - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
     (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
@@ -117,15 +117,34 @@ includes an agent file of theirs with a mode of its own: one in `~/.claude/agent
 unasked in `default` (measured), and a Codex `allow` rule runs its command with no sandbox at all (measured). The asking mode does not ask about everything either: Claude
 Code reads files and runs some commands that only read, and Codex runs any command that fits its sandbox (below, "Web search"). The switch and the docs say so. A form question is answered from any device, as in any tainted session: an answer authorises nothing.
 
+## Codex takes no key
+
+In `read-only`, Codex runs a command that changes nothing and needs no network without asking, and such a command reads all the account reads. A key that may read gets the
+reply, so a stolen key could have any file read back to it; no setting of the search or of the sandbox we can make holds that. **codex-acp gets nothing an API key sent.**
+
+| Path | What refuses it |
+| --- | --- |
+| A key's new chat, its message into a chat (running, stopped, loaded) | The backend, before anything is written or started, by the agent's key and label (`isCodex`) |
+| The same at the computer, also a held or replayed call | The desktop, by the agent's own name, in every mode: `key_codex_refused`, and the core hears of nothing (`origin-guard.ts`) |
+| "Continue" after a key's prompt; that prompt run again, sent again or edited, on a computer or from a cloud chat | The backend (`lib/codex-keys.ts`). The computer cannot tell whose work the person goes on with |
+| A switch or a move to Codex of a chat that holds a key's prompt an agent took | The backend (`switch.ts#handoffFor`, `handoff.ts`), cloud prompts of a key's and the chat this one was moved or branched from included (`source-chat.ts`). A chat that is Codex's already keeps what it had |
+
+An API key's run reaches no sub-agent and no worker: a cloud run a key started has no such tool (`apiKeyOrigin`), and an agent on the computer gets none in a turn a key began.
+
+**Left open.** A key that may read threads reads the messages of any chat, the replies of Codex chats the person or a run produced among them; a key with
+`computer_chats:read` reads the runs any key of theirs started, ones from before this too. The backend knows an agent by the names the person gave it, so until the
+desktop app is updated a Codex registered under another name is not seen. "Continue where you left off." typed by hand in the computer's own window, in a session just
+opened, goes on as it did. A chat that was exported and imported says nothing of a key.
+
 ## Web search
 
-In `read-only`, Codex runs a command that changes nothing and needs no network without asking, and such a command reads all the account reads. Web search is a way out for
-what was read that no sandbox holds. So every process the desktop starts for what nobody typed, and every later one of a chat such a prompt began, is started with
-`web_search = "disabled"` in `CODEX_CONFIG`, and with the features `apps`, `plugins`, `browser_use`, `browser_use_external`, `computer_use`, `in_app_browser` and
-`image_generation` off (`web-search-off.ts`). `features`, `profile`, `profiles` and `web_search` of a `CODEX_CONFIG` the person set are replaced where they could say otherwise.
+A run nobody is there for still reaches Codex, whose reply stays with the person. Web search is a way out for what its commands read that no sandbox holds. So every
+process the desktop starts for what nobody typed, and every later one of a chat such a prompt began, is started with `web_search = "disabled"` in `CODEX_CONFIG`, and with
+the features `apps`, `plugins`, `browser_use`, `browser_use_external`, `computer_use`, `in_app_browser` and `image_generation` off (`web-search-off.ts`). `features`,
+`profile`, `profiles` and `web_search` of a `CODEX_CONFIG` the person set are replaced where they could say otherwise.
 
-**One rule, fail closed:** codex-acp gets a prompt nobody typed only in a session whose process was started so, by codex-acp 2.18.0 or later, and that took a name
-(below). Any other is refused (`web_search_on`): a key writing into a chat whose agent the person already runs, a `CODEX_CONFIG` that cannot be read, an older adapter.
+**One rule, fail closed:** codex-acp gets a run's prompt, and "Continue" after one, only in a session whose process was started so, by codex-acp 2.18.0 or later, and
+that took a name (below). Any other is refused (`web_search_on`): a chat whose agent the person already runs, a `CODEX_CONFIG` that cannot be read, an older adapter.
 
 **The name.** codex-acp's helper that names a chat does not take the session's settings, and a session that has a name gets none. So the desktop names the session right
 after it opens (`session/set_title`), before any prompt: with the name the agent reported, else "Neore chat". New, loaded and forked sessions are each named. A name the
@@ -360,7 +379,8 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 | Who | What they could try | What stops it |
 | --- | --- | --- |
 | Somebody with a stolen key | Run commands on the computer | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask. **Commands the agent does not ask about run** (above) |
-| The same | Have Codex read a file and send it out by web search | Search is off, or the prompt stays ("Web search"). The reply still goes to a key that may read |
+| The same | Have Codex read a file and hand it back in the reply | Codex gets no key's prompt ("Codex takes no key") |
+| Text in a webhook or an event | Have Codex read a file and send it out by web search | Search is off, or the prompt stays ("Web search") |
 | The same | Allow the agent's requests | No route answers one, and the core refuses every allow from another device in a marked session |
 | The same | Name a command or a skill that allows tools in advance | Refused before it is sent, by the backend and by the computer |
 | The same | Read the person's accounts through the agent | Every call to a server of theirs asks in the window |

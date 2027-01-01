@@ -76,6 +76,7 @@ export const ORIGIN_REFUSALS = [
     "agent_mode_left",
     "agent_outdated",
     "already_sent",
+    "key_codex_refused",
     "not_recorded",
     "key_starts_not_here",
     "key_starts_off",
@@ -229,6 +230,8 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
         `This version of ${agentLabel} takes the names of agents and files in a message for the person's own word, so ${message} was not sent. Update ${agentLabel} on this computer, then send again.`,
     already_sent: ({ message }) =>
         `The app on this computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
+    key_codex_refused: ({ agentLabel, message }) =>
+        `${agentLabel} takes no message from an API key: it reads files on this computer without asking, and the key would get them back in the reply, so ${message} was not sent. Use another agent, or type the message in the app.`,
     key_starts_not_here: () => "API keys cannot start agents on that machine.",
     key_starts_off: () => "Starts from API keys are switched off on this computer, so the message was not sent.",
     key_turns_full: () => `At most ${String(ORIGINS.api_key.maxTurns)} messages from API keys run on one computer at once.`,

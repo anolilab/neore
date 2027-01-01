@@ -1043,26 +1043,29 @@ treats the message as one you did not type:
   ends it, because it opens a fresh agent. An agent does not ask about
   everything, though: see
   [What runs without asking](#what-runs-without-asking).
+- **Codex takes no message from a key**, neither a new chat nor a message
+  into one. It reads files on your computer without asking, and the key
+  would get them back in the reply. A key's message does not reach it
+  another way either: **Continue** and running such a message again are
+  refused in a Codex chat (write what it should do in your own words), and
+  a chat that holds a key's message, a cloud chat included, cannot be
+  switched or moved to Codex (choose another agent, or start a new chat).
 - **The agent must be in a mode that asks you.** Claude Code gets such
-  a message only in its mode **Manual** and Codex only in **Read-only**.
-  Other agents get none, because Neore cannot be sure that they ask. For
-  a chat you already have, choose the mode first: open the chat in the
-  device window on that computer and pick it under **Mode**. Codex needs
-  that each time its chat is opened again, even when it shows the mode
-  already, because it does not say who answers its questions. A chat the
-  key starts is put in the mode for you, and your own chats keep theirs.
+  a message only in its mode **Manual**. Other agents get none, because
+  Neore cannot be sure that they ask. For a chat you already have, choose
+  the mode first: open the chat in the device window on that computer and
+  pick it under **Mode**. A chat the key starts is put in the mode for
+  you, and your own chats keep theirs.
 - **An agent that leaves that mode is stopped** while it works on such a
   message, and the chat says so. Only a mode you pick in the device window
   yourself is left alone.
 - **Going on with that work keeps to the same mode.** **Continue**, and the
   key's message when you run it again, send it again or edit it, reach the
   agent only in a mode that asks you. If it is in another one, the chat says which to choose in the
-  device window. With Codex they also reach it only
-  [without web search](#what-runs-without-asking). You can also write what it should do next in your own words.
+  device window. You can also write what it should do next in your own words.
 - **It must not name a slash command or a skill.** One can allow tools in
   advance, and the agent takes its name in a message as your own word. A
-  message that begins with `/` is refused, and for Codex also one with a
-  name behind a dollar sign (`$deploy`). You can still type such a message
+  message that begins with `/` is refused. You can still type such a message
   yourself.
 - **The project must be as you trusted it.** Files in a project can tell a
   coding agent to run something or allow it in advance: hooks, MCP servers,
@@ -1120,20 +1123,16 @@ not type:
   `allow` rule runs its command outside Codex's sandbox, with your full
   access and the network.
 
-So for a message you did not type, **Codex works without web search**.
+So **Codex takes no message from an API key** ([above](#starts-from-api-keys)),
+and for a task, a webhook or an event **it works without web search**.
 Neore also turns off its settings for apps, plugins, browser and computer
 use and image generation there:
 
-- This holds where Neore started the agent for such a message, and each
-  later time a chat that such a message began is opened, also by you.
-- If the agent of a chat of yours is already running when a key writes to
-  it, the message is not sent. Quit Neore on the computer, open it again
-  and send once more, or use a new chat. **Continue** and running the
-  key's message again are held back in the same way: write what the agent
-  should do instead.
-- Once Neore started the agent for such a message in a chat of yours, the
-  chat is without web search until that agent ends. When you open it
-  yourself later, search is on again.
+- This holds where Neore started the agent for such a run, and each later
+  time a chat that a run began is opened, also by you.
+- **Continue** after a run's work reaches Codex only without web search.
+  In a chat where its agent is running with search on, write what it should
+  do instead.
 - Neore names such a chat in Codex before its first message, so that
   Codex asks no model for a name: it keeps the name the chat shows, and
   a new one is **Neore chat**.

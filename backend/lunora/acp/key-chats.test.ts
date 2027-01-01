@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CODEX, OFFERS, REFUSED, SWITCH, WRITE, type Row, state } from "../../test/key-chat-fixtures";
+import { CODEX, GEMINI, OFFERS, REFUSED, SWITCH, WRITE, type Row, state } from "../../test/key-chat-fixtures";
 import { signedIn } from "../../test/signed-in";
 import { MIN_KEY_START_PROTOCOL } from "../devices/lib/constants";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
@@ -781,10 +781,10 @@ describe("going on with what nobody typed", () => {
     });
 
     it("is held with another agent that takes the chat over, and not after a clear", async () => {
-        await report({ acpOffers: [...OFFERS, CODEX] });
+        await report({ acpOffers: [...OFFERS, GEMINI] });
 
         const { threadId } = await stopped();
-        const other = await switchTo(threadId, agent(CODEX));
+        const other = await switchTo(threadId, agent(GEMINI));
 
         await patchNewest(other, { status: "idle" });
         await clear("deviceCalls");
@@ -1240,5 +1240,120 @@ describe("whether the agent ever had a key's prompt", () => {
             "already_sent",
             "unattended_unanswered",
         ]);
+    });
+});
+
+/** The person's message went, or waits for the session it opened. */
+const TAKEN = /^(?:sent|session_starting)$/u;
+
+describe("Codex and what an API key sent", () => {
+    const NAMED = { agentKey: "mine", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
+
+    beforeEach(async () => {
+        await report({ acpOffers: [...OFFERS, CODEX, NAMED, GEMINI] });
+    });
+
+    const callsFor = async (): Promise<number> => {
+        const [starts, sends] = await Promise.all([callsOf("acp_start"), callsOf("acp_send")]);
+
+        return starts.length + sends.length;
+    };
+    /** A chat a key wrote in, whose agent answered, and which now is `agentKey`'s as one from before this was refused would be. */
+    const keyChat = async (fields: Row = {}): Promise<string> => {
+        const sent = await start();
+
+        await answered(sent);
+        await patchNewest(sent.threadId as string, { agentKey: "codex", agentLabel: "Codex", status: "idle", ...fields });
+        await clear("deviceCalls");
+
+        return sent.threadId as string;
+    };
+
+    it.each([
+        ["codex", CODEX.agentKey],
+        ["one registered as something else and called Codex", NAMED.agentKey],
+    ])("starts no chat with %s, and leaves nothing behind", async (_name, agentKey) => {
+        await expect(refusedStart({ agentKey })).resolves.toBe("HOST_START_KEY_CODEX_REFUSED");
+
+        await expect(rows("threads")).resolves.toHaveLength(0);
+        await expect(rows("acpSessions")).resolves.toHaveLength(0);
+        await expect(callsFor()).resolves.toBe(0);
+    });
+
+    it.each<[string, Row]>([
+        ["runs", {}],
+        ["stopped with the app", { status: "ended", stoppedBy: "app_stopped" }],
+        ["never opened", { openFailed: true, status: "ended" }],
+    ])("takes no message into a chat whose agent %s, and starts none for it", async (_name, fields) => {
+        const threadId = await keyChat(fields);
+
+        await expect(send(threadId)).resolves.toStrictEqual({ refused: "key_codex_refused" });
+
+        await expect(rows("acpSessions")).resolves.toHaveLength(1);
+        await expect(callsFor()).resolves.toBe(0);
+    });
+
+    it("keeps the person from going on with the key's work, and takes their own words", async () => {
+        const threadId = await keyChat();
+
+        await expect(typed(threadId, { own: true, text: "Continue where you left off." })).resolves.toMatchObject({ outcome: "key_codex_refused" });
+        await expect(callsFor()).resolves.toBe(0);
+
+        const own = await typed(threadId);
+
+        expect(own).toMatchObject({ outcome: "sent" });
+        await answered(own);
+        await expect(typed(threadId, { own: true, text: "Continue where you left off." })).resolves.toMatchObject({ outcome: "sent" });
+    });
+
+    it("keeps the person from sending the key's prompt again, changed or not", async () => {
+        const threadId = await keyChat();
+        const prompt = await messageOf(threadId, "user");
+
+        await expect(typed(threadId, { fromMessageId: prompt._id, text: "Fix the build" })).resolves.toMatchObject({ outcome: "key_codex_refused" });
+        await expect(typed(threadId, { fromMessageId: prompt._id, text: "Fix it" })).resolves.toMatchObject({ outcome: "key_codex_refused" });
+        await expect(callsFor()).resolves.toBe(0);
+    });
+
+    it("lets the person go on with what a run began, as before", async () => {
+        const threadId = await keyChat();
+        const { _id, message } = await messageOf(threadId, "user");
+        const [part] = message.content as Row[];
+        const neore = part!.providerOptions.neore as Row;
+
+        await patch("messages", _id as string, {
+            message: { ...message, content: [{ ...part, providerOptions: { neore: { ...neore, origin: { ...neore.origin, kind: "unattended" } } } }] },
+        });
+
+        await expect(typed(threadId, { own: true, text: "Continue where you left off." })).resolves.toMatchObject({ outcome: "sent" });
+    });
+
+    it("is not handed a conversation that holds a key's prompt, while another agent is", async () => {
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+
+        await expect(switchTo(threadId, agent(CODEX))).rejects.toMatchObject({ data: { code: "AGENT_SWITCH_KEY_CODEX" } });
+        await expect(rows("acpSessions")).resolves.toHaveLength(1);
+        await expect(switchTo(threadId, agent(GEMINI))).resolves.toBeDefined();
+    });
+
+    it("is handed one whose only prompt of a key's no agent took", async () => {
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await getsRefused(sent);
+        await answered(await typed(threadId));
+        await switchTo(threadId, agent(CODEX));
+
+        await expect(newestSession(threadId)).resolves.toMatchObject({ agentKey: "codex" });
+    });
+
+    it("goes on in a chat of its own from before, for the person's words, when its session is opened again", async () => {
+        const threadId = await keyChat({ status: "ended", stoppedBy: "app_stopped" });
+
+        await expect(typed(threadId)).resolves.toMatchObject({ outcome: expect.stringMatching(TAKEN) });
+        await expect(rows("acpSessions")).resolves.toHaveLength(2);
     });
 });

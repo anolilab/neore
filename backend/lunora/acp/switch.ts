@@ -44,6 +44,7 @@ import { getUser } from "../auth/lib/better-auth-queries";
 import {
     AGENT_SWITCH_CLAIM_TTL_MS,
     AGENT_SWITCH_HOST_OFFLINE,
+    AGENT_SWITCH_KEY_CODEX,
     AGENT_SWITCH_NOT_OFFERED,
     AGENT_SWITCH_UNSUPPORTED,
     claimKeyOf,
@@ -68,7 +69,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { HandoffWork } from "./lib/handoff-work";
 import { settlePendingHandoffs, switchClickOf } from "./lib/handoff-work";
 import { isHostRunThread } from "./lib/host-thread";
-import type { TurnOrigin } from "./lib/origin";
+import { holdsKeyPrompt, isNewToCodex } from "./lib/codex-keys";
+import { NO_KEYS_FOR_CODEX, type TurnOrigin } from "./lib/origin";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
 import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
@@ -213,6 +215,15 @@ const handoffFor = async (
     options: { lenient?: boolean; /** Bytes of the budget another part of the handoff takes. */ reserved?: number; session?: Session } = {},
 ): Promise<Told> => {
     const source = await collectHandoffSource(ctx, thread._id, leaf);
+
+    // Every way here hands the conversation over, so the key's words would reach an agent that had none of them.
+    if (target.kind === "host" && isNewToCodex(target.offer, options.session) && (await holdsKeyPrompt(ctx, thread._id, source))) {
+        return refuse(
+            AGENT_SWITCH_KEY_CODEX,
+            `This chat holds a message an API key sent, so it cannot go to Codex. ${NO_KEYS_FOR_CODEX} Or start a new chat with Codex.`,
+        );
+    }
+
     const tell = (text: string): Told => {
         return { originPrompted: source.originPrompted, text };
     };

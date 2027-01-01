@@ -407,6 +407,13 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
 export const isStrangersPrompt = (message: MessageLike | undefined): boolean =>
     promptOriginOf(message) !== undefined || messageCarriesOutsideAgentText(message) || notTypedMarksOfMessage(message).draft === "collaborator";
 
+/** Whether a stored prompt is one an API key sent: on a computer its origin says so, on a cloud model the outside agent's mark alone. */
+export const isKeyPrompt = (message: MessageLike | undefined): boolean => {
+    const origin = promptOriginOf(message);
+
+    return origin === undefined ? messageCarriesOutsideAgentText(message) : origin.kind === "api_key";
+};
+
 type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; text: string; type: "text" };
 
 /**

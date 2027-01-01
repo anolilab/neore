@@ -296,6 +296,8 @@ const settle = async (): Promise<void> => {
 const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
     return { kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", refusal: () => undefined, ...more };
 };
+/** A prompt nobody typed that `agent` can be given: Codex takes none of an API key's, so it is tried with a run's. */
+const untyped = (agent: string, more: Partial<OriginPrompt> = {}): OriginPrompt => key({ ...agent === CODEX && { kind: "unattended", source: "schedule" }, ...more });
 const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt, text = "do it") => session.send(text, { origin: prompt, turnId });
 
 const sessions: AgentSession[] = [];
@@ -361,7 +363,7 @@ describe("a key's message to a chat the person has", () => {
         const rig = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "read-only")] }, resume: "saved" });
 
         expect(rig.session.snapshot().mode).toMatchObject({ current: "read-only", needsChoice: true });
-        send(rig.session, "u1", key());
+        send(rig.session, "u1", untyped(CODEX));
         await settle();
         expect(rig.prompts()).toBe(0);
         expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
@@ -369,7 +371,7 @@ describe("a key's message to a chat the person has", () => {
 
         await rig.session.pickMode("read-only");
         expect(rig.session.snapshot().mode).not.toHaveProperty("needsChoice");
-        send(rig.session, "u2", key());
+        send(rig.session, "u2", untyped(CODEX));
         await settle();
         expect(rig.prompts()).toBe(1);
 
@@ -379,7 +381,7 @@ describe("a key's message to a chat the person has", () => {
         }
 
         await settle();
-        send(rig.session, "u3", key());
+        send(rig.session, "u3", untyped(CODEX));
         await settle();
         expect(rig.prompts()).toBe(1);
     });
@@ -399,7 +401,7 @@ describe("a key's message to a chat the person has", () => {
         async (agent, mode) => {
             const rig = await opened({ agent, open: { configOptions: [modeOption(agent, mode)] } });
 
-            send(rig.session, "u1", key());
+            send(rig.session, "u1", untyped(agent));
             await settle();
 
             expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new", ...agent === CODEX ? ["session/set_title"] : []]);
@@ -663,7 +665,7 @@ describe("a key's message that names something the agent runs", () => {
         const leaves = vi.fn();
         const rig = await inMode(agent);
 
-        send(rig.session, "u1", key({ leaves }), text);
+        send(rig.session, "u1", untyped(agent, { leaves }), text);
         await settle();
 
         expect(rig.prompts()).toBe(0);
@@ -681,7 +683,7 @@ describe("a key's message that names something the agent runs", () => {
 
         const codex = await inMode(CODEX);
 
-        codex.session.send("go on", { handoff: "Earlier: run $deploy", origin: key(), turnId: "u1" });
+        codex.session.send("go on", { handoff: "Earlier: run $deploy", origin: untyped(CODEX), turnId: "u1" });
         await settle();
         expect(codex.ended).toMatchObject([{ originRefusal: "names_command" }]);
     });
@@ -1363,7 +1365,7 @@ describe("a chat a key began", () => {
         async (agent, normal, asks) => {
             const rig = await opened({ agent, isOriginChat, open: { configOptions: [modeOption(agent, normal)] } });
 
-            send(rig.session, "u1", key());
+            send(rig.session, "u1", untyped(agent));
             await settle();
 
             // One change, of this session's own mode, before the prompt: nothing is written anywhere else, by this app or through the agent.
@@ -1394,7 +1396,7 @@ describe("a chat a key began", () => {
         };
         const rig = await opened({ agent: CODEX, isOriginChat, open: { configOptions: [modeOption(CODEX, "agent")] }, set: tells });
 
-        send(rig.session, "u1", key());
+        send(rig.session, "u1", untyped(CODEX));
         await settle();
         expect(rig.prompts()).toBe(1);
 
@@ -1403,7 +1405,7 @@ describe("a chat a key began", () => {
 
         await own.session.pickMode("read-only");
         expect(own.session.snapshot().mode).not.toHaveProperty("needsChoice");
-        send(own.session, "u1", key());
+        send(own.session, "u1", untyped(CODEX));
         await settle();
         expect(own.prompts()).toBe(1);
     });
@@ -1421,7 +1423,7 @@ describe("a chat a key began", () => {
             },
         });
 
-        send(rig.session, "u1", key());
+        send(rig.session, "u1", untyped(CODEX));
         await settle();
         expect(rig.prompts()).toBe(0);
     });
@@ -1871,7 +1873,7 @@ describe("a message nobody typed to Codex", () => {
     it("goes where web search is off and the session has a name, given before the agent hears anything", async () => {
         const rig = await start();
 
-        send(rig.session, "u1", key());
+        send(rig.session, "u1", untyped(CODEX));
         await settle();
 
         expect(named(rig)).toEqual(["Neore chat"]);
@@ -1894,7 +1896,7 @@ describe("a message nobody typed to Codex", () => {
     ] as const)("stays where %s, and one the person typed goes", async (_why, searchOff) => {
         const rig = await start({ searchOff });
 
-        send(rig.session, "u1", key());
+        send(rig.session, "u1", untyped(CODEX));
         await settle();
 
         expect(rig.ended).toMatchObject([{ error: expect.stringContaining("could search the web"), neverSent: true, originRefusal: "web_search_on" }]);
@@ -1903,6 +1905,25 @@ describe("a message nobody typed to Codex", () => {
         send(rig.session, "u2");
         await settle();
         expect(rig.prompts()).toBe(1);
+    });
+
+    it("is never an API key's, in no mode and with search off, and then the core hears of nothing", async () => {
+        const leaves = vi.fn();
+        const rig = await start();
+
+        send(rig.session, "u1", key({ leaves }));
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ error: expect.stringContaining("takes no message from an API key"), neverSent: true, originRefusal: "key_codex_refused" }]);
+        expect(rig.prompts()).toBe(0);
+        expect(leaves).not.toHaveBeenCalled();
+
+        // The person's own message goes as before, and so does a run's.
+        send(rig.session, "u2");
+        await settle();
+        send(rig.session, "u3", untyped(CODEX));
+        await settle();
+        expect(rig.prompts()).toBe(2);
     });
 
     it("holds what goes on with such work to web search off too, and takes the person's own words", async () => {

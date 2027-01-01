@@ -20,6 +20,8 @@ export interface GuardedSession {
     failTurn: (turn: Turn, reason: string) => void;
     /** Where the agent works. */
     folder: string;
+    /** The agent is Codex, which takes nothing an API key sent: it reads files without asking, and the key gets the reply. */
+    isCodex: () => boolean;
     /** Whether the prompt of this turn is the first thing the agent hears, in a session opened for it (`run-turn.ts`). */
     isFirst: (turn: Turn) => boolean;
     /** Whether the running turn is being stopped already. */
@@ -262,8 +264,10 @@ export class OriginGuard {
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
             const searches = this.session.maySearchTheWeb() ? "web_search_on" : undefined;
+            // Before anything of the agent's own: no version, mode or setting lets a key's prompt through.
+            const codex = prompt.kind === "api_key" && this.session.isCodex() ? "key_codex_refused" : undefined;
 
-            return prompt.refusal(this.place) ?? (this.session.isTooOld() ? "agent_outdated" : searches) ?? (this.mode.asks ? found : "agent_mode") ?? last();
+            return prompt.refusal(this.place) ?? codex ?? (this.session.isTooOld() ? "agent_outdated" : searches) ?? (this.mode.asks ? found : "agent_mode") ?? last();
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);

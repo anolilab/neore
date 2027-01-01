@@ -114,6 +114,7 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         text: (message) =>
             `The app on the computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
     },
+    key_codex_refused: { reachedAgent: false, text: () => NO_KEYS_FOR_CODEX },
     key_revoked: { reachedAgent: false, text: () => "The API key was revoked, or may no longer use computer chats, before the computer took the message." },
     key_starts_not_here: { reachedAgent: false, text: () => "API keys cannot start agents on that machine." },
     key_starts_off: { reachedAgent: false, text: () => "Starts from API keys are switched off on this computer, so the message was not sent." },
@@ -158,10 +159,17 @@ export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>
 const CODEX = /codex/iu;
 
 /**
- * Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get: the agent's own name is known there
- * alone, so Codex's way to name a skill is looked for by the key the person registered the agent under.
+ * Whether an agent is Codex, as far as can be told here: by what the person registered it under and called it. The agent's own name is known on the computer alone,
+ * which judges by that.
  */
-export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (CODEX.test(agentKey) && namesCodexSkill(text));
+export const isCodex = (...names: (string | undefined)[]): boolean => names.some((name) => name !== undefined && CODEX.test(name));
+
+/** Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get. */
+export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (isCodex(agentKey) && namesCodexSkill(text));
+
+/** Why Codex takes nothing an API key sent, and what to do instead. The computer words it for itself (`origin-prompts.ts`). */
+export const NO_KEYS_FOR_CODEX =
+    "Codex takes no message from an API key: it reads files on the computer without asking, and the key would get them back in the reply. Use another agent, or type the message in the app.";
 
 /** Whether the word a computer ends a turn with says that the agent never got its prompt. */
 export const saysUnreached = (stop: unknown): boolean => {

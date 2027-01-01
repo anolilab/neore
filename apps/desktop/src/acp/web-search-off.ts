@@ -59,8 +59,8 @@ export const webSearchOff = (env: Record<string, string>): WebSearchOff | undefi
         : { env: { CODEX_CONFIG: config }, isTakenBy: ({ agentId, agentVersion }) => agentId === CODEX && isFrom(agentVersion, MIN_VERSION) };
 };
 
-/** An agent that gets a prompt nobody typed only in a process that was started with web search off. */
-export const needsSearchOff = (agentId: string): boolean => agentId === CODEX;
+/** The agent that gets no prompt of an API key's, and one of a run nobody is there for only with web search off. */
+export const isCodex = (agentId: string): boolean => agentId === CODEX;
 
 /**
  * For a session that has no name of its own. codex-acp names a chat by asking the model, in a helper that takes none of what the session was started with: a

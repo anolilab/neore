@@ -48,6 +48,7 @@ import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
+import { bringsCodexAKeysPrompt } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
@@ -78,6 +79,7 @@ const vSendResult = v.union(
             v.literal("context_unsupported"),
             v.literal("earlier_session"),
             v.literal("fork_pending"),
+            v.literal("key_codex_refused"),
             v.literal("left_organization"),
             v.literal("locked"),
             v.literal("moving"),
@@ -376,6 +378,14 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: EDIT_REFUSALS[target.outcome] };
     }
 
+    // The prompt an edit, a resend or a "Run it again" begins from.
+    const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
+
+    // Before the rate limit and any reopen: such a message starts no agent.
+    if (await bringsCodexAKeysPrompt(ctx, { origin: args.origin, parentMessageId: target?.parentId, sentAgain, session, text, threadId })) {
+        return { outcome: "key_codex_refused" as const };
+    }
+
     const limited = await checkRateLimit(ctx, `hosts/send:${args.plan}`, { key: userId });
 
     if (!limited.ok) {
@@ -420,7 +430,6 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // below wrote nothing, so the session's stamp is not moved by it.
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
     // An edit, a resend or a "Run it again" of what an API key wrote: the person's own act, and still the key's words.
-    const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
     const isEdit = target?.outcome === "ok";
     const sentAgainFrom = args.origin === undefined ? promptOriginOf(sentAgain?.message as Parameters<typeof promptOriginOf>[0]) : undefined;
     const wasOwn = sentAgain?.typedHere === true || sentAgain?.ownHere === true;
@@ -534,6 +543,7 @@ const STATUS: Record<string, number> = {
     context_unsupported: 409,
     earlier_session: 409,
     fork_pending: 409,
+    key_codex_refused: 403,
     left_organization: 403,
     locked: 403,
     moving: 409,

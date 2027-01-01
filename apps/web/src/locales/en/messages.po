@@ -50043,6 +50043,14 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "This chat has no open {requestNoun} to wait for."
 
 #: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "This chat is archived. Restore it, then try again."
@@ -50643,6 +50651,10 @@ msgstr "This goal was changed since you opened it"
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "This goal was deleted since you opened it"
 msgstr "This goal was deleted since you opened it"
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent."
+msgstr "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent."
 
 #: src/features/develop/components/guide-tab.tsx
 #~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

@@ -50044,6 +50044,14 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "このチャットには、変更を待てるオープンな{requestNoun}がありません。"
 
 #: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "このチャットには API キーが送ったメッセージが含まれるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。そのコンピューターで別のエージェントを選んでください。"
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "このチャットには API キーが送ったメッセージが含まれるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。別のエージェントを使うか、Codex で新しいチャットを始めてください。"
+
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "このチャットはアーカイブされています。復元してから、もう一度お試しください。"
@@ -50644,6 +50652,10 @@ msgstr "開いた後にこの目標が変更されました"
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "This goal was deleted since you opened it"
 msgstr "開いた後にこの目標が削除されました"
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent."
+msgstr "これは API キーが送ったメッセージの続きですが、Codex はそれを受け付けません。確認せずにコンピューターのファイルを読むためです。してほしいことをご自分の言葉で書くか、別のエージェントに切り替えてください。"
 
 #: src/features/develop/components/guide-tab.tsx
 #~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
