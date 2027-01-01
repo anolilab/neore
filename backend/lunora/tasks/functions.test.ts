@@ -764,10 +764,10 @@ describe("a schedule its owner pauses", () => {
 });
 
 describe("the tasks a chat belongs to", () => {
-    const addRun = async (taskId: string, threadId: string, userId = USER) =>
+    const addRun = async (taskId: string, threadId: string) =>
         await harness.run(
             async (ctx: any) =>
-                await ctx.db.insert("taskRuns", { cycle: "c1", origin: "schedule", round: 0, startedAt: 1, status: "passed", taskId, threadId, userId }),
+                await ctx.db.insert("taskRuns", { cycle: "c1", origin: "schedule", round: 0, startedAt: 1, status: "passed", taskId, threadId, userId: USER }),
         );
     const create = async (overrides: Record<string, unknown> = {}): Promise<string> => {
         const { taskId } = (await as(USER).mutation(createTask as never, definition(overrides) as never)) as { taskId: string };
@@ -794,7 +794,7 @@ describe("the tasks a chat belongs to", () => {
             { _id: proposed, canPause: false, nextRunAt: null, repeats: false, title: "Proposed here" },
         ]);
         expect(await ofThread("thread-2")).toStrictEqual([]);
-        // Someone else who can open the chat is told nothing, whether the read finds the run or not.
+        // Someone else who can open the chat is told nothing.
         expect(await ofThread("thread-1", "user-b")).toStrictEqual([]);
     });
 
