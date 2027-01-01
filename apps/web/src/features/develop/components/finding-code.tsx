@@ -6,6 +6,7 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 
 import type { Row } from "../lib/findings";
+import { shortSha } from "../lib/format";
 import { hunkOfLine } from "../lib/guide-steps";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
@@ -96,7 +97,7 @@ const FindingCode = ({ row, source }: { row: Row; source: CodeSource }) => {
     const readAt = row.finding?.lastReadSha;
 
     if (readAt !== undefined && readAt !== source.patchSha) {
-        const sha = readAt.slice(0, 7);
+        const sha = shortSha(readAt);
 
         return said(t`The code loaded is of another commit than the one this was read at (${sha}), so it is not shown.`);
     }

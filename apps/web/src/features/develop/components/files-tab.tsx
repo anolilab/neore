@@ -22,6 +22,7 @@ import FindFile from "@/components/diff/find-file";
 import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
+import { shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
@@ -676,7 +677,7 @@ const FilesTabContent = ({
         shownApart.length > 0 ? (
             <section aria-label={t`Unsaved comments on files this list shows no diff for`} className="space-y-2">
                 {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha, startLine }) => {
-                    const commit = sha.slice(0, 7);
+                    const commit = shortSha(sha);
 
                     return (
                         <div key={path}>

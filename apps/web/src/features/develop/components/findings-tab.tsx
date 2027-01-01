@@ -16,6 +16,7 @@ import type { DismissReason, HostMoves, Row } from "../lib/findings";
 import { canDismiss, canOpenAgain, canReplyTo, coverageOf, incompleteSources, topCommentOf } from "../lib/findings";
 import type { FindingPromptInput } from "../lib/fix-prompts";
 import { buildFindingPrompt, findingPromptLabel } from "../lib/fix-prompts";
+import { shortSha } from "../lib/format";
 import { bareLetter } from "../lib/queue-keys";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useFileText } from "../lib/use-file-text";
@@ -518,7 +519,7 @@ const FindingsTab = ({
                         break;
                     }
                     case "fixed": {
-                        how = standing.sha === null ? t`Read again and no longer there` : t`Read again at ${standing.sha.slice(0, 7)} and no longer there`;
+                        how = standing.sha === null ? t`Read again and no longer there` : t`Read again at ${shortSha(standing.sha)} and no longer there`;
 
                         break;
                     }
@@ -614,6 +615,7 @@ const FindingsTab = ({
                             {t`Open`}
                         </ShelfHeader>
                         {open.state === "loading" && shelves.open.length === 0 && (
+                            // repo-rule-disable-next-line live-region-mounted-with-its-message -- a placeholder named by its label, not a message that arrives later
                             <Skeleton aria-label={t`Loading the findings`} className="h-24 w-full rounded-xl" role="status" />
                         )}
                         {shelves.open.length > 0 && (

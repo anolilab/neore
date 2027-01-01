@@ -33,6 +33,7 @@ import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, use
 
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
+import { shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useHunkRow } from "../lib/use-hunk-row";
@@ -615,8 +616,8 @@ const ReviewDiff = ({
             store.detach(strandedPath);
         }
     }, [store, strandedPath]);
-    const earlierCommit = draftCommitId.slice(0, 7);
-    const strandedCommit = strandedComposer?.sha.slice(0, 7);
+    const earlierCommit = shortSha(draftCommitId);
+    const strandedCommit = strandedComposer === undefined ? undefined : shortSha(strandedComposer.sha);
     const strandedLine = strandedComposer?.line;
     const strandedStart = strandedComposer?.startLine ?? null;
     const composed = strandedComposer === undefined ? session : undefined;

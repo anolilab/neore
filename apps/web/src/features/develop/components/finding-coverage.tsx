@@ -7,8 +7,7 @@ import { QuestionIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import type { Coverage, UnreadState } from "../lib/findings";
-
-const shortSha = (sha: string): string => sha.slice(0, 7);
+import { shortSha } from "../lib/format";
 
 /** The three sources of the findings, named for a sentence that says which of them could not be read in full. */
 export const useSourceNames = (): Record<"discussions" | "store" | "threads", string> => {

@@ -13,6 +13,7 @@ import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import type { DismissReason, HostMoves, Row, Severity } from "../lib/findings";
 import { canClose, canDismiss, canReplyTo, topCommentOf } from "../lib/findings";
+import { shortSha } from "../lib/format";
 import { useKeptText } from "../lib/kept-text";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewActions } from "../lib/use-review";
@@ -203,7 +204,7 @@ const FindingItem = ({
                         <Who row={row} />
                     </span>
                     {row.notReadSince !== null && (
-                        <span className="text-muted-foreground block text-xs">{t`not read again since ${row.notReadSince.slice(0, 7)}`}</span>
+                        <span className="text-muted-foreground block text-xs">{t`not read again since ${shortSha(row.notReadSince)}`}</span>
                     )}
                 </span>
                 {open ? (
@@ -250,11 +251,10 @@ const FindingItem = ({
                             )}
                         </div>
                     )}
-                    {notice !== null && (
-                        <p className="text-sm" role="status">
-                            {notice}
-                        </p>
-                    )}
+                    {/* repo-rule-disable-next-line live-region-mounted-with-its-message -- mounted with the opened row, before any message: the row is what opens */}
+                    <p className="text-sm empty:hidden" role="status">
+                        {notice}
+                    </p>
                     {dismissing && (
                         <DismissForm
                             hostLabel={hostLabel}

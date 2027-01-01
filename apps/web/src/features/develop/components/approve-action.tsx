@@ -19,8 +19,8 @@ import { useReviewMessages } from "../lib/use-review-messages";
 /**
  * Approves a change from its header in two clicks: the first asks, the second posts an approval of the version on screen. Offered to a
  * person who did not write the change and has not approved this version yet, once the host has said both. A review already started is
- * never sent by it: the button then leads to the review panel, where its comments and summary are, and the server refuses an approval that
- * would go past one this page has not heard of yet (`approvePullRequest`).
+ * never sent by it: the button is not offered then, and the server refuses an approval that would go past one this page has not heard of
+ * yet (`approvePullRequest`).
  *
  * Mounted anew for each version of the change (`key`), so a first click never confirms a version that came after it.
  */
@@ -34,7 +34,6 @@ const ApproveAction = ({
     hasTypedSummary,
     headSha,
     hostLabel,
-    onFinishReview,
     stale,
 }: {
     address: PullRequestAddress;
@@ -47,8 +46,6 @@ const ApproveAction = ({
     hasTypedSummary: boolean;
     headSha: string;
     hostLabel: string;
-    /** Where a review already started goes on: the button that leads there, or, when `undefined`, none (the page has its own). */
-    onFinishReview: (() => void) | undefined;
     /** The page is not confirmed current: nothing is posted from it. */
     stale: boolean;
 }) => {
@@ -143,13 +140,7 @@ const ApproveAction = ({
                     {feedback}
                 </p>
             )}
-            {started ? (
-                onFinishReview !== undefined && (
-                    <Button onClick={onFinishReview} size="sm" variant="outline">
-                        {t`Finish review`}
-                    </Button>
-                )
-            ) : (
+            {!started && (
                 <Button
                     disabled={approving || stale || stored?.submitting === true}
                     focusableWhenDisabled

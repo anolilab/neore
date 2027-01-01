@@ -1,6 +1,7 @@
 /** The card says whose turn it is and what is in the way; a row that could not be read says so and keeps it from reading as clear. */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import TurnCard from "./turn-card";
@@ -119,11 +120,12 @@ const REFUSED = { data: { status: "rate_limited" }, isError: false, isFetching: 
 
 const rollup = { complete: true, failing: 0, optionalFailing: 0, pending: 0, state: "passing", waiting: [] };
 
-const TEXT_0 = /All required checks passed\. No findings are open\. 2 approvals\. No conflicts, and up to date with main\./u;
-const TEXT_1 = /No one has approved this yet\./u;
-const TEXT_3 = /2 approvals\./u;
-const TEXT_4 = /Neore has not read this pull request yet\. No comments are open\./u;
-const TEXT_2 = /You have read 1 of 3 steps\./u;
+const ALL_CLEAR_TEXT = /All required checks passed\. No findings are open\. 2 approvals\. No conflicts, and up to date with main\./u;
+const NOT_APPROVED = /No one has approved this yet\./u;
+const TWO_APPROVALS = /2 approvals\./u;
+const NOT_READ_YET = /Neore has not read this pull request yet\. No comments are open\./u;
+const WORTH_A_LOOK = /Worth a look/u;
+const READ_ONE_OF_THREE = /You have read 1 of 3 steps\./u;
 const openTab = vi.fn<(tab: string) => void>();
 
 const card = (props: {
@@ -143,10 +145,10 @@ const card = (props: {
         baseSha="base1"
         capabilities={(props.capabilities ?? capabilities) as never}
         draft={props.draft ?? false}
-        isCompact={props.isCompact ?? false}
         headBranch="feat/cache"
         headSha={"a".repeat(40)}
         hostLabel="Host"
+        isCompact={props.isCompact ?? false}
         mergeState="clean"
         onEditReviewers={() => undefined}
         onOpenTab={(tab) => ((props.tabs ?? ["checks", "files", "findings", "guide"]).includes(tab) ? () => openTab(tab) : undefined)}
@@ -216,7 +218,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(say()).toBe("Nothing is in the way");
-        expect(screen.getByText(TEXT_0)).toBeTruthy();
+        expect(screen.getByText(ALL_CLEAR_TEXT)).toBeTruthy();
         expect(screen.getByRole("button", { name: "Squash and merge" }).dataset.primary).toBe("merge");
     });
 
@@ -253,7 +255,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(within(row("Findings")).getByText(text)).toBeTruthy();
-        expect(screen.getByText(TEXT_3)).toBeTruthy();
+        expect(screen.getByText(TWO_APPROVALS)).toBeTruthy();
         expect(say()).toBe("Not known whether this can merge");
     });
 
@@ -272,7 +274,7 @@ describe("TurnCard", () => {
 
         renderCard();
 
-        expect(screen.getByText(TEXT_4)).toBeTruthy();
+        expect(screen.getByText(NOT_READ_YET)).toBeTruthy();
         expect(say()).toBe("Nothing is in the way");
     });
 
@@ -282,7 +284,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(within(row("Reviews")).getByText("1 approval on an earlier commit.")).toBeTruthy();
-        expect(within(row("Reviews")).getByText(/Worth a look/u)).toBeTruthy();
+        expect(within(row("Reviews")).getByText(WORTH_A_LOOK)).toBeTruthy();
         expect(say()).toBe("1 thing is in the way");
     });
 
@@ -309,7 +311,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(within(row("Findings")).getByText("1 is open.")).toBeTruthy();
-        expect(screen.getByText(TEXT_3)).toBeTruthy();
+        expect(screen.getByText(TWO_APPROVALS)).toBeTruthy();
         expect(say()).toBe("1 thing is in the way");
     });
 
@@ -327,12 +329,14 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(say()).toBe("Nothing is in the way");
-        expect(screen.getByText(TEXT_1)).toBeTruthy();
+        expect(screen.getByText(NOT_APPROVED)).toBeTruthy();
     });
 
-    it("reads everything again on demand", () => {
+    it("reads everything again on demand", async () => {
+        const user = userEvent.setup();
+
         renderCard();
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        await user.click(screen.getByRole("button", { name: "Refresh" }));
 
         expect(refresh).toHaveBeenCalledOnce();
     });
@@ -366,7 +370,9 @@ describe("TurnCard", () => {
         expect(within(row("This page")).getByText("What you see may be out of date.")).toBeTruthy();
     });
 
-    it("counts what was read, leads each row to where it is handled, and makes the first of them the next action", () => {
+    it("counts what was read, leads each row to where it is handled, and makes the first of them the next action", async () => {
+        const user = userEvent.setup();
+
         reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 2, optionalFailing: 1, state: "failing" } });
         reads.merge = answered({ state: "conflicting" });
         reads.standing = answered({ approvals: 1, changesRequested: 1, complete: true, earlierApprovals: 0, undatedApprovals: 0, viewer: null });
@@ -386,15 +392,17 @@ describe("TurnCard", () => {
         expect(within(row("Reviews")).getByText("1 reviewer asks for changes. 1 approval.")).toBeTruthy();
         expect(isOutline(screen.getByRole("button", { name: "Fix the failing checks with an agent" }))).toBe(false);
 
-        fireEvent.click(within(row("Checks")).getByRole("button", { name: "Open checks" }));
-        fireEvent.click(within(row("Reviews")).getByRole("button", { name: "Open review" }));
+        await user.click(within(row("Checks")).getByRole("button", { name: "Open checks" }));
+        await user.click(within(row("Reviews")).getByRole("button", { name: "Open review" }));
 
         expect(openTab.mock.calls).toEqual([["checks"], ["files"]]);
         expect(within(row("Base branch")).getByRole("link", { name: "Resolve on Host" }).getAttribute("href")).toBe("https://host.example/octo/hello/pull/7");
         expect(screen.queryByRole("button", { name: "Squash and merge" })).toBeNull();
     });
 
-    it("leads the findings row to the findings tab", () => {
+    it("leads the findings row to the findings tab", async () => {
+        const user = userEvent.setup();
+
         asAuthor();
         reads.findings = findingsRead({ open: { count: 4, mustFix: 1, state: "known" } });
         renderCard();
@@ -402,25 +410,29 @@ describe("TurnCard", () => {
         expect(say()).toBe("1 thing is in the way");
         expect(within(row("Findings")).getByText("4 are open, 1 of them must be fixed.")).toBeTruthy();
 
-        fireEvent.click(within(row("Findings")).getByRole("button", { name: "Open findings" }));
+        await user.click(within(row("Findings")).getByRole("button", { name: "Open findings" }));
 
         expect(openTab).toHaveBeenCalledWith("findings");
     });
 
     it("starts work and puts the prompt into that chat's composer with the agent, never sending it", async () => {
+        const user = userEvent.setup();
+
         reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
         asAuthor();
         startWork.mockImplementation(async (before: (threadId: string) => Promise<void>) => await before("thread-1"));
 
         renderCard();
-        fireEvent.click(screen.getByRole("button", { name: "Fix the failing checks with an agent" }));
+        await user.click(screen.getByRole("button", { name: "Fix the failing checks with an agent" }));
 
         await waitFor(() => expect(startWork).toHaveBeenCalledOnce());
         // Nothing failing was read back from the host in this test: no prompt is invented.
         expect(prefill).not.toHaveBeenCalled();
     });
 
-    it("is one line beside a tab with work of its own, keeps its parts mounted, and opens on request", () => {
+    it("is one line beside a tab with work of its own, keeps its parts mounted, and opens on request", async () => {
+        const user = userEvent.setup();
+
         reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
 
         renderCard({ capabilities: withVerdicts, isCompact: true });
@@ -430,7 +442,7 @@ describe("TurnCard", () => {
         expect(screen.queryByRole("button", { name: "Your review" })).toBeNull();
         expect(screen.getByLabelText("Summary")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Details" }));
+        await user.click(screen.getByRole("button", { name: "Details" }));
 
         expect(screen.getAllByRole("button", { name: "Open checks" }).length).toBeGreaterThan(0);
         expect(screen.getByRole("button", { name: "Your review" })).toBeTruthy();
@@ -458,7 +470,9 @@ describe("TurnCard", () => {
             });
         };
 
-        it("says whose turn it is, and leads to the guide or the files", () => {
+        it("says whose turn it is, and leads to the guide or the files", async () => {
+            const user = userEvent.setup();
+
             asReviewer();
             reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
 
@@ -466,7 +480,7 @@ describe("TurnCard", () => {
 
             expect(say()).toBe("octo waits for your review");
             expect(screen.getByText("1 other thing is in the way, for octo.")).toBeTruthy();
-            fireEvent.click(screen.getByRole("button", { name: "Read the files" }));
+            await user.click(screen.getByRole("button", { name: "Read the files" }));
             expect(openTab).toHaveBeenCalledWith("files");
             unmount();
 
@@ -475,7 +489,9 @@ describe("TurnCard", () => {
             expect(say()).toBe("You have not reviewed this version yet");
         });
 
-        it("goes on with the next step of a guide for this head, and says how far the reader is", () => {
+        it("goes on with the next step of a guide for this head, and says how far the reader is", async () => {
+            const user = userEvent.setup();
+
             asReviewer();
             reads.guide = {
                 data: {
@@ -486,12 +502,14 @@ describe("TurnCard", () => {
 
             renderCard({ asked: ["rev"], capabilities: withVerdicts });
 
-            expect(screen.getByText(TEXT_2)).toBeTruthy();
-            fireEvent.click(screen.getByRole("button", { name: "Go on with step 2" }));
+            expect(screen.getByText(READ_ONE_OF_THREE)).toBeTruthy();
+            await user.click(screen.getByRole("button", { name: "Go on with step 2" }));
             expect(openTab).toHaveBeenCalledWith("guide");
         });
 
         it("keeps the review panel mounted while it is shut, opens it, and moves focus to it", async () => {
+            const user = userEvent.setup();
+
             asReviewer();
 
             renderCard({ asked: ["rev"], capabilities: withVerdicts });
@@ -499,13 +517,14 @@ describe("TurnCard", () => {
             const box = screen.getByLabelText("Summary", { selector: "textarea" });
 
             // The part is hidden, not unmounted: that is what the test is about.
-            // eslint-disable-next-line testing-library/no-node-access
+            // eslint-disable-next-line testing-library/no-node-access -- the part's `hidden` attribute is read off an ancestor
             expect(box.closest("[hidden]")).not.toBeNull();
 
+            // repo-rule-disable-next-line fire-event-for-user-input -- the part is hidden, so a person cannot type into the box yet
             fireEvent.change(box, { target: { value: "kept" } });
-            fireEvent.click(screen.getByRole("button", { name: "Finish my review" }));
+            await user.click(screen.getByRole("button", { name: "Finish my review" }));
 
-            // eslint-disable-next-line testing-library/no-node-access
+            // eslint-disable-next-line testing-library/no-node-access -- the part's `hidden` attribute is read off an ancestor
             await waitFor(() => expect(box.closest("[hidden]")).toBeNull());
             expect((screen.getByLabelText("Summary") as HTMLTextAreaElement).value).toBe("kept");
 

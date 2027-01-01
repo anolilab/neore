@@ -15,12 +15,11 @@ import { useStartWork } from "../lib/use-start-work";
 /**
  * Work on this PR: opens a thread with the pull request attached, as that thread's first turn — or, when one is
  * already working on it, names it instead of opening a second. Below it, every thread that has worked on this pull
- * request: the one started here, and the ones a coding agent opened it from.
+ * request: the one started here, and the ones a coding agent opened it from. They show in every state, so a closed or merged
+ * pull request keeps them; only an open one can start work.
  */
-/** The linked threads show in every state, so a closed or merged pull request keeps them; only an open one can start work. */
 const WorkOnPullRequest = ({
     address,
-    bare = false,
     baseBranch,
     baseSha,
     canStart,
@@ -31,8 +30,6 @@ const WorkOnPullRequest = ({
     stale = false,
 }: {
     address: PullRequestAddress;
-    /** Inside a part of the page that has its own title and frame: this one keeps its heading for a screen reader only. */
-    bare?: boolean;
     baseBranch: string;
     /** The base commit the page shows: a thread is started only against a comparison that names one. */
     baseSha: string;
@@ -55,9 +52,9 @@ const WorkOnPullRequest = ({
     const rows = threads.data ?? [];
 
     return (
-        <section aria-labelledby={titleId} className={bare ? "space-y-3" : "surface-raised space-y-3 rounded-xl p-4"}>
+        <section aria-labelledby={titleId} className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className={bare ? "sr-only" : "text-sm font-semibold"} id={titleId}>
+                <h3 className="sr-only" id={titleId}>
                     {t`Chats working on this ${requestNoun}`}
                 </h3>
                 {canStart && (

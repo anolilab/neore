@@ -18,6 +18,7 @@ import cn from "@neore/ui/utils/cn";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { shortSha } from "../lib/format";
 import { useMakeRoomFor } from "../lib/part-room";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
@@ -284,7 +285,7 @@ const MergePanel = ({
     const dialogs: Record<Pending, { confirm: string; description: string; title: string }> = {
         auto: {
             confirm: t`Merge when ready`,
-            description: t`${hostLabel} will merge this ${requestNoun} with “${methodLabels[method]}” once its rules are met. It is turned on for the commit ${headSha.slice(0, 7)}: if the branch has changed since you opened this page, ${hostLabel} refuses. You can turn this off until then.`,
+            description: t`${hostLabel} will merge this ${requestNoun} with “${methodLabels[method]}” once its rules are met. It is turned on for the commit ${shortSha(headSha)}: if the branch has changed since you opened this page, ${hostLabel} refuses. You can turn this off until then.`,
             title: t`Merge when ready?`,
         },
         autoOff: {
@@ -294,7 +295,7 @@ const MergePanel = ({
         },
         merge: {
             confirm: t`Merge`,
-            description: t`This merges the commit ${headSha.slice(0, 7)} into the base branch with “${methodLabels[method]}” on ${hostLabel}. If the branch has changed since you opened this page, ${hostLabel} refuses.`,
+            description: t`This merges the commit ${shortSha(headSha)} into the base branch with “${methodLabels[method]}” on ${hostLabel}. If the branch has changed since you opened this page, ${hostLabel} refuses.`,
             title: t`Merge this ${requestNoun}?`,
         },
     };

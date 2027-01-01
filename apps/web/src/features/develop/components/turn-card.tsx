@@ -743,7 +743,7 @@ const TurnCard = ({
         <>
             <div className="border-border/50 flex flex-wrap gap-1 border-t px-2 py-1.5 first:border-t-0" hidden={!isWhole}>
                 {offered.map(({ label, part }) => (
-                    <PartToggle controls={partIds[part]} key={part} label={label} onToggle={() => setPart(part, !parts[part])} open={parts[part]} />
+                    <PartToggle controls={partIds[part]} key={part} label={label} onToggle={() => setPart(part, parts[part] === false)} open={parts[part]} />
                 ))}
             </div>
             <div hidden={!isWhole}>
@@ -769,7 +769,6 @@ const TurnCard = ({
                     <PartPanel id={partIds.review} onRoom={makeRoomFor("review")} open={parts.review}>
                         <ReviewPanel
                             address={address}
-                            bare
                             baseBranch={baseBranch}
                             baseSha={baseSha}
                             capabilities={capabilities}
@@ -784,7 +783,6 @@ const TurnCard = ({
                 <PartPanel id={partIds.chats} onRoom={makeRoomFor("chats")} open={parts.chats}>
                     <WorkOnPullRequest
                         address={address}
-                        bare
                         baseBranch={baseBranch}
                         baseSha={baseSha}
                         canStart={isOpen}
@@ -856,7 +854,6 @@ const TurnCard = ({
                                     hostLabel={hostLabel}
                                     // Another version of the change is another approval to confirm.
                                     key={`${headSha}|${baseBranch}|${baseSha}`}
-                                    onFinishReview={undefined}
                                     stale={stale}
                                 />
                             )}
@@ -871,7 +868,15 @@ const TurnCard = ({
                     )}
                 </div>
                 {isCompact && <DetailsToggle onToggle={() => setShowsDetails(!showsDetails)} open={showsDetails} />}
-                <Button aria-label={t`Refresh`} disabled={isRefreshing} focusableWhenDisabled onClick={refresh} size="icon-sm" variant="ghost">
+                <Button
+                    aria-label={t`Refresh`}
+                    className="pointer-coarse:size-11"
+                    disabled={isRefreshing}
+                    focusableWhenDisabled
+                    onClick={refresh}
+                    size="icon-sm"
+                    variant="ghost"
+                >
                     <ArrowsClockwiseIcon aria-hidden />
                 </Button>
             </div>

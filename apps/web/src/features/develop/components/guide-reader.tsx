@@ -21,6 +21,7 @@ import isImeKey from "@/lib/is-ime-key";
 import type { PlannedStep, StepFile } from "../lib/guide-steps";
 import { planSteps, stepsOfItems } from "../lib/guide-steps";
 import { holdPlace } from "../lib/hold-place";
+import { KEEPS_KEYS } from "../lib/queue-keys";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useFileText } from "../lib/use-file-text";
@@ -49,10 +50,6 @@ const NO_FINDINGS: ReadonlyArray<GuideFinding> = [];
 
 /** Steps whose code is drawn before the reader has scrolled anywhere. */
 const FIRST_MOUNTED = 2;
-
-/** Whether a key belongs to a field, a menu or a dialog, or to a diff (where the review keys keep their meaning). */
-const KEEPS_KEYS =
-    'input, textarea, select, dialog, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-review-file], [data-copy-rows]';
 
 const SEVERITY_RANK = { minor: 1, must_fix: 3, should_fix: 2 } as const;
 
@@ -387,12 +384,7 @@ const GuideReader = ({
     const codeReady = !loadedOther && !loadingMore && failure === undefined;
     const kindLabels = { core: t`Core change`, dependent: t`Depends on it`, mechanical: t`Mechanical changes`, uncovered: t`Not covered by the guide` };
 
-    const plan = useMemo(
-        () => (codeReady ? planSteps(guide.stops, listed, t`Not placed by the guide`) : undefined),
-        // `t` is stable for a locale; the plan does not depend on it otherwise.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [codeReady, guide.stops, listed],
-    );
+    const plan = useMemo(() => (codeReady ? planSteps(guide.stops, listed, t`Not placed by the guide`) : undefined), [codeReady, guide.stops, listed, t]);
     const steps = useMemo<ReaderStep[]>(() => {
         const fromStops = guide.stops.map((stop, index): ReaderStep => {
             return {
@@ -409,7 +401,7 @@ const GuideReader = ({
         });
 
         return [...fromStops, ...extra];
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `kindLabels` is rebuilt on every render and changes only with the locale, which `plan` follows through `t`
     }, [guide.stops, plan]);
 
     const [overlay, setOverlay] = useState<Readonly<Record<string, boolean>>>({});
@@ -756,7 +748,8 @@ const GuideReader = ({
                                             <span className="min-w-0 flex-1">
                                                 <span className={cn("block break-words", isCurrent && "font-medium")}>{item.title}</span>
                                                 <span className="text-muted-foreground block text-xs">
-                                                    {kindLabels[item.kind]} · {fileCountText(item.fileCount)}
+                                                    {item.title !== kindLabels[item.kind] && `${kindLabels[item.kind]} · `}
+                                                    {fileCountText(item.fileCount)}
                                                     {isRead(item) && (
                                                         <>
                                                             {" · "}

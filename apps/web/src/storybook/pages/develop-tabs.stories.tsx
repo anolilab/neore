@@ -77,7 +77,6 @@ const LEVELS = [SHORTCUT, { path: "develop/", route: DevelopRoute }];
 
 const at = (tab: string) => `/develop?repository=acme%2Fstorefront&number=482&tab=${tab}`;
 
-/** The merge, actions and review panels sit above the tabs: bring the pull request's tab strip (not the inbox's) to the top, so the tab is what a screenshot shows. */
 /** The card above the tabs: the first heading of level 3 on the page is its headline. */
 const cardOf = async (canvas: Canvas): Promise<HTMLElement> => {
     const [headline] = await canvas.findAllByRole("heading", { level: 3 }, PAGE_WAIT);
@@ -85,6 +84,7 @@ const cardOf = async (canvas: Canvas): Promise<HTMLElement> => {
     return headline?.closest("section") as HTMLElement;
 };
 
+/** The merge, actions and review panels sit above the tabs: bring the pull request's tab strip (not the inbox's) to the top, so the tab is what a screenshot shows. */
 const showTabs = async (canvas: Canvas) => {
     const tabs = await canvas.findByRole("tablist", { name: /views$/ }, PAGE_WAIT);
 

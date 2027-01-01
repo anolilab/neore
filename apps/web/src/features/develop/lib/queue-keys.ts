@@ -2,7 +2,7 @@ import { isUserTypingInInput } from "@/features/keyboard/lib/text-entry";
 import isImeKey from "@/lib/is-ime-key";
 
 /** Where a letter belongs to a field, a menu, a dialog, or to a diff (where N is "next file"). */
-const KEEPS_KEYS =
+export const KEEPS_KEYS =
     'input, textarea, select, dialog, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="menu"], [role="dialog"], [role="alertdialog"], [role="radiogroup"], [data-review-file], [data-copy-rows]';
 
 /**

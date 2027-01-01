@@ -9,6 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useEffect, useId, useState } from "react";
 
+import { shortSha } from "../lib/format";
 import { useMakeRoomFor } from "../lib/part-room";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { ConfirmedStackInput } from "../lib/use-merge";
@@ -90,7 +91,7 @@ const StackMerge = ({
     };
     const unconfirmed = t`Could not confirm whether these were merged. Check on ${hostLabel} before you try again.`;
     const shortList = (pullRequests: ConfirmedStackInput["pullRequests"]) =>
-        pullRequests.map((entry) => `#${String(entry.number)} (${entry.headSha.slice(0, 7)})`).join(", ");
+        pullRequests.map((entry) => `#${String(entry.number)} (${shortSha(entry.headSha)})`).join(", ");
 
     /** What the person is told for where a background merge stands; `true` while it is still pending. */
     const show = (outcome: { reason?: string | null; status: string }, pullRequests: ConfirmedStackInput["pullRequests"]): boolean => {
@@ -226,7 +227,7 @@ const StackMerge = ({
                 {landing.map((member) => (
                     <li key={member.number}>
                         <span className="font-medium">#{member.number}</span> {member.title}{" "}
-                        <span className="text-muted-foreground font-mono text-xs">{member.headSha.slice(0, 7)}</span>
+                        <span className="text-muted-foreground font-mono text-xs">{shortSha(member.headSha)}</span>
                         {member.number === address.number && <span className="text-muted-foreground text-xs"> {t`(this one)`}</span>}
                     </li>
                 ))}

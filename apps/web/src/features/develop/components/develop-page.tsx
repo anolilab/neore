@@ -31,6 +31,23 @@ type Focus = "end" | "pull" | "queue";
 
 const FOCUS_ID: Record<Focus, string> = { end: QUEUE_END_TITLE_ID, pull: "develop-pr-title", queue: QUEUE_TITLE_ID };
 
+const listedKeys = (reads: ReturnType<typeof useReviewQueue>["reads"]): Set<string> =>
+    new Set(reads.flatMap((read) => read.items.map((item) => keyOf(item.repository, item.number))));
+
+/** The pull request on screen as the visit knows it, or a bare reference when the visit has not met it (a link opened before the queue was read). */
+const refOf = (selected: { number: number; repository: string }, visit: VisitOrder | null): PullRef => {
+    const key = keyOf(selected.repository, selected.number);
+
+    return (
+        (visit ?? []).find((entry) => entry.key === key) ?? {
+            key,
+            number: selected.number,
+            repository: selected.repository,
+            title: `${selected.repository}#${String(selected.number)}`,
+        }
+    );
+};
+
 /**
  * The queue, or one pull request with the bar that leads on to the next. It owns the page's keys: N is the next pull request, live
  * while focus is inside the page and not in a field or a diff.
@@ -67,7 +84,7 @@ const ReviewWorkspace = ({
         setVisit(visitOf(queue));
     }
 
-    const listed = review.settled ? new Set(review.reads.flatMap((read) => read.items.map((item) => keyOf(item.repository, item.number)))) : undefined;
+    const listed = review.settled ? listedKeys(review.reads) : undefined;
     const standing =
         selected === undefined
             ? undefined
@@ -78,15 +95,7 @@ const ReviewWorkspace = ({
                   order: visit ?? [],
                   skipped: new Set(review.queue.skipped.map((entry) => entry.key)),
               });
-    const current: PullRef | undefined =
-        selected === undefined
-            ? undefined
-            : ((visit ?? []).find((entry) => entry.key === selectedKey) ?? {
-                  key: selectedKey ?? "",
-                  number: selected.number,
-                  repository: selected.repository,
-                  title: `${selected.repository}#${String(selected.number)}`,
-              });
+    const current = selected === undefined ? undefined : refOf(selected, visit);
 
     const open = (ref: { number: number; repository: string }, keepVisit: boolean): void => {
         if (!keepVisit) {
@@ -113,7 +122,7 @@ const ReviewWorkspace = ({
             return;
         }
 
-        if (standing?.position === null || standing === undefined) {
+        if (standing === undefined || standing.position === null) {
             return;
         }
 

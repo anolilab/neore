@@ -1,7 +1,8 @@
 /* eslint-disable testing-library/no-node-access -- focus is read off the document */
 /** The findings tab: the shelves, the code drawn once with only its hunk open, the dismissal, and the keys. */
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Sources, Store, StoreFinding } from "../lib/findings";
@@ -229,27 +230,27 @@ beforeEach(() => {
     actions.reopenFinding.mockResolvedValue("open");
 });
 
-const PATTERN_0 = /Title a/u;
-const PATTERN_1 = /Title b/u;
-const PATTERN_2 = /3 of 5 files were read, up to commit aaaaaaa\. 2 were not\./u;
-const PATTERN_3 = /another commit than the one this was read at/u;
-const PATTERN_4 = /Dismiss…/u;
-const PATTERN_5 = /comes back/u;
-const PATTERN_6 = /Note for yourself/u;
-const PATTERN_7 = /Your reply was posted, but the thread could not be closed\./u;
+const TITLE_A = /Title a/u;
+const TITLE_B = /Title b/u;
+const FILES_READ = /3 of 5 files were read, up to commit aaaaaaa\. 2 were not\./u;
+const OTHER_COMMIT = /another commit than the one this was read at/u;
+const DISMISS_BUTTON = /Dismiss…/u;
+const COMES_BACK = /comes back/u;
+const NOTE_FIELD = /Note for yourself/u;
+const RESOLVE_FAILED = /Your reply was posted, but the thread could not be closed\./u;
 
 describe("FindingsTab", () => {
     it("opens the first finding, draws its code with the whole patch and only its hunk open, and says what was read", () => {
         give([finding("a"), finding("b", { severity: "minor" })]);
         render(view());
 
-        expect(screen.getByRole("button", { name: PATTERN_0 }).getAttribute("aria-expanded")).toBe("true");
-        expect(screen.getByRole("button", { name: PATTERN_1 }).getAttribute("aria-expanded")).toBe("false");
-        expect(screen.getByText(PATTERN_2)).toBeTruthy();
+        expect(screen.getByRole("button", { name: TITLE_A }).getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByRole("button", { name: TITLE_B }).getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByText(FILES_READ)).toBeTruthy();
 
-        const props = diff.mock.calls[0]?.[0] as { part: { hunks: Set<number>; isFirst: boolean }; patch: string; threads: unknown[] } & {
+        const props = diff.mock.calls[0]?.[0] as {
             draftComments: unknown[];
-        };
+        } & { part: { hunks: Set<number>; isFirst: boolean }; patch: string; threads: unknown[] };
 
         // A comment added on this code shows under its line.
         expect(props.draftComments).toEqual([DRAFT]);
@@ -272,97 +273,110 @@ describe("FindingsTab", () => {
         render(view());
 
         expect(diff).not.toHaveBeenCalled();
-        expect(screen.getByText(PATTERN_3)).toBeTruthy();
+        expect(screen.getByText(OTHER_COMMIT)).toBeTruthy();
         expect(screen.getByText("not read again since bbbbbbb")).toBeTruthy();
     });
 
     it("dismisses with a reason and says that only the person sees it, then puts Undo in focus", async () => {
+        const user = userEvent.setup();
+
         give([finding("a")]);
         render(view());
 
-        fireEvent.click(screen.getByRole("button", { name: PATTERN_4 }));
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
 
         expect(screen.getByText("Only you see this.")).toBeTruthy();
-        expect(screen.queryByText(PATTERN_5)).toBeNull();
+        expect(screen.queryByText(COMES_BACK)).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Dismiss it" }));
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
 
         await waitFor(() => expect(actions.dismissFinding).toHaveBeenCalledWith("a", "not_a_problem", ""));
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" })));
     });
 
-    it("shows the reply that will be posted for a thread, before it is sent", () => {
+    it("shows the reply that will be posted for a thread, before it is sent", async () => {
+        const user = userEvent.setup();
+
         give([], [thread]);
         render(view());
 
-        fireEvent.click(screen.getByRole("button", { name: PATTERN_4 }));
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
 
         expect(screen.getByText("Your reason is posted as a reply and the thread is closed.")).toBeTruthy();
         expect(screen.getByText("This is not a problem here.")).toBeTruthy();
     });
 
-    it("moves with J and K, asks why with D, and leaves the keys to a field", () => {
+    it("moves with J and K, asks why with D, and leaves the keys to a field", async () => {
+        const user = userEvent.setup();
+
         give([finding("a"), finding("b")]);
         render(view());
 
-        const first = screen.getByRole("button", { name: PATTERN_0 });
-        const second = screen.getByRole("button", { name: PATTERN_1 });
+        const first = screen.getByRole("button", { name: TITLE_A });
+        const second = screen.getByRole("button", { name: TITLE_B });
 
         first.focus();
-        fireEvent.keyDown(first, { key: "j" });
+        await user.keyboard("j");
 
         expect(second.getAttribute("aria-expanded")).toBe("true");
         expect(document.activeElement).toBe(second);
 
-        fireEvent.keyDown(second, { key: "k" });
+        await user.keyboard("k");
         expect(document.activeElement).toBe(first);
 
-        fireEvent.keyDown(first, { key: "d" });
+        await user.keyboard("d");
         expect(screen.getByText("Why is this not to be fixed here?")).toBeTruthy();
 
-        const note = screen.getByRole("textbox", { name: PATTERN_6 });
+        const note = screen.getByRole("textbox", { name: NOTE_FIELD });
 
-        fireEvent.keyDown(note, { key: "j" });
-        fireEvent.keyDown(note, { key: "f" });
+        note.focus();
+        await user.keyboard("jf");
 
         expect(start).not.toHaveBeenCalled();
         expect(document.activeElement).not.toBe(second);
     });
 
     it("acts with F on the finding it moved to, and leaves a modified press alone", async () => {
+        const user = userEvent.setup();
+
         give([finding("a")]);
         render(view());
 
-        const first = screen.getByRole("button", { name: PATTERN_0 });
+        const first = screen.getByRole("button", { name: TITLE_A });
 
-        fireEvent.keyDown(first, { ctrlKey: true, key: "f" });
+        first.focus();
+        await user.keyboard("{Control>}f{/Control}");
         expect(start).not.toHaveBeenCalled();
 
-        fireEvent.keyDown(first, { key: "f" });
+        await user.keyboard("f");
         await waitFor(() => expect(start).toHaveBeenCalledOnce());
     });
 
     it("says that a resolve failed after the reply, and offers to close the thread again", async () => {
+        const user = userEvent.setup();
+
         give([], [thread]);
         actions.dismissThread.mockResolvedValue({ kind: "failed", reason: null, stage: "resolve", status: "host_error" });
         render(view());
 
-        fireEvent.click(screen.getByRole("button", { name: PATTERN_4 }));
-        fireEvent.click(screen.getByRole("button", { name: "Dismiss it" }));
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
 
         const alert = await screen.findByRole("alert");
 
-        expect(within(alert).getByText(PATTERN_7)).toBeTruthy();
+        expect(within(alert).getByText(RESOLVE_FAILED)).toBeTruthy();
         expect(within(alert).getByRole("button", { name: "Close it again" })).toBeTruthy();
     });
 
     it("says nothing was posted when the reply itself was refused", async () => {
+        const user = userEvent.setup();
+
         give([], [thread]);
         actions.dismissThread.mockResolvedValue({ kind: "failed", reason: null, stage: "reply", status: "forbidden" });
         render(view());
 
-        fireEvent.click(screen.getByRole("button", { name: PATTERN_4 }));
-        fireEvent.click(screen.getByRole("button", { name: "Dismiss it" }));
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
 
         const alert = await screen.findByRole("alert");
 

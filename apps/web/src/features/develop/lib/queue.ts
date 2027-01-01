@@ -176,6 +176,29 @@ const byCreated = (a: QueueEntry, b: QueueEntry): number => a.createdAt - b.crea
 
 const WHY: Record<Exclude<QueueGroup, "wait">, WhyFirst> = { approved: "approved", movable: "movable", review: "waitedLongest" };
 
+/** Every pull request of the sections once, in the order of the sections, each with its group and reason. */
+const classifyAll = (sections: Sections, facts: ReadonlyArray<QueueFact>, now: number): Classified[] => {
+    const factOf = new Map(facts.map((fact) => [keyOf(fact.repository, fact.number), fact]));
+    const ready = new Set((sections.readyToMerge ?? []).map((item) => keyOf(item.repository, item.number)));
+    const seen = new Set<string>();
+    const all: Classified[] = [];
+
+    for (const section of ORDER) {
+        const listed = sections[section] ?? [];
+
+        for (const item of listed) {
+            const key = keyOf(item.repository, item.number);
+
+            if (!seen.has(key)) {
+                seen.add(key);
+                all.push(classify(item, section, ready.has(key), factOf.get(key), now));
+            }
+        }
+    }
+
+    return all;
+};
+
 /**
  * The queue from the lists, the facts, the skips and the clock. Order: what waits for the person first, the longest first; then their own
  * that they can move (failing checks, changes asked for, conflicts); then their own that can merge, those known to have nothing in the way first;
@@ -195,24 +218,8 @@ export const buildQueue = ({
     sections: Sections;
     skips: ReadonlyArray<SkipRow>;
 }): Queue => {
-    const factOf = new Map((facts ?? []).map((fact) => [keyOf(fact.repository, fact.number), fact]));
-    const ready = new Set((sections.readyToMerge ?? []).map((item) => keyOf(item.repository, item.number)));
     const skipped = new Set(skips.filter((skip) => skip.until > now).map((skip) => keyOf(skip.repository, skip.number)));
-    const seen = new Set<string>();
-    const all: Classified[] = [];
-
-    for (const section of ORDER) {
-        const listed = sections[section] ?? [];
-
-        for (const item of listed) {
-            const key = keyOf(item.repository, item.number);
-
-            if (!seen.has(key)) {
-                seen.add(key);
-                all.push(classify(item, section, ready.has(key), factOf.get(key), now));
-            }
-        }
-    }
+    const all = classifyAll(sections, facts ?? [], now);
 
     const active = all.filter(({ entry }) => !skipped.has(entry.key));
     const held = all.filter(({ entry }) => skipped.has(entry.key)).map(({ entry }) => entry);

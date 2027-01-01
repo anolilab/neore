@@ -40,7 +40,6 @@ const savedSummaries = new Map<string, { body: string; seen: Set<string | undefi
  */
 const ReviewPanel = ({
     address,
-    bare = false,
     baseBranch,
     baseSha,
     capabilities,
@@ -51,8 +50,6 @@ const ReviewPanel = ({
     summary: heldSummary,
 }: {
     address: PullRequestAddress;
-    /** Inside a part of the page that has its own title and frame: the heading stays for a screen reader only. */
-    bare?: boolean;
     /** The base branch and commit the page names: a retarget with the same head changes what the review is about, as a push does. */
     baseBranch: string;
     baseSha: string;
@@ -363,8 +360,8 @@ const ReviewPanel = ({
     const commentCount = stored?.comments.length ?? 0;
 
     return (
-        <section aria-labelledby={`${summaryId}-title`} className={bare ? "space-y-3" : "surface-raised space-y-3 rounded-xl p-4"}>
-            <h3 className={bare ? "sr-only" : "text-sm font-semibold"} id={`${summaryId}-title`}>
+        <section aria-labelledby={`${summaryId}-title`} className="space-y-3">
+            <h3 className="sr-only" id={`${summaryId}-title`}>
                 {t`Your review`}
             </h3>
             <p className="text-muted-foreground text-xs">
