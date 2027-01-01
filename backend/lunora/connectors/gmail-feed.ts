@@ -613,7 +613,6 @@ const withinDeadline = async <T>(promise: Promise<T>, ms: number, reason = NOT_A
     }
 };
 
-/** One connection, two read tools: reads the inbox with `server`'s bearer token. */
 /** The time one call may take: its own limit, or what is left of the check's, whichever is less. */
 const timeLeftBefore = (deadline: number): number => Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()));
 
@@ -624,6 +623,7 @@ const assertBefore = (deadline: number): void => {
     }
 };
 
+/** One connection, two read tools: reads the inbox with `server`'s bearer token. */
 const readWith = async (server: MCPServerConfig, filter: string | undefined, now: number, deadline: number): Promise<InboxItem[]> => {
     // A retry after a token renewal that came back late starts here: it must not open a client for a check that has already been answered.
     assertBefore(deadline);

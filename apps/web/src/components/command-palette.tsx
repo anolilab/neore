@@ -65,7 +65,7 @@ import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
-import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import { isMaskedMessage } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
@@ -957,8 +957,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         detail: shownChatTitle(hit.threadTitle, t`New chat`) || t`Untitled chat`,
                         icon: <ArrowElbowDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
-                        // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
-                        isMasked: carriesFileQuote(hit.message.text),
+                        // A prompt that holds lines of a file or a diff: the snippet is a cut of those lines, so the row is kept out of capture.
+                        isMasked: isMaskedMessage(hit.message.text),
                         label: buildMatchSnippet(hit.message.text, debouncedSearch),
                         onClick: () => handleOpenMessage(hit.threadId, hit.message),
                         value: `message-${hit.message._id}`,

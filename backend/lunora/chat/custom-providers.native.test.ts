@@ -37,9 +37,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 // eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { signedIn } from "../../test/signed-in";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import schema from "../schema";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { getDecryptedCustomProvider, listCustomProviders, saveCustomProvider } from "./custom-providers";
 
 /** Fake AWS credentials assembled at runtime, so no literal in this file looks like a real key to a secret scanner. */

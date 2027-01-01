@@ -139,3 +139,9 @@ claims, never the marker.
 The merge reads the guest's shard whole only on its own shard (`onGuestShard`); on dev's shared `SHARD_ROUTING=off` it
 stops at once (`sharedShard`), never fenced done. Every stop (cap, sweep drop, erasure, gone account, shared store)
 ends its markers, keeps the guest.
+
+## Guest merges
+
+From `backend/lunora/lib/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- A guest memory that is an older version (`supersededBy`) of a copy the account deleted is not copied; its marker is written, and a cleanup record takes what was copied of it and its digest entries; a retired memory is copied without its vector (`recordMergedMemoryCleanups`: cheap rows in the import's write, the work in the cleanup jobs).

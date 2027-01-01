@@ -71,10 +71,10 @@ export type MessagePatch = Partial<
 /** The `temporaryThreads` columns other modules set. */
 export type TemporaryThreadPatch = Partial<Pick<Doc<"temporaryThreads">, "skillDraft">>;
 
-/** A thread created outside the chat start path (group chats, local models, messenger, imports). */
 /**
- * Inserts a chat. The stamp that it holds only its owner's words (`agent/others-words.ts`) is never taken from `row`, so a copy of
- * another chat's row cannot carry it; only a creator of a chat the owner starts by typing asks for it (`typedByOwner`).
+ * Inserts a chat created outside the chat start path (group chats, local models, messenger, imports). The stamp that it holds only its
+ * owner's words (`agent/others-words.ts`) is never taken from `row`, so a copy of another chat's row cannot carry it; only a creator of a
+ * chat the owner starts by typing asks for it (`typedByOwner`).
  */
 export const insertThread = async (
     db: Database,
@@ -489,7 +489,6 @@ export const patchTemporaryThread = async (db: Database, rowId: Id<"temporaryThr
 export const insertThreadRelationship = async (db: Database, row: NewRow<"threadRelationships">): Promise<Id<"threadRelationships">> =>
     await db.insert("threadRelationships", row);
 
-/** Grant `userId` read access to a stored chat file (a fork handing over the author's files). */
 /**
  * Moves the expiry of a thread's marker rows to `expiresAt`. The expiry cron uses
  * this as a lease while it deletes the thread (`deleteExpiredTemporaryChats`), so
@@ -504,6 +503,7 @@ export const leaseTemporaryThreadMarkers = async (db: Database, threadId: Id<"th
     await Promise.all(markers.map((marker) => db.patch("temporaryThreads", marker._id, { expiresAt })));
 };
 
+/** Grant `userId` read access to a stored chat file (a fork handing over the author's files). */
 export const insertChatFileAccess = async (db: Database, fileId: Id<"chatFiles">, userId: string): Promise<void> => {
     await db.insert("chatFileAccess", { createdAt: Date.now(), fileId, userId });
 };

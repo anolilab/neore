@@ -212,13 +212,6 @@ const passkeyRelyingParty = (): { origin: string | null; rpID: string } => {
 // Better Auth Options Factory
 // =============================================================================
 
-/**
- * Build the better-auth options. Called once per isolate by `buildAuth` below.
- *
- * Exported for `auth.plugins.test.ts`: which plugins are installed is a security
- * property (invite-only registration lives in this list), and nothing else can
- * observe it without a live worker — `buildAuth` needs real D1 and shard bindings.
- */
 /** Callbacks `buildAuthOptions` wires into plugins; `buildAuth` supplies them from the Worker env. */
 interface AuthOptionHooks {
     /** Whether a session may use its account, by the rules of the organizations the person is in (`organization-security/`). */
@@ -302,8 +295,7 @@ export const API_KEY_OPTIONS = {
  * names a trusted address header; without one better-auth keys every request of
  * a path on one shared bucket.
  */
-// Key order is meaningful, not alphabetical: `/get-session` must stay first so it matches before the catch-all.
-/* eslint-disable perfectionist/sort-objects */
+/* eslint-disable perfectionist/sort-objects -- Key order is meaningful, not alphabetical: `/get-session` must stay first so it matches before the catch-all */
 export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number; window: number }> = {
     "/get-session": false,
     // CLI device-code sign-in (`auth/cli-device-auth.ts`). The limiter counts per ADDRESS and its window is
@@ -334,6 +326,13 @@ export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number;
 };
 /* eslint-enable perfectionist/sort-objects */
 
+/**
+ * Build the better-auth options. Called once per isolate by `buildAuth` below.
+ *
+ * Exported for `auth.plugins.test.ts`: which plugins are installed is a security
+ * property (invite-only registration lives in this list), and nothing else can
+ * observe it without a live worker — `buildAuth` needs real D1 and shard bindings.
+ */
 export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions => {
     const oidcDiscovery = resolveOidcDiscoveryUrl();
 

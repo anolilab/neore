@@ -425,13 +425,13 @@ const KEY_LOCK_PATH = `${RUN_DIR}/key.lock`;
 /** Neither side waits longer than this for the lock. */
 const LOCK_WAIT_S = 10;
 
+/** The publish command's exit when the script no longer asks for the key: nothing was delivered, and nothing is left staged. */
+export const KEY_REQUEST_GONE_EXIT = 3;
+
 /**
  * Publishes the staged key atomically, but only while the script still waits for it. The script withdraws its
  * request under the same lock, so a key can no longer land after the wait has expired.
  */
-/** The publish command's exit when the script no longer asks for the key: nothing was delivered, and nothing is left staged. */
-export const KEY_REQUEST_GONE_EXIT = 3;
-
 export const buildKeyPublishCommand = (): string =>
     `( flock -w ${String(LOCK_WAIT_S)} 9 || { rm -f ${AGENT_KEY_STAGE_PATH}; exit 1; }; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; exit ${String(KEY_REQUEST_GONE_EXIT)}; fi ) 9> ${KEY_LOCK_PATH}`;
 
@@ -494,7 +494,6 @@ export const SETUP_TIMEOUT_S = 300;
 const CLONE_TIMEOUT_S = 180;
 const INSTALL_TIMEOUT_S = 300;
 
-/** Exit code of {@link PGREP_NONE_SCRIPT} when pgrep itself reported no process of the setup user. */
 /**
  * The write probe for the PATH check, run as the setup account. `sudo` itself exits 1 when it refuses, as `test` does for "not
  * writable", so the probe answers with exit codes of its own: only {@link WRITE_PROBE_NOT_WRITABLE} is "the account cannot
@@ -503,6 +502,7 @@ const INSTALL_TIMEOUT_S = 300;
 const WRITE_PROBE_SCRIPT = `test -w "$1"; r=$?; [ "$r" -eq 0 ] && exit 42; [ "$r" -eq 1 ] && exit 43; exit 1`;
 const WRITE_PROBE_NOT_WRITABLE = 43;
 
+/** Exit code of {@link PGREP_NONE_SCRIPT} when pgrep itself reported no process of the setup user. */
 export const PGREP_NONE_EXIT = 42;
 /** The same script's exit code when pgrep found one. Any other code (a denial, a failure, a timeout) is neither answer. */
 export const PGREP_SOME_EXIT = 43;
@@ -810,14 +810,14 @@ export const READ_CHUNK_BYTES = 256 * 1024;
 /** Header line on a poll while the script waits for the provider key. */
 export const KEY_WANTED_MARK = "key-wanted";
 
+/** `tr`'s argument for a newline, as the shell sees it. */
+const NEWLINE_ARG = String.raw`'\n'`;
+
 /**
  * The status (possibly empty), {@link KEY_WANTED_MARK} or an empty line, the approval request ({@link SETUP_UNAPPROVED_PATH},
  * only beside the mark) or an empty line, and up to {@link READ_CHUNK_BYTES} of log from
  * byte `offset`.
  */
-/** `tr`'s argument for a newline, as the shell sees it. */
-const NEWLINE_ARG = String.raw`'\n'`;
-
 export const buildPollCommand = (offset: number): string => {
     if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new Error("Invalid log offset");

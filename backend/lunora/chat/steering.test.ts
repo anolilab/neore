@@ -7,6 +7,15 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { addMessagesHandler } from "../agent/messages";
+import { _deletePageForThreadId } from "../agent/threads";
+import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
+import { NOT_TYPED_DRAFTS } from "../lib/not-typed-text";
+import schema from "../schema";
+import { MAX_QUEUED_STEERS, MAX_STEERS_PER_RUN } from "./lib/steer-queue";
+import { deliverSteers, steerRun, withdrawSteer } from "./steering";
+import { getActiveStreamForThread } from "./streaming";
+import { addChunk, finishStoppedReply, getChunksAfter, getStreamText, setStreamStatus, stopActiveForThread } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -46,25 +55,6 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         rateLimitGuard: async () => undefined,
     };
 });
-
-// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
-import { addMessagesHandler } from "../agent/messages";
-// eslint-disable-next-line import/first
-import { _deletePageForThreadId } from "../agent/threads";
-// eslint-disable-next-line import/first
-import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
-// eslint-disable-next-line import/first
-import { NOT_TYPED_DRAFTS } from "../lib/not-typed-text";
-// eslint-disable-next-line import/first
-import schema from "../schema";
-// eslint-disable-next-line import/first
-import { MAX_QUEUED_STEERS, MAX_STEERS_PER_RUN } from "./lib/steer-queue";
-// eslint-disable-next-line import/first
-import { deliverSteers, steerRun, withdrawSteer } from "./steering";
-// eslint-disable-next-line import/first
-import { getActiveStreamForThread } from "./streaming";
-// eslint-disable-next-line import/first
-import { addChunk, finishStoppedReply, getChunksAfter, getStreamText, setStreamStatus, stopActiveForThread } from "./streaming/persistent/library";
 
 type Harness = ReturnType<typeof lunoraTest>;
 

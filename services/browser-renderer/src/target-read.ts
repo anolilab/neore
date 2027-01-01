@@ -16,8 +16,7 @@ export interface TargetRead {
     clicked: boolean;
     label: string;
     labelTruncated: boolean;
-    /** Why a click given `click` or `expect` did not run: the target changed, or the control is disabled or hidden. */
-    /** `changed`: the target differs before any click. `moved`: the click ran, and a page handler moved its destination, so the browser was stopped. */
+    /** Why a click given `click` or `expect` did not run: the target changed, or the control is disabled or hidden. `changed`: the target differs before any click. `moved`: the click ran, and a page handler moved its destination, so the browser was stopped. */
     refused?: "changed" | "covered" | "disabled" | "hidden" | "moved" | "pressed";
     shown: string;
     submitLike: boolean;

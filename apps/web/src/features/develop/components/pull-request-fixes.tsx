@@ -58,7 +58,7 @@ const UnresolvedComments = ({
     const more = problems.unresolvedDiscussionsMore;
 
     return (
-        <ul aria-label={t`Unresolved comments`} className="border-border/50 max-h-64 space-y-3 overflow-y-auto border-l pl-2">
+        <ul aria-label={t`Unresolved comments`} className="ph-no-capture border-border/50 max-h-64 space-y-3 overflow-y-auto border-l pl-2">
             {problems.unresolvedDiscussions.map((comment) => (
                 <li className="space-y-1 text-xs" key={comment.id}>
                     <p className="text-muted-foreground font-mono">{shownLogin(comment.authorLogin)}</p>

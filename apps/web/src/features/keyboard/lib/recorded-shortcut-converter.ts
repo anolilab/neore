@@ -1,5 +1,6 @@
 import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 
+import { isListCommand } from "./list-commands";
 import convertShortcutToHotkeysHook from "./shortcut-converter";
 
 /**
@@ -29,11 +30,6 @@ export const convertRecordedShortcutToHotkeysHook = (
 export type EffortCommand = "decreaseEffort" | "increaseEffort";
 
 const EFFORT_COMMANDS: ReadonlySet<string> = new Set(["decreaseEffort", "increaseEffort"]);
-
-const LIST_COMMANDS: ReadonlySet<string> = new Set(["listNext", "listNextFixed", "listPrevious", "listPreviousFixed"]);
-
-/** Whether a command, or a row of the shortcuts sheet, is one of the keys that move through an open menu or list (`list-keys.ts`). */
-export const isListCommand = (command: string): boolean => LIST_COMMANDS.has(command);
 
 /** A registered chord with its modifiers in one order, so `shift+ctrl+n` and `ctrl+shift+n` compare equal. */
 const normalizeChord = (chord: string): string => {

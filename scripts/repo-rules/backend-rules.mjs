@@ -187,7 +187,6 @@ export const endlessMutationLoop = {
 
 const CLAIMS = "backend/lunora/lib/claim-once.ts";
 
-/** Reads the constants of every file first: a scope is often declared in one module and claimed in another. */
 /** The scopes one table row names. A family is written as `job-start` / `-end`, which stands for job-start and job-end. */
 const scopesOfRow = (row) => {
     const [first, ...rest] = row.startsWith(" * | `") ? [...row.matchAll(/`([^`]+)`/gu)].map((match) => match[1]) : [];
@@ -200,6 +199,7 @@ export const unlistedClaimScope = {
     message: "",
     tree: (tree, report) => {
         const listed = new Set(tree.read(CLAIMS).split("\n").flatMap(scopesOfRow));
+        // Reads the constants of every file first: a scope is often declared in one module and claimed in another.
         const constants = new Map();
         const claims = [];
 

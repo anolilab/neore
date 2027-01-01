@@ -116,10 +116,6 @@ const known = (host: string): HostKind | undefined => {
     return AZURE_LEGACY_HOST.test(host) ? "azure" : undefined;
 };
 
-/**
- * Which host a remote points at. `webOrigin` is the origin for an http(s) form,
- * and `undefined` for an SSH form, which can match a declared host by name only.
- */
 /** Whether a host from an SCP-style remote parses as a URL authority, so the origin built from it is valid. */
 const isPlainHost = (host: string): boolean => {
     try {
@@ -129,6 +125,10 @@ const isPlainHost = (host: string): boolean => {
     }
 };
 
+/**
+ * Which host a remote points at. `webOrigin` is the origin for an http(s) form,
+ * and `undefined` for an SSH form, which can match a declared host by name only.
+ */
 const locate = (host: string, webOrigin: string | undefined, segments: string[], declared: DeclaredHost[]): Located => {
     let best: (DeclaredHost & { base: string }) | undefined;
     // An SSH remote names neither a port nor the web mount prefix: it can match a declaration by hostname only, and
