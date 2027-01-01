@@ -1,8 +1,10 @@
+import type { LanguageDefinition } from "@tanstack/highlight/core";
 import { createHighlighter } from "@tanstack/highlight/core";
 import * as languages from "@tanstack/highlight/languages";
 import type { CodeHighlighterPlugin, HighlightOptions } from "streamdown";
 
 import { resolveCodeTheme } from "./code-highlight-themes";
+import { jsxSafeLength } from "./jsx-safe-length";
 
 // Streamdown exports the plugin and its options, not the shapes it returns.
 type HighlightResult = NonNullable<ReturnType<CodeHighlighterPlugin["highlight"]>>;
@@ -26,7 +28,36 @@ type HighlightToken = HighlightResult["tokens"][number][number];
  * Shiki answered `null` until its grammar had loaded.
  */
 
-const highlighter = createHighlighter({ fallbackLanguage: "plaintext", languages: Object.values(languages) });
+/**
+ * The JSX grammars read a tag that does not close again from every tag inside it, so their time doubles with each one: 20 tags that never
+ * close take a second, and 3,000 characters can hold the page for minutes. Each is given the text up to the third tag that may not close
+ * (`jsxSafeLength`, on the exact text it receives, so also a Markdown fence) and TypeScript's grammar reads the rest: tags and attributes
+ * lose their colours there, and words in JSX text can be coloured as code.
+ */
+const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
+
+const readJsxSafely = (language: LanguageDefinition): LanguageDefinition => {
+    return {
+        ...language,
+        tokenize: (code, context) => {
+            const end = jsxSafeLength(code);
+            const head = end === 0 ? [] : language.tokenize(code.slice(0, end), context);
+            const rest = end === code.length ? [] : languages.ts.tokenize(code.slice(end), context);
+
+            return [
+                ...head,
+                ...rest.map((range) => {
+                    return { ...range, end: range.end + end, start: range.start + end };
+                }),
+            ];
+        },
+    };
+};
+
+const highlighter = createHighlighter({
+    fallbackLanguage: "plaintext",
+    languages: Object.values(languages).map((language) => (JSX_LANGUAGES.has(language.name) ? readJsxSafely(language) : language)),
+});
 
 const SUPPORTED: ReadonlySet<string> = new Set(highlighter.listLanguages());
 
@@ -69,12 +100,7 @@ export const resolveLanguage = (language: string): string | undefined => {
     return alias !== undefined && SUPPORTED.has(alias) ? alias : undefined;
 };
 
-/**
- * The JSX grammars read a tag that does not close again from every tag inside it, so their time doubles with each one: 3,000 characters can
- * hold the page for minutes. Read as plain TypeScript, the same code takes milliseconds, but tags and attributes lose
- * their colours and words in JSX text can be coloured as code.
- */
-const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
+/** A patch is read as TypeScript in place of the JSX grammars, whatever it holds: its blocks are cut by limits, not by their tags. */
 const createUntrustedHighlighter = () =>
     createHighlighter({
         fallbackLanguage: "plaintext",
@@ -84,12 +110,95 @@ const createUntrustedHighlighter = () =>
 // Made on first use: this module loads at startup, in the browser and in the Worker, and most pages show no diff.
 const untrusted: { highlighter?: ReturnType<typeof createUntrustedHighlighter> } = {};
 
-/** Tokenizes text from an untrusted source, without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
-export const tokenizeUntrusted = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> => {
+const untrustedHighlighter = () => {
     untrusted.highlighter ??= createUntrustedHighlighter();
 
-    return untrusted.highlighter.tokenize(source, { lang: language }).tokens;
+    return untrusted.highlighter;
 };
+
+type TokenList = ReadonlyArray<{ className?: string; value: string }>;
+
+/** Tokenizes text from an untrusted source, without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
+export const tokenizeUntrusted = (source: string, language: string): TokenList => untrustedHighlighter().tokenize(source, { lang: language }).tokens;
+
+/**
+ * What makes a tokenizer slow, counted over the lines of a block: a long run of blanks (CSS, YAML and most line-based grammars), `${` (nested
+ * template literals), comments and brackets that never close (C-like grammars, Markdown links). Their time grows with the square or the cube.
+ */
+export const TOKENIZER_LIMITS = {
+    blankRun: 48,
+    /** Block comments opened and not closed. */
+    comments: 64,
+    /** `${` in a block, counted whether they nest or not: a `}` in a string or a comment hides nesting from `nesting`. */
+    interpolations: 200,
+    /** Open brackets of any kind. */
+    nesting: 50,
+} as const;
+
+interface BlockLimits {
+    blankRun: number;
+    blockChars: number;
+    comments: number;
+    interpolations: number;
+    lineChars: number;
+    nesting: number;
+}
+
+const OPENING_BRACKETS = "{[(";
+const CLOSING_BRACKETS = "}])";
+
+/** Whether a run of blanks or the nesting of brackets goes past its limit in `line`, as its characters are counted into `counters`. */
+const passesCharacterLimits = (line: string, counters: { blanks: number; depth: number }, limits: BlockLimits): boolean => {
+    const text = `${line}\n`;
+
+    for (const character of text) {
+        counters.blanks = character.trim() === "" ? counters.blanks + 1 : 0;
+
+        if (OPENING_BRACKETS.includes(character)) {
+            counters.depth += 1;
+        } else if (counters.depth > 0 && CLOSING_BRACKETS.includes(character)) {
+            counters.depth -= 1;
+        }
+
+        if (counters.blanks > limits.blankRun || counters.depth > limits.nesting) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+/** How many lines from the start of `lines` keep within the limits; the tokenizer should not be given the line that breaks one, or any after it. */
+export const safeLineCount = (lines: ReadonlyArray<string>, limits: BlockLimits): number => {
+    const counters = { blanks: 0, depth: 0 };
+    let chars = 0;
+    let comments = 0;
+    let interpolations = 0;
+
+    for (const [position, line] of lines.entries()) {
+        chars += line.length + 1;
+        comments += line.split("/*").length - line.split("*/").length;
+        interpolations += line.split("${").length - 1;
+
+        if (
+            chars > limits.blockChars ||
+            comments > limits.comments ||
+            line.length > limits.lineChars ||
+            interpolations > limits.interpolations ||
+            passesCharacterLimits(line, counters, limits)
+        ) {
+            return position;
+        }
+    }
+
+    return lines.length;
+};
+
+// A chat block is read in full and is often long, so only a line this long, or a block this long, is cut. HTML and its relatives take the
+// square of their length when tags do not close: 20,000 characters took 0.3 s and 32,000 took 0.8 s, where the others stay under 0.25 s.
+export const CODE_BLOCK_LIMITS: BlockLimits = { ...TOKENIZER_LIMITS, blockChars: 24_000, lineChars: 2000 };
+const MARKUP_BLOCK_LIMITS: BlockLimits = { ...CODE_BLOCK_LIMITS, blockChars: 12_000 };
+const MARKUP_LANGUAGES: ReadonlySet<string> = new Set(["ejs", "html", "svelte", "vue"]);
 
 const CACHE_LIMIT = 64;
 const cache = new Map<string, HighlightResult>();
@@ -118,6 +227,23 @@ const toLines = (
     return lines;
 };
 
+const readBlock = (text: string, language: string): TokenList => {
+    try {
+        return text === "" ? [] : highlighter.tokenize(text, { lang: language }).tokens;
+    } catch {
+        return [{ value: text }];
+    }
+};
+
+/** The tokens of a block. What the limits cut off stays plain, and so does the block when its grammar fails. */
+const tokenizeBlock = (code: string, language: string): TokenList => {
+    const lines = code.split("\n");
+    const count = safeLineCount(lines, MARKUP_LANGUAGES.has(language) ? MARKUP_BLOCK_LIMITS : CODE_BLOCK_LIMITS);
+    const head = count === lines.length ? code : lines.slice(0, count).join("\n");
+
+    return [...readBlock(head, language), ...(head.length < code.length ? [{ value: code.slice(head.length) }] : [])];
+};
+
 const highlight = ({ code, isIncomplete, language, themes }: HighlightOptions): HighlightResult | null => {
     const resolved = resolveLanguage(language);
 
@@ -134,7 +260,7 @@ const highlight = ({ code, isIncomplete, language, themes }: HighlightOptions): 
 
     const light = resolveCodeTheme(themes[0], "light");
     const dark = resolveCodeTheme(themes[1], "dark");
-    const { tokens } = highlighter.tokenize(code, { lang: resolved });
+    const tokens = tokenizeBlock(code, resolved);
     const colorIn = (theme: typeof light) => (className: string | undefined) =>
         theme.tokens[(className ?? "token") as keyof typeof theme.tokens] ?? theme.foreground;
 
