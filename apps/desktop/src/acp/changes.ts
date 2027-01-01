@@ -15,10 +15,11 @@
  * **What a file is shown from.** An agent may report the edited passage instead of the file, and then neither the
  * line numbers nor a joined before and after mean anything.
  * - Where the turn's two states were recorded (`checkpoints/`), a listed file is diffed from their bytes, so the
- *   patch is the file's own, also with whatever else changed that file during the turn.
+ *   patch is the file's own, also with whatever else changed that file during the turn. Changes too far apart for
+ *   the line matching (`unified-diff.ts`) would show as a rewrite: such a file is shown from what was reported.
  * - Otherwise, and for a file the states cannot give (not captured, over the caps, not text), from what was
- *   reported. A file that then does not hold the last reported text shows each reported edit on its own, with
- *   `EXCERPT_HEADING` on its hunks.
+ *   reported. A file that then does not hold the last reported text shows each reported edit on its own, its hunks
+ *   marked as excerpts (`excerptHeading`). So does a file that cannot be read whose edits do not follow on.
  *
  * Everything in a call is the agent's text. Paths are resolved against the approved folder and refused outside it
  * (`..`, an absolute path elsewhere, a symlink that leaves it), a refused path is never read, and sizes are bounded:
@@ -123,7 +124,8 @@ const LAST_NEWLINE = /\n$/u;
 const plain = (text: string): string => text.replaceAll("\r\n", "\n").replace(LAST_NEWLINE, "");
 
 /** Whether the file, read just after the call, holds something other than the text reported for it. Unreadable and gone say nothing. */
-const isPassage = (held: string | null | undefined, reported: string | null): boolean => typeof held === "string" && reported !== null && plain(held) !== plain(reported);
+const isPassage = (held: string | null | undefined, reported: string | null): boolean | undefined =>
+    typeof held === "string" && reported !== null ? plain(held) !== plain(reported) : undefined;
 
 /**
  * The recorded sides of a file as texts, when they can stand in for the reported ones. A state without the file says only that it was not
@@ -148,11 +150,18 @@ const storedEdit = (stored: RecordedSides | undefined, reported: Edit): Edit | u
 const diffOf = (relative: string, state: Tracked, stored: RecordedSides | undefined, limits: DiffLimits): FileDiff & { ends: Edit } => {
     const reported = endsOf(state.edits);
     const recorded = storedEdit(stored, reported);
-    const ends = recorded ?? reported;
-    const diff =
-        recorded === undefined && state.isExcerpt ? excerptDiff(relative, state.edits, limits) : unifiedDiff(relative, ends.before, ends.after, limits);
 
-    return { ...diff, ends };
+    if (recorded !== undefined) {
+        const exact = unifiedDiff(relative, recorded.before, recorded.after, limits, { isExactOnly: true });
+
+        if (exact.coarse !== true) {
+            return { ...exact, ends: recorded };
+        }
+    }
+
+    const diff = state.isExcerpt ? excerptDiff(relative, state.edits, limits) : unifiedDiff(relative, reported.before, reported.after, limits);
+
+    return { ...diff, ends: reported };
 };
 
 interface ToolSeen {
@@ -482,7 +491,7 @@ export class TurnChanges {
      * Adds what a call reported of a file; a side that cannot be known drops the file. Where the turn has no room for every passage, the file
      * keeps its first earlier and its latest later text alone.
      */
-    private record(relative: string, reported: ReadonlyArray<Edit> | undefined, isExcerpt: boolean): void {
+    private record(relative: string, reported: ReadonlyArray<Edit> | undefined, passage: boolean | undefined): void {
         const known = this.tracked.get(relative);
 
         if (known === "dropped") {
@@ -518,8 +527,10 @@ export class TurnChanges {
         }
 
         this.bytes += size - kept;
-        // One joined edit stands or falls with the latest read; several stay passages once any of them was one.
-        this.tracked.set(relative, { edits, isExcerpt: isExcerpt || (edits.length > 1 && known?.isExcerpt === true), size });
+        // One joined edit stands or falls with the latest read. Several stay passages once any of them was one, or where no read can say.
+        const isExcerpt = passage === true || (edits.length > 1 && (passage === undefined || known?.isExcerpt === true));
+
+        this.tracked.set(relative, { edits, isExcerpt, size });
     }
 
     private build(stored: Map<string, RecordedSides> | undefined): TurnSummary | undefined {

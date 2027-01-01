@@ -11,7 +11,7 @@ import type { RecordedReader } from "./changes";
 import { MAX_PATCH_BYTES, TurnChanges } from "./changes";
 import type { World } from "./testing/checkpoint-world";
 import { trackedWorlds } from "./testing/checkpoint-world";
-import { EXCERPT_HEADING } from "./unified-diff";
+import { excerptHeading } from "./unified-diff";
 
 const world = trackedWorlds();
 
@@ -73,12 +73,12 @@ const TWO_BLOCKS = [
 const EXCERPTS = [
     "--- a/a.txt",
     "+++ b/a.txt",
-    `@@ -1,1 +1,1 @@${EXCERPT_HEADING}`,
+    `@@ -1,1 +1,1 @@${excerptHeading(1)}`,
     "-line 10",
     String.raw`\ No newline at end of file`,
     "+TEN",
     String.raw`\ No newline at end of file`,
-    `@@ -1,1 +1,1 @@${EXCERPT_HEADING}`,
+    `@@ -1,1 +1,1 @@${excerptHeading(2)}`,
     "-line 30",
     String.raw`\ No newline at end of file`,
     "+THIRTY",
@@ -172,8 +172,27 @@ describe("a turn whose states were recorded", () => {
         const summary = await changes.summary(recordedOf(made));
 
         expect(summary?.files).toEqual([{ added: 1, path: file, removed: 1 }]);
-        expect(summary?.patch).toContain(EXCERPT_HEADING);
+        expect(summary?.patch).toContain(excerptHeading(1));
         expect(summary?.patch).not.toContain("/dev/null");
+    });
+
+    it("shows changes too far apart to match from the reports, not the whole file as rewritten", async () => {
+        const made = world();
+        const long = (replaced: Record<number, string> = {}): string =>
+            `${Array.from({ length: 3000 }, (_, index) => replaced[index + 1] ?? `line ${String(index + 1)}`).join("\n")}\n`;
+
+        made.write("long.txt", long());
+
+        const changes = await turn(made, (recorder) => {
+            made.write("long.txt", long({ 5: "FIVE" }));
+            report(recorder, made, "1", ["long.txt", "line 5", "FIVE"]);
+            made.write("long.txt", long({ 5: "FIVE", 2990: "NEAR THE END" }));
+            report(recorder, made, "2", ["long.txt", "line 2990", "NEAR THE END"]);
+        });
+        const summary = await changes.summary(recordedOf(made));
+
+        expect(summary?.files).toEqual([{ added: 2, path: "long.txt", removed: 2 }]);
+        expect(summary?.patch).toContain(excerptHeading(2));
     });
 
     it("does not show a file that grew past the capture's size cap as deleted", async () => {
@@ -252,7 +271,7 @@ describe("a turn whose states were recorded", () => {
 
     it("keeps the counts and drops the patch when the files' own diff does not fit", async () => {
         const made = world();
-        const long = (word: string) => `${Array.from({ length: 4000 }, (_, index) => `${word} ${String(index)} ${"y".repeat(20)}`).join("\n")}\n`;
+        const long = (word: string) => `${Array.from({ length: 1800 }, (_, index) => `${word} ${String(index)} ${"y".repeat(40)}`).join("\n")}\n`;
 
         made.write("a.txt", long("old"));
 
@@ -262,8 +281,8 @@ describe("a turn whose states were recorded", () => {
         });
         const summary = await changes.summary(recordedOf(made));
 
-        expect(Buffer.byteLength(long("new"))).toBeGreaterThan(MAX_PATCH_BYTES);
-        expect(summary).toEqual({ files: [{ added: 4000, path: "a.txt", removed: 4000 }], patch: { tooLarge: true } });
+        expect(Buffer.byteLength(long("old") + long("new"))).toBeGreaterThan(MAX_PATCH_BYTES);
+        expect(summary).toEqual({ files: [{ added: 1800, path: "a.txt", removed: 1800 }], patch: { tooLarge: true } });
     });
 
     it.each<[string, (made: World) => RecordedReader]>([
@@ -318,6 +337,17 @@ describe("a turn with no recorded states", () => {
         const changes = new TurnChanges(made.folder, (text) => text);
 
         report(changes, made, "1", ["a.txt", "line 10", "TEN"], ["a.txt", "line 30", "THIRTY"]);
+
+        await expect(changes.summary()).resolves.toEqual({ files: [{ added: 2, path: "a.txt", removed: 2 }], patch: EXCERPTS });
+    });
+
+    it("keeps apart edits that do not follow on where the file cannot be read", async () => {
+        const made = world();
+        const changes = new TurnChanges(made.folder, (text) => text);
+
+        made.write("a.txt", `${"x".repeat(1024 * 1024)}\n`);
+        report(changes, made, "1", ["a.txt", "line 10", "TEN"]);
+        report(changes, made, "2", ["a.txt", "line 30", "THIRTY"]);
 
         await expect(changes.summary()).resolves.toEqual({ files: [{ added: 2, path: "a.txt", removed: 2 }], patch: EXCERPTS });
     });

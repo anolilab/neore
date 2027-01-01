@@ -55,6 +55,8 @@ export const newDiffLimits = (patchBytes: number): DiffLimits => new DiffLimits(
 
 export interface FileDiff {
     added: number;
+    /** The changed middle was too large to match line by line (`isExactOnly` asked): nothing was built or counted. */
+    coarse?: boolean;
     /** The patch would not fit the limits, so it was not built. */
     overflow?: boolean;
     /** The patch text; empty when it was not printed (`overflow`) or the texts are equal. */
@@ -100,12 +102,13 @@ const matchTable = (a: string[], b: string[]): Uint32Array => {
     return table;
 };
 
-/** The edit script of two short runs of lines, walked along the table. */
-const diffMiddle = (a: string[], b: string[], limits: DiffLimits): Op[] => {
+/** The edit script of two short runs of lines, walked along the table; undefined past what the table may hold. */
+const diffMiddle = (a: string[], b: string[], limits: DiffLimits): Op[] | undefined => {
     const cells = (a.length + 1) * (b.length + 1);
 
     if (cells > MAX_TABLE_CELLS || !limits.spendCells(cells)) {
-        return [...ops("-", a), ...ops("+", b)];
+        // One side empty is all removed or all added whatever the table would say.
+        return a.length === 0 || b.length === 0 ? [...ops("-", a), ...ops("+", b)] : undefined;
     }
 
     const width = b.length + 1;
@@ -131,7 +134,8 @@ const diffMiddle = (a: string[], b: string[], limits: DiffLimits): Op[] => {
     return [...script, ...ops("-", a.slice(i)), ...ops("+", b.slice(j))];
 };
 
-const diffLines = (a: string[], b: string[], limits: DiffLimits): Op[] => {
+/** `isCoarse`: the changed middle was shown as removed, then added, and may name lines that stayed. */
+const diffLines = (a: string[], b: string[], limits: DiffLimits): { isCoarse: boolean; script: Op[] } => {
     let start = 0;
 
     while (start < a.length && start < b.length && a[start] === b[start]) {
@@ -146,7 +150,14 @@ const diffLines = (a: string[], b: string[], limits: DiffLimits): Op[] => {
         endB -= 1;
     }
 
-    return [...ops(" ", a.slice(0, start)), ...diffMiddle(a.slice(start, endA), b.slice(start, endB), limits), ...ops(" ", a.slice(endA))];
+    const removed = a.slice(start, endA);
+    const added = b.slice(start, endB);
+    const middle = diffMiddle(removed, added, limits);
+
+    return {
+        isCoarse: middle === undefined,
+        script: [...ops(" ", a.slice(0, start)), ...(middle ?? [...ops("-", removed), ...ops("+", added)]), ...ops(" ", a.slice(endA))],
+    };
 };
 
 const printLine = (op: Op): string => op.line.endsWith(NO_EOL) ? `${op.kind}${op.line.slice(0, -1)}\n\\ No newline at end of file` : `${op.kind}${op.line}`;
@@ -201,16 +212,21 @@ const printHunk = (script: Op[], start: number, end: number, before: number[], a
 /**
  * `null` for a side that does not exist (a created or a deleted file). Identical texts give no patch and zero
  * counts. The patch is built hunk by hunk and abandoned (`overflow`) once it passes what `limits` has left.
- * `heading` follows every hunk header, as a section heading does.
+ * `heading` follows every hunk header, as a section heading does. With `isExactOnly` a middle too large to match is `coarse`, not shown.
  */
 export const unifiedDiff = (
     path: string,
     before: string | null,
     after: string | null,
     limits: DiffLimits = newDiffLimits(Number.MAX_SAFE_INTEGER),
-    heading = "",
+    { heading = "", isExactOnly = false }: { heading?: string; isExactOnly?: boolean } = {},
 ): FileDiff => {
-    const script = diffLines(splitLines(before ?? ""), splitLines(after ?? ""), limits);
+    const { isCoarse, script } = diffLines(splitLines(before ?? ""), splitLines(after ?? ""), limits);
+
+    if (isCoarse && isExactOnly) {
+        return { added: 0, coarse: true, patch: "", removed: 0 };
+    }
+
     const added = script.filter((op) => op.kind === "+").length;
     const removed = script.filter((op) => op.kind === "-").length;
 
@@ -244,8 +260,11 @@ export const unifiedDiff = (
     return { added, patch: `${out.join("\n")}\n`, removed };
 };
 
-/** The heading of a hunk whose texts are parts of a file: its numbers count within the part. Every reader of a patch takes a heading. */
-export const EXCERPT_HEADING = " excerpt: line numbers are not the file's";
+/**
+ * The heading of a hunk whose texts are a part of a file: its numbers count within the part. `part` keeps the headers of one file apart,
+ * which is how the clients tell its hunks. Every reader of a patch takes a heading.
+ */
+export const excerptHeading = (part: number): string => ` excerpt ${String(part)}: line numbers are not the file's`;
 
 /** One change of one text into another; `null` for a side that does not exist. */
 export interface Edit {
@@ -258,7 +277,7 @@ export interface Edit {
  * nobody made.
  */
 export const excerptDiff = (path: string, edits: ReadonlyArray<Edit>, limits: DiffLimits): FileDiff => {
-    const diffs = edits.map(({ after, before }) => unifiedDiff(path, before, after, limits, EXCERPT_HEADING));
+    const diffs = edits.map(({ after, before }, index) => unifiedDiff(path, before, after, limits, { heading: excerptHeading(index + 1) }));
     const printed = diffs.map(({ patch }) => patch).filter((patch) => patch !== "");
 
     return {

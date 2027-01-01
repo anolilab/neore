@@ -338,7 +338,7 @@ export class Checkpoints {
         return await this.exclusive(root, async () => {
             const store = await this.open(root, { create: false });
             const index = await store.readIndex();
-            const found = index.checkpoints.find((record) => record.turnId === turnId);
+            const found = index.checkpoints.findLast((record) => record.turnId === turnId);
 
             if (found?.before.status !== "recorded" || found.after?.status !== "recorded") {
                 return undefined;
