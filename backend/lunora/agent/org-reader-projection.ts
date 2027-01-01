@@ -10,7 +10,7 @@
  */
 import { omit } from "../lib/collections";
 
-import { withoutHostCheck } from "../acp/lib/reply-check";
+import { withoutHostCheck } from "../acp/lib/reply-check-read";
 import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
 import { withoutConnectorStates } from "./connector-state-shape";

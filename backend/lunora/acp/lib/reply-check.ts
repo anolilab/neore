@@ -8,16 +8,9 @@
  * no argument, path or value of a command is ever stored.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { type CheckResult, type HostCheck, MAX_LABEL_CHARACTERS, MAX_LABELS } from "./reply-check-read";
 
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
-
-export type CheckResult = "failed" | "none" | "passed" | "unknown";
-
-export interface HostCheck {
-    /** The checks with this result, as short commands; empty for `none`. */
-    labels: string[];
-    result: CheckResult;
-}
 
 /** One tool call of a turn: where it was first and last reported, and the exit of the terminal it ran in, if one has ended. */
 export interface CheckCall {
@@ -40,9 +33,6 @@ export const REDIRECTION_AMPERSAND = />&|&>/g;
 
 /** The desktop cuts a tool call's title here, so a title this long may have lost the part that says what else it ran. */
 export const TITLE_CUT_AT = 500;
-
-const MAX_LABELS = 3;
-const MAX_LABEL_CHARACTERS = 80;
 
 const WRITE_KINDS = new Set(["delete", "edit", "move"]);
 /** A call that ended this way changed nothing (`apps/desktop/src/acp/changes.ts` counts it the same). */
@@ -402,30 +392,4 @@ export const hostCheckOf = (calls: CheckCalls | undefined): HostCheck | undefine
     const labels = [...new Set(found.filter((run) => run.result === result).map((run) => run.label))];
 
     return { labels: labels.slice(0, MAX_LABELS), result };
-};
-
-const RESULTS = new Set<unknown>(["failed", "none", "passed", "unknown"]);
-
-/** The check line a reply row carries, or undefined. The column is opaque JSON, so the shape is checked on the way out too. */
-export const readHostCheck = (providerMetadata: unknown): HostCheck | undefined => {
-    const stored = (providerMetadata as { neore?: { hostCheck?: Partial<HostCheck> } } | null | undefined)?.neore?.hostCheck;
-
-    if (!stored || !RESULTS.has(stored.result) || !Array.isArray(stored.labels) || stored.labels.some((label) => typeof label !== "string")) {
-        return undefined;
-    }
-
-    return { labels: stored.labels.slice(0, MAX_LABELS).map((label) => label.slice(0, MAX_LABEL_CHARACTERS)), result: stored.result as CheckResult };
-};
-
-/** `providerMetadata` without the check line: for the parts of a message and for a reader the agent's commands are not for. */
-export const withoutHostCheck = <T>(providerMetadata: T): T => {
-    const neore = (providerMetadata as { neore?: Record<string, unknown> } | null | undefined)?.neore;
-
-    if (typeof neore !== "object" || neore === null || !("hostCheck" in neore)) {
-        return providerMetadata;
-    }
-
-    const rest = Object.fromEntries(Object.entries(neore).filter(([key]) => key !== "hostCheck"));
-
-    return { ...providerMetadata, neore: rest };
 };
