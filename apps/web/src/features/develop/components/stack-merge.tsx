@@ -160,8 +160,7 @@ const StackMerge = ({
         }, delay);
 
         return () => clearTimeout(timer);
-        // `readAgain` is rebuilt each render; the schedule follows the tracked merge and the count only.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `readAgain` is rebuilt each render and only calls the merge-result mutation and setters; the schedule follows the tracked merge and the count
     }, [tracked, autoReads]);
 
     if (plan.status === "refused") {

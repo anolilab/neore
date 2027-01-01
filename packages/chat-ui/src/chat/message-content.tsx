@@ -1254,9 +1254,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                         }
                     }
 
-                    // The type is memoised above on purpose (a new one per render would remount every row),
-                    // which the compiler rule cannot see.
-                    // eslint-disable-next-line react-hooks/static-components
+                    // eslint-disable-next-line react-hooks/static-components -- the type is memoised above on purpose (a new one per render would remount every row), which the compiler rule cannot see
                     renderedParts.push(<ResolvedToolCall key={key} part={toolPart} />);
 
                     if (sandboxOutputs && SandboxFiles) {

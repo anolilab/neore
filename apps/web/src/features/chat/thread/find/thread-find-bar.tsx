@@ -56,8 +56,7 @@ const ThreadFindBar: FC = () => {
     useEffect(() => {
         pagingRef.current = { lastCount: messageCount, pages: 0, stalls: 0 };
         setGaveUp(false);
-        // Restart only when the search itself changes, not when messages arrive.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- restart only when the search itself changes, not when messages arrive
     }, [isOpen, deferredQuery]);
 
     useEffect(() => {

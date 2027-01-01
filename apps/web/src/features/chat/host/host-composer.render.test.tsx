@@ -3116,8 +3116,7 @@ describe("the coding-agent composer", () => {
 
         await user.click(editButtons[0] as HTMLElement);
 
-        // No Testing Library query exposes the focused element, so the focus is read from the document.
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- no Testing Library query exposes the focused element, so the focus is read from the document
         expect(document.activeElement).toBe(screen.getByLabelText("Edit queued message"));
     });
 
@@ -4254,8 +4253,7 @@ describe("what the agent reports about itself", () => {
         mount(session({ agentState: { usage: { cost, size: 200_000, used: 12_345 } } }));
 
         // The tooltip positions itself with ResizeObserver, which the shared stub (a function, not a class) cannot be constructed as.
-        // The stub only has to be constructible; its methods do nothing and need no receiver.
-        /* eslint-disable class-methods-use-this */
+        /* eslint-disable class-methods-use-this -- the stub only has to be constructible; its methods do nothing and need no receiver */
         vi.stubGlobal(
             "ResizeObserver",
             class {
