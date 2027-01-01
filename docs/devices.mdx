@@ -1111,6 +1111,21 @@ What a run is like:
   cannot. A task that waited for others starts by itself only when a
   schedule or you yourself began them.
 
+### Starts from your webhooks
+
+A [webhook trigger](/docs/triggers#starting-an-agent-on-your-computer) can start an agent
+the same way. Because others write part of what the agent reads then, this has a switch of
+its own, off by default: tick **Also by webhooks, with text others wrote** below **May be
+started without me**.
+
+- No rule you ticked answers in such a run: all it asks waits for you in the window.
+- What the agent's own settings allow still happens unasked: its "allow" rules, its hooks,
+  and a mode that skips its questions. Neore cannot see those, so look at them before you
+  tick the box.
+- At most 8 of the 24 runs a day are for webhooks, and one at a time, so a sender cannot
+  use up the runs of your tasks.
+- You can turn it off in the web app too, alone or together with the first switch.
+
 ### Let a run change files without asking
 
 Below the switch you can tick rules for that agent and folder. They hold

@@ -17,6 +17,7 @@ const LEFT_OUT: Readonly<Partial<Record<string, RunRefusal>>> = {
     unattended_day_full: "day_full",
     unattended_late: "late",
     unattended_off: "switch_off",
+    unattended_others_full: "day_full",
     unattended_turns_full: "busy",
 };
 
@@ -46,7 +47,7 @@ export const runEndOf = async (
     end: { counts?: RunCounts; failure: Failure | undefined; isStopped: boolean; neverSent: boolean; text: string },
 ): Promise<RunEnd> => {
     const { counts, failure, isStopped, neverSent, text } = end;
-    const said = { text, ...(counts && { counts }) };
+    const said = { neverSent, text, ...(counts && { counts }) };
 
     if (isStopped) {
         return { ...said, kind: "stopped" };

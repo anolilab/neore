@@ -96,6 +96,7 @@ const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" 
 
 const untilEnded = async (ended: unknown[], count = 1): Promise<void> => await vi.waitFor(() => expect(ended).toHaveLength(count));
 const key: OriginPrompt = { kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", refusal: () => undefined };
+const webhook: OriginPrompt = { ...key, kind: "unattended", name: "Issues", source: "webhook" };
 
 afterEach(() => {
     for (const session of sessions) {
@@ -108,6 +109,7 @@ afterEach(() => {
 describe("a prompt that holds text the person did not write", () => {
     it.each([
         ["an API key's", { origin: key }],
+        ["a webhook's", { origin: webhook }],
         ["one the backend says it of", { asWritten: true, origin: undefined }],
         ["one that brings an earlier conversation along", { handoff: "Earlier: @agent-fixer", origin: undefined }],
     ])("has the agent read no names in it, and it goes out behind that with the choices as they were: %s", async (_name, sendOptions) => {
@@ -285,10 +287,10 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent.map(({ method }) => method)).not.toContain("session/prompt");
     });
 
-    it("of an API key's is refused by a version of the agent that cannot be told", async () => {
+    it.each([["an API key's", key], ["a webhook's", webhook]])("of %s is refused by a version of the agent that cannot be told", async (_name, origin) => {
         const { ended, sent, session } = await open({ version: "0.119.2" });
 
-        session.send("hello", { origin: key });
+        session.send("hello", { origin });
         await untilEnded(ended);
 
         expect(sent).toEqual([]);

@@ -71,6 +71,11 @@ const EXPORT_TRIGGER_PAGE = 2;
  */
 const EXPORT_RUN_PAGE = 5;
 
+/** Where an agent of theirs works on what comes in: by its names, without the computer's own ids. */
+const placeNames = ({ agentLabel, deviceName, folderLabel }: { agentLabel: string; deviceName: string; folderLabel: string }) => {
+    return { agent: agentLabel, computer: deviceName, folder: folderLabel };
+};
+
 const withoutPendingPayload = <T extends { pendingRun?: object }>(state: T): T =>
     state.pendingRun === undefined ? state : { ...state, pendingRun: { ...state.pendingRun, payload: undefined } };
 
@@ -95,6 +100,7 @@ export const collectTriggersForExport = internalQuery
                 return {
                     botComputer: trigger.botComputer ?? null,
                     botId: trigger.botId ?? null,
+                    computerAgent: trigger.computerAgent ? placeNames(trigger.computerAgent) : null,
                     createdAt: trigger.createdAt,
                     createdBy: trigger.createdBy ?? null,
                     cronExpression: trigger.cronExpression,
@@ -193,6 +199,7 @@ export const collectTriggerRunsForExport = internalQuery
 
                     return {
                         completedAt: run.completedAt ?? null,
+                        computer: run.computer ? placeNames(run.computer) : null,
                         deliverTo: run.deliverTo ?? null,
                         error: run.error ?? null,
                         // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.

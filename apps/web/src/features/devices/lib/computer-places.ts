@@ -20,7 +20,7 @@ export interface SavedComputer extends ComputerChoice {
 }
 
 /** Why nothing can start there until the person changes something, by the backend's own rule. */
-export type ComputerRefusal = NonNullable<NonNullable<Device["acpOffers"]>[number]["unattendedRefusal"]>;
+export type ComputerRefusal = NonNullable<NonNullable<Device["acpOffers"]>[number]["othersRefusal"]>;
 
 export interface ComputerPlace extends SavedComputer {
     isOnline: boolean;
@@ -33,6 +33,11 @@ export interface ComputerPlace extends SavedComputer {
 export type ComputerObstacle = "chosen_gone" | "chosen_refused" | "none_free";
 
 export const computerKey = ({ agentKey, deviceId, folderId }: ComputerChoice): string => [deviceId, folderId, agentKey].join("\n");
+
+/** What a save sends of one that was saved. */
+export const computerChoiceOf = ({ agentKey, deviceId, folderId }: ComputerChoice): ComputerChoice => {
+    return { agentKey, deviceId, folderId };
+};
 
 /** What stands in the way of a choice, if anything. The saved place can be kept as it is, whatever stands in its way today. */
 export const computerObstacle = (
@@ -63,12 +68,15 @@ export const computerObstacle = (
     return chosen.refusal === undefined ? undefined : "chosen_refused";
 };
 
-/** Only a computer with the desktop app has a window to ask in, so no server and no browser. `saved` is listed also when it is there no more. */
-export const computerPlacesOf = (devices: ReadonlyArray<Device>, saved: SavedComputer | null, now: number): ComputerPlace[] => {
+/**
+ * Only a computer with the desktop app has a window to ask in, so no server and no browser. `saved` is listed also when it is there no more.
+ * `byWebhook`: what starts there brings text of others, which takes a switch of its own.
+ */
+export const computerPlacesOf = (devices: ReadonlyArray<Device>, saved: SavedComputer | null, now: number, byWebhook = false): ComputerPlace[] => {
     const places = devices
         .filter((device) => device.transport === undefined)
         .flatMap((device) =>
-            (device.acpOffers ?? []).map(({ agentKey, agentLabel, folderId, folderLabel, unattendedRefusal, worktreesLeft }): ComputerPlace => {
+            (device.acpOffers ?? []).map(({ agentKey, agentLabel, folderId, folderLabel, othersRefusal, unattendedRefusal, worktreesLeft }): ComputerPlace => {
                 return {
                     agentKey,
                     agentLabel,
@@ -78,7 +86,7 @@ export const computerPlacesOf = (devices: ReadonlyArray<Device>, saved: SavedCom
                     folderLabel,
                     isOnline: isDeviceOnline(device.lastSeenAt, now),
                     key: computerKey({ agentKey, deviceId: device._id, folderId }),
-                    refusal: unattendedRefusal,
+                    refusal: byWebhook ? othersRefusal : unattendedRefusal,
                     worktreesLeft,
                 };
             }),

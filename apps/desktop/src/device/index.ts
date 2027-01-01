@@ -46,7 +46,7 @@ import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
 import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunEvent, RunRules } from "../acp/origin-prompts";
-import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
+import { bringsOthersText, MAX_OTHERS_TURNS, originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
@@ -1205,6 +1205,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Every turn of this kind of origin that runs, is queued or waits for its session on this computer. */
     const originTurns = (kind: OriginKind): { sessionId: string; turnId: string }[] => [...state.acp?.originTurns(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
 
+    /** The sessions that runs with text of others were to open. Such a run always has a chat of its own. */
+    const othersSessions = new Set<string>();
+
     /** Refuses one more where as many as may be are under way: an agent here can hold an API key itself, and start more agents with it. */
     const refuseTurnsFull = (origin: OriginCall | undefined, sessionId: string): void => {
         if (origin === undefined) {
@@ -1213,8 +1216,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // What an agent goes on with by itself counts too, but not against a prompt for that very session, which takes it over.
         const ownTurns = (state.acp?.originOwnTurns(origin.kind) ?? []).filter((turn) => turn.sessionId !== sessionId);
+        const turns = [...originTurns(origin.kind), ...ownTurns];
+        const isOthersFull = (): boolean => {
+            const busy = new Set([...turns.map((turn) => turn.sessionId), ...originStarts.keys()].filter((id) => id !== sessionId && othersSessions.has(id)));
 
-        if (originTurns(origin.kind).length + ownTurns.length >= ORIGINS[origin.kind].maxTurns) {
+            return busy.size >= MAX_OTHERS_TURNS;
+        };
+
+        if (turns.length >= ORIGINS[origin.kind].maxTurns || (bringsOthersText(origin) && isOthersFull())) {
             throw new Error(ORIGINS[origin.kind].full);
         }
     };
@@ -1404,6 +1413,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         if (origin !== undefined) {
             originStarts.set(command.sessionId, { agentKey: command.agentKey, folder: command.folderPath, isCalledOff: false, kind: origin.kind });
+
+            if (bringsOthersText(origin)) {
+                othersSessions.add(command.sessionId);
+            }
         }
 
         await runRequestedStart(command, {

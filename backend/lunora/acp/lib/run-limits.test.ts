@@ -6,13 +6,24 @@ import { describe, expect, it } from "vitest";
 
 import type { RunSource } from "../validators";
 import { ANSWER_MINUTES, HOST_TURN_MAX_MS } from "./constants";
-import { ORIGINS } from "./origin";
+import { ORIGIN_REFUSALS, ORIGINS } from "./origin";
 import { NO_ROOM_PHRASES } from "./run-end";
-import { AGENTS_PLACE, FEW_PLACES, FOLDERS_PLACE, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
+import {
+    AGENTS_PLACE,
+    bringsOthersText,
+    FEW_PLACES,
+    FOLDERS_PLACE,
+    MAX_OTHERS_RUNS_A_DAY,
+    MAX_OTHERS_TURNS,
+    MAX_RUNS_A_DAY,
+    OTHERS_SWITCH_NAME,
+    RUN_WAIT_MINUTES,
+    SWITCH_NAME,
+} from "./run-facts";
 import { RUN_REFUSALS } from "./run-place";
 
 /** A new one does not compile until it is here. */
-const SOURCES: Readonly<Record<RunSource, true>> = { dependency: true, manual: true, schedule: true };
+const SOURCES: Readonly<Record<RunSource, true>> = { dependency: true, manual: true, schedule: true, webhook: true };
 
 const DESKTOP_TURNS = /^ {4}unattended: \{\n(?: {8}.*\n)*? {8}maxTurns: (\d+),$/mu;
 const CORE_SOURCES = /pub enum RunSource \{(.*?)\n\}/su;
@@ -22,6 +33,8 @@ const CORE_WORKTREES = /const MAX_PER_FOLDER: usize = (\d+);/u;
 
 const WINDOW_PAGE = /<section id="page-agents"(.*?)<\/section>/u;
 const LOCALES = ["de", "es", "fr", "it", "ja", "pl", "pt", "zh"];
+const OTHERS_SOURCES = /OTHERS_SOURCES: ReadonlySet<RunSource> = new Set\(\[(.*?)\]\);/u;
+const OTHERS_ARM = /=> false,\s*(RunSource::.*?) => true,/su;
 
 const ROOT = join(import.meta.dirname, "../../../..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -34,6 +47,21 @@ describe("the limits of a run nobody is there for", () => {
         expect(core("acp_worktree.rs")).toContain(`const RUN_MAX_MS: u64 = ${String(HOST_TURN_MAX_MS / 3_600_000)} * 60 * 60 * 1000;`);
         expect(desktop("origin-prompts.ts")).toContain(`export const ANSWER_MINUTES = ${String(ANSWER_MINUTES)};`);
         expect(DESKTOP_TURNS.exec(desktop("origin-prompts.ts"))?.[1]).toBe(String(ORIGINS.unattended.maxTurns));
+    });
+
+    it("hold what others can have written apart on all three sides", () => {
+        expect(core("unattended/runs.rs")).toContain(`pub const MAX_OTHERS_A_DAY: usize = ${String(MAX_OTHERS_RUNS_A_DAY)};`);
+        expect(desktop("origin-prompts.ts")).toContain(`export const MAX_OTHERS_TURNS = ${String(MAX_OTHERS_TURNS)};`);
+        expect(read("apps/desktop/src/device/window/unattended-switch.ts")).toContain(`export const OTHERS_SWITCH = "${OTHERS_SWITCH_NAME}";`);
+
+        const ofTheApp = OTHERS_SOURCES.exec(desktop("origin-prompts.ts"))?.[1] ?? "";
+        const ofTheCore = OTHERS_ARM.exec(core("envelope.rs"))?.[1] ?? "";
+
+        // The core and the app know sources the backend has none of yet.
+        for (const source of Object.keys(SOURCES)) {
+            expect(ofTheApp.includes(`"${source}"`)).toBe(bringsOthersText(source));
+            expect(ofTheCore.includes(`RunSource::${source.charAt(0).toUpperCase()}${source.slice(1)}`)).toBe(bringsOthersText(source));
+        }
     });
 
     it("are the numbers the person reads", () => {
@@ -89,6 +117,15 @@ describe("the limits of a run nobody is there for", () => {
         expect(RUN_REFUSALS.worktrees_off.text).toContain(`under ${FOLDERS_PLACE}.`);
     });
 
+    it("are told in the stories by the words the person gets", () => {
+        const fixtures = ["computer-tasks.ts", "agent-settings.ts"].map((file) => read(`apps/web/src/storybook/fixtures/${file}`)).join("\n");
+
+        expect(fixtures).toContain(`"${ORIGIN_REFUSALS.unattended_unanswered.text("unattended")}"`);
+        expect(fixtures).toContain(`"${RUN_REFUSALS.offline.text}"`);
+        expect(read("backend/lunora/acp/lib/run-end.ts")).toContain("The agent is signed out on the computer. Sign it in there, then run it again.");
+        expect(fixtures).toContain('"The agent is signed out on the computer. Sign it in there, then run it again."');
+    });
+
     it("call the switch what the window calls it, there, on the web and in the docs", () => {
         const texts = [
             "apps/desktop/src/device/window/acp-page.ts",
@@ -103,13 +140,26 @@ describe("the limits of a run nobody is there for", () => {
             expect(read(path)).toContain(SWITCH_NAME);
         }
 
-        // The window has one language, so no translation may change the name.
-        for (const locale of LOCALES) {
-            const named = read(`apps/web/src/locales/${locale}/messages.po`)
-                .split("\n\n")
-                .filter((entry) => entry.includes(`“${SWITCH_NAME}”`));
+        for (const path of [
+            "apps/desktop/src/device/window/device.html",
+            "apps/desktop/src/device/window/unattended-switch.ts",
+            "apps/web/src/features/devices/components/computer-place-fields.tsx",
+            "docs/devices.mdx",
+            "docs/triggers.mdx",
+        ]) {
+            expect(read(path).replaceAll(/\s+/gu, " ")).toContain(OTHERS_SWITCH_NAME);
+        }
 
-            expect(named.map((entry) => entry.split("msgstr", 2)[1])).toEqual(named.map(() => expect.stringContaining(SWITCH_NAME)));
+        // The window has one language, so no translation may change the names.
+        for (const locale of LOCALES) {
+            const entries = read(`apps/web/src/locales/${locale}/messages.po`).split("\n\n");
+
+            for (const name of [SWITCH_NAME, OTHERS_SWITCH_NAME]) {
+                const named = entries.filter((entry) => entry.includes(`“${name}”`)).map((entry) => entry.split("msgstr", 2)[1]);
+
+                expect(named).not.toHaveLength(0);
+                expect(named).toEqual(named.map(() => expect.stringContaining(name)));
+            }
         }
     });
 

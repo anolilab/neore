@@ -97,6 +97,12 @@ const stopReplies = async (ctx: MutationCtx, userId: string, streams: Doc<"persi
 
 /** Pausing keeps the time of the first pause. */
 const markEverything = async (ctx: MutationCtx, userId: string, paused: boolean): Promise<void> => {
+    if (paused) {
+        const { endUnsentOfPerson } = await import("../triggers/computer");
+
+        await endUnsentOfPerson(ctx, userId);
+    }
+
     const preferences = await ctx.db
         .query("aiUserPreferences")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
