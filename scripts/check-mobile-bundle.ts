@@ -26,13 +26,13 @@ type Platform = (typeof PLATFORMS)[number];
  */
 export const BUNDLE_BUDGET_BYTES = 12 * 1024 * 1024;
 
-export interface BundleRow {
+interface BundleRow {
     bytes: number;
     gzipBytes: number;
     platform: Platform;
 }
 
-export interface BundleReport {
+interface BundleReport {
     failures: string[];
     rows: BundleRow[];
 }
