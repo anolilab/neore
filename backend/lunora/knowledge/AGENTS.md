@@ -19,6 +19,13 @@
   again each hour the upload state was written in the last one, and discards after a day at the latest; housekeeping discards reservations
   over 25 h old. A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the
   guest's shard only.
+- **Job files** (`extraction-jobs.ts`, `job-state.ts`) — an upload over 5 MB whose create found `knowledgeParserJobs`, the `documentJobs`
+  binding and `DOCUMENT_JOBS_SECRET` (up to 2 GiB) is born with `ingestJobId` and is never written by the parser: the parser writers refuse
+  it, and a row with no job is written as before (keep it so: `job-less-rows.test.ts`). Who may write in which state is the table above
+  `updateFileStatus`. Read state through `knowledgeJobState` (status first). Each step writes vectors, passages, cursor and the next job
+  in ONE mutation after a lease on the cursor. A message of the row's own job while `indexing` is dropped, never an orphan's: an orphan's
+  `done` deletes the slices. Cap 20,000 passages (parser path 5,000). Remove such a file with `removeKnowledgeFile` (mark and drain),
+  never `deleteKnowledgeFile`; a delete path also calls `scheduleKnowledgeJobStop`. `ingestFileRef` is stored, never rebuilt.
 - **Files added by others** — every writer (`addFile`, `addUrl`, `addDocuments`, `finalizeKnowledgeUpload`) sets `knowledgeFiles.addedByOthersAt`
   from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`; an API key names none, so it counts); never cleared, and
   `searchKnowledgeBase` marks the run's chat on a hit from one, as on a hit from a shared collection.

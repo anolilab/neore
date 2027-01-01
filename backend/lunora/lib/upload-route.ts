@@ -54,7 +54,8 @@
  *   not creates are bounded by the length declared at creation, so they carry
  *   no purpose and use the largest cap. A `knowledge` create may declare up to
  *   `MAX_KNOWLEDGE_JOB_UPLOAD_BYTES` only where the document-jobs path is open
- *   for the caller (`knowledgeJobs`), and `MAX_FILE_SIZE` everywhere else.
+ *   for the caller ({@link KNOWLEDGE_JOBS_FLAG}, the `documentJobs` binding
+ *   and `DOCUMENT_JOBS_SECRET`), and `MAX_FILE_SIZE` everywhere else.
  * - **The MIME allowlist**: a create whose declared type its purpose does not
  *   allow is refused (415). `chat` allows `CHAT_UPLOAD_ALLOWED_MIME` only.
  * - **Rate limited** per caller on each create: past it, 429 with `Retry-After`.
@@ -69,6 +70,7 @@ import { createR2BindingUploadStorage, createUploadHandler } from "@lunora/stora
 import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import { DOCUMENT_JOBS_SECRET } from "../env";
 import { type KnowledgeTier, knowledgeTierOf } from "../knowledge/quota";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { CHAT_UPLOAD_ALLOWED_MIME, normalizeContentType, uploadLimitFor } from "./chat-upload";
@@ -83,11 +85,24 @@ import {
     stagingKeyFor,
     uploadStatePrefixFor,
 } from "./chat-upload-staging";
+import { isFeatureFlagEnabled } from "./feature-flag";
 import { inShard } from "./http-shard";
 import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES, MAX_REFERENCE_MEDIA_BYTES, REFERENCE_MEDIA_MIME_TYPES, referenceMediaLimitFor } from "./document-limits";
 import { runAfterOnShard } from "./shard-scheduler";
 
 const UPLOAD_PURPOSES: ReadonlySet<string> = new Set(["chat", "knowledge", "reference-media"]);
+
+/** The PostHog flag that opens the document-jobs path for a person's large knowledge uploads (`lib/feature-flag.ts`: off on any failure). */
+export const KNOWLEDGE_JOBS_FLAG = "knowledgeParserJobs";
+
+/**
+ * Whether the document-jobs path is open for `userId`: the `documentJobs` binding (an HTTP action has no `ctx.services`, so the Worker's
+ * own env hands it over), its secret, and the person's flag.
+ */
+export const knowledgeJobsOpen = async (documentJobs: unknown, userId: string): Promise<boolean> =>
+    typeof (documentJobs as { fetch?: unknown } | undefined)?.fetch === "function" &&
+    DOCUMENT_JOBS_SECRET !== "" &&
+    (await isFeatureFlagEnabled(KNOWLEDGE_JOBS_FLAG, userId));
 
 /** The purpose a create declares in `?purpose=` (absent means chat), or `undefined` for a value that names none. */
 const declaredPurpose = (request: Request): UploadPurpose | undefined => {
@@ -354,6 +369,8 @@ export const handleUploadRequest = async (
     request: Request,
     bucket: unknown,
     admit: (context: HttpActionCtx, request: Request) => Promise<Response | undefined> = async () => undefined,
+    /** The Worker's `documentJobs` service binding, where this deployment has one. Without it no upload takes the jobs path. */
+    documentJobs?: unknown,
 ): Promise<Response> => {
     const { userId } = context.auth;
 
@@ -377,7 +394,13 @@ export const handleUploadRequest = async (
 
     const { scheduler } = context;
 
-    return await inShard(context, userId, async (shardCtx) => await serveUserUpload({ admit, bucket, purpose, request, scheduler, shardCtx, userId }));
+    const knowledgeJobs = async (): Promise<boolean> => await knowledgeJobsOpen(documentJobs, userId);
+
+    return await inShard(
+        context,
+        userId,
+        async (shardCtx) => await serveUserUpload({ admit, bucket, knowledgeJobs, purpose, request, scheduler, shardCtx, userId }),
+    );
 };
 
 export { type UploadPurpose } from "./chat-upload-staging";

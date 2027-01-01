@@ -17,6 +17,11 @@
  * delete, so no row can be inserted for a deleted object.
  *
  * No hash is taken: knowledge rows are not deduplicated.
+ *
+ * Who reads the file is decided once, at the insert, from what the create
+ * found (`knowledgeUploadReservations.jobs`, never the flag again): a file
+ * over 5 MB goes to a document job (`knowledge/extraction-jobs.ts`), every
+ * other one to the parser.
  */
 import { LunoraError, v } from "lunorash/server";
 
@@ -38,13 +43,14 @@ import {
 } from "../lib/chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "../lib/content-sniff";
 import { authAction, rateLimit } from "../lib/crpc";
+import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES } from "../lib/document-limits";
 import { storageLogger } from "../lib/logger";
 import { expired, readRange, tooLarge } from "../lib/staged-copy";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
-import { addedByOthers, insertStoredDocument } from "./documents";
+import { addedByOthers, insertJobDocument, insertStoredDocument, isJobDocument } from "./documents";
 import { normalizeRelativePath, requireDocumentName, requireOwnCollectionId } from "./documents-shared";
 import type { KnowledgeTier } from "./quota";
 import { assertKnowledgeQuota, KNOWLEDGE_QUOTA, knowledgeQuotaProblem, knowledgeTierOf, knowledgeUsage } from "./quota";
@@ -132,7 +138,8 @@ export const findUploadedDocument = internalQuery
     });
 
 /**
- * Turns a checked upload's reservation into its file's row. An upload already finalized answers its
+ * Turns a checked upload's reservation into its file's row, for the parser or, for a file over 5 MB whose create found the jobs path open,
+ * for a document job. An upload already finalized answers its
  * row's id before anything else is checked, so a retry is not refused by the
  * quota its own file now counts against; one with no reservation was discarded
  * and is refused as expired.
@@ -166,12 +173,27 @@ export const insertUploadedDocument = internalMutation
             throw expired();
         }
 
+        // A large file takes a container; ten small ones in one drop must not take all of them, so up to 5 MB stays on the parser.
+        const byJob = reservation.jobs === true && document.size > MAX_FILE_SIZE;
+
+        if (byJob && !isJobDocument(userId, document)) {
+            throw new LunoraError("BAD_REQUEST", "This file type cannot be added to your knowledge base.", {
+                data: { code: CHAT_UPLOAD_UNSUPPORTED_TYPE },
+            });
+        }
+
+        if (!byJob && document.size > MAX_FILE_SIZE) {
+            throw tooLarge(MAX_FILE_SIZE);
+        }
+
         // Deleted first, so the file is not counted twice against the quota. A refusal below rolls this back.
         await ctx.db.delete("knowledgeUploadReservations", reservation._id);
         await requireOwnCollectionId(ctx.db, collectionId, userId);
         await assertKnowledgeQuota(ctx, userId, tier, { bytes: document.size, files: 1 });
 
-        return await insertStoredDocument(ctx, { collectionId, othersAdded, userId }, document);
+        const insert = byJob ? insertJobDocument : insertStoredDocument;
+
+        return await insert(ctx, { collectionId, othersAdded, userId }, document);
     });
 
 /**
@@ -244,6 +266,7 @@ const uploadRefusal = async (
     ctx: Pick<ActionCtx, "storage">,
     key: string,
     metadata: NonNullable<Awaited<ReturnType<ActionCtx["storage"]["head"]>>>,
+    maxBytes: number,
 ): Promise<LunoraError | undefined> => {
     const contentType = normalizeContentType(metadata.httpMetadata?.contentType ?? "");
 
@@ -255,8 +278,8 @@ const uploadRefusal = async (
         return new LunoraError("BAD_REQUEST", "The file is empty.");
     }
 
-    if (metadata.size > MAX_FILE_SIZE) {
-        return tooLarge(MAX_FILE_SIZE);
+    if (metadata.size > maxBytes) {
+        return tooLarge(maxBytes);
     }
 
     const head = await readRange(ctx, key, 0, Math.min(SNIFF_BYTES, metadata.size), metadata.etag);
@@ -321,7 +344,8 @@ export const finalizeUploadedDocument = async (
         throw expired();
     }
 
-    const refusal = await uploadRefusal(ctx, storageKey, metadata);
+    // The cap the create admitted, never the flag as it is now.
+    const refusal = await uploadRefusal(ctx, storageKey, metadata, reserved.jobs ? MAX_KNOWLEDGE_JOB_UPLOAD_BYTES : MAX_FILE_SIZE);
 
     if (refusal) {
         await discard(ctx, userId, uploadId);

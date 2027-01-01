@@ -134,7 +134,50 @@ const mp4 = (size: number): Uint8Array => {
     return bytes;
 };
 
+vi.mock("../env", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../env")>()), DOCUMENT_JOBS_SECRET: "s3cret" };
+});
+vi.mock("./feature-flag", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./feature-flag")>()),
+        isFeatureFlagEnabled: async (flag: string, userId: string) => flagged.has(`${flag}:${userId}`),
+    };
+});
+
+/** The flags on, as `<flag>:<userId>`. */
+const flagged = vi.hoisted(() => new Set<string>());
+
 describe(handleUploadRequest, () => {
+    it.each([
+        ["the flag and the binding", true, true, 201],
+        ["no flag", false, true, 413],
+        ["no binding", true, false, 413],
+    ])("admits a knowledge create over 5 MB only with %s", async (_, flag, bound, status) => {
+        flagged.clear();
+
+        if (flag) {
+            flagged.add(`knowledgeParserJobs:${ALICE}`);
+        }
+
+        const { bucket } = fakeBucket();
+        const { context, runMutation } = contextFor(ALICE);
+        const response = await handleUploadRequest(
+            context as never,
+            createFor(6 * MB, "application/pdf", "knowledge"),
+            bucket,
+            undefined,
+            bound ? { fetch: vi.fn() } : undefined,
+        );
+
+        expect(response.status).toBe(status);
+
+        if (status === 201) {
+            expect(runMutation).toHaveBeenCalledWith(internal.knowledge.uploads.reserveKnowledgeUpload, expect.objectContaining({ jobs: true }));
+        }
+
+        flagged.clear();
+    });
+
     it("stores a document over 16 MiB under the caller's staging prefix, with its type, and schedules its reap", async () => {
         const { bucket, objects } = fakeBucket();
         const bytes = pdf(17 * MB);

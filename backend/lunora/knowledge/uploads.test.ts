@@ -381,6 +381,78 @@ describe("the other finalizes, given a knowledge upload", () => {
     });
 });
 
+describe("who reads a finalized upload", () => {
+    const LARGE = MAX_FILE_SIZE + 1;
+    /** The reservation of a create that found the jobs path open. */
+    const openToJobs = async (bytes: number) => {
+        await harness.run(async (ctx: any) => {
+            const [reservation] = await ctx.db.query("knowledgeUploadReservations").collect();
+
+            await ctx.db.patch("knowledgeUploadReservations", reservation._id, { bytes, jobs: true });
+        });
+    };
+    /** An upload whose object says it is `size` bytes; only a file that is read needs real bytes of that length. */
+    const large = (size: number) => {
+        const bytes = new Uint8Array(LARGE);
+
+        bytes.set(PDF);
+
+        return setup({ [KEY]: { bytes, size } }).ctx;
+    };
+    const startJobs = () =>
+        jobsFor(internal.lib.job_after_commit.sendCommittedJob).filter(
+            (job) =>
+                (job.args.message as { functionPath: string }).functionPath ===
+                (internal.knowledge.extraction_jobs.startKnowledgeJob as { __lunoraRef: string }).__lunoraRef,
+        );
+
+    it("gives a file over 5 MB to a document job when the create found the path open, and schedules no ingestion", async () => {
+        await openToJobs(LARGE);
+
+        const id = await finalize(large(LARGE), {}, { tier: "premium" });
+
+        expect(await rows()).toEqual([
+            expect.objectContaining({
+                _id: id,
+                ingestFileRef: `knowledge:${ALICE}:${String(id)}`,
+                ingestJobId: expect.any(String),
+                size: LARGE,
+                status: "pending",
+                storageKey: KEY,
+            }),
+        ]);
+        expect(startJobs()).toHaveLength(1);
+        expect(jobsFor(internal.knowledge.ingest.ingestFile)).toEqual([]);
+        expect(await reservations()).toEqual([]);
+    });
+
+    it("keeps a file of up to 5 MB on the parser even so", async () => {
+        await openToJobs(PDF.byteLength);
+
+        await finalize(setup().ctx);
+
+        const [row] = await rows();
+
+        expect(row).not.toHaveProperty("ingestJobId");
+        expect(jobsFor(internal.knowledge.ingest.ingestFile)).toHaveLength(1);
+        expect(startJobs()).toEqual([]);
+    });
+
+    it("refuses a file over 5 MB whose create found the path closed, and deletes it", async () => {
+        expect(await codeOf(finalize(large(LARGE), {}, { tier: "premium" }))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+
+    it("refuses a file over the job path's 2 GiB, and deletes it", async () => {
+        await openToJobs(2 * 1024 * 1024 * 1024 + 1);
+
+        expect(await codeOf(finalize(large(2 * 1024 * 1024 * 1024 + 1), {}, { tier: "premium" }))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+});
+
 describe("discardUnclaimedUpload", () => {
     const reap = async () => await runInternal("runMutation", discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
 
