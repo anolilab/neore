@@ -107,9 +107,8 @@ const BUILT_IN_TOOL_NAMES = (): ReadonlySet<string> => new Set([...listBuiltInTo
 /** Runs shown per task in the history panel. */
 const MAX_RUNS_LISTED = 50;
 
-/** Most tasks one chat names, and the most of its runs read to find them. */
+/** Most tasks one chat names. */
 const MAX_THREAD_TASKS = 5;
-const THREAD_RUNS_READ = 50;
 
 /** The reason stored for a person's own pause, and what tells it from one a run caused. The public API shows it; the web words it itself. */
 const PAUSED_BY_PERSON = "You paused this schedule.";
@@ -782,35 +781,31 @@ export const getTaskRuns = authQuery
     });
 
 /**
- * The caller's tasks a chat belongs to: those a run of which wrote into it, then those proposed in it. Only the caller's own, so anyone else
- * who can open the chat is told nothing.
+ * The caller's tasks a chat belongs to: the one whose runs write into it, then those proposed in it. Only the caller's own, so anyone else who
+ * can open the chat is told nothing.
  */
 export const getThreadTasks = authQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.from(vThreadTasks))
     .query(async ({ args: { threadId }, ctx }): Promise<Infer<typeof vThreadTasks>> => {
         const { userId } = ctx.user;
-        const [runs, proposed] = await Promise.all([
+        const [run, proposed] = await Promise.all([
+            // One row is enough: a run only continues its own task's last chat, and a run row can be large.
             ctx.db
                 .query("taskRuns")
                 .withIndex("by_user_and_thread", (q) => q.eq("userId", userId).eq("threadId", threadId))
                 .order("desc")
-                .take(THREAD_RUNS_READ),
+                .first(),
             ctx.db
                 .query("tasks")
                 .withIndex("by_user_and_source_thread_call", (q) => q.eq("userId", userId).eq("sourceThreadId", threadId))
                 .take(MAX_TASKS_PER_USER),
         ]);
-        const ran = await Promise.all([...new Set(runs.map((run) => run.taskId))].map(async (taskId) => await ctx.db.get("tasks", taskId)));
-        const tasks = new Map<string, Doc<"tasks">>();
+        const ran = run ? await ctx.db.get("tasks", run.taskId) : null;
+        const others = proposed.filter((task) => task._id !== ran?._id).toSorted((a, b) => b.createdAt - a.createdAt);
+        const tasks = ran?.userId === userId ? [ran, ...others] : others;
 
-        for (const task of [...ran, ...proposed.toSorted((a, b) => b.createdAt - a.createdAt)]) {
-            if (task?.userId === userId) {
-                tasks.set(task._id, task);
-            }
-        }
-
-        return [...tasks.values()].slice(0, MAX_THREAD_TASKS).map((task) => {
+        return tasks.slice(0, MAX_THREAD_TASKS).map((task) => {
             return {
                 _id: task._id,
                 canPause: task.recurring && task.nextRunAt !== undefined,
@@ -1219,7 +1214,8 @@ export const runTask = authMutation
 
 /**
  * The person turns a schedule off until they turn it back on (`resumeTaskSchedule`). A run already queued or under way still ends; no slot
- * starts another. Repeating it changes nothing, so the reason a schedule already stopped for stays.
+ * starts another, and one waiting for other tasks (`blocked`) no longer starts after them, whoever asked for it. Repeating it changes
+ * nothing, so the reason a schedule already stopped for stays.
  */
 export const pauseTaskSchedule = authMutation
     .use(rateLimit("tasks/update"))
@@ -1236,12 +1232,14 @@ export const pauseTaskSchedule = authMutation
             throw new LunoraError("BAD_REQUEST", "This task does not repeat, so it has no schedule to pause.");
         }
 
-        // `updatedAt` stays: the stale-round check reads it as a run's last sign of life.
+        // `updatedAt` stays for a run under way: the stale-round check reads it as the run's last sign of life.
         await patchById(ctx.db, "tasks", task._id, {
             nextRunAt: undefined,
             // A look at the sources that is under way would queue a run when it ends.
             precheckLook: undefined,
             schedulePaused: { at: ctx.now, reason: PAUSED_BY_PERSON },
+            // What it waits for would start it once done (`releaseTask`), so it goes back to rest.
+            ...(task.status === "blocked" && { ...RELEASED_CHECK, status: "todo" as const, stuckCheckAt: undefined, updatedAt: ctx.now }),
         });
 
         ctx.log.event("tasks.pause_task_schedule", { taskId: task._id });

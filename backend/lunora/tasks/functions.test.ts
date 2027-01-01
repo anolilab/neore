@@ -725,6 +725,21 @@ describe("a schedule its owner pauses", () => {
         expect(resumed).not.toHaveProperty("schedulePaused");
     });
 
+    it("does not run a task that waited for another once that one is approved", async () => {
+        const { taskId: other } = (await as(USER).mutation(createTask as never, definition() as never)) as { taskId: string };
+        const taskId = await daily({ dependsOn: [other] });
+
+        await patch(other, { status: "needs_review" });
+        await patch(taskId, { status: "blocked", stuckCheckAt: 1 });
+        await pause(taskId);
+        await as(USER).mutation(reviewTask as never, { decision: "approve", taskId: other } as never);
+
+        const task = await read(taskId);
+
+        expect(task).toMatchObject({ status: "todo" });
+        expect(task).not.toHaveProperty("stuckCheckAt");
+    });
+
     it("keeps the reason a schedule already stopped for", async () => {
         const taskId = await daily();
         const schedulePaused = { at: 1, reason: "The model is gone." };

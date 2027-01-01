@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { shownStatusOf } from "../lib/task-board";
+import { isInFlight, shownStatusOf } from "../lib/task-board";
 import { useTaskStatusLabels } from "./task-status";
 
 type ThreadTask = ReturnOf<ApiTypes["tasks"]["functions"]["getThreadTasks"]>[number];
@@ -39,10 +39,14 @@ const ThreadTaskLine = ({ task, threadId }: { task: ThreadTask; threadId: string
 
     const describe = (): string => {
         if (task.paused) {
-            return task.paused.byPerson ? t`Paused` : t`Paused after runs could not start or failed`;
+            const paused = task.paused.byPerson ? t`Paused` : t`Paused after runs could not start or failed`;
+
+            // The run under way goes on, and still writes into the chat.
+            return isInFlight(task.status) ? `${paused} · ${statusLabels[task.status]}` : paused;
         }
 
-        if (!task.repeats) {
+        // No slot starts one that waits for a review or for other tasks, so no time is named for it.
+        if (!task.repeats || task.status === "needs_review" || task.status === "blocked") {
             return statusLabels[shownStatusOf(task)];
         }
 
@@ -52,13 +56,8 @@ const ThreadTaskLine = ({ task, threadId }: { task: ThreadTask; threadId: string
             return t`Next run: ${next}`;
         }
 
-        // A schedule that is off without a pause: nothing will start it.
-        if (!task.canPause) {
-            return t`Stopped`;
-        }
-
-        // On without a time: it waits after each run, and this one is not over. A review or a dependency it waits for is said as such.
-        return task.status === "queued" || task.status === "running" ? t`The next run follows this one` : statusLabels[shownStatusOf(task)];
+        // Without a time the schedule is either off, and nothing will start it, or counts from the end of the run under way.
+        return task.canPause ? t`The next run follows this one` : t`Stopped`;
     };
 
     return (

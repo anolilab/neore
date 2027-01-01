@@ -250,7 +250,7 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
             .take(SWEEP_BATCH);
 
         for (const task of due) {
-            // Its owner was told when the schedule paused, and there is nothing newer to say. Nor is there of a task that is only not started.
+            // Its owner paused the schedule, or was told when its runs did: there is nothing newer to say. Nor is there of a task that is only not started.
             if ((task.status !== "blocked" && task.schedulePaused !== undefined) || !(await isHalted(ctx, task))) {
                 await patchById(ctx.db, "tasks", task._id, { stuckCheckAt: undefined });
 

@@ -109,6 +109,10 @@ it.each([
     ["Stopped", { canPause: false, nextRunAt: null }],
     ["The next run follows this one", { nextRunAt: null, status: "running" }],
     ["Needs review", { nextRunAt: null, status: "needs_review" }],
+    // The sweep skips every slot of these, so no time is named although the schedule holds one.
+    ["Needs review", { status: "needs_review" }],
+    ["Blocked", { status: "blocked" }],
+    ["Paused · Running", { canPause: false, nextRunAt: null, paused: { byPerson: true, reason: "You paused this schedule." }, status: "running" }],
     ["To do", { canPause: false, nextRunAt: null, repeats: false, status: "todo" }],
 ])("says %s", async (text, overrides) => {
     harness.tasks = [task(overrides)];
