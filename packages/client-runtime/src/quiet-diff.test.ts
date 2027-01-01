@@ -23,7 +23,11 @@ const quiet = (
             return "folded";
         }
 
-        return row.kind === "same" ? ` ${textOf(row.new).slice(1)}` : linesOfRow(row).map((at) => textOf(at)).join("|");
+        return row.kind === "same"
+            ? ` ${textOf(row.new).slice(1)}`
+            : linesOfRow(row)
+                  .map((at) => textOf(at))
+                  .join("|");
     });
 
     return { ...result, column, lines, sides: quietRows(lines, result.pairs, true) };
@@ -59,6 +63,19 @@ describe("what counts as whitespace", () => {
         expect(shownOf("indentation", ...change)).toEqual(change);
     });
 
+    it.each<QuietRule>(["indentation", "ends"])("shows what ends or begins a line that goes on in the next (%s)", (rule) => {
+        const blank = ["-run a \\", "+run a \\ "];
+
+        expect(shownOf(rule, ...blank)).toEqual(blank);
+        // Blanks after other blanks change nothing of it, nor does a line end.
+        expect(shownOf(rule, "-run a \\", "+run a \\\r")).toEqual([" run a \\\r"]);
+
+        const goingOn = ["@@ -1,3 +1,4 @@", " run a \\", "+", " b", "-was", "+is"];
+
+        expect(quiet(goingOn, { rule }).column).toEqual(goingOn);
+        expect(quiet(["@@ -1,4 +1,3 @@", " run a \\", "-", " b", "-was", "+is"], { rule }).column).toContain("-");
+    });
+
     it("leaves indentation alone where it is part of the program, and hides the rest", () => {
         const indented = ["-return a", "+    return a"];
 
@@ -74,7 +91,13 @@ describe("what counts as whitespace", () => {
     it.each<[string | undefined, QuietRule]>([
         ["src/a.ts", "indentation"],
         ["src/A.GO", "indentation"],
-        ["LICENSE", "indentation"],
+        ["LICENSE", "ends"],
+        ["bin/run", "ends"],
+        ["values.yaml.j2", "ends"],
+        ["a.unknown", "ends"],
+        ["deploy.sh", "ends"],
+        ["README.md.erb", "line-ends"],
+        ["src/py.ts", "indentation"],
         ["app/models.py", "ends"],
         [".github/workflows/ci.yml", "ends"],
         ["Makefile", "ends"],

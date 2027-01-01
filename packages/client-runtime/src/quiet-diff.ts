@@ -9,26 +9,28 @@ import type { DiffPair } from "./pull-request-diff";
 
 /**
  * What may be hidden in a file. `indentation`: indentation, blanks at the end of a line, blank lines and line ends. `ends`: the same without
- * indentation, where that is part of the program. `line-ends`: nothing but line ends, where blanks and blank lines are part of the text.
+ * indentation, where that is or can be part of the program. `line-ends`: nothing but line ends, where blanks and blank lines are part of the text.
  */
 export type QuietRule = "ends" | "indentation" | "line-ends";
 
-const MEANT_INDENTATION = new Set(
-    "bazel bzl cabal coffee elm fs fsi fsx gd haml hs jade just lhs mk nim pug purs py pyi pyx sass scala slim star styl yaml yml".split(" "),
+/** Languages that read a line the same however far it is indented. Any other file keeps its indentation, one of an unknown kind too. */
+const FREE_INDENTATION = new Set(
+    "c cc cjs cpp cs css cts cxx dart go gql gradle graphql groovy h hh hpp htm html java js json json5 jsonc jsx kt kts less lua mjs mts proto rs scss sql svg swift ts tsx xml".split(
+        " ",
+    ),
 );
-const MEANT_BLANKS = new Set("adoc csv diff markdown md mdx patch rst snap tsv".split(" "));
-const MEANT_INDENTATION_NAMES = new Set(["build", "gnumakefile", "justfile", "makefile", "workspace"]);
+const MEANT_BLANKS = new Set(["adoc", "csv", "diff", "markdown", "md", "mdx", "patch", "rst", "snap", "tsv"]);
 
-/** The rule for a file by its name. Without a name nothing is known of its indentation, so that is left alone. */
+/** The rule for a file by its name. */
 export const quietRuleOf = (path: string | undefined): QuietRule => {
-    const name = (path?.split("/").at(-1) ?? "").toLowerCase();
-    const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+    const [, ...extensions] = (path?.split("/").at(-1) ?? "").toLowerCase().split(".");
 
-    if (MEANT_BLANKS.has(extension)) {
+    // Wherever it stands in the name: a template of such a text (`README.md.erb`) is one as well.
+    if (extensions.some((extension) => MEANT_BLANKS.has(extension))) {
         return "line-ends";
     }
 
-    return name === "" || MEANT_INDENTATION.has(extension) || MEANT_INDENTATION_NAMES.has(name) ? "ends" : "indentation";
+    return FREE_INDENTATION.has(extensions.at(-1) ?? "") ? "indentation" : "ends";
 };
 
 const isBlank = (character: string | undefined): boolean => character === " " || character === "\t";
@@ -40,6 +42,11 @@ const contentOf = (text: string, rule: QuietRule): string => {
 
     while (rule !== "line-ends" && end > start && isBlank(text[end - 1])) {
         end -= 1;
+    }
+
+    // A backslash goes on in the next line only as the very last character.
+    if (text[end - 1] === "\\" && isBlank(text[end])) {
+        end += 1;
     }
 
     while (rule === "indentation" && start < end && isBlank(text[start])) {
@@ -195,6 +202,22 @@ export const quietDiff = (
     let removed: number[] = [];
     let added: number[] = [];
 
+    /** Whether the line before, in the same file, goes on in this one: then a blank line that comes or goes ends what it says. */
+    const goesOn = (at: number, sign: "+" | "-"): boolean => {
+        for (let before = at - 1; before >= 0; before -= 1) {
+            const text = lines[before]?.text ?? "";
+
+            if (text.startsWith(sign) || text.startsWith(" ")) {
+                return text.replace("\r", "").endsWith("\\");
+            }
+
+            if (lines[before]?.kind === "hunk") {
+                return false;
+            }
+        }
+
+        return false;
+    };
     const isKept = (...at: (number | null)[]): boolean => (hunk !== undefined && shown.has(hunk.at)) || at.some((line) => line !== null && kept.has(line));
     const push = (pair: DiffPair): void => {
         result.push(pair);
@@ -285,7 +308,7 @@ export const quietDiff = (
             for (; next < end; next += 1) {
                 const line = old[next] as ChangedLine;
 
-                if (hidesBlankLines && line.content === "" && line.note === null && !isKept(line.at)) {
+                if (hidesBlankLines && line.content === "" && line.note === null && !isKept(line.at) && !goesOn(line.at, "-")) {
                     hide();
                 } else {
                     waitingOld.push(...withNote(line));
@@ -303,7 +326,7 @@ export const quietDiff = (
             const before = match === undefined ? undefined : old[match];
 
             if (before === undefined) {
-                if (hidesBlankLines && line.content === "" && !isKept(line.at)) {
+                if (hidesBlankLines && line.content === "" && !isKept(line.at) && !goesOn(line.at, "+")) {
                     // The line is there in the new file, so it is shown as one that did not change.
                     hide();
                     flush();
