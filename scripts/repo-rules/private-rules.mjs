@@ -19,6 +19,22 @@ const isStandIn = (node) => isCall(node) && STAND_INS.has(calleeName(node));
 /** `hidesPersonalInfo ? … : user.email` and `!hidesPersonalInfo && user.email`: the person's own details, kept back by their guard. */
 const isGuard = (node) => contains(node, (entry) => entry.type === "Identifier" && entry.name === "hidesPersonalInfo");
 
+const isNotHiding = (node) => contains(node, (entry) => entry.type === "UnaryExpression" && entry.operator === "!" && isGuard(entry.argument));
+
+/** Whether the markup around the value is drawn only while nothing is hidden: `!hidesPersonalInfo && <span>{user.email}</span>`. */
+const isBehindGuard = (parents) =>
+    parents.some((entry, index) => {
+        if (entry.type === "LogicalExpression") {
+            return entry.operator === "&&" && entry.right === parents[index + 1] && isNotHiding(entry.left);
+        }
+
+        return (
+            entry.type === "ConditionalExpression" &&
+            isGuard(entry.test) &&
+            parents[index + 1] === (isNotHiding(entry.test) ? entry.consequent : entry.alternate)
+        );
+    });
+
 /** Whether `node` gives its value to `parent`'s, not only a condition of it. */
 const isPassedOn = (node, parent) => {
     if (parent.type === "ConditionalExpression") {
@@ -48,7 +64,7 @@ const isDrawn = (node, parents) => {
             const holder = parents[index - 1];
             const inCover = parents.slice(0, index).some((entry) => entry.type === "JSXElement" && COVERS.has(entry.openingElement.name.name));
 
-            return !inCover && (holder.type !== "JSXAttribute" || DRAWN_ATTRIBUTE.test(holder.name.name));
+            return !inCover && !isBehindGuard(parents) && (holder.type !== "JSXAttribute" || DRAWN_ATTRIBUTE.test(holder.name.name));
         }
 
         // A toast is drawn too, wherever it is raised.

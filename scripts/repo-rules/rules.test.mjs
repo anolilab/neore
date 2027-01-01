@@ -269,6 +269,8 @@ const cases = {
             `const a = <Input type="email" value={field.state.value} />;`,
             `const a = <Input type={byName ? "text" : "email"} value={field.state.value} />;`,
             `const share = () => { toast.info(t\`Invite link: \${inviteLink}\`); };`,
+            `const a = hidesPersonalInfo && <span>{user.email}</span>;`,
+            `const a = hidesPersonalInfo ? <span>{user.email}</span> : null;`,
         ],
         good: [
             `const a = <Private label={t\`Email\`}>{user.email}</Private>;`,
@@ -276,6 +278,7 @@ const cases = {
             `const a = <img alt={user.name || standIn(user.email, t\`Hidden\`)} />;`,
             `const email = standIn(ownEmail, hidden); const a = <p>{t\`Signed in as \${email}\`}</p>;`,
             `const a = <span>{hidesPersonalInfo ? "" : user.email}{!hidesPersonalInfo && user.email}</span>;`,
+            `const a = <p>{!hidesPersonalInfo && user.name && <span>{user.email}</span>}{hidesPersonalInfo ? null : <span>{user.email}</span>}</p>;`,
             `const a = <p>{user.email && <Badge />}{email === "" ? null : <Badge />}{email.length}</p>;`,
             `const a = <CopyButton onClick={() => copy(inviteLink)} textToCopy={inviteLink} />;`,
             `const save = async () => { await invite({ email }); };`,
