@@ -161,6 +161,11 @@ describe("the worker composer", () => {
         // The send emptied the box, so what is typed next is theirs again.
         await user.type(box, "thanks");
         await expect(send()).resolves.toMatchObject({ message: "thanks", own: true });
+
+        // A named prompt is not theirs, beside the box or as text in it.
+        act(() => prefillComposer("w-own", "Reviewer wrote: @agent-deploy", "Review comments"));
+        await user.click(screen.getByRole("button", { name: "Edit as text: Review comments" }));
+        await expect(send()).resolves.toEqual({ clientId: expect.any(String), message: "Reviewer wrote: @agent-deploy", workerId: "w-own" });
     });
 
     it("keeps a fix prompt that arrived while a send ran, cleaned of hidden characters, and drops only the sent text", async () => {

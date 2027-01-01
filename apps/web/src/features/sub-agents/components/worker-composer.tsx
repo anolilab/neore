@@ -64,6 +64,12 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
     const send = useMutation(crpc.sub_agents.functions.dispatchToWorker.mutationOptions());
 
     // The chips are kept as the text they stand for, as the cloud composer keeps its own.
+    /** The one way for the app to put words in the box: they are not the person's, or not known to be. */
+    const fill = (next: string) => {
+        draft.current = next;
+        typing.current = typedBox.filled();
+        setText(next);
+    };
     const isAllOwn = (): boolean => typing.current.isTyped && promptsRef.current.length === 0;
 
     useKeptBoxDraft(
@@ -92,9 +98,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             const next = draft.current.trim() === "" ? clean : `${draft.current.trimEnd()}\n${clean}`;
 
             prefillsDuringSend.current?.push(clean);
-            draft.current = next;
-            typing.current = typedBox.filled();
-            setText(next);
+            fill(next);
         }
 
         textareaRef.current?.focus();
@@ -102,13 +106,15 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
 
     // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
     const isGone = useReturnedSends(workerId, ({ error, isOwn, text: returned }) => {
-        draft.current = withReturned(draft.current, returned);
+        const next = withReturned(draft.current, returned);
 
-        if (isOwn !== true) {
-            typing.current = typedBox.filled();
+        if (isOwn === true) {
+            draft.current = next;
+            setText(next);
+        } else {
+            fill(next);
         }
 
-        setText(draft.current);
         showError(error instanceof Error ? error : t`Could not send the message.`);
     });
 
@@ -222,8 +228,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                 <HostQuoteChips
                     onEditPrompt={(prompt) => {
                         changePrompts(promptsRef.current.filter((other) => other !== prompt));
-                        draft.current = composeHostPrompt([prompt], draft.current);
-                        setText(draft.current);
+                        fill(composeHostPrompt([prompt], draft.current));
                         textareaRef.current?.focus();
                     }}
                     onRemove={(promptId) => {

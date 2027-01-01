@@ -2858,7 +2858,10 @@ describe("the coding-agent composer", () => {
         await user.click(await screen.findByRole("button", { name: "Continue" }));
 
         await waitFor(() =>
-            expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "Continue where you left off.", threadId: "thread-1" }]),
+            expect(harness.calls[0]).toEqual([
+                "send",
+                { own: true, requestId: expect.any(String), text: "Continue where you left off.", threadId: "thread-1" },
+            ]),
         );
     });
 

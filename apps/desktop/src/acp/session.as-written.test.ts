@@ -170,6 +170,24 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent[1]?.params.configOptions).toContainEqual({ configId: "mode", value: "default" });
     });
 
+    it("goes to no agent whose mode the person changed while it made the change", async () => {
+        let answer = (): void => {};
+        const { ended, sent, session } = await open({
+            resume: (id, write) => {
+                answer = () => write({ id, result: options("sonnet") });
+            },
+        });
+
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+        void session.pickMode("low").catch(() => {});
+        answer();
+        await untilEnded(ended);
+
+        expect(ended[0]).toMatchObject({ reason: "failed" });
+        expect(sent.map(({ method }) => method)).not.toContain("session/prompt");
+    });
+
     it.each([
         ["the project is not trusted", `${UNTRUSTED_PROJECT}: .mcp.json`, UNTRUSTED_FOR_CHAT],
         ["nobody can say whether it is", "the server did not answer", "the agent did not get ready for the message in time"],

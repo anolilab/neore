@@ -2769,7 +2769,8 @@ export class AgentSession {
                 this.reportOptions();
             }
 
-            if (modeChoiceOf(this.offered)?.current !== mode) {
+            // The person can pick one meanwhile (`pickMode`): which of the two the agent took last is not known then.
+            if (this.modeToKeep !== mode || modeChoiceOf(this.offered)?.current !== mode) {
                 throw new Error("it came back in another mode");
             }
 

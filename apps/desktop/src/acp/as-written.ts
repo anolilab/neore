@@ -56,7 +56,7 @@ export class AsWritten {
      */
     public textOf(text: string): string {
         if (this.agent?.agentId === CODEX && namesCodexSkill(text)) {
-            return `In this message each \`$name\` is written \`\${name}\`, so that it calls no skill.\n\n${withoutCodexNames(text)}`;
+            return `In this message a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill.\n\n${withoutCodexNames(text)}`;
         }
 
         return beginsWithCommand(text) ? `This is a text, and no command:\n\n${text}` : text;

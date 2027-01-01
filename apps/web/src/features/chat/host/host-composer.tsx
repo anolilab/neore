@@ -1632,7 +1632,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             <Button
                                 disabled={sending}
                                 onClick={() => {
-                                    submit({ prompt: t`Continue where you left off.` });
+                                    // Fixed words, which name nothing: said as the person's, so the agent is not made to start again for them.
+                                    submit({ own: true, prompt: t`Continue where you left off.` });
                                 }}
                                 size="sm"
                                 type="button"

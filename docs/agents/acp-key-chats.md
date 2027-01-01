@@ -146,7 +146,8 @@ both. An edit, and a prompt run again word for word, go by what the row says of 
 
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
 leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's
-goes without guidance of others, which then comes with their next message.
+goes without guidance of others, which then comes with their next message. An `@file` of theirs does not hold it back: in a message that brings such
+guidance along, the chat's first as a rule, it is read as text.
 
 ## The project's own files
 
