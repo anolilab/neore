@@ -192,7 +192,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
             )}
             <div aria-busy={isPending} className="py-3">
                 {isPending && (
-                    <div className="space-y-2" role="status">
+                    <div className="space-y-2">
                         <span className="sr-only">{t`Loading usage…`}</span>
                         {[1, 2, 3].map((index) => (
                             <Skeleton className="h-10 w-full" key={index} />
@@ -257,11 +257,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                         </TableBody>
                     </Table>
                 )}
-                {truncated && (
-                    <p className="text-muted-foreground mt-2 text-xs" role="status">
-                        {t`Only part of this period is included.`}
-                    </p>
-                )}
+                {truncated && <p className="text-muted-foreground mt-2 text-xs">{t`Only part of this period is included.`}</p>}
             </div>
         </Frame>
     );

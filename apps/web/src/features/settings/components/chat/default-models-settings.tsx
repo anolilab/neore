@@ -19,6 +19,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import { MAX_BACKUP_MODELS, storedBackupModels } from "@neore/backend/chat/backup-models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -343,13 +344,12 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                         })}
                     </ol>
                 )}
-                {saveError !== null && (
-                    <p className="text-muted-foreground text-xs" role="status">
-                        {saveError === "conflict"
+                <StatusMessage className="text-muted-foreground text-xs">
+                    {saveError !== null &&
+                        (saveError === "conflict"
                             ? t`Your backup models were changed in another tab. The saved list is shown again.`
-                            : t`Failed to update backup models`}
-                    </p>
-                )}
+                            : t`Failed to update backup models`)}
+                </StatusMessage>
                 {readFailed && (
                     <div className="flex flex-wrap items-center gap-2" ref={addRow} role="alert">
                         {/* A full list offers no add, but its entries still need the catalog for their names and availability. */}

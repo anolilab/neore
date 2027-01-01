@@ -105,10 +105,10 @@ describe("UsageProjectBreakdown", () => {
     it("shows the caller's breakdown per project, with No project", async () => {
         const { rerender } = render(<UsageProjectBreakdown backfilling days={30} />, { wrapper });
 
-        // While the figures load, the card says so to screen readers.
-        expect(screen.getByRole("status").textContent).toContain("Loading usage…");
+        // While the figures load, the card says so.
+        expect(screen.getByText("Loading usage…")).toBeDefined();
         expect(await screen.findByText("Alpha")).toBeDefined();
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByText("Loading usage…")).toBeNull();
         expect(screen.getByText("No project")).toBeDefined();
         // Each row is headed by its project, and its spend meter names the project it measures.
         expect(screen.getByRole("rowheader", { name: "Alpha" })).toBeDefined();

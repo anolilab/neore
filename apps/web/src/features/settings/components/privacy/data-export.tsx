@@ -5,6 +5,7 @@ import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import { Progress, ProgressValue } from "@neore/ui/components/progress";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDate } from "@neore/ui/utils/locale-format";
 import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -312,17 +313,19 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     )}
                 </div>
 
-                {readyLink && readyLink.account === userId ? (
-                    <p className="text-sm" role="status">
-                        {t`Your download is ready. If it did not open, use this link:`}{" "}
-                        <Button onClick={openReadyLink} size="sm" variant="link">
-                            {t`Open the download`}
-                        </Button>
-                    </p>
-                ) : null}
+                <StatusMessage className="text-sm">
+                    {readyLink && readyLink.account === userId ? (
+                        <>
+                            {t`Your download is ready. If it did not open, use this link:`}{" "}
+                            <Button onClick={openReadyLink} size="sm" variant="link">
+                                {t`Open the download`}
+                            </Button>
+                        </>
+                    ) : null}
+                </StatusMessage>
 
                 {impersonation === "impersonating" && (
-                    <p className="text-muted-foreground text-sm" role="status">{t`A data export can't be requested or downloaded while impersonating.`}</p>
+                    <p className="text-muted-foreground text-sm">{t`A data export can't be requested or downloaded while impersonating.`}</p>
                 )}
 
                 <p className="text-muted-foreground text-xs">
