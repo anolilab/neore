@@ -168,6 +168,29 @@ describe("a thread whose worktree is not live", () => {
         await open();
         expect(await screen.findByText(title)).toBeTruthy();
     });
+
+    // A narrow place cuts a long name and sends the person here for the rest (the details panel's Branch row does).
+    it.each(["kept", "removed"] as const)("shows the whole branch of a %s worktree", async (state) => {
+        const branch = "neore/round-every-invoice-total-once-at-the-very-end-and-check-each-currency-against-the-payment-provider";
+
+        render(<HostWorktreeView worktree={{ branch, state }} />);
+        await open();
+
+        const shown = await screen.findByTestId("worktree-branch");
+
+        expect(shown.textContent).toBe(branch);
+    });
+
+    it.each([
+        ["failed", { branch: "neore/0a1b2c3d", state: "failed" }],
+        ["not reported yet", { branch: "neore/0a1b2c3d" }],
+    ] as const)("shows no branch for a worktree that is %s", async (_case, worktree) => {
+        render(<HostWorktreeView worktree={worktree} />);
+        await open();
+
+        expect(await screen.findByRole("dialog")).toBeTruthy();
+        expect(screen.queryByTestId("worktree-branch")).toBeNull();
+    });
 });
 
 describe("the chip of a thread", () => {

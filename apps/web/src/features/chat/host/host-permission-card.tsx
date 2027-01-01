@@ -143,6 +143,16 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                     </p>
                 )}
                 <div className="mt-2 flex gap-2">
+                    <RequestButton
+                        answer="refuse"
+                        disabled={busy}
+                        onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                    >
+                        {t`Decline`}
+                    </RequestButton>
                     {allow !== undefined && (
                         <RequestButton
                             answer="primary"
@@ -155,16 +165,6 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                             {t`Allow once`}
                         </RequestButton>
                     )}
-                    <RequestButton
-                        answer="refuse"
-                        disabled={busy}
-                        onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                    >
-                        {t`Decline`}
-                    </RequestButton>
                 </div>
             </CutBoxes>
         </li>

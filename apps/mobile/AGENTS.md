@@ -73,7 +73,7 @@
   It goes on when the app is left (native build; `RECORDS_ON` in EVERY `setAudioModeAsync`), and no timer or send may be relied on out there.
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
-  gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending
+  gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Allow once reads the pending
   request when tapped, sends its allow-once option with `channel: "push-action"`, and never for a command (`HOST_COMMAND`); a failed answer is told once
   (`host-answer-failed.ts`: open the chat, whose card answers it), an unconfirmed one is never called not sent, and a tap is answered once per run.
 - **Project writes after a reconnect** (`useProjectConfirm`, same reference) — a resumed subscription does not clear `canWrite`: a project screen reads its

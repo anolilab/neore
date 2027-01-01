@@ -48,7 +48,25 @@ const seedWorkflow = async (userId: string, projectType = "workflow"): Promise<s
 const beat = async (person: { sessionId: string; userId: string }, projectId: string): Promise<any> =>
     await harness.withIdentity(person as never).mutation(heartbeat as never, { cursorPosition: { x: 1, y: 2 }, projectId, sessionId: SESSION } as never);
 
-const presenceRows = async (): Promise<{ projectId: string; userId: string }[]> =>
+/** Other tabs of the same person, beating now. */
+const fillRoom = async (projectId: string, userId: string, count: number): Promise<void> => {
+    await harness.run(async (ctx: any) => {
+        for (let index = 0; index < count; index += 1) {
+            await ctx.db.insert("workflowPresence", {
+                cursorPosition: null,
+                lastHeartbeat: NOW,
+                projectId,
+                sessionId: `other-tab-${String(index)}`,
+                userColor: "#ef4444",
+                userId,
+                userName: "ada",
+                viewportCenter: null,
+            });
+        }
+    });
+};
+
+const presenceRows = async (): Promise<{ projectId: string; sessionId: string; userId: string }[]> =>
     await harness.run(async (ctx: any) => await ctx.db.query("workflowPresence").collect());
 
 beforeEach(() => {
@@ -72,6 +90,30 @@ describe("heartbeat", () => {
         await expect(beat(ada, second)).resolves.toStrictEqual({ status: "updated" });
 
         expect(await presenceRows()).toMatchObject([{ projectId: second, userId: ada.userId }]);
+    });
+
+    it("refuses a move into a full workflow, and leaves the row where it was", async () => {
+        const ada = await seedPerson("ada");
+        const first = await seedWorkflow(ada.userId);
+        const full = await seedWorkflow(ada.userId);
+
+        await beat(ada, first);
+        await fillRoom(full, ada.userId, 20);
+
+        await expect(beat(ada, full)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+        const rows = await presenceRows();
+
+        expect(rows.filter((row) => row.sessionId === SESSION)).toMatchObject([{ projectId: first }]);
+    });
+
+    it("keeps a session that is already in a full workflow", async () => {
+        const ada = await seedPerson("ada");
+        const workflow = await seedWorkflow(ada.userId);
+
+        await beat(ada, workflow);
+        await fillRoom(workflow, ada.userId, 19);
+
+        await expect(beat(ada, workflow)).resolves.toStrictEqual({ status: "updated" });
     });
 
     it("refuses a workflow that is not the caller's, and leaves the row where it was", async () => {

@@ -23,6 +23,7 @@ import {
     MediaPreviewDialog,
     MediaPreviewDialogContent,
     MediaPreviewDialogFooter,
+    MediaPreviewDialogMoreActions,
     MediaPreviewPanel,
     MediaPreviewSettingsPanel,
 } from "@neore/ui/components/media-preview-dialog";
@@ -516,8 +517,8 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             {/* Generation Loading State – Krea-style skeleton: the prompt and model it runs on, one cell per requested image */}
             {showPending && (
                 <div className="space-y-1" ref={pendingRef}>
-                    <div className="grid gap-1" style={{ gridTemplateColumns: "240px 1fr" }}>
-                        <div className="border-border bg-muted/50 flex min-h-[260px] flex-col gap-2 rounded-lg border p-4">
+                    <div className="grid grid-cols-[240px_1fr] gap-1 max-md:grid-cols-1">
+                        <div className="border-border bg-muted/50 flex min-h-[260px] flex-col gap-2 rounded-lg border p-4 max-md:min-h-0">
                             {pendingPrompt && <p className="line-clamp-6 text-sm break-words">{pendingPrompt}</p>}
                             {pendingModelName && <p className="text-muted-foreground mt-auto truncate text-xs">{pendingModelName}</p>}
                         </div>
@@ -662,24 +663,26 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     </MediaPreviewSettingsPanel>
                 </MediaPreviewDialogContent>
                 <MediaPreviewDialogFooter>
-                    {selectedItem && renderCopyFile?.({ filename: selectedItem.filename, showLabel: true, url: selectedItem.src })}
-                    <Button
-                        disabled={!selectedItem?.prompt}
-                        onClick={() => {
-                            if (selectedItem?.prompt) {
-                                setNewPrompt(selectedItem.prompt);
-                            }
-                        }}
-                        variant="outline"
-                    >
-                        <SparkleIcon className="mr-2 size-4" />
-                        {t`Use Original Prompt`}
-                    </Button>
-                    {composerActive && (
-                        <Button onClick={handleUseInComposer} variant="outline">
-                            {t`Use in composer`}
+                    <MediaPreviewDialogMoreActions>
+                        {selectedItem && renderCopyFile?.({ filename: selectedItem.filename, showLabel: true, url: selectedItem.src })}
+                        <Button
+                            disabled={!selectedItem?.prompt}
+                            onClick={() => {
+                                if (selectedItem?.prompt) {
+                                    setNewPrompt(selectedItem.prompt);
+                                }
+                            }}
+                            variant="outline"
+                        >
+                            <SparkleIcon className="mr-2 size-4" />
+                            {t`Use Original Prompt`}
                         </Button>
-                    )}
+                        {composerActive && (
+                            <Button onClick={handleUseInComposer} variant="outline">
+                                {t`Use in composer`}
+                            </Button>
+                        )}
+                    </MediaPreviewDialogMoreActions>
                     {/* Only the chat that owns the composer: the settings the dialog starts from are that chat's */}
                     {composerActive && (
                         <>
