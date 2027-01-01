@@ -106,6 +106,7 @@ const absolutePosition = (node: WorkflowNode, known: (id: string) => WorkflowNod
  * A step put with a `rev` that is not newer than the stored one is taken; one the stored graph has already, just so, is done; a new step
  * (no `rev`) is added; a step put or removed against a newer one, or put against one that is gone, is refused. So is a step put into a group
  * that is gone or is none, and a move made under another parent than the step has. A step whose group is removed stays where it is drawn.
+ * Limit: a new step (no `rev`) sent again after another tab removed it is added back; nothing stored tells a resend from a new step.
  */
 export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revision: number): GraphMerge => {
     const was = new Map(stored.nodes.map((node) => [node.id, node] as const));

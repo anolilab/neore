@@ -40,7 +40,7 @@ import type { ProjectSubAgentRoles, SubAgentRoleName } from "../sub-agents/roles
  * the owner-granted files it adds and releases the ones it drops — as message
  * `fileIds` do.
  */
-export const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefined, previousContent: unknown, nextContent: unknown): Promise<void> => {
+const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefined, previousContent: unknown, nextContent: unknown): Promise<void> => {
     if (!ownerId) {
         return;
     }

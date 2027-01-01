@@ -64,6 +64,23 @@ export const writeGraph = async (
 
     const incoming = await withOwnedFiles(ctx, callerId, change);
     const db = systemDb(ctx);
+    // Files this save counted and has not given back: a round that loses keeps its count for the next, so a picture is counted once however
+    // many rounds it takes, and the reads stay within what a request may use. A file dropped or given back is released after the write;
+    // a failure there leaves it counted too long, never one in use uncounted (the unused-file sweep would delete it), and the write stands.
+    const held = new Set<Id<"chatFiles">>();
+    const release = async (files: Id<"chatFiles">[]): Promise<void> => {
+        try {
+            await changeRefcount(ctx, files, []);
+        } catch {
+            ctx.log.event("workflow.files_release_failed", { projectId });
+        }
+    };
+    const giveBackHeld = async (keep: ReadonlyArray<Id<"chatFiles">>): Promise<void> => {
+        const surplus = [...held].filter((id) => !keep.includes(id));
+
+        held.clear();
+        await release(surplus);
+    };
 
     for (let round = 0; round < MAX_SAVE_ROUNDS; round += 1) {
         const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
@@ -81,6 +98,8 @@ export const writeGraph = async (
         const current = project.workflowRevision ?? 0;
 
         if (incoming.kind === "patch" && (incoming.baseRevision > current || current - incoming.baseRevision > MAX_PATCH_LAG)) {
+            await giveBackHeld([]);
+
             return { droppedEdges: [], refused: [], revision: current, status: "behind" };
         }
 
@@ -94,26 +113,31 @@ export const writeGraph = async (
         };
 
         if (!merge.changed && !viewportChanged) {
+            await giveBackHeld([]);
+
             return result;
         }
 
         assertJsonWithinLimit(merge.content, "The workflow");
 
-        // A file the graph newly names is counted before the graph is written and one it drops is released after, so a failure in between
-        // leaves a file counted too long and never one in use uncounted, which the unused-file sweep would delete.
         const { added, released } = merge.changed ? await workflowImageChanges(ctx, callerId, stored, merge.content) : { added: [], released: [] };
+        const fresh = added.filter((id) => !held.has(id));
 
-        await changeRefcount(ctx, [], added);
+        await changeRefcount(ctx, [], fresh);
+
+        for (const id of fresh) {
+            held.add(id);
+        }
 
         if (await patchProjectGraphIf(db, project, { content: merge.content, revision: result.revision, updatedAt: ctx.now })) {
-            await changeRefcount(ctx, released, []);
+            await release(released);
+            await giveBackHeld(added);
 
             return result;
         }
-
-        // Another save got there first: what this round counted is given back, and the next round counts its own.
-        await changeRefcount(ctx, added, []);
     }
+
+    await giveBackHeld([]);
 
     throw new LunoraError("CONFLICT", "The workflow changed while it was being saved; try again.");
 };

@@ -710,6 +710,23 @@ describe("saving a graph from several tabs", () => {
             expect(workflowRevision).toBeUndefined();
         });
 
+        it("reads back a wire with the handles the editor gives it exactly as sent, and one with a null handle without it", async () => {
+            const projectId = await seed({ workflowContent: undefined });
+            const whole = {
+                edges: [
+                    { id: "ab", source: "a", sourceHandle: "output-0", target: "b", targetHandle: "input-0" },
+                    { id: "ba", source: "b", sourceHandle: null, target: "a", targetHandle: null },
+                ],
+                nodes: [step("a", "a"), step("b", "b")],
+            };
+
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: whole } as never);
+
+            const { workflowContent } = await read(projectId);
+
+            expect((workflowContent as { edges: unknown[] }).edges).toEqual([whole.edges[0], { id: "ba", source: "b", target: "a" }]);
+        });
+
         it("carries the revisions for a caller that asks for them", async () => {
             const projectId = await seed();
 
@@ -795,7 +812,40 @@ describe("saving a graph from several tabs", () => {
             expect(await refcountOf(fileId)).toBe(1);
         });
 
-        it("leaves a picture counted too long, never too short, when releasing it fails after the write", async () => {
+        it.each([1, 2, MAX_SAVE_ROUNDS])("stays within the statements a request may use when a save with a picture loses %i round(s)", async (lost) => {
+            const projectId = await seed();
+            const fileId = await seedPicture();
+            let writes = 0;
+
+            hooks.beforeWrite = async (db) => {
+                writes += 1;
+
+                if (writes <= lost) {
+                    await land(db, projectId, { putNodes: [step(`rival${String(writes)}`, "rival")] });
+                }
+            };
+            await warmGlobalDb(harness);
+
+            // What the rivals' own writes cost here is not the save's: measured on a row of its own and taken off.
+            const scratchId = await seed();
+            const rivalWrite = await measureDb(
+                async () => await harness.run(async (ctx: any) => await land(ctx.db, scratchId, { putNodes: [step("scratch", "s")] })),
+            );
+            const { cost } = await measureDb(async () => {
+                const saved = save(projectId, 0, { putNodes: [picture(fileId)] });
+
+                if (lost >= MAX_SAVE_ROUNDS) {
+                    await expect(saved).rejects.toMatchObject({ code: "CONFLICT" });
+                } else {
+                    await saved;
+                }
+            });
+
+            expect(cost.global - lost * rivalWrite.cost.global).toBeLessThanOrEqual(25);
+            expect(await refcountOf(fileId)).toBe(lost >= MAX_SAVE_ROUNDS ? 0 : 1);
+        });
+
+        it("leaves a picture counted too long, never too short, when releasing it fails after the write, and the save stands", async () => {
             const fileId = await seedPicture();
             const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
 
@@ -806,7 +856,9 @@ describe("saving a graph from several tabs", () => {
                 }
             };
 
-            await expect(save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] })).rejects.toThrow("release failed");
+            const result = await save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] });
+
+            expect(result).toMatchObject({ refused: [], revision: 1 });
             expect(labelsOf(await nodesOf(projectId))).toEqual(["no picture", "b", "c"]);
             expect(await refcountOf(fileId)).toBe(1);
         });
