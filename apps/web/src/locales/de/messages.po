@@ -7072,6 +7072,10 @@ msgstr "Von allen einen zweiten Faktor verlangen"
 msgid "ask first"
 msgstr "zuerst fragen"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Änderungen anfordern"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "Aus einem Skript fragen"
@@ -8850,6 +8854,7 @@ msgstr "Kanada"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -28986,6 +28991,10 @@ msgstr "Zur letzten Spalte (gleiche Zeile)"
 msgid "Move to last row (same column)"
 msgstr "Zur letzten Zeile (gleiche Spalte)"
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Ins Nachrichtenfeld verschieben"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
 msgstr "Zur nächsten Zelle"
@@ -40590,6 +40599,7 @@ msgstr "Halbrealistischer Bildstil"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43328,6 +43338,11 @@ msgstr "Markiert"
 msgid "Start"
 msgstr "Starten"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Starten"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -43562,6 +43577,10 @@ msgstr "{0} wird gestartet…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Import wird gestartet..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Starten bedeutet, in den Worten des Agenten: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45857,6 +45876,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "Die Adresse dieses Repositorys konnte hier nicht gelesen werden. Der Branch ist gepusht."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Diese Anfrage wartet nicht mehr."
 
@@ -47682,6 +47702,10 @@ msgstr "Das Bild ist ein gezeichnetes Beispiel."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Die Platzhalter stehen in Bild-, Video- und Musik-Prompts und bei der Sprachausgabe für deine sensiblen Begriffe. Das Modell, das sie zeichnet, filmt, komponiert oder spricht, sieht die Wörter nie, daher zeigen oder sagen Bild, Clip, Titel oder Stimme sie möglicherweise nicht. Standardmäßig aus."
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "Der Plan wurde abgelehnt, aber deine Nachricht wurde nicht gesendet."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -54331,6 +54355,7 @@ msgstr "Was Neore kostet: kostenlos mit 20 Nachrichten am Tag, Pro für 20 $ im 
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "Das sehen Leserinnen und Leser. Geheimnisse sind verborgen, Dateien sind nicht enthalten."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
