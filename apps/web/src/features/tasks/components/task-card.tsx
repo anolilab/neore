@@ -101,7 +101,7 @@ const TaskCard = ({
                 {task.attemptCount > 0 && <li>{t`Attempts: ${task.attemptCount}`}</li>}
             </ul>
 
-            {task.schedulePausedReason && <TaskSchedulePaused reason={task.schedulePausedReason} taskId={task._id} />}
+            {task.schedulePausedReason && <TaskSchedulePaused byPerson={task.schedulePausedByPerson} reason={task.schedulePausedReason} taskId={task._id} />}
             {task.status === "failed" && task.lastError && task.lastError !== task.schedulePausedReason && (
                 <p className="text-destructive line-clamp-2 text-xs">{task.lastError}</p>
             )}

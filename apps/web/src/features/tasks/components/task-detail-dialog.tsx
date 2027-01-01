@@ -293,7 +293,9 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                     </DialogHeader>
                     <DialogPanel className="max-h-[70vh] min-h-0 flex-1 overflow-y-auto">
                         <div className="space-y-5 text-sm">
-                            {task.schedulePausedReason && <TaskSchedulePaused reason={task.schedulePausedReason} taskId={task._id} />}
+                            {task.schedulePausedReason && (
+                                <TaskSchedulePaused byPerson={task.schedulePausedByPerson} reason={task.schedulePausedReason} taskId={task._id} />
+                            )}
                             {task.status === "needs_review" && <ReviewPanel task={task} />}
 
                             <dl className="space-y-3">

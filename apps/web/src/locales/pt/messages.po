@@ -18686,6 +18686,10 @@ msgstr "Falha ao cancelar a tarefa"
 msgid "Failed to change tag color"
 msgstr "Falha ao alterar a cor da tag"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Failed to change the schedule"
+msgstr "Falha ao alterar o agendamento"
+
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Failed to change what coding agents can use"
 msgstr "Não foi possível alterar o que os agentes de programação podem usar"
@@ -29987,6 +29991,7 @@ msgid "Next run: {moment}"
 msgstr "Próxima execução: {moment}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Next run: {next}"
 msgstr "Próxima execução: {next}"
 
@@ -32537,6 +32542,7 @@ msgstr "Opacidade"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "Abrir"
@@ -32897,6 +32903,10 @@ msgstr "Abrir a página de início de sessão"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's chat"
 msgstr "Abrir o chat do subagente"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Open the task {title}"
+msgstr "Abrir a tarefa {title}"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -34197,6 +34207,7 @@ msgstr "Caminho"
 #: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Pause"
 msgstr "Pausar"
 
@@ -34218,10 +34229,19 @@ msgstr "Pausar agora"
 msgid "Pause the computer of {0}"
 msgstr "Pausar o computador de {0}"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Pause the schedule of {title}"
+msgstr "Pausar o agendamento de {title}"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Paused"
 msgstr "Pausado"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Paused after runs could not start or failed"
+msgstr "Pausado porque execuções não puderam iniciar ou falharam"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will resume when the limit resets"
@@ -38341,6 +38361,7 @@ msgstr "Resultados para “{0}”"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Resume"
 msgstr "Retomar"
 
@@ -38356,6 +38377,10 @@ msgstr "Retomar após um limite de uso"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "Retomar importação"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Resume the schedule of {title}"
+msgstr "Retomar o agendamento de {title}"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -43787,6 +43812,7 @@ msgstr "Parar o que “{name}” deixou em execução?"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Stopped"
 msgstr "Interrompido"
 
@@ -45039,6 +45065,10 @@ msgstr "Não é possível criar tarefas nesse projeto, então a tarefa abre sem 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks for {0}"
 msgstr "Tarefas de {0}"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Tasks of this chat"
+msgstr "Tarefas desta conversa"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
@@ -47463,6 +47493,10 @@ msgstr "A nova consulta está indexada. Sem ida e volta extra."
 #: src/features/usage/components/agent-resets.tsx
 msgid "The next one expires on {day}"
 msgstr "A próxima expira em {day}"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "The next run follows this one"
+msgstr "A próxima execução vem depois desta"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
@@ -55639,6 +55673,11 @@ msgstr "Você precisa entrar para acessar esta página."
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "You no longer have control of the browser."
 msgstr "Você não tem mais o controle do navegador."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "You paused this schedule."
+msgstr "Você pausou este agendamento."
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"

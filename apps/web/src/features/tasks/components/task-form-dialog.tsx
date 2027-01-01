@@ -346,6 +346,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const cronError = fieldError("cronExpression");
     const repoError = fieldError("repoUrl");
 
+    const pausedReason = base?.schedulePausedByPerson ? t`You paused this schedule.` : (base?.schedulePausedReason ?? undefined);
+
     return (
         <DialogContent className="max-w-2xl" finalFocus={finalFocus}>
             <DialogHeader>
@@ -370,7 +372,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                         changed={changed}
                         onShowNewer={showNewer}
                         onSwitch={switchVersion}
-                        pausedReason={preset === "none" ? undefined : (base?.schedulePausedReason ?? undefined)}
+                        pausedReason={preset === "none" ? undefined : pausedReason}
                         shown={shownVersion}
                         subject="task"
                     />

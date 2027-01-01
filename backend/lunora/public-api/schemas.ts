@@ -189,7 +189,8 @@ export const zTaskSchema = z.object({
     precheckLookedAt: z.number().nullable().meta({ description: "When the task last looked at the sources in `precheck`." }),
     resultSummary: z.string().nullable(),
     schedulePausedReason: z.string().nullable().meta({
-        description: "Why the schedule is off: its runs could not start several times in a row, or never can. The owner turns it back on in the app.",
+        description:
+            "Why the schedule is off: the owner paused it, or its runs could not start several times in a row, or never can. The owner turns it back on in the app.",
     }),
     scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
