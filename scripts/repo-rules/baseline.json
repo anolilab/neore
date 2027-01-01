@@ -52,8 +52,7 @@
         "backend/lunora/notifications/native-push.ts": 2,
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1,
-        "backend/lunora/pages/functions.ts": 1,
-        "backend/lunora/sub-agents/functions.ts": 19
+        "backend/lunora/pages/functions.ts": 1
     },
     "detached-jsdoc": {
         "alchemy.run.ts": 1,
