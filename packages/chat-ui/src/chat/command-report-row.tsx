@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { CaretDownIcon, CaretRightIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, TerminalIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import { readCommandReport } from "../utils/command-report";
@@ -20,7 +20,7 @@ const CommandReportRow = ({ text }: { text: string }) => {
                 onClick={() => setIsOpen((open) => !open)}
                 type="button"
             >
-                <TerminalWindowIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                <TerminalIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <span className="flex-1 text-left">{t`A command on your computer ended`}</span>
                 {isOpen ? <CaretDownIcon aria-hidden="true" className="size-3.5" /> : <CaretRightIcon aria-hidden="true" className="size-3.5" />}
             </button>
