@@ -80,9 +80,10 @@ const STUBS = {
 
 const built = {} as { module: Built; remove: () => Promise<void> };
 
+// A real build of five components and a catalog: seconds on an idle machine, more than the default limit on a busy one.
 beforeAll(async () => {
     Object.assign(built, await buildCompiled<Built>("compiled-own-instance", PROBE, STUBS));
-});
+}, 60_000);
 
 afterAll(async () => {
     await built.remove();
