@@ -5,6 +5,7 @@ import type { ComponentProps, FC, ReactNode } from "react";
 import AppSidebarPanel from "@/features/layout/components/app-sidebar-panel";
 import SidebarShortcut from "@/features/layout/components/sidebar-shortcut";
 import useCloseMenuOnNavigate from "@/features/layout/hooks/use-close-menu-on-navigate";
+import NotificationCenter from "@/features/notifications/components/notification-center";
 
 const AppSidebar: FC<
     Omit<ComponentProps<typeof AppSidebarPanel>, "isUnderBar"> & {
@@ -20,6 +21,7 @@ const AppSidebar: FC<
     return (
         <>
             <SidebarShortcut top={railTop} />
+            <NotificationCenter />
             <AppSidebarPanel {...panel} isUnderBar={railTop !== undefined} />
         </>
     );

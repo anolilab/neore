@@ -23,9 +23,9 @@ import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { codeFixtures, developFixtures, DEVICES, DEVICES_WITH_AGENT, pagesFixtures, workflowFixtures } from "@/storybook/fixtures/workspace";
-import { lunoraHandlers } from "@/storybook/lunora";
+import { lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -105,6 +105,62 @@ export const SkillsEmptyPhone: Story = {
         for (const name of ["Build with AI", "Import", "Import bundle", "Export bundle"]) {
             await expectInPage(canvas.getByRole("button", { name }));
         }
+    },
+};
+
+/** On a phone the menu button counts the unread notifications; the menu lists them in a sheet, and closing that gives the focus back. */
+export const PhoneNotifications: Story = {
+    ...Skills,
+    ...PHONE,
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const button = await canvas.findByRole("button", { name: "Open menu. Notifications, 1 unread" }, PAGE_WAIT);
+
+        await expectInPage(button);
+        // Words come to a region that is on the page, not in the rail a phone hides.
+        await expect(canvasElement.querySelector(":scope #sidebar-shortcut [role=status]")).toBeNull();
+        await userEvent.click(button);
+
+        const menu = within(await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT));
+
+        await userEvent.click(await menu.findByRole("button", { name: "Notifications, 1 unread" }, PAGE_WAIT));
+
+        const sheet = await screen.findByRole("dialog", { name: "Notifications" }, PAGE_WAIT);
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
+        await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+        await animationsEnded(sheet);
+
+        for (const name of [/Deploy the preview/u, "Open home"]) {
+            await expectInPage(within(sheet).getByRole("link", { name }));
+        }
+
+        await expectInPage(within(sheet).getByRole("button", { name: "Mark all read" }));
+        await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(button).toHaveFocus());
+    },
+};
+
+export const PhoneNothingUnread: Story = {
+    ...Skills,
+    ...PHONE,
+    parameters: { msw: { handlers: handlers(...skillsFixtures(), ...shellFixtures({ unread: false })) } },
+    play: async ({ canvas, userEvent }) => {
+        await expect(await canvas.findByText("Weekly update", undefined, PAGE_WAIT)).toBeVisible();
+        await lunoraIdle();
+        await userEvent.click(canvas.getByRole("button", { name: "Open menu" }));
+
+        const menu = within(await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT));
+
+        await userEvent.click(await menu.findByRole("button", { name: "Notifications" }, PAGE_WAIT));
+
+        const sheet = await screen.findByRole("dialog", { name: "Notifications" }, PAGE_WAIT);
+
+        await animationsEnded(sheet);
+        await expect(within(sheet).getByText("You're all caught up.")).toBeVisible();
+        // The sheet's state outlives the story: left open, it would cover the next one.
+        await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
 };
 
@@ -228,12 +284,12 @@ export const VaultPlaces: Story = {
             const rail = canvasElement.querySelector<HTMLElement>(":scope #sidebar-shortcut [data-rail-scroller]");
 
             await expect([...(rail?.querySelectorAll(":scope a") ?? [])].map((link) => link.textContent)).toEqual(places);
-            await expect(canvas.queryByRole("button", { name: "Open menu" })).toBeNull();
+            await expect(canvas.queryByRole("button", { name: /^Open menu/u })).toBeNull();
 
             return;
         }
 
-        await userEvent.click(canvas.getByRole("button", { name: "Open menu" }));
+        await userEvent.click(canvas.getByRole("button", { name: /^Open menu/u }));
 
         const menu = await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT);
         const list = await within(menu).findByRole("navigation", { name: "Places" }, PAGE_WAIT);
