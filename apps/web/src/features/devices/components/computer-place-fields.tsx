@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -57,9 +58,7 @@ const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, listed: { ha
             <legend className="text-sm font-medium" id={baseId}>
                 {t`Agent, computer and folder`}
             </legend>
-            <p className="text-muted-foreground text-xs empty:hidden" role="status">
-                {isLoading && t`Loading your computers…`}
-            </p>
+            <StatusMessage className="text-muted-foreground text-xs">{isLoading && t`Loading your computers…`}</StatusMessage>
             {hasFailed && (
                 <p className="text-destructive text-xs" role="alert">
                     {t`Your computers could not be loaded. Close the form and open it again.`}
