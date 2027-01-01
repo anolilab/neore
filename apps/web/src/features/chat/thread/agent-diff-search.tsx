@@ -5,7 +5,7 @@ import type { DialogProps } from "@neore/ui/components/dialog";
 import type { FC } from "react";
 import { useMemo, useRef, useState } from "react";
 
-import { DiffSearch } from "@/components/diff/diff-search";
+import DiffSearch from "@/components/diff/diff-search";
 import { revealHidden } from "@/lib/reveal-hidden";
 
 import DiffViewToggles from "./diff-view-toggles";

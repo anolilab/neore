@@ -35,7 +35,7 @@ interface SearchLimits {
  * Searches the diffs that were loaded, in this page alone: nothing of what is typed is sent or kept. Typing moves nothing; the next and the
  * previous match open their file and come into view.
  */
-export const DiffSearch = ({
+const DiffSearch = ({
     container,
     files,
     hint,
@@ -245,3 +245,5 @@ export const DiffSearch = ({
         </form>
     );
 };
+
+export default DiffSearch;

@@ -17,7 +17,7 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { DiffSearch } from "@/components/diff/diff-search";
+import DiffSearch from "@/components/diff/diff-search";
 import FindFile from "@/components/diff/find-file";
 import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
