@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 export interface DraftComment {
     commentId: string;
@@ -189,6 +190,7 @@ const PageCommentsPanel: FC<PageCommentsPanelProps> = ({ canComment, canModerate
                                         {(entry.isOwn || canModerate) && (
                                             <Button
                                                 aria-label={entry.isRoot ? t`Delete thread` : t`Delete reply`}
+                                                className={TOUCH_TARGET}
                                                 onClick={() => handleDelete(entry._id, entry.isRoot ? thread.commentId : null)}
                                                 size="icon-xs"
                                                 variant="ghost"
