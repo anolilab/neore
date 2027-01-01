@@ -59,6 +59,9 @@ describe("a check is said to have passed only when that is certain", () => {
         "prettier --check .",
         "pnpm lint && pnpm test",
         "git status && pnpm test",
+        "yarn build",
+        "yarn run check",
+        "mocha test/a.spec.js",
     ])("%s with exit 0 passed", (command) => {
         expect(after(command, 0)?.result).toBe("passed");
     });
@@ -106,6 +109,9 @@ describe("a check is said to have passed only when that is certain", () => {
         "pnpm test $EXTRA",
         "(pnpm test)",
         "npm vitest",
+        "yarn check",
+        "bun build ./src/index.ts",
+        "mocha init out",
         "./scripts/test",
         "pnpm install && pnpm test",
         `pnpm test ${"x".repeat(500)}`,

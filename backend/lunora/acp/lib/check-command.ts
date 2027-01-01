@@ -48,7 +48,7 @@ const NOTHING_MORE = argsOf();
 const TOOLS = new Map<string, Args>([
     ["eslint", argsOf({ flags: "--quiet --cache --no-color --color", paths: "any", values: "--max-warnings --format" })],
     ["jest", argsOf({ flags: "--ci --coverage --silent --no-color --color --bail --runInBand -i --verbose", narrows: "-t --testNamePattern", paths: "any" })],
-    ["mocha", argsOf({ flags: "--bail --no-color --color", narrows: "-g --grep", paths: "any" })],
+    ["mocha", argsOf({ flags: "--bail --no-color --color", narrows: "-g --grep", paths: "like" })],
     ["mypy", argsOf({ flags: "--strict --pretty", paths: "any" })],
     ["oxlint", argsOf({ flags: "--quiet --deny-warnings --type-aware", paths: "any" })],
     ["phpunit", argsOf({ narrows: "--filter", paths: "any" })],
@@ -196,6 +196,11 @@ const scriptOf = (name: string): { isKnown: boolean; label: string } | undefined
 };
 
 const PACKAGE_MANAGERS = setOf("bun npm pnpm yarn");
+/** The scripts a manager is known to run without `run`, where it has commands of its own that share a script's name (`yarn check`, `bun build`). */
+const BARE_SCRIPTS = new Map([
+    ["bun", setOf("check-types lint test tests tsc type-check typecheck")],
+    ["yarn", setOf("build check-types lint test tests tsc type-check typecheck")],
+]);
 /** What a package manager runs a program of the project with. */
 const EXECUTES = setOf("dlx exec x");
 /** Programs that run the command given to them. */
@@ -418,6 +423,10 @@ const managerCheck = (manager: string, words: string[]): Check | undefined => {
         const tool = toolCheck(name, rest);
 
         return tool && { ...tool, clean: tool.clean && clean, narrowed: tool.narrowed || narrowed };
+    }
+
+    if (!isRun && BARE_SCRIPTS.get(manager)?.has(name.split(":", 1)[0] as string) === false) {
+        return undefined;
     }
 
     const read = readArgs(rest, SCRIPT_ARGS);
