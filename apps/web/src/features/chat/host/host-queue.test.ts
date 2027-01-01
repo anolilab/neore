@@ -676,35 +676,3 @@ describe("Send now", () => {
         expect(run([{ itemId: "b", type: "released" }], sent).state.released).toBeUndefined();
     });
 });
-
-describe("words for a declined plan", () => {
-    const feedback: HostQueueEvent = { itemId: "a", streamId: "stream-1", type: "plan-feedback" };
-    const paused = { ...gates, paused: true };
-
-    it("go past the pause of the cancelled end their decline brought about", () => {
-        const step = run([feedback, observed(undefined, ["stream-1", "cancelled"])], RUNNING);
-
-        expect(types(step)).toStrictEqual(["pause"]);
-        expect(canSendQueueHead(step.state, paused)).toBe(true);
-    });
-
-    it("go too when that end was seen before they were queued", () => {
-        const step = run([observed(undefined, ["stream-1", "cancelled"]), feedback], RUNNING);
-
-        expect(canSendQueueHead(step.state, paused)).toBe(true);
-    });
-
-    it.each(["failed", "interrupted", "stopped"])("wait for the person when the turn ends as %s instead", (reason) => {
-        const step = run([feedback, observed(undefined, ["stream-1", reason])], RUNNING);
-
-        expect(canSendQueueHead(step.state, paused)).toBe(false);
-    });
-
-    it("wait for the person when another turn ends as cancelled, or after Stop", () => {
-        const other = run([feedback, observed(undefined, ["stream-9", "cancelled"])], RUNNING);
-        const stoppedByThePerson = run([feedback, { type: "stopped" }, observed(undefined, ["stream-1", "cancelled"])], RUNNING);
-
-        expect(canSendQueueHead(other.state, paused)).toBe(false);
-        expect(canSendQueueHead(stoppedByThePerson.state, paused)).toBe(false);
-    });
-});

@@ -126,6 +126,10 @@ const allowHint = (request: HostPermission, hasHidden: boolean, text: HostPermis
     return lines.length === 0 ? undefined : lines.join(" ");
 };
 
+/** The line above the buttons, in the agent's words: a plan is started, anything else allowed. */
+const meansLine = (request: HostPermission, option: string, text: HostPermissionText): string =>
+    fill(request.plan === undefined ? text.allowMeans : text.startMeans, { option });
+
 /** The agent's plan, whole and as it was written: Markdown is not drawn, so nothing in it (a comment, a link's address) can hide. */
 const PlanText = ({ folded, plan, title }: { folded: string; plan: string; title: string }) => {
     // Marked before it is cut: what a character means can stand on the other side of the cut.
@@ -179,7 +183,7 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             {request.command === undefined ? null : <UnseenText folded={text.folded} kind={REQUEST_KINDS.command} mono text={request.command} />}
             {request.plan === undefined ? null : <PlanText folded={text.folded} plan={request.plan} title={text.plan} />}
             {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: markUnseen(request.folder, { kind: REQUEST_KINDS.folder }).plain })}</Text>}
-            {allowName === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.allowMeans, { option: allowName })}</Text>}
+            {allowName === undefined ? null : <Text style={{ fontSize: 12 }}>{meansLine(request, allowName, text)}</Text>}
             {note === undefined ? null : <Text style={{ fontSize: 12 }}>{note}</Text>}
             {request.resumed === true ? <Text style={{ fontSize: 12 }}>{text.resumed}</Text> : null}
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}

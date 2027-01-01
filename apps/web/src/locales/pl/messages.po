@@ -43508,6 +43508,10 @@ msgstr "Uruchamianie {0}…"
 msgid "Starting import..."
 msgstr "Rozpoczynanie importu..."
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Rozpoczęcie oznacza, słowami agenta: {allowName}"
+
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
 msgstr "Rozpoczynanie jazdy próbnej…"

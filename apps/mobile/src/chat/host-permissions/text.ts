@@ -25,6 +25,7 @@ const en = {
     resumed: "This session was resumed on your computer. Neore does not know everything it read before.",
     sent: "Answer sent. Waiting for your computer.",
     start: "Start",
+    startMeans: "Starting it means, in the agent's words: {option}",
     tainted: "This session was given content from outside your own words. You can decline here; to allow it, answer on your computer.",
     unconfirmed: "Could not confirm your answer. It may have been sent.",
 };
@@ -55,6 +56,7 @@ const de: HostPermissionText = {
     resumed: "Diese Sitzung wurde auf deinem Computer fortgesetzt. Neore weiß nicht alles, was sie vorher gelesen hat.",
     sent: "Antwort gesendet. Warte auf deinen Computer.",
     start: "Starten",
+    startMeans: "Starten bedeutet, in den Worten des Agenten: {option}",
     tainted: "Diese Sitzung hat Inhalte erhalten, die nicht von dir stammen. Hier kannst du ablehnen; zum Erlauben antworte auf deinem Computer.",
     unconfirmed: "Deine Antwort konnte nicht bestätigt werden. Sie wurde möglicherweise gesendet.",
 };
@@ -83,6 +85,7 @@ const es: HostPermissionText = {
     resumed: "Esta sesión se reanudó en tu ordenador. Neore no sabe todo lo que leyó antes.",
     sent: "Respuesta enviada. Esperando a tu ordenador.",
     start: "Empezar",
+    startMeans: "Empezar significa, en palabras del agente: {option}",
     tainted: "Esta sesión recibió contenido que no escribiste tú. Aquí puedes rechazar; para permitir, responde en tu ordenador.",
     unconfirmed: "No se pudo confirmar tu respuesta. Puede que se haya enviado.",
 };
@@ -111,6 +114,7 @@ const fr: HostPermissionText = {
     resumed: "Cette session a été reprise sur votre ordinateur. Neore ne sait pas tout ce qu’elle a lu auparavant.",
     sent: "Réponse envoyée. En attente de votre ordinateur.",
     start: "Démarrer",
+    startMeans: "Démarrer signifie, selon l’agent : {option}",
     tainted: "Cette session a reçu du contenu que vous n’avez pas écrit. Vous pouvez refuser ici ; pour autoriser, répondez sur votre ordinateur.",
     unconfirmed: "Impossible de confirmer votre réponse. Elle a peut-être été envoyée.",
 };
@@ -139,6 +143,7 @@ const it: HostPermissionText = {
     resumed: "Questa sessione è stata ripresa sul computer. Neore non sa tutto ciò che ha letto prima.",
     sent: "Risposta inviata. In attesa del computer.",
     start: "Avvia",
+    startMeans: "Avviarlo significa, con le parole dell’agente: {option}",
     tainted: "Questa sessione ha ricevuto contenuti non scritti da te. Qui puoi rifiutare; per consentire, rispondi sul computer.",
     unconfirmed: "Impossibile confermare la risposta. Potrebbe essere stata inviata.",
 };
@@ -167,6 +172,7 @@ const ja: HostPermissionText = {
     resumed: "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。",
     sent: "回答を送信しました。コンピューターを待っています。",
     start: "開始",
+    startMeans: "開始した場合の意味（エージェントの表現）：{option}",
     tainted: "このセッションには、あなたが書いたもの以外の内容が渡されています。ここでは拒否のみできます。許可するにはコンピューターで回答してください。",
     unconfirmed: "回答を確認できませんでした。送信された可能性があります。",
 };
@@ -195,6 +201,7 @@ const pl: HostPermissionText = {
     resumed: "Ta sesja została wznowiona na komputerze. Neore nie wie o wszystkim, co wcześniej przeczytała.",
     sent: "Odpowiedź wysłana. Czekam na komputer.",
     start: "Rozpocznij",
+    startMeans: "Rozpoczęcie oznacza, słowami agenta: {option}",
     tainted: "Ta sesja otrzymała treści, które nie pochodzą od Ciebie. Tutaj możesz odmówić; aby zezwolić, odpowiedz na komputerze.",
     unconfirmed: "Nie udało się potwierdzić odpowiedzi. Mogła zostać wysłana.",
 };
@@ -223,6 +230,7 @@ const pt: HostPermissionText = {
     resumed: "Esta sessão foi retomada no computador. O Neore não sabe tudo o que ela leu antes.",
     sent: "Resposta enviada. À espera do computador.",
     start: "Iniciar",
+    startMeans: "Iniciar significa, nas palavras do agente: {option}",
     tainted: "Esta sessão recebeu conteúdo que não foi escrito por si. Aqui pode recusar; para permitir, responda no computador.",
     unconfirmed: "Não foi possível confirmar a sua resposta. Pode ter sido enviada.",
 };
@@ -251,6 +259,7 @@ const zh: HostPermissionText = {
     resumed: "此会话已在你的电脑上恢复。Neore 并不知道它之前读取过的全部内容。",
     sent: "回复已发送。正在等待你的电脑。",
     start: "开始",
+    startMeans: "开始的含义（代理的原话）：{option}",
     tainted: "此会话收到了并非由你撰写的内容。你可以在此拒绝；如要允许，请在电脑上回复。",
     unconfirmed: "无法确认你的回复。它可能已发送。",
 };

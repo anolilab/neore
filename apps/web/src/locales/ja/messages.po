@@ -43508,6 +43508,10 @@ msgstr "{0} を開始しています…"
 msgid "Starting import..."
 msgstr "インポートを開始しています..."
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "開始した場合の意味（エージェントの表現）：{allowName}"
+
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
 msgstr "試用を開始しています…"

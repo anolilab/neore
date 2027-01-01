@@ -43508,6 +43508,10 @@ msgstr "Démarrage de {0}…"
 msgid "Starting import..."
 msgstr "Démarrage de l’import..."
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Démarrer signifie, selon l’agent : {allowName}"
+
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
 msgstr "Démarrage de l’essai…"

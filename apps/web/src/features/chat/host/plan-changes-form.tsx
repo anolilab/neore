@@ -10,11 +10,11 @@ import { useId } from "react";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import isImeKey from "@/lib/is-ime-key";
 
-import type { PlanChangesControls } from "./host-permission-card";
+import type { PlanChangesField } from "./plan-changes";
 
 interface FormProps {
     busy: boolean;
-    field: NonNullable<PlanChangesControls["field"]>;
+    field: PlanChangesField;
     /** Takes the form once it is on screen, so the press that opened it can put the focus in it. */
     formRef: RefCallback<HTMLDivElement>;
     onClose: () => void;
@@ -28,11 +28,11 @@ const PlanChangesForm: FC<FormProps> = ({ busy, field, formRef, onClose, onSend,
     const id = useId();
     const errorId = useId();
     const noteId = useId();
-    const { error, isDeclined, isGone, isSending, text } = field;
+    const { error, isBlocked, isDeclined, isGone, isSending, text } = field;
     // Nothing is sent for a request that went away on its own: the person may still take the words along.
     const isUnanswerable = isGone && !isDeclined && !isSending;
     const leavesWords = isDeclined || isGone;
-    const canSend = !busy && !isSending && !isUnanswerable && cleanPromptText(text) !== "";
+    const canSend = !busy && !isBlocked && !isSending && !isUnanswerable && cleanPromptText(text) !== "";
 
     let note: string | undefined;
 

@@ -43508,6 +43508,10 @@ msgstr "正在开始拉取 {0}…"
 msgid "Starting import..."
 msgstr "正在开始导入..."
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "开始的含义（代理的原话）：{allowName}"
+
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
 msgstr "正在开始试运行…"

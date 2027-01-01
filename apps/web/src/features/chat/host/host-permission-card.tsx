@@ -14,6 +14,7 @@ import HostMarkdown from "@/features/develop/components/host-markdown";
 
 import { CutBoxes, describedBy, RequestBox, RequestTextBox, useCutBoxes } from "../requests/request-box";
 import { spelled, UnseenText, UnseenWarning } from "../requests/unseen-text";
+import type { PlanChangesField } from "./plan-changes";
 import PlanChangesForm from "./plan-changes-form";
 import { hidesText } from "./plan-hides-text";
 import QuotePlanButton from "./quote-plan-button";
@@ -46,17 +47,10 @@ export interface PendingRequest {
 /** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
 export type PermissionAnswer = { decline: true } | { optionId: string };
 
-/** "Ask for changes" on a plan. Whoever draws the card keeps the words (`plan-changes.ts`). */
+/** "Ask for changes", given for a request with a plan. Whoever draws the card keeps the words (`plan-changes.ts`). */
 export interface PlanChangesControls {
     /** The open field, or `undefined` while the card shows its buttons. */
-    field?: {
-        error?: string;
-        isDeclined: boolean;
-        /** The request is no longer listed: nothing is left to decline. */
-        isGone: boolean;
-        isSending: boolean;
-        text: string;
-    };
+    field?: PlanChangesField;
     /** Closes the field. Once the plan is declined, or gone, the words go to the message box. */
     onClose: () => void;
     onOpen: () => void;
@@ -86,7 +80,7 @@ const PermissionRequestCard: FC<CardProps> = ({ busy, changes, onAnswer, request
     const declineAnswer: PermissionAnswer = reject === undefined ? { decline: true } : { optionId: reject.optionId };
     // A plan is started rather than allowed; what is sent is the same one-time allow.
     const allowLabel = request.plan === undefined ? t`Allow once` : t({ context: "plan answer", message: "Start" });
-    const field = request.plan === undefined ? undefined : changes?.field;
+    const field = changes?.field;
     const isFieldOpen = field !== undefined;
     const askRef = useRef<HTMLButtonElement>(null);
     const returnsFocus = useRef(false);
@@ -192,7 +186,13 @@ const PermissionRequestCard: FC<CardProps> = ({ busy, changes, onAnswer, request
                         {t`This session was resumed on your computer. Neore does not know everything it read before.`}
                     </p>
                 )}
-                {allowName !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`Allowing it means, in the agent's words: ${allowName}`}</p>}
+                {allowName !== undefined && (
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        {request.plan === undefined
+                            ? t`Allowing it means, in the agent's words: ${allowName}`
+                            : t`Starting it means, in the agent's words: ${allowName}`}
+                    </p>
+                )}
                 {isBypassOnly && (
                     <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This agent offers no safe way to accept the plan once. You can only decline it.`}
@@ -203,7 +203,7 @@ const PermissionRequestCard: FC<CardProps> = ({ busy, changes, onAnswer, request
                         <RequestButton answer="refuse" disabled={busy} onClick={() => onAnswer(declineAnswer)} size="sm" type="button" variant="outline">
                             {t`Decline`}
                         </RequestButton>
-                        {request.plan !== undefined && changes !== undefined && (
+                        {changes !== undefined && (
                             <Button
                                 disabled={busy}
                                 onClick={() => {

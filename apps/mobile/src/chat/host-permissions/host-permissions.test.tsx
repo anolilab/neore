@@ -215,6 +215,8 @@ describe("the permission requests of a coding agent", () => {
         show(request({ command: undefined, plan: "1. Read", toolKind: "switch_mode" }));
 
         expect([...mounted.container.querySelectorAll("button")].map((entry) => entry.textContent)).toStrictEqual([text.decline, text.start]);
+        // The line above the buttons speaks of starting, as the button does.
+        expect(mounted.container.textContent).toContain(text.startMeans.replace("{option}", "Yes"));
         await press(text.start);
 
         expect(mutation).toHaveBeenCalledExactlyOnceWith(

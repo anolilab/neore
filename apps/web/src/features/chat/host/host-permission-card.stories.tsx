@@ -25,7 +25,7 @@ const NOT_ALL_SHOWN = /Scroll to read all of it/u;
 /** What a card of a plan can be asked for besides an answer. `field` is the open text field. */
 const changesWith = (field?: { error?: string; isDeclined?: boolean; text: string }) => {
     return {
-        ...(field && { field: { isDeclined: false, isGone: false, isSending: false, ...field } }),
+        ...(field && { field: { isBlocked: false, isDeclined: false, isGone: false, isSending: false, ...field } }),
         onClose: fn(),
         onOpen: fn(),
         onSend: fn(),
