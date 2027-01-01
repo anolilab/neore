@@ -10,11 +10,11 @@
  * hash on (`newGatewayToken`). The row keeps the hash, which is also how the gateway revokes it.
  */
 import type { GatewayTokenSpend } from "@neore/ai/gateway";
-import { MICRODOLLARS_PER_CREDIT } from "@neore/ai/gateway";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { addCredits, microdollarsOf } from "../../auth/lib/gateway-credits";
 import { bytesToHex, sha256Hex } from "../../lib/crypto";
 import { enqueueJob } from "../../lib/job-queue";
 import { logger } from "../../lib/logger";
@@ -85,7 +85,7 @@ export const newGatewayToken = async (): Promise<{ keyHash: string; token: strin
  * budgets already held, whichever is smaller. Zero or less means no token.
  */
 export const budgetFor = (creditsLeft: number, committedMicrodollars: number): number => {
-    const available = Math.floor(creditsLeft * MICRODOLLARS_PER_CREDIT) - committedMicrodollars;
+    const available = microdollarsOf(creditsLeft) - committedMicrodollars;
 
     return Math.max(0, Math.min(HOST_TOKEN_CEILING_MICRODOLLARS, available));
 };
@@ -114,7 +114,7 @@ export const holdOf = (row: Token, spend: SpendRead | undefined, now: number, re
         return row.budget;
     }
 
-    const reported = (row.reportedCredits ?? 0) * MICRODOLLARS_PER_CREDIT;
+    const reported = microdollarsOf(row.reportedCredits);
     const wasDead = !spend.isActive || row.expiresAt <= readAt;
     const hold = wasDead ? spend.openReservations + Math.max(0, spend.settledSpend - reported) : row.budget - Math.min(spend.settledSpend, reported);
 
@@ -265,7 +265,7 @@ export const addReportedCredits = async (
     const row = id === null ? null : await ctx.db.acpGatewayTokens.findFirst({ where: { _id: id } });
 
     if (row?.userId === report.userId && row.organizationId === report.organizationId) {
-        await patchRow(ctx.db, "acpGatewayTokens", row, { reportedCredits: (row.reportedCredits ?? 0) + report.credits });
+        await patchRow(ctx.db, "acpGatewayTokens", row, { reportedCredits: addCredits(row.reportedCredits, report.credits) });
     }
 };
 

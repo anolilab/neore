@@ -215,7 +215,7 @@ const AssistantMessage = ({
 
                 {/* Stats bar */}
                 {hasUsage && (
-                    <div className="text-muted-foreground flex flex-wrap items-center gap-3 px-1 text-[11px]">
+                    <div className="text-muted-foreground flex flex-wrap items-center gap-3 px-1 text-xs">
                         {tokenRate && (
                             <span className="flex items-center gap-1">
                                 <TimerIcon aria-hidden="true" className="size-3" />
@@ -235,7 +235,7 @@ const AssistantMessage = ({
 
                 {/* Model badge when no usage */}
                 {!hasUsage && message.model && (
-                    <div className="text-muted-foreground px-1 text-[11px]">
+                    <div className="text-muted-foreground px-1 text-xs">
                         <span className={modelName ? undefined : "font-mono"}>{modelName ?? message.model}</span>
                     </div>
                 )}

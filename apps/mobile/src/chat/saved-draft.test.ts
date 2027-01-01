@@ -131,6 +131,8 @@ describe(keepDraft, () => {
 
         expect(empty.get()).toBe("saved");
         expect(empty.draftFrom()).toBeUndefined();
+        // What was saved does not say how it got into the box.
+        expect(empty.isTyped()).toBe(false);
 
         const { draft: typed, kept: late } = keep(storage, createDraftStore("typed first"));
 

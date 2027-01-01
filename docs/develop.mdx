@@ -9,7 +9,7 @@ Develop lists the pull requests that need you, shows one the way a
 reviewer reads it, and sends your review back to the Git host. GitLab
 calls them merge requests, and so does Develop there.
 
-Open it from the sidebar, or go to `/develop`.
+Open **Develop** on the left (on a phone, in the menu), or go to `/develop`. The tabs at the top lead to your repositories and to **Evals**.
 
 ## Connect a Git host
 
@@ -91,6 +91,21 @@ beside the new one. Long lines wrap, so both sides stay in line. In a narrow
 window Neore shows one column and keeps your choice. Selecting text takes the
 side you start on. A comment stands under its line and says which side it is on.
 
+## More lines around a change
+
+Where a diff leaves lines out, a row offers them: twenty lines down from the
+change above, twenty up from the change below, or all of them. A gap of more
+than a thousand lines opens a thousand at a time. A short one opens whole.
+
+The lines are read from your host when you ask for them, at the version you are
+looking at, and are kept only while the file is open. They have their line
+numbers in front. They take no comment, since hosts do not document one outside
+the changes.
+
+Neore says so when it cannot show them: the file is binary, is not UTF-8 text,
+or is larger than 600 KB. When somebody pushed in the meantime, it offers to
+refresh the pull request first.
+
 ## Comment on several lines
 
 Every line of a diff has a comment button. A comment can cover more than one
@@ -115,6 +130,7 @@ last line.
 |---|---|---|---|
 | A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
 | Comments on several lines | yes | yes | yes |
+| More lines around a change | yes | yes | yes |
 | Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
 | Merge a stack | yes | no | no |
 | Files you marked viewed | on GitHub | in Neore | in Neore |
@@ -195,7 +211,11 @@ there.
 Ask your agent to watch a change that is linked to the chat. It is woken
 once for each of these:
 
-- its checks fail, pass, or the rest of them finish after a failure
+- its checks fail, pass, or the rest of them finish after a failure; checks
+  that are run again and fail again are told too, at most twice for each
+  commit
+- no check has started on its latest commit after ten minutes, so there may be
+  none to wait for; a repository without checks is told of once
 - it conflicts with its base branch, or has to be rebased before it can
   merge (Azure DevOps never asks for that)
 - its base branch moves
@@ -203,7 +223,9 @@ once for each of these:
 - someone writes or edits a comment; a bot's comments do not count
 - it is merged
 
-A watch wakes the chat at most five times, ten minutes apart or more.
+A watch wakes the chat at most five times, ten minutes apart or more. What is
+already so when it starts is not told, except a conflict: the host may start
+no checks until that is solved.
 
 In a chat with an agent on your own computer, a watch does not wake the
 agent: it tells you instead, in your inbox and on your phone, with the

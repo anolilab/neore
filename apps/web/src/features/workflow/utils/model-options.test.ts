@@ -1,6 +1,17 @@
+import type { GatewayModel } from "@neore/ai/models";
 import { describe, expect, it } from "vitest";
 
-import { referenceModeVariants, registryApiIdOf, videoModelPatch } from "./model-options";
+import { getModelLabel, referenceModeVariants, registryApiIdOf, videoModelPatch } from "./model-options";
+
+describe("getModelLabel", () => {
+    it("names a step on a retired model as the model that runs it", () => {
+        const models = [{ id: "openai/gpt-5.1", name: "GPT-5.1" }] as GatewayModel[];
+
+        expect(getModelLabel("openai/o3", models)).toBe("GPT-5.1");
+        expect(getModelLabel("openai/o3", [])).toBe("gpt-5.1");
+        expect(getModelLabel("vendor/unlisted", models)).toBe("unlisted");
+    });
+});
 
 describe("registryApiIdOf", () => {
     it("returns the FAL endpoint, not the gateway's alias, for a row the gateway renames", () => {

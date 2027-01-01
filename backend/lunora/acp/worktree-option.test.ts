@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_START_BRANCH_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -87,7 +88,10 @@ interface Device {
 }
 
 const pairedDevice = async (protocol: number = MIN_WORKTREE_PROTOCOL): Promise<Device> => {
-    const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };
@@ -142,6 +146,7 @@ const startIn = async (device: Device, projectId: string | undefined, extra: Row
                 clientId: `tap-${String(taps)}`,
                 deviceId: device.deviceId as never,
                 folderId: "f1",
+                origin: undefined,
                 ...(projectId !== undefined && { projectId: projectId as never }),
                 ...extra,
             }),

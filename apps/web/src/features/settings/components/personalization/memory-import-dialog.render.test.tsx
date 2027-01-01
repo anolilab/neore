@@ -25,7 +25,8 @@ vi.mock("@lingui/react/macro", () => {
         useLingui: () => {
             return {
                 i18n: { number: (value: number) => value.toLocaleString("en-US") },
-                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
             };
         },
     };

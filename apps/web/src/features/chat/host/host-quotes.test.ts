@@ -32,27 +32,27 @@ describe("composeHostPrompt", () => {
 
 describe("addHostQuote", () => {
     it("adds a quote after the ones already there, cleaned of hidden characters", () => {
-        const result = addHostQuote({ quotes: [one], typed: "" }, { messageId: "m2", text: "  a\u{200B}b  " }, "q2", LIMIT);
+        const result = addHostQuote({ quotes: [one], text: "" }, { messageId: "m2", text: "  a\u{200B}b  " }, "q2", LIMIT);
 
         expect(result).toEqual({ kind: "added", quotes: [one, { id: "q2", messageId: "m2", text: "ab" }] });
     });
 
     it("takes nothing from a selection that is only hidden characters", () => {
-        expect(addHostQuote({ quotes: [], typed: "" }, { messageId: "m", text: " \u{200B}\u{200D} " }, "q", LIMIT)).toEqual({ kind: "empty" });
+        expect(addHostQuote({ quotes: [], text: "" }, { messageId: "m", text: " \u{200B}\u{200D} " }, "q", LIMIT)).toEqual({ kind: "empty" });
     });
 
     it("does not add the same text of the same message twice, but takes it from another message", () => {
-        expect(addHostQuote({ quotes: [one], typed: "" }, { messageId: "m1", text: one.text }, "q2", LIMIT)).toEqual({ kind: "duplicate" });
-        expect(addHostQuote({ quotes: [one], typed: "" }, { messageId: "m9", text: one.text }, "q2", LIMIT).kind).toBe("added");
+        expect(addHostQuote({ quotes: [one], text: "" }, { messageId: "m1", text: one.text }, "q2", LIMIT)).toEqual({ kind: "duplicate" });
+        expect(addHostQuote({ quotes: [one], text: "" }, { messageId: "m9", text: one.text }, "q2", LIMIT).kind).toBe("added");
     });
 
     it("refuses a quote whole when the prompt with it passes the limit, counting the typed text and the other quotes", () => {
         const fits = "x".repeat(LIMIT - 2 - "typed".length - 2);
 
         // "> " + text, a blank line, then the typed text: exactly the limit.
-        expect(addHostQuote({ quotes: [], typed: "typed" }, { messageId: "m", text: fits }, "q", LIMIT).kind).toBe("added");
-        expect(addHostQuote({ quotes: [], typed: "typed" }, { messageId: "m", text: `${fits}x` }, "q", LIMIT)).toEqual({ kind: "too_long" });
-        expect(addHostQuote({ quotes: [{ ...one, text: "y".repeat(100) }], typed: "typed" }, { messageId: "m", text: fits }, "q", LIMIT)).toEqual({
+        expect(addHostQuote({ quotes: [], text: "typed" }, { messageId: "m", text: fits }, "q", LIMIT).kind).toBe("added");
+        expect(addHostQuote({ quotes: [], text: "typed" }, { messageId: "m", text: `${fits}x` }, "q", LIMIT)).toEqual({ kind: "too_long" });
+        expect(addHostQuote({ quotes: [{ ...one, text: "y".repeat(100) }], text: "typed" }, { messageId: "m", text: fits }, "q", LIMIT)).toEqual({
             kind: "too_long",
         });
     });
@@ -61,8 +61,8 @@ describe("addHostQuote", () => {
 describe("a quote of lines of a file", () => {
     const file = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: new Date(2026, 11, 21, 14, 32).getTime() };
     const lines = "  const a = 1;\n  const b = 2;";
-    const add = (incoming: { file?: typeof file; text: string }, quotes: Parameters<typeof addHostQuote>[0]["quotes"] = [], typed = "") =>
-        addHostQuote({ quotes, typed }, { messageId: "ignored", ...incoming }, "q", LIMIT);
+    const add = (incoming: { file?: typeof file; text: string }, quotes: Parameters<typeof addHostQuote>[0]["quotes"] = [], text = "") =>
+        addHostQuote({ quotes, text }, { messageId: "ignored", ...incoming }, "q", LIMIT);
 
     it("is added with no message to link back to, whatever the request named", () => {
         const result = add({ file, text: lines });
@@ -123,16 +123,16 @@ describe("a quote of lines of a file", () => {
         expect(add({ file: { ...file, path: "src/b.ts" }, text: lines }, quotes).kind).toBe("added");
         expect(add({ file: { ...file, endLine: 4 }, text: lines }, quotes).kind).toBe("added");
         // A message's quote of the same words is not the file's.
-        expect(addHostQuote({ quotes, typed: "" }, { messageId: "", text: lines }, "q2", LIMIT).kind).toBe("added");
+        expect(addHostQuote({ quotes, text: "" }, { messageId: "", text: lines }, "q2", LIMIT).kind).toBe("added");
     });
 });
 
 describe("a selection from a prompt that quoted lines of a file", () => {
     it("keeps the mark on the chip, and only for a message's text", () => {
-        const added = addHostQuote({ quotes: [], typed: "" }, { fileText: true, messageId: "m1", text: "const a = 1;" }, "q", LIMIT);
+        const added = addHostQuote({ quotes: [], text: "" }, { fileText: true, messageId: "m1", text: "const a = 1;" }, "q", LIMIT);
 
         expect(added).toEqual({ kind: "added", quotes: [{ fileText: true, id: "q", messageId: "m1", text: "const a = 1;" }] });
-        expect(addHostQuote({ quotes: [], typed: "" }, { messageId: "m1", text: "const a = 1;" }, "q", LIMIT)).toEqual({
+        expect(addHostQuote({ quotes: [], text: "" }, { messageId: "m1", text: "const a = 1;" }, "q", LIMIT)).toEqual({
             kind: "added",
             quotes: [{ id: "q", messageId: "m1", text: "const a = 1;" }],
         });

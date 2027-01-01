@@ -19,7 +19,7 @@ vi.mock("@neore/backend/api", () => {
     return { api: { chat: { functions: { getThreadUIMessages: "getThreadUIMessages" } } } };
 });
 vi.mock("@neore/ui/components/ai-elements/provider-icon", () => {
-    return { ProviderIcon: () => null };
+    return { ProviderIcon: ({ providerIcon }: { providerIcon: string }) => <i>{`icon ${providerIcon}`}</i> };
 });
 vi.mock("@tanstack/react-query", () => {
     return {
@@ -101,5 +101,16 @@ describe("comparison columns", () => {
         );
 
         expect(screen.getByText("locked")).toBeTruthy();
+    });
+
+    it("heads a column on a retired model with the name and maker it had", () => {
+        render(
+            <ComparisonView
+                branches={[{ activeStreamId: null, isLoading: false, messages: [], model: "x-ai/grok-code-fast-1", thread: null, threadId: "child" }]}
+            />,
+        );
+
+        expect(screen.getByText("Grok Code")).toBeTruthy();
+        expect(screen.getByText("icon xAI")).toBeTruthy();
     });
 });

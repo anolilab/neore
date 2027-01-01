@@ -21,6 +21,8 @@ import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
 import { gitEnvironment, settingsArePlain } from "./git-env";
+import { runInGroup } from "./git-group";
+import { runKeepingEnd } from "./git-long-output";
 
 export { settingsArePlain } from "./git-env";
 
@@ -128,8 +130,12 @@ export interface GitOptions {
     env: NodeJS.ProcessEnv;
     /** Text written to git's standard input, then closed (a list of paths for `check-attr --stdin -z`); with `bytes`, one byte per character, as the output is read. */
     input?: string;
+    /** Read all that git and the hooks it runs print, and give back only the end (`git-long-output.ts`): for a step whose exit code alone is the answer. */
+    keepsEnd?: boolean;
     /** The most output read before git is stopped and the step reads as failed; defaults to {@link MAX_OUTPUT_BYTES}. */
     maxOutputBytes?: number;
+    /** End git together with all it started, at a stop, at the deadline and when it is done (`git-group.ts`). Its error output comes back, and it takes no `input`. */
+    ownGroup?: boolean;
     signal?: AbortSignal;
 
     /** Give back what git wrote to its error output too (`GitResult.stderr`). */
@@ -283,13 +289,31 @@ export const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
-export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, signal, stderr: wantStderr = false, stopsWhole = false, timeoutMs }) =>
+export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, keepsEnd = false, maxOutputBytes = MAX_OUTPUT_BYTES, ownGroup = false, signal, stderr: wantStderr = false, stopsWhole = false, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
         const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
 
         if (program === undefined) {
             reject(new Error(GIT_MISSING));
+
+            return;
+        }
+
+        if (keepsEnd || ownGroup) {
+            resolve(
+                (async () => {
+                    const result = keepsEnd
+                        ? await runKeepingEnd(program, args, { cwd, env, signal, timeoutMs })
+                        : await runInGroup(program, args, { cwd, env, maxOutputBytes, signal, timeoutMs });
+
+                    if (typeof result === "object") {
+                        return result;
+                    }
+
+                    throw new Error({ late: TIMED_OUT, missing: GIT_MISSING, stopped: CANCELLED }[result]);
+                })(),
+            );
 
             return;
         }
@@ -320,7 +344,7 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
                     return;
                 }
 
-                // A hook that prints more than the buffer holds gets git killed: that is a failed step, not a timeout.
+                // A listing longer than the buffer holds gets git killed: that is a failed step, not a timeout.
                 if ((error as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
                     resolve({ code: 1, overflow: true, stdout: "" });
 
@@ -435,7 +459,10 @@ export const pushAddress = (raw: string): string | undefined => {
     return remote !== undefined && Buffer.byteLength(remote) <= ADDRESS_MAX_BYTES ? remote : undefined;
 };
 
-/** `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push. */
+/**
+ * `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push, and may print as much as it
+ * likes, for the same reason. Its output is not read.
+ */
 type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
 /** The exit code of one git step. */
@@ -978,7 +1005,13 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
             throw new Error(CANCELLED);
         }
 
-        return await git([...SAFE_FLAGS, ...args], { cwd: folder, env, signal: request.signal, timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining) });
+        return await git([...SAFE_FLAGS, ...args], {
+            cwd: folder,
+            env,
+            keepsEnd: untilDeadline,
+            signal: request.signal,
+            timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining),
+        });
     };
 
     await requireRepo(run, folder, request.worktree === undefined ? undefined : approved);

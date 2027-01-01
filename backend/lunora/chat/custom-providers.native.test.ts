@@ -36,6 +36,8 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 // eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
+import { signedIn } from "../../test/signed-in";
+// eslint-disable-next-line import/first
 import schema from "../schema";
 // eslint-disable-next-line import/first
 import { getDecryptedCustomProvider, listCustomProviders, saveCustomProvider } from "./custom-providers";
@@ -52,7 +54,8 @@ const USER = "user-a";
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const as = () => harness.withIdentity({ userId: USER } as never);
+/** The person on a live web sign-in of their own: no other may save an endpoint (`custom-providers.sign-in.test.ts`). */
+const as = () => signedIn(harness, USER);
 const save = async (args: Record<string, unknown>): Promise<{ id: string }> =>
     (await as().mutation(saveCustomProvider as never, { enabled: true, models: [{ id: "m" }], name: "Mine", supportsTools: true, ...args } as never)) as {
         id: string;

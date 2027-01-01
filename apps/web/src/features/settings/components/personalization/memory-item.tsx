@@ -17,7 +17,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { ImportApp } from "./memory-import-apps";
 import { useImportAppLabels } from "./memory-import-apps";
 import type { MemoryType } from "./memory-types";
-import { isMemoryType, MEMORY_TYPE_COLORS, MEMORY_TYPES, useMemoryTypeLabels } from "./memory-types";
+import { isMemoryType, MEMORY_TYPES, useMemoryTypeLabels } from "./memory-types";
 
 export interface MemoryItemData {
     _id: string;
@@ -129,7 +129,7 @@ const MemorySource: FC<{ describedBy: string; memoryId: string }> = ({ described
 
     if (isError) {
         return (
-            <p className="text-destructive text-[10px]" role="alert">
+            <p className="text-destructive text-xs" role="alert">
                 {t`Could not load where this memory came from.`}
             </p>
         );
@@ -152,7 +152,7 @@ const MemorySource: FC<{ describedBy: string; memoryId: string }> = ({ described
                     <blockquote className="text-muted-foreground text-xs italic">{`“${source.quote}”`}</blockquote>
                     {/* The quote's own date, read with it: the row's date comes from the list and may predate a newer quote. */}
                     {source.quoteAt !== undefined && (
-                        <time className="text-muted-foreground text-[10px]" dateTime={new Date(source.quoteAt).toISOString()}>
+                        <time className="text-muted-foreground text-xs" dateTime={new Date(source.quoteAt).toISOString()}>
                             {i18n.date(new Date(source.quoteAt), { dateStyle: "medium" })}
                         </time>
                     )}
@@ -161,7 +161,7 @@ const MemorySource: FC<{ describedBy: string; memoryId: string }> = ({ described
             {source?.threadId !== undefined && (
                 <Link
                     aria-describedby={describedBy}
-                    className="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 text-[10px] underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 text-xs underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     params={{ threadId: source.threadId }}
                     to="/chat/$threadId"
                     {...(source.messageId !== undefined && { hash: messageHash(source.messageId, source.messageOrder, source.messageStepOrder) })}
@@ -273,7 +273,7 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                     }}
                     value={memory.type}
                 >
-                    <SelectTrigger aria-label={t`Memory type`} className={cn("h-5 border-0 px-1.5 text-[10px]", MEMORY_TYPE_COLORS[memory.type])} size="sm">
+                    <SelectTrigger aria-label={t`Memory type`} className="bg-muted h-5 border-0 px-1.5 text-xs" size="sm">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -284,18 +284,18 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                         ))}
                     </SelectContent>
                 </Select>
-                {eventLabel && <span className="text-[10px] font-medium">{eventLabel}</span>}
-                {untilLabel && <span className="text-[10px] font-medium">{untilLabel}</span>}
-                <span className="text-muted-foreground text-[10px]">{learnedLabel}</span>
-                <span className="text-muted-foreground text-[10px]">{t`Last confirmed ${relativeTime(memory.lastConfirmedAt)}`}</span>
-                {memory.status && <span className="text-muted-foreground text-[10px]">{statusLabels[memory.status]}</span>}
-                {memory.source === "imported" && <span className="text-muted-foreground text-[10px]">{t`Imported from ${importedFromLabel}`}</span>}
+                {eventLabel && <span className="text-xs font-medium">{eventLabel}</span>}
+                {untilLabel && <span className="text-xs font-medium">{untilLabel}</span>}
+                <span className="text-muted-foreground text-xs">{learnedLabel}</span>
+                <span className="text-muted-foreground text-xs">{t`Last confirmed ${relativeTime(memory.lastConfirmedAt)}`}</span>
+                {memory.status && <span className="text-muted-foreground text-xs">{statusLabels[memory.status]}</span>}
+                {memory.source === "imported" && <span className="text-muted-foreground text-xs">{t`Imported from ${importedFromLabel}`}</span>}
                 {hasSource && (
                     <button
                         aria-controls={sourceId}
                         aria-expanded={showSource}
                         aria-label={t`Why was this remembered?`}
-                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-0.5 rounded text-[10px] outline-none focus-visible:ring-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-0.5 rounded text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                         onClick={() => setShowSource((shown) => !shown)}
                         type="button"
                     >

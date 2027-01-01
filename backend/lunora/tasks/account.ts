@@ -110,6 +110,9 @@ export const roundQuotaKeys = (account: TaskAccount, kind: "chat" | "task" = "ta
 
 export const DAILY_LIMIT_MESSAGE = "You've reached your daily limit for task runs. Run the task again tomorrow.";
 
+/** The same, of a run the schedule asked for: the person has nothing to do. */
+export const DAILY_LIMIT_SCHEDULE_MESSAGE = "You've reached your daily limit for task runs. This task runs again at its next time, once there is room.";
+
 /** Whether every daily limit still has room for one round — a read, nothing is consumed. */
 export const hasRoundAllowance = async (ctx: Pick<QueryCtx, "db">, userId: string, account: TaskAccount, kind: "chat" | "task" = "task"): Promise<boolean> => {
     for (const key of roundQuotaKeys(account, kind)) {

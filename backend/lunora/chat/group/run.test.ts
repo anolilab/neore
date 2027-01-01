@@ -115,6 +115,10 @@ const progressProbe = vi.hoisted(() => {
 const projectRuns = vi.hoisted(() => {
     return { fileIds: [] as (string[] | undefined)[], projectId: undefined as string | undefined };
 });
+/** The model the thread still names (`getThreadSettings`), where a test saves one. */
+const threadModel = vi.hoisted(() => {
+    return { saved: undefined as string | undefined };
+});
 /** The organization each faked `buildAgentTools` call was capped by. */
 const toolOrganizations = vi.hoisted(() => [] as (string | null | undefined)[]);
 const routerScript = vi.hoisted(() => {
@@ -217,7 +221,11 @@ const fakeProcedures = () => {
     });
     const threadSettings = internalQuery
         .input({ threadId: v.string() })
-        .query(async () => (projectRuns.projectId ? { projectId: projectRuns.projectId } : null));
+        .query(async () =>
+            projectRuns.projectId || threadModel.saved
+                ? { ...(projectRuns.projectId && { projectId: projectRuns.projectId }), model: threadModel.saved }
+                : null,
+        );
     const projectContext = internalQuery
         .input({ fileIds: v.optional(v.array(v.string())), projectId: v.string(), userId: v.string() })
         .query(async ({ args }) => {
@@ -238,6 +246,13 @@ const fakeProcedures = () => {
     registry.set("auth_functions:getManagedPreferencesQuery", prefs);
     registry.set("auth_functions:getAgentModulePreferencesQuery", agentPrefs);
     registry.set("auth_functions:getDecryptedProviderKeysQuery", keys);
+    // Asked only when a turn runs on a paid model.
+    registry.set(
+        "auth_functions:getUserRunPlanQuery",
+        internalQuery.input({ organizationId: v.optional(v.string()), userId: v.string() }).query(async () => {
+            return { isAdmin: false, plan: "premium" };
+        }),
+    );
     registry.set("chat_functions:getThreadSettings", threadSettings);
     registry.set("projects_functions:getProjectContextForRun", projectContext);
     // Scheduled after the turn; the fake scheduler only runs it on `runPending()`.
@@ -317,7 +332,7 @@ const groupConfig = async () =>
         return await ctx.runQuery(getGroupRunConfig, { threadId, userId: OWNER });
     });
 
-const runTurn = async (userPrompt = "Draft a tagline", origin?: "outside_agent") => {
+const runTurn = async (userPrompt = "Draft a tagline", origin?: "outside_agent", model = "test-model") => {
     const config = await groupConfig();
 
     if (!config) {
@@ -333,7 +348,7 @@ const runTurn = async (userPrompt = "Draft a tagline", origin?: "outside_agent")
                     messageId: promptId,
                     ...(origin && { origin }),
                     streamId,
-                    streamingConfig: { model: "test-model" },
+                    streamingConfig: { model },
                     threadId,
                     userId: OWNER,
                     userPrompt,
@@ -393,6 +408,7 @@ beforeEach(async () => {
     toolOrganizations.length = 0;
     projectRuns.fileIds.length = 0;
     projectRuns.projectId = undefined;
+    threadModel.saved = undefined;
     routerScript.calls = 0;
     routerScript.failRulesReadAt = 0;
     routerScript.rulesReads = 0;
@@ -518,6 +534,26 @@ describe("runGroupTurn — supervisor with two routed speakers", () => {
 
         expect(prompt).toContain(String.raw`participant_message from=\"CHECKER\"`);
         expect(prompt).toContain("checker says hi.");
+    });
+
+    it("keeps the speakers thinking in a chat saved on a retired model that always reasoned", async () => {
+        await setGroup("supervisor", ["writer"]);
+        routerScript.speakers = ["p1"];
+        threadModel.saved = "openai/o3";
+        await runTurn("Draft a tagline", undefined, "openai/gpt-5.1");
+
+        expect((speakerModels.get("INSTR:writer") as ScriptedModel).doStreamCalls[0]?.providerOptions).toMatchObject({
+            openrouter: { reasoning: { effort: "medium" } },
+        });
+    });
+
+    it("asks for no effort in a chat that was never on such a model", async () => {
+        await setGroup("supervisor", ["writer"]);
+        routerScript.speakers = ["p1"];
+        threadModel.saved = "openai/gpt-5.1";
+        await runTurn("Draft a tagline", undefined, "openai/gpt-5.1");
+
+        expect((speakerModels.get("INSTR:writer") as ScriptedModel).doStreamCalls[0]?.providerOptions?.openrouter).toBeUndefined();
     });
 });
 

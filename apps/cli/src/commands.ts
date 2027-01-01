@@ -18,14 +18,17 @@ import {
 } from "@neore/ai/organization-policy";
 
 import type { Flags, ParsedCommand } from "./args";
-import { checkFlags, effortFlag, limitFlag, requireArgument, scopeFlags, UsageError, waitAfterRunFlag } from "./args";
+import { checkFlags, computerFlags, effortFlag, limitFlag, requireArgument, scopeFlags, UsageError, waitAfterRunFlag } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
+import { clientFor } from "./client-for";
 import type { CodeHost } from "./code/process";
+import { sendOnComputer, startOnComputer } from "./computers";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
 import { assertSecureBaseUrl, formatUserCode, pollForKey, REQUEST_TIMEOUT_MS, requestDeviceCode, revokeIssuedKey } from "./device-login";
 import type { ReadLineOptions } from "./read-line";
 import type { Io } from "./render";
-import { formatDate, formatTable, oneLine, paint, printJson, renderStream, shouldUseColor } from "./render";
+import { formatDate, formatTable, oneLine, outsideText, paint, printJson, renderStream, shouldUseColor, writeReply } from "./render";
+import { pollUntil, requireThreadId, THREAD_EXIT, withReadLaterHint } from "./runs";
 
 export interface Context {
     /** Starting a local agent and taking over Ctrl-C, for `neore code`. */
@@ -46,7 +49,7 @@ export interface Context {
     stdinIsTTY: boolean;
 }
 
-interface Page<T> {
+export interface Page<T> {
     data: T[];
     nextCursor: string | null;
 }
@@ -80,23 +83,6 @@ interface ChatCompleted {
     threadId: string;
 }
 
-export const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
-    const file = await readConfig(context.configFile);
-    const credentials = resolveCredentials(file, context.io.env);
-    const apiKey = flags["api-key"] ?? credentials.apiKey;
-    const apiUrl = flags["api-url"] ?? credentials.apiUrl;
-
-    if (!apiUrl) {
-        throw new UsageError("No API URL configured. Run `neore login --api-url <url>` or set NEORE_API_URL.");
-    }
-
-    if (!apiKey) {
-        throw new UsageError("Not logged in. Run `neore login` or set NEORE_API_KEY.");
-    }
-
-    return new NeoreClient({ apiKey, baseUrl: apiUrl, fetch: context.fetch });
-};
-
 const listQuery = (flags: Flags) => {
     return { cursor: flags.cursor, limit: limitFlag(flags) };
 };
@@ -127,7 +113,7 @@ const sendPrompt = async (context: Context, client: NeoreClient, flags: Flags, p
         if (flags.json) {
             printJson(context.io, result);
         } else {
-            context.io.stdout.write(result.text.endsWith("\n") ? result.text : `${result.text}\n`);
+            writeReply(context.io.stdout, result.text);
         }
 
         if (result.status !== "done") {
@@ -150,9 +136,6 @@ const sendPrompt = async (context: Context, client: NeoreClient, flags: Flags, p
 
 // ─── Thread start / send ────────────────────────────────────────────────────
 
-/** Exit codes of `thread start|send` for an answer: a reply (0), a failed run (1), no finished reply yet (2). */
-const THREAD_EXIT = { failed: 1, ok: 0, other: 2 } as const;
-
 /**
  * `ChatCompleted.status` values that mean the reply cannot be read from this
  * answer (the five-minute wait or the read budget ran out, or the read was cut):
@@ -161,52 +144,8 @@ const THREAD_EXIT = { failed: 1, ok: 0, other: 2 } as const;
  */
 const UNFINISHED_STATUSES: ReadonlySet<string> = new Set(["interrupted", "relay_budget", "relay_timeout", "unknown"]);
 
-/** Error codes after which the run may have started, besides any 5xx: the send was lost, or a retry found it in progress or could not tell. */
-const MAYBE_RUNNING_CODES: ReadonlySet<string> = new Set(["idempotency_in_progress", "idempotency_outcome_unknown", "network_error"]);
-
-const readLaterHint = (threadId: string | undefined): string =>
-    threadId
-        ? `read it later with \`neore threads show ${threadId}\``
-        : "find the new thread with `neore threads ls`, then read it with `neore threads show <thread-id>`";
-
-/**
- * Whether the server may have run the send despite the error: a 5xx, one of {@link MAYBE_RUNNING_CODES}, or a success
- * status whose body could not be read.
- */
-const isPossiblyRun = (error: ApiError): boolean =>
-    error.status >= 500 || MAYBE_RUNNING_CODES.has(error.code) || (error.code === "invalid_response" && error.status >= 200 && error.status < 300);
-
-/** A success answer from `POST /chat` that names no thread: the run started, but the CLI cannot say where. */
-const requireThreadId = <T extends { threadId?: unknown }>(answer: T | null, status: number): T & { threadId: string } => {
-    if (answer === null || typeof answer !== "object" || typeof answer.threadId !== "string" || answer.threadId === "") {
-        throw new ApiError({ code: "invalid_response", message: "The API answered without a thread id.", status });
-    }
-
-    return answer as T & { threadId: string };
-};
-
-/** Runs one send; an error after which the run may have started names where to find it instead of inviting a resend. */
-const withReadLaterHint = async <T>(threadId: string | undefined, request: Promise<T>): Promise<T> => {
-    try {
-        return await request;
-    } catch (error) {
-        if (error instanceof ApiError && isPossiblyRun(error)) {
-            // A new invocation sends a new idempotency key, so sending again could start and bill a second run.
-            throw new ApiError({
-                code: error.code,
-                details: error.details,
-                message: `${error.message} The run may have started; ${readLaterHint(threadId)} before sending it again.`,
-                requestId: error.requestId,
-                status: error.status,
-            });
-        }
-
-        throw error;
-    }
-};
-
 /** The flags `thread start|send` use. Every flag is shared, so any other one would be dropped while a billed run starts. */
-const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "fresh", "help", "json", "model", "wait"]);
+const THREAD_FLAGS: ReadonlySet<string> = new Set(["agent", "api-key", "api-url", "computer", "effort", "folder", "fresh", "help", "json", "model", "wait"]);
 
 /** Refuses a flag `command` would drop, naming it; every flag is shared, so a run would otherwise start without it. */
 export const refuseUnusedFlags = (command: string, flags: Flags, allowed: ReadonlySet<string>, hint: string): void => {
@@ -227,6 +166,7 @@ const refuseUnusedThreadFlags = (flags: Flags): void => {
 
     // A bad value is refused here too, so it never waits on stdin.
     effortFlag(flags);
+    computerFlags(flags);
 };
 
 const postThread = async (context: Context, flags: Flags, threadId: string | undefined, prompt: string): Promise<number> => {
@@ -279,7 +219,7 @@ const postThread = async (context: Context, flags: Flags, threadId: string | und
     } else {
         // Only a finished reply goes to stdout; a cut or failed one is read from the thread, as the message below says.
         if (result.status === "done" && result.text) {
-            context.io.stdout.write(result.text.endsWith("\n") ? result.text : `${result.text}\n`);
+            writeReply(context.io.stdout, result.text);
         }
 
         context.io.stderr.write(colors.dim(`thread ${result.threadId}\n`));
@@ -337,6 +277,12 @@ export const threadStart = async (context: Context, { args, flags }: ParsedComma
         throw new UsageError("Missing <prompt>.");
     }
 
+    const target = computerFlags(flags);
+
+    if (target !== undefined) {
+        return await startOnComputer(context, flags, target, prompt);
+    }
+
     return await postThread(context, flags, undefined, prompt);
 };
 
@@ -350,7 +296,12 @@ export const threadSend = async (context: Context, { args, flags }: ParsedComman
         throw new UsageError("Missing <prompt>.");
     }
 
-    return await postThread(context, flags, threadId, prompt);
+    try {
+        return await postThread(context, flags, threadId, prompt);
+    } catch (error) {
+        // `POST /chat` cannot send into a thread on a computer: this one may be there.
+        return await sendOnComputer(context, flags, { first: error, prompt, threadId });
+    }
 };
 
 const repl = async (context: Context, client: NeoreClient, flags: Flags): Promise<void> => {
@@ -636,12 +587,12 @@ export const threadsList = async (context: Context, { flags }: ParsedCommand): P
         return;
     }
 
-    context.io.stdout.write(
-        formatTable([
-            ["ID", "UPDATED", "TITLE"],
-            ...page.data.map((thread) => [thread.id, formatDate(thread.updatedAt ?? thread.createdAt), thread.title ?? "(untitled)"]),
-        ]),
-    );
+    const table = formatTable([
+        ["ID", "UPDATED", "TITLE"],
+        ...page.data.map((thread) => [thread.id, formatDate(thread.updatedAt ?? thread.createdAt), thread.title ?? "(untitled)"]),
+    ]);
+
+    context.io.stdout.write(outsideText(context.io.stdout, table));
     printNextCursor(context, page);
 };
 
@@ -661,12 +612,13 @@ export const threadsShow = async (context: Context, { args, flags }: ParsedComma
         return;
     }
 
-    const colors = paint(shouldUseColor(context.io.stdout, context.io.env));
+    const { stdout } = context.io;
+    const colors = paint(shouldUseColor(stdout, context.io.env));
 
-    context.io.stdout.write(`${colors.bold(thread.title ?? "(untitled)")}  ${colors.dim(thread.id)}\n\n`);
+    stdout.write(`${colors.bold(outsideText(stdout, thread.title ?? "(untitled)"))}  ${colors.dim(thread.id)}\n\n`);
 
     for (const message of ordered) {
-        context.io.stdout.write(`${colors.cyan(message.role)} ${colors.dim(formatDate(message.createdAt))}\n${message.text}\n\n`);
+        stdout.write(`${colors.cyan(message.role)} ${colors.dim(formatDate(message.createdAt))}\n${outsideText(stdout, message.text)}\n\n`);
     }
 };
 
@@ -737,6 +689,7 @@ export const skillsRun = async (context: Context, { args, flags }: ParsedCommand
 interface Task {
     cronExpression: string | null;
     id: string;
+    lastEnd?: { by: string; how: string } | null;
     lastError: string | null;
     lastRunThreadId: string | null;
     lastSkippedAt?: number | null;
@@ -760,6 +713,17 @@ const formatMinutes = (minutes: number): string => {
     }
 
     return minutes % 60 === 0 ? `${String(minutes / 60)}h` : `${String(minutes)}m`;
+};
+
+/** How the last run ended. Nobody checks what an agent on the person's computer did. */
+const endOf = ({ by, how }: NonNullable<Task["lastEnd"]>): string => {
+    const word = how === "done" ? "finished" : how;
+
+    if (by !== "computer") {
+        return word;
+    }
+
+    return `${word} by an agent on your computer${how === "done" ? ", not checked" : ""}`;
 };
 
 /** A task's cron with the zone it is read in, or its wait after each run. */
@@ -851,6 +815,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
         return;
     }
 
+    const reasonWord = (task.status === "failed" ? "error" : "reason").padEnd(10);
     const lines = [
         `${task.title}  (${task.status})`,
         task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
@@ -859,7 +824,8 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
         task.precheckLookedAt ? `looked    ${formatDate(task.precheckLookedAt)}` : undefined,
         task.lastSkippedAt && task.lastSkipReason ? `skipped   ${formatDate(task.lastSkippedAt)}: ${task.lastSkipReason.replaceAll("_", " ")}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,
-        task.lastError ? `error     ${task.lastError}` : undefined,
+        task.lastEnd ? `last run  ${endOf(task.lastEnd)}` : undefined,
+        task.lastError ? `${reasonWord}${task.lastError}` : undefined,
         task.resultSummary ? `\n${task.resultSummary}` : undefined,
     ].filter(Boolean);
 
@@ -974,7 +940,6 @@ const workflowInputs = (words: ReadonlyArray<string>, json: string | undefined):
 };
 
 const WORKFLOW_ENDED: ReadonlySet<string> = new Set(["cancelled", "completed", "failed"]);
-const WORKFLOW_POLL_MS = 3000;
 const WORKFLOW_WAIT_MS = 10 * 60 * 1000;
 
 const printWorkflowRun = (context: Context, run: WorkflowRun): void => {
@@ -1014,14 +979,11 @@ export const workflowsRun = async (context: Context, { args, flags }: ParsedComm
     // At once and apart from the result, so an interrupted wait still leaves the id to follow.
     context.io.stderr.write(`run ${started.id}\n`);
 
-    const until = context.now() + WORKFLOW_WAIT_MS;
-    let run = await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(started.id)}`);
-
-    // A question can wait for days, so there is nothing to wait for here.
-    while (!WORKFLOW_ENDED.has(run.status) && !run.waitingForAnswer && context.now() < until) {
-        await context.sleep(WORKFLOW_POLL_MS);
-        run = await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(started.id)}`);
-    }
+    const run = await pollUntil(context, async () => await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(started.id)}`), {
+        // A question can wait for days, so there is nothing to wait for here.
+        isOver: ({ status, waitingForAnswer }) => WORKFLOW_ENDED.has(status) || Boolean(waitingForAnswer),
+        maxMs: WORKFLOW_WAIT_MS,
+    });
 
     if (flags.json) {
         printJson(context.io, run);

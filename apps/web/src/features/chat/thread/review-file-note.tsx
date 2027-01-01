@@ -11,7 +11,7 @@ const ReviewFileNote: FC<{ file: TurnSinceReview["files"][number]; inHeader?: bo
     // The counts keep their order in a right-to-left page.
     const counts = (
         <span className="font-mono" dir="ltr">
-            <span className="text-green-700 dark:text-green-400">+{file.added}</span> <span className="text-red-700 dark:text-red-400">−{file.removed}</span>
+            <span className="text-success-foreground">+{file.added}</span> <span className="text-destructive">−{file.removed}</span>
         </span>
     );
     const commented = file.commented && (

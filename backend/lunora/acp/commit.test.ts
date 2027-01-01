@@ -8,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -99,7 +100,10 @@ interface Device {
 }
 
 const pairedDevice = async (userId: string, protocol: number | null = MIN_COMMIT_PROTOCOL): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({
         acpOffers: [OFFER],
         deviceId,

@@ -19,7 +19,7 @@ const size = () => {
 const window = { focusAddress: vi.fn(), focusFind: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
 
 const createPage = (): FakePage => {
-    const shown: PageState = { access: { camera: false, microphone: false }, canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
+    const shown: PageState = { access: { camera: false, microphone: false }, canGoBack: true, canGoForward: false, loading: false, site: "", title: "Title", url: "" };
     const page = {
         answer: vi.fn(),
         close: () => {
@@ -36,6 +36,7 @@ const createPage = (): FakePage => {
         },
         load: async (url: URL) => {
             shown.url = url.href;
+            shown.site = url.origin;
             page.loads.push(url.href);
             await Promise.resolve();
         },
@@ -58,10 +59,15 @@ const createPage = (): FakePage => {
 
 const profiles: string[] = [];
 const revoked = vi.fn();
+const distrusted = vi.fn(async (_profile: string, _origin: string) => {
+    order.push("distrusted");
+    await Promise.resolve();
+});
 const closedTabs = vi.fn();
 const order: string[] = [];
 const createPanel = () =>
     new BrowserPanel({
+        distrust: distrusted,
         now: () => clock.now,
         onChange: () => {},
         onTabClosed: closedTabs,
@@ -182,6 +188,46 @@ describe("the browser panel", () => {
         expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0, 0]);
         // Tabs can share a process: none is ended before all are ready to come back.
         expect(order).toEqual(["ready", "ready", "ended", "ended"]);
+    });
+
+    it("ends every tab of an address whose certificate is no longer accepted, once its connections are closed, also when that failed", async () => {
+        const panel = createPanel();
+        const first = panel.newTab(new URL("https://localhost:8443/a")) ?? "";
+
+        panel.newTab(new URL("https://localhost:8443/b"));
+        panel.newTab(new URL("https://localhost:8444/"));
+        order.length = 0;
+        distrusted.mockImplementationOnce(async () => {
+            order.push("distrusted");
+            await Promise.reject(new Error("no"));
+        });
+
+        await expect(panel.distrust(first)).rejects.toThrow("no");
+        expect(distrusted.mock.calls).toEqual([["person", "https://localhost:8443"]]);
+        expect(order).toEqual(["distrusted", "ready", "ready", "ended", "ended"]);
+        expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0]);
+    });
+
+    it("ends a window without an address with the site that filled it", async () => {
+        const panel = createPanel();
+        const first = panel.newTab(new URL("https://localhost:8443/a")) ?? "";
+        const blank = createPage();
+
+        pages[0]?.events.onOpened(blank);
+        Object.assign(blank.state(), { site: "https://localhost:8443", url: "about:blank" });
+        await panel.distrust(first);
+        expect(blank.restart).toHaveBeenCalledOnce();
+    });
+
+    it("ends the other tabs of a site that lost its camera, and not the one that says so", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://localhost:8443/a"));
+        panel.newTab(new URL("https://localhost:8443/b"));
+        panel.newTab(new URL("https://localhost:8444/"));
+        panel.newTab(new URL("https://localhost:8443/agent"), "agent-a1");
+        pages[0]?.events.onAccessLost("https://localhost:8443");
+        expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([0, 1, 0, 0]);
     });
 
     it("gives an agent a tab beneath the person's, keeps it at work there, and opens its links in place", () => {

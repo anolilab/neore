@@ -18,7 +18,8 @@ describe("what the window and the docs say about saved sessions", () => {
 
         expect(days).toBeDefined();
 
-        const page = read("window/device.html");
+        // The page's lines break where they fit, not where a sentence does.
+        const page = read("window/device.html").replaceAll(/\s+/gu, " ");
         const documentation = read("../../../../docs/agents/device-core.md");
 
         for (const text of [page, documentation]) {

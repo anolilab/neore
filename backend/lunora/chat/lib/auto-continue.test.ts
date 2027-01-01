@@ -409,6 +409,16 @@ describe("buildRunStreamArgs", () => {
     });
 });
 
+describe("getModelContextWindow on models that took over a removed one", () => {
+    it("gives a chat of o3 no smaller window than it had, and Grok the one xAI states", () => {
+        expect(getModelContextWindow("openai/o3")).toBe(200_000);
+        expect(getModelContextWindow("openai/o4-mini")).toBe(200_000);
+        expect(getModelContextWindow("x-ai/grok-4-fast")).toBe(1_000_000);
+        expect(getModelContextWindow("x-ai/grok-4.7")).toBe(500_000);
+        expect(getModelContextWindow("minimax/minimax-m2")).toBe(65_536);
+    });
+});
+
 describe("getModelContextWindow on Workers AI models", () => {
     it("sizes the new models at their own windows, and a removed model's id as the model that now runs it", () => {
         expect(getModelContextWindow("cf-qwen3.8-27b")).toBe(262_144);

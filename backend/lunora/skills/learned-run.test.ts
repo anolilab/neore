@@ -128,6 +128,25 @@ describe("listRunProcedures", () => {
     });
 });
 
+describe("a procedure edited from a sign-in not the owner's own", () => {
+    it("is listed with its mark, and its read says so", async () => {
+        const id = await procedure("Pay", { editedByImpersonator: true, lastUsedAt: 2 });
+
+        await procedure("Release", { lastUsedAt: 1 });
+
+        const rows = (await list([USER_SCOPE])) as any[];
+
+        expect(rows.map((entry) => [entry.title, entry.editedByImpersonator])).toEqual([
+            ["Pay", true],
+            ["Release", undefined],
+        ]);
+        await expect(read({ procedureId: id, scopes: [USER_SCOPE], threadId: await thread(), userId: OWNER })).resolves.toMatchObject({
+            byOthers: true,
+            ok: true,
+        });
+    });
+});
+
 describe("readRunProcedure", () => {
     const readIn = async (id: unknown, threadId: unknown, scopes: unknown[] = [USER_SCOPE], userId = OWNER) =>
         await read({ procedureId: id, scopes, threadId, userId });
@@ -135,7 +154,7 @@ describe("readRunProcedure", () => {
     it("returns the steps in the owner's chat, locked or not, and writes nothing", async () => {
         const id = await procedure("Release", { lastUsedAt: 1, useCount: 2 });
 
-        await expect(readIn(id, await thread())).resolves.toEqual({ ok: true, steps: "1. Release step", title: "Release" });
+        await expect(readIn(id, await thread())).resolves.toEqual({ byOthers: false, ok: true, steps: "1. Release step", title: "Release" });
         await expect(readIn(id, await thread({ lockedAt: Date.now() }))).resolves.toMatchObject({ ok: true });
         const unchanged = await row(id);
 

@@ -4,6 +4,7 @@ import { v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import type { ThreadDoc, TypedPromptRow } from "../agent/validators";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSearchIndexBuilding } from "../lib/search-index";
@@ -100,6 +101,11 @@ export const searchPastChats = internalQuery
     .output(
         v.object({
             hits: v.array(vPastChatHit),
+            /**
+             * A listed title is of a chat that does not hold only the owner's words (`holdsOnlyOwnersWords`): a grantee may have renamed it, or
+             * a model titled it from another person's words. The tool marks the run's chat, which may repeat it.
+             */
+            othersTitles: v.optional(v.literal(true)),
             preparing: v.optional(v.literal(true)),
             truncated: v.optional(v.literal(true)),
             unavailable: v.optional(vPastChatUnavailable),
@@ -221,6 +227,14 @@ export const searchPastChats = internalQuery
             wanted,
         );
         const linkedIds = new Set<string>(linkedOrder.map((index) => linkedThreads[index]!.thread._id));
+        // The chats whose titles are handed back, judged at the end (`othersTitles`) on their stored rows: the copies read here are
+        // `publicThread`s, which carry no mark.
+        const titled = new Set<Id<"threads">>(linkedOrder.map((index) => linkedThreads[index]!.thread._id as Id<"threads">));
+        const othersTitled = async (): Promise<boolean> => {
+            const rows = await Promise.all([...titled].map(async (id) => await context.db.get("threads", id)));
+
+            return rows.some((row) => row === null || !holdsOnlyOwnersWords(row));
+        };
         const linkedPrompts = new Set<string>();
         const linkedHits = await Promise.all(
             linkedOrder.map(async (index) => {
@@ -299,6 +313,8 @@ export const searchPastChats = internalQuery
             const matches = chosen.map((index) => {
                 const { message, thread, words } = candidates[index]!;
 
+                titled.add(thread._id as Id<"threads">);
+
                 return { sentAt: sentAtOf(message), snippet: pastChatSnippet(words, terms), title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE) };
             });
 
@@ -318,14 +334,14 @@ export const searchPastChats = internalQuery
 
             context.log.event("chat.search_past_chats", { linked: linkedHits.length, listed: hits.length, truncated, widened });
 
-            return truncated ? { hits, truncated: true as const } : { hits };
+            return { hits, ...((await othersTitled()) && { othersTitles: true as const }), ...(truncated && { truncated: true as const }) };
         } catch (error) {
             // After a deploy that adds `typed_text_search`, Lunora refuses the index until its backfill covers the existing
             // messages: "not ready yet", not a failure and not "no match".
             if (isSearchIndexBuilding(error)) {
                 context.log.event("chat.search_past_chats", { linked: linkedHits.length, listed: linkedHits.length, preparing: true, widened: false });
 
-                return { hits: linkedHits, preparing: true as const };
+                return { hits: linkedHits, ...((await othersTitled()) && { othersTitles: true as const }), preparing: true as const };
             }
 
             throw error;

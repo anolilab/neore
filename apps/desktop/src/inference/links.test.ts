@@ -1,10 +1,11 @@
 /** Links between coding agents and registered servers, against real loopback servers. */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { goOnWithout } from "../state-file";
 import { InferenceHost } from "./host";
 import type { LinkableAgent, LinkedStart } from "./links";
 import { RequestLog } from "./log";
@@ -64,9 +65,9 @@ const post = async (url: string) => await fetch(`${url}/chat/completions`, { bod
 beforeEach(async () => {
     folder = mkdtempSync(path.join(tmpdir(), "neore-links-"));
     agents = [
-        { args: ["acp"], command: "/agents/opencode", envNames: [], key: "opencode", label: "OpenCode" },
-        { args: ["codex-acp"], command: "npx", envNames: [], key: "codex", label: "Codex" },
-        { args: [], command: "claude-agent-acp", envNames: [], key: "claude", label: "Claude" },
+        { envNames: [], key: "opencode", label: "OpenCode", program: "opencode" },
+        { envNames: [], key: "codex", label: "Codex", program: "codex" },
+        { envNames: [], key: "claude", label: "Claude", program: "claude" },
     ];
     box = await startServer(serve);
     open();
@@ -138,6 +139,72 @@ describe("linking", () => {
         await request({ action: "remove", id: serverId });
         expect(host.links.isLinked("opencode")).toBe(true);
         await expect(host.links.start("opencode")).rejects.toThrow("was removed on your computer");
+    });
+
+    it.each(["links.json", "servers.json"])(
+        "starts no agent that may be linked while %s is lost, over restarts too, until the person says otherwise",
+        async (name) => {
+            await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            writeFileSync(path.join(folder, name), "{ torn");
+
+            for (let start = 0; start < 2; start += 1) {
+                host.close();
+                open();
+
+                expect(host.links.isLinked("opencode")).toBe(true);
+                // eslint-disable-next-line no-await-in-loop -- one start of the app after the other
+                await expect(host.links.start("opencode")).rejects.toThrow("could not read which server");
+                // One that cannot be linked never had a link.
+                expect(host.links.isLinked("claude")).toBe(false);
+            }
+
+            goOnWithout();
+
+            expect(host.links.isLinked("opencode")).toBe(false);
+            await expect(host.links.start("opencode")).resolves.toBeUndefined();
+        },
+    );
+
+    it("starts only the agent that is linked again after its links were lost, and no other, over restarts too", async () => {
+        await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        writeFileSync(path.join(folder, "links.json"), "{ torn");
+        host.close();
+        open();
+
+        await request({ action: "agents", enabled: true });
+        await expect(host.links.start("opencode")).rejects.toThrow("could not read which server");
+
+        await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
+
+        for (let start = 0; start < 2; start += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one start of the app after the other
+            expect(urlOf(await host.links.start("opencode"))).toMatch(SESSION_URL);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(host.links.start("codex")).rejects.toThrow("could not read which server");
+            host.close();
+            open();
+        }
+
+        goOnWithout();
+
+        expect(host.links.isLinked("opencode")).toBe(true);
+        await expect(host.links.start("codex")).resolves.toBeUndefined();
+    });
+
+    it("leaves the link as it was when the change could not be saved", async () => {
+        await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
+
+        const file = path.join(folder, "links.json");
+
+        rmSync(file);
+        mkdirSync(path.join(file, "x"), { recursive: true });
+
+        expect(() => {
+            host.links.unlink("opencode");
+        }).toThrow();
+        expect(host.links.isLinked("opencode")).toBe(true);
     });
 
     it("stops a start that a variable set since would send to the cloud", async () => {

@@ -284,6 +284,9 @@ export const RATE_LIMIT_CONFIGS = {
     "devices/register:premium": Ratelimit.fixedWindow(5, HOUR),
     "devices/relay:free": Ratelimit.fixedWindow(120, MINUTE),
     "devices/relay:premium": Ratelimit.fixedWindow(120, MINUTE),
+    // A Diagnostics page open on another device: it asks every five seconds and gives each answer back (`devices/usage.ts`), and two may be open.
+    "devices/usage:free": Ratelimit.fixedWindow(90, MINUTE),
+    "devices/usage:premium": Ratelimit.fixedWindow(90, MINUTE),
     "documents/update:free": Ratelimit.fixedWindow(60, MINUTE),
     "documents/update:premium": Ratelimit.fixedWindow(180, MINUTE),
     // Evals (`evals/functions.ts`). `run` starts a whole dataset of headless agent
@@ -323,6 +326,10 @@ export const RATE_LIMIT_CONFIGS = {
     // An owner working through a full queue of guest notes: each takes a send and a confirm, and a dismiss for the rest.
     "guest/review:free": Ratelimit.fixedWindow(40, MINUTE),
     "guest/review:premium": Ratelimit.fixedWindow(80, MINUTE),
+    // What the coding agents on a paired computer used (`agent-usage/ingest.ts`), per verified device: a report every quarter of an hour, and 13 posts
+    // for a first one of 400 days. A switch-off has a limit of its own, so spent reports never keep a person from taking them back.
+    "hosts/agent-usage": Ratelimit.fixedWindow(60, HOUR),
+    "hosts/agent-usage-clear": Ratelimit.fixedWindow(60, HOUR),
     // Remote control of a coding agent (`acp/remote.ts`, `acp/send.ts`): each one queues a signed command for a
     // computer that holds three open ones, so a person gets a burst, not a stream.
     "hosts/answer:free": Ratelimit.fixedWindow(60, MINUTE),

@@ -10,6 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_COMMIT_PROTOCOL, MIN_WORKTREE_COMMIT_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -46,6 +47,7 @@ const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
+const { recordWorktreesGone, worktreeGoneAt } = await import("./lib/worktree-gone");
 const { START_GRACE_MS, WORKTREE_SETUP_MS } = await import("./lib/constants");
 const commit = await import("./commit");
 const remote = await import("./remote");
@@ -93,7 +95,10 @@ interface Device {
 
 /** A paired computer that offers two folders and reports `protocol` (none when null); `extra` patches the device row afterwards. */
 const pairedDevice = async (protocol: number | null = MIN_WORKTREE_PROTOCOL, extra: Row = {}): Promise<Device> => {
-    const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({
         acpOffers: [OFFER, OTHER_OFFER],
         deviceId,
@@ -125,6 +130,7 @@ const startFor = async (device: Device, options: { clientId?: string; folderId?:
                 clientId: options.clientId ?? "tap-1",
                 deviceId: device.deviceId as never,
                 folderId: options.folderId ?? "f1",
+                origin: undefined,
                 ...(options.worktree !== false && { worktree: true }),
             }),
     );
@@ -509,6 +515,37 @@ describe("how long a start has to open", () => {
         expect(WORKTREE_SETUP_MS).toBe(minutes(source("run.ts"), "SETUP_TIMEOUT_MS"));
         // A message sent meanwhile waits on the computer no longer than the backend waits for the session.
         expect(minutes(source("worktree-setup.ts"), "SETUP_OPEN_WAIT_MS")).toBeLessThanOrEqual(START_GRACE_MS + WORKTREE_SETUP_MS);
+    });
+});
+
+describe("a start the computer called off before its agent", () => {
+    it("ends as a start that never opened, and the worktree it made can still be cleaned up", async () => {
+        const device = await pairedDevice();
+        const started = (await startFor(device)) as { threadId: string };
+        const [session] = await sessionsOf(started.threadId);
+
+        // The close the computer posts when a Stop came while the repository's setup script ran: no thread, no events.
+        const answer = await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    close: true,
+                    deviceId: device.deviceId,
+                    events: [],
+                    reason: "app_stopped",
+                    sessionId: session?.hostSessionId,
+                }),
+        );
+        const [after] = await sessionsOf(started.threadId);
+
+        expect(answer).toMatchObject({ ended: true, outcome: "applied" });
+        expect(after).toMatchObject({ openFailed: true, status: "ended" });
+        // A start that never opened is nothing the app's stop ended: the next send opens it afresh, not as one that goes on.
+        expect(after?.stoppedBy).toBeUndefined();
+        expect(after?.worktreeState).toBeUndefined();
+
+        await run(async (ctx) => await recordWorktreesGone(ctx, { _id: started.threadId, runner: "host", userId: ownerId } as never));
+
+        expect(await run(async (ctx) => await worktreeGoneAt(ctx, device.deviceId, after?.worktreeId, ownerId))).not.toBeNull();
     });
 });
 

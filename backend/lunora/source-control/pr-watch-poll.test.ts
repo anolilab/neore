@@ -140,7 +140,7 @@ describe("checksOf", () => {
         };
 
         // The one nobody waits for may still run: a pipeline has passed before one it started and does not wait for.
-        expect(checksOf(summary)).toEqual({ failing: [], settled: true, status: "passing" });
+        expect(checksOf(summary)).toEqual({ failing: [], none: false, settled: true, status: "passing" });
     });
 
     it("waits for every check to finish where none is required", () => {
@@ -148,6 +148,14 @@ describe("checksOf", () => {
 
         expect(checksOf(running)).toMatchObject({ settled: false });
         expect(checksOf({ ...running, checks: [check("build", "success", false)] })).toMatchObject({ settled: true, status: "passing" });
+    });
+
+    it("tells a head without any check from one that waits for a required check or that was not listed whole", () => {
+        const bare = { checks: [], required: { complete: false, patterns: [] }, total: 0 };
+
+        expect(checksOf(bare)).toMatchObject({ none: true, settled: false });
+        expect(checksOf({ ...bare, required: { complete: true, patterns: ["build"] } })).toMatchObject({ none: false });
+        expect(checksOf({ ...bare, total: 3 })).toMatchObject({ none: false });
     });
 
     it("is not settled while a required check has not reported", () => {

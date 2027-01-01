@@ -8,6 +8,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 import { beginAccountMove } from "../lib/account-moves";
 import schema from "../schema";
 import { importMcpServers, MAX_IMPORT_SERVERS, MAX_SAVED_SERVERS } from "./mcp-import";
@@ -54,7 +55,8 @@ type Server = { enabled: boolean; headers?: { key: string; value: string }[]; ic
 
 let harness: Harness;
 
-const as = () => harness.withIdentity({ userId: USER } as never);
+/** The person on a live web sign-in of their own: an import from any other is refused. */
+const as = () => signedIn(harness, USER);
 const send = async (servers: { name: string; protocol: "http" | "sse"; url: string }[]) =>
     (await as().mutation(importMcpServers as never, { servers } as never)) as {
         results: { code?: string; status: string }[];
@@ -240,6 +242,16 @@ describe("importing MCP servers as drafts", () => {
         expect(await row()).toBeNull();
     });
 
+    it.each(["extension", "impersonating"] as const)("refuses an import from a sign-in not the owner's own (%s), writing nothing", async (kind) => {
+        const caller = await signedInNotOwn(harness, USER, kind);
+
+        await expect(caller.mutation(importMcpServers as never, { servers: [entry("A", "https://a.example.com/mcp")] } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "MCP servers cannot be imported while impersonating or from a browser extension",
+        });
+        expect(await row()).toBeNull();
+    });
+
     it("never answers or logs a name or an address, and the stored row holds no canary", async () => {
         const key = canary("k");
         const name = `Name${canary("n")}`;
@@ -248,7 +260,7 @@ describe("importing MCP servers as drafts", () => {
             event: vi.fn(),
         };
 
-        const { results } = await harness.run(async (ctx: any) => {
+        const { results } = await as().run(async (ctx: any) => {
             ctx.log.event = calls.event;
 
             return await ctx.runMutation(importMcpServers, {

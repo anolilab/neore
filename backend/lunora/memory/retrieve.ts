@@ -165,6 +165,8 @@ export const retrieveRelevantMemories = internalAction
                 lastConfirmedAt: v.number(),
                 memory: v.string(),
                 memoryId: v.string(),
+                // A sign-in not the owner's own wrote it (`memories.othersWroteAt`): a caller that hands it to a chat's model marks the chat.
+                othersWrote: v.optional(v.literal(true)),
                 relevance: v.number(),
                 score: v.number(),
                 validUntil: v.optional(v.string()),
@@ -202,6 +204,7 @@ export const retrieveRelevantMemories = internalAction
             lastConfirmedAt: number;
             memory: string;
             organizationId?: string | null;
+            othersWroteAt?: number;
             pinned?: boolean;
             type: string;
             validUntil?: string | null;

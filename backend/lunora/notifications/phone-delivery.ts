@@ -2,7 +2,8 @@
  * Phone push delivery: one notification to every registered phone of its user, through Expo's push service.
  *
  * What leaves our infrastructure is a generic alert and opaque ids, never a thread or run title: every phone shows
- * the localised placeholder (`push-text.ts`), with only `notificationId`/`threadId` as data. A phone is sent to only
+ * the localised placeholder (`push-text.ts`), with only `notificationId`/`threadId` as data, and `shownInChat` when the
+ * chat's own screen shows what it is about. A phone is sent to only
  * while the sign-in that registered it lives (`native-push.ts`). `notify()` schedules {@link sendPhonePush}, which
  * sends through {@link deliverToPhones}; receipts are read {@link RECEIPT_DELAY_MS} later ({@link checkPushReceipts}).
  */
@@ -21,6 +22,7 @@ import { expoAccessToken, isAndroidDataOnlyPushOn } from "./native-push-config";
 import { MAX_PUSH_DEVICES_PER_USER } from "./push-device-writes";
 import { threadIdOfLink } from "./locked-link";
 import { approvalToolFallback, PHONE_PLACEHOLDER_TITLE, phonePlaceholderBody, pushUrgency } from "./push-text";
+import type { NotificationOutcome } from "./validators";
 import { cutText } from "../lib/cut-text";
 
 const vPlatform = v.union(v.literal("android"), v.literal("ios"));
@@ -83,9 +85,19 @@ export const listPushDevicesForUser = internalQuery
             sessionId: string;
             token: string;
         }[] = [];
+        const uniqueSessionIds = [...new Set(page.map((row) => row.sessionId))];
+        const { page: sessions } =
+            uniqueSessionIds.length === 0
+                ? { page: [] }
+                : await ctx.db.session.findMany({
+                      consistency: "primary",
+                      limit: uniqueSessionIds.length,
+                      where: { _id: { in: uniqueSessionIds as Id<"session">[] } },
+                  });
+        const sessionOf = new Map(sessions.map((session) => [session._id as string, session]));
 
         for (const row of page) {
-            const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: row.sessionId as Id<"session"> } });
+            const session = sessionOf.get(row.sessionId);
 
             if (session?.userId === args.userId && session.expiresAt > now) {
                 live.push({
@@ -114,11 +126,28 @@ export const recordPushDeliveries = internalMutation
     .input({ gone: v.array(v.object({ id: v.id("pushDevices"), sentAt: v.number(), sessionId: v.string(), userId: v.string() })) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        const uniqueIds = [...new Set(args.gone.map(({ id }) => id))];
+        const { page: rows } =
+            uniqueIds.length === 0
+                ? { page: [] }
+                : await ctx.db.pushDevices.findMany({
+                      consistency: "primary",
+                      limit: uniqueIds.length,
+                      where: { _id: { in: uniqueIds } },
+                  });
+        const rowOf = new Map(rows.map((row) => [row._id, row]));
+        const deleted = new Set<Id<"pushDevices">>();
+
         for (const { id, sentAt, sessionId, userId } of args.gone) {
-            const row = await ctx.db.pushDevices.findFirst({ consistency: "primary", where: { _id: id } });
+            if (deleted.has(id)) {
+                continue;
+            }
+
+            const row = rowOf.get(id);
 
             // The same sign-in too: a registration in the same millisecond as the send carries a new session.
             if (row?.userId === userId && row.sessionId === sessionId && row.lastSeenAt <= sentAt) {
+                deleted.add(id);
                 await ctx.db.delete("pushDevices", id);
             }
         }
@@ -154,6 +183,8 @@ export type PhoneActionable =
     | {
           /** A tool approval still pending on its chat. The lock screen shows the tool's name and the teammate's name, and nothing else of the request: never its arguments. */
           approvalId: string;
+          /** The call's arguments hide text: the server refuses an Approve from the alert (`respondToToolApproval`), so it offers Deny alone. */
+          hidesText?: boolean;
           kind: "approval";
           teammate: string;
           tool: string | null;
@@ -173,6 +204,8 @@ export interface PhonePushMessage {
     /** The alert's action buttons; without it the alert is the generic one. */
     actionable?: PhoneActionable;
     notificationId: string;
+    /** The phone's own chat screen shows what this is about ({@link isShownInChat}): with that chat on screen, the app leaves the alert out. */
+    shownInChat?: boolean;
     /** The chat a tap opens, when the notification is about one. */
     threadId?: string;
     urgency: "high" | "normal";
@@ -191,6 +224,7 @@ export const phoneMessage = (
     const data = {
         notificationId: message.notificationId,
         ...(message.threadId !== undefined && { threadId: message.threadId }),
+        ...(message.threadId !== undefined && message.shownInChat === true && { shownInChat: "true" }),
     };
     const { actionable } = message;
 
@@ -211,7 +245,10 @@ export const phoneMessage = (
     if (actionable?.kind === "approval") {
         return {
             body: actionable.teammate,
-            categoryId: actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool) ? TOOL_DENY_ONLY_CATEGORY : TOOL_APPROVAL_CATEGORY,
+            categoryId:
+                actionable.hidesText === true || (actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool))
+                    ? TOOL_DENY_ONLY_CATEGORY
+                    : TOOL_APPROVAL_CATEGORY,
             data: { ...data, approvalId: actionable.approvalId },
             priority: message.urgency,
             sound: "default",
@@ -369,6 +406,19 @@ const hostRequestForPush = async (
     return "locked" in found || "generic" in found ? undefined : found;
 };
 
+/** The runs whose finished reply is a message of the chat they link to. */
+const REPLY_IN_CHAT: ReadonlySet<string> = new Set(["sub_agent", "task", "trigger"]);
+
+/**
+ * Whether the phone app's open chat shows what a notification about it says: a finished run's reply, and a coding agent's request or
+ * question, which has its card there. Everything else keeps its alert even over that chat, because the phone's screen says nothing of it:
+ * a cloud run's approval, question or secret request, a waiting command, a teammate's held message, a pull request's news, a failed run.
+ */
+const isShownInChat = ({ dedupeKey, outcome, type }: { dedupeKey?: string; outcome?: NotificationOutcome; type: string }, hasHostRequest: boolean): boolean =>
+    hasHostRequest ||
+    (type === "ask_user" && dedupeKey !== undefined && parseHostPermissionKey(dedupeKey) !== undefined) ||
+    (outcome === "success" && REPLY_IN_CHAT.has(type));
+
 /**
  * The phone half of a notification's push, its own job beside the browsers' (`push.ts`), so each is retried on its
  * own. Only the ids and the urgency are read from the notification; its title and text never leave here.
@@ -448,12 +498,13 @@ export const sendPhonePush = internalAction
             // A locked chat still tells the owner a run waits for them, with the generic alert that names nothing.
             if (!("locked" in found)) {
                 // The approval the names belong to: the one asked, or a sibling still pending once that one is answered.
-                actionable = { approvalId: found.approvalId, kind: "approval", teammate: found.teammate, tool: found.tool };
+                actionable = { approvalId: found.approvalId, hidesText: found.hidesText, kind: "approval", teammate: found.teammate, tool: found.tool };
             }
         }
 
         await deliverToPhones(ctx, args.userId, {
             notificationId: args.notificationId,
+            shownInChat: isShownInChat(notification, host !== undefined),
             urgency: pushUrgency(notification.type),
             ...(actionable && { actionable }),
             ...(threadId !== undefined && { threadId }),

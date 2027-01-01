@@ -140,7 +140,7 @@ const DataGridSortMenu = <TData extends RowData>({ disabled, table, ...props }: 
                     <ArrowsDownUpIcon aria-hidden="true" className="text-muted-foreground" />
                     {t`Sort`}
                     {sorting.length > 0 && (
-                        <Badge className="h-[18.24px] rounded-[3.2px] px-[5.12px] font-mono text-[10.4px] font-normal" variant="secondary">
+                        <Badge className="h-[18.24px] rounded-[3.2px] px-[5.12px] font-mono font-normal" variant="secondary">
                             {sorting.length}
                         </Badge>
                     )}

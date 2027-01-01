@@ -4,6 +4,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -85,7 +86,10 @@ const report = async (deviceId: string, secret: string, extra: Record<string, un
 };
 
 const pair = async (extra: Record<string, unknown> = {}) => {
-    const { deviceId, secret } = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+        functions.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };
@@ -477,6 +481,7 @@ describe("a sign-in call", () => {
                         deviceId: deviceId as never,
                         input: { sessionId: "s1", text: "hi", turnId: "t1" },
                         kind: "acp_send",
+                        origin: undefined,
                         threadId: thread as never,
                         userId: ownerId,
                     },
@@ -493,7 +498,7 @@ describe("a sign-in call", () => {
             async (ctx: any) =>
                 await createAcpCall(
                     ctx,
-                    { deviceId: deviceId as never, input: { sessionId: "s1", text: "hi", turnId: "t1" }, kind: "acp_send", userId: ownerId },
+                    { deviceId: deviceId as never, input: { sessionId: "s1", text: "hi", turnId: "t1" }, kind: "acp_send", origin: undefined, userId: ownerId },
                     Date.now(),
                 ),
         );

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Component } from "react";
 
+import { holdPlace, isInView, scrollerOf } from "../lib/hold-place";
+
 interface KeepInPlaceProps {
     children: ReactNode;
     className?: string;
@@ -10,65 +12,31 @@ interface KeepInPlaceProps {
     rowInUse: (list: HTMLElement) => Element | null | undefined;
 }
 
-interface Place {
-    row: Element;
-    top: number;
-}
-
-const scrollerOf = (element: Element): Element => {
-    for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
-        if (parent.scrollHeight > parent.clientHeight && ["auto", "scroll"].includes(getComputedStyle(parent).overflowY)) {
-            return parent;
-        }
-    }
-
-    return document.documentElement;
-};
-
 /**
- * A list whose rows can come in above others, as pages arrive: the row the person is in keeps its place on the screen. Browsers do this
- * themselves only for some insertions, and Safari for none. A class, since only `getSnapshotBeforeUpdate` can measure before the rows move.
+ * A list whose rows can come in above others, as pages arrive: the row the person is in keeps its place on the screen
+ * (`holdPlace`). A class, since only `getSnapshotBeforeUpdate` can measure before the rows move.
  */
 class KeepInPlace extends Component<KeepInPlaceProps> {
     private list: HTMLUListElement | null = null;
 
-    public override getSnapshotBeforeUpdate(previous: KeepInPlaceProps): Place | null {
+    public override getSnapshotBeforeUpdate(previous: KeepInPlaceProps): (() => void) | null {
         const { order, rowInUse } = this.props;
 
         if (this.list === null || previous.order === order) {
             return null;
         }
 
-        const view = scrollerOf(this.list).getBoundingClientRect();
-        const isInView = (row: Element): boolean => {
-            const { bottom, top } = row.getBoundingClientRect();
-
-            return bottom > Math.max(view.top, 0) && top < Math.min(view.bottom, document.documentElement.clientHeight);
-        };
+        const scroller = scrollerOf(this.list);
         const inUse = rowInUse(this.list);
-        const isListStartInView = this.list.getBoundingClientRect().top >= Math.max(view.top, 0);
-        const firstInView = isListStartInView ? undefined : [...this.list.children].find((row) => isInView(row));
-        const row = inUse && isInView(inUse) ? inUse : firstInView;
+        const isListStartInView = this.list.getBoundingClientRect().top >= Math.max(scroller.getBoundingClientRect().top, 0);
+        const firstInView = isListStartInView ? undefined : [...this.list.children].find((row) => isInView(row, scroller));
+        const row = inUse && isInView(inUse, scroller) ? inUse : firstInView;
 
-        return row ? { row, top: row.getBoundingClientRect().top } : null;
+        return row ? holdPlace(row) : null;
     }
 
-    public override componentDidUpdate(_previous: KeepInPlaceProps, _state: unknown, place: Place | null): void {
-        if (place === null || !place.row.isConnected) {
-            return;
-        }
-
-        const restore = (): void => {
-            const moved = place.row.getBoundingClientRect().top - place.top;
-
-            if (Math.abs(moved) >= 1) {
-                scrollerOf(place.row).scrollTop += moved;
-            }
-        };
-
-        restore();
-        // The browser's own correction, where it makes one, comes with the next frame.
-        requestAnimationFrame(restore);
+    public override componentDidUpdate(_previous: KeepInPlaceProps, _state: unknown, restore: (() => void) | null): void {
+        restore?.();
     }
 
     public override render(): ReactNode {

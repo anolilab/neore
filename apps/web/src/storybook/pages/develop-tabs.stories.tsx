@@ -1,4 +1,3 @@
-import { i18n } from "@lingui/core";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
@@ -50,15 +49,6 @@ const handlers = (options: DevelopReviewOptions = {}, ...overrides: LunoraFixtur
  */
 const meta = {
     args: { levels: [], url: "/develop" },
-    // The checks and the file notes word their counts with the core `plural` macro, which reads the GLOBAL Lingui instance;
-    // the story providers activate their own. Until they also activate this one, the page activates it here.
-    beforeEach: async () => {
-        // The same per-locale catalog import as `loadStoryLocale` (`storybook/providers.tsx`).
-        const locale = "en";
-        const { messages } = (await import(`../../locales/${locale}/messages.po`)) as { messages: Record<string, string> };
-
-        i18n.loadAndActivate({ locale, messages });
-    },
     component: StoryPage,
     parameters: { layout: "fullscreen", msw: { handlers: handlers() } },
     title: "Pages/Develop tabs",
@@ -377,6 +367,37 @@ export const FilesRangeComment: Story = {
         await expect(await canvas.findByRole("textbox", { name: /^Comment on lines 17 to/ })).toHaveFocus();
         await userEvent.click(canvas.getByRole("button", { name: "Change the lines" }));
         await expect(await canvas.findByText("Now press the comment button of the line at the other end.")).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** Lines of the file around its changes: twenty of a long gap at a time, a short one whole, with their numbers and without comment buttons. */
+export const FilesMoreContext: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText("9 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.queryByRole("button", { name: "Show 9 more lines" })).toBeNull();
+
+        const below = within(await canvas.findByRole("group", { name: /^Lines from \d+ on are not shown$/ }));
+
+        await userEvent.click(below.getByRole("button", { name: "20 lines down" }));
+        await expect(await canvas.findByText("20 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(below.getByRole("button", { name: /^All \d+ lines$/ })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The pull request was pushed to while it was open: why no more can be shown, and the way to its new version. */
+export const FilesMoreContextMoved: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({ fileText: "moved" }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText(/has been updated since/, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(within(canvas.getByRole("group", { name: /^Some lines between 1 and 9/ })).getByRole("button", { name: "Refresh" })).toBeVisible();
         await showTabs(canvas);
     },
 };

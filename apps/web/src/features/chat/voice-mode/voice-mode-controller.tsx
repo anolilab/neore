@@ -171,7 +171,7 @@ const VoiceModeController: FC = () => {
                     quietRestartsRef.current = 0;
                 }
 
-                useChatUIStore.getState().setComposerText(joinTranscript(base, text));
+                useChatUIStore.getState().editComposerText(joinTranscript(base, text));
             },
             onUtterance: (text) => {
                 void session?.stop();

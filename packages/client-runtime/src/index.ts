@@ -6,6 +6,7 @@
  * the browser pieces (the shared session read, the auth client) stay in the app.
  */
 export * from "./access-refusal";
+export * from "./agent-run";
 export * from "./agent-sign-in";
 export * from "./attachment-type";
 export * from "./auth-errors";
@@ -15,6 +16,7 @@ export * from "./context-reset";
 export * from "./device-relay";
 export * from "./device-start";
 export * from "./diff-comments";
+export * from "./diff-gaps";
 export * from "./diff-rows";
 export * from "./host-commit";
 export * from "./host-send";
@@ -33,6 +35,7 @@ export * from "./pull-request-writes";
 export * from "./query-client";
 export * from "./recent-searches";
 export * from "./restore-own-text";
+export * from "./retire-reason";
 export * from "./session-read";
 export * from "./shard-routing";
 export * from "./sign-in-lock";
@@ -40,6 +43,7 @@ export * from "./snooze";
 export * from "./steer-words";
 export * from "./thread-collection-status";
 export * from "./thread-settle";
+export * from "./token-claims";
 export * from "./token-refresh";
 export * from "./travel-zone";
 export * from "./unlock-proofs";

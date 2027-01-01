@@ -135,7 +135,7 @@ const PageCommentsPanel: FC<PageCommentsPanelProps> = ({ canComment, canModerate
     return (
         <section aria-label={t`Comments`} className="flex h-full flex-col">
             <div className="border-border/50 flex min-h-[49px] items-center justify-between border-b px-3 py-2">
-                <h2 className="text-[15px] font-semibold">{t`Comments`}</h2>
+                <h2 className="text-sm font-semibold">{t`Comments`}</h2>
                 <Button aria-pressed={showResolved} onClick={() => setShowResolved((value) => !value)} size="sm" variant="ghost">
                     {showResolved ? t`Show open` : t`Show resolved`}
                 </Button>

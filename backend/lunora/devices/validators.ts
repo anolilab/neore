@@ -1,3 +1,4 @@
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 /**
@@ -60,6 +61,23 @@ export const vAcpOffer = v.object({
     folderLabel: v.string().max(200),
 });
 
+/** An agent that may be started in a folder while nobody is there, and the id of that switch-on. */
+export const vUnattendedSwitch = v.object({ agentKey: v.string().max(128), folderId: v.string().max(128), switchId: v.string().max(64) });
+
+export type UnattendedSwitch = Infer<typeof vUnattendedSwitch>;
+
+/** Why an agent cannot be started in a folder while nobody is there, whatever the time (`acp/lib/run-place.ts#placeRefusal`): what the person has to change first. */
+export const vPlaceRefusal = v.union(
+    v.literal("limited"),
+    v.literal("not_approved"),
+    v.literal("outdated"),
+    v.literal("removed"),
+    v.literal("switch_off"),
+    v.literal("worktrees_off"),
+);
+
+export type PlaceRefusal = Infer<typeof vPlaceRefusal>;
+
 /** An offer as the owner's clients see it, with what the computer reported about its folder. */
 const vAcpOfferView = v.object({
     agentKey: v.string(),
@@ -68,6 +86,14 @@ const vAcpOfferView = v.object({
     folderLabel: v.string(),
     /** Two folders with the same value are the same repository; it says nothing else (`devices.folderRepoKeys`). */
     repoKey: v.optional(v.string()),
+    /** Whether the agent may be started there while nobody is at the computer. Unset where the app is too old, or is not the desktop app. */
+    unattended: v.optional(v.boolean()),
+    /** Why nothing can start it there while nobody is, as a start would be judged. Unset: it can. */
+    unattendedRefusal: v.optional(vPlaceRefusal),
+    /** Why several agents with one task cannot be started in this folder, each in a worktree of its own (`lib/state.ts#worktreeRefusalOf`). Unset: they can. */
+    worktreeRefusal: v.optional(v.union(v.literal("outdated"), v.literal("unsupported"), v.literal("worktrees_off"))),
+    /** How many more worktrees the folder takes, as the computer last reported it. Unset when it has not. */
+    worktreesLeft: v.optional(v.number()),
 });
 
 /**
@@ -76,11 +102,15 @@ const vAcpOfferView = v.object({
  */
 export const vLoadAgent = v.object({ agentName: v.string(), amount: v.number(), threadId: v.id("threads") });
 
-/** The same as `listDevices` returns it, with the chat's title; unset for a chat that has none yet, and for a locked one. */
+/**
+ * The same as `listDevices` returns it, with the chat's title (unset for a chat that has none yet, and for a locked one)
+ * and the reply that ran when the computer reported, while it still runs: the one a Stop may end.
+ */
 const vLoadAgentView = v.object({
     agentName: v.string(),
     amount: v.number(),
     isLocked: v.optional(v.literal(true)),
+    streamId: v.optional(v.id("persistentStreams")),
     threadId: v.id("threads"),
     title: v.optional(v.string()),
 });
@@ -94,6 +124,8 @@ export const vDeviceView = v.object({
     /** The computer's own switch for sharing account guidance with its agents, as its signed manifest reported it; unset when never reported. */
     contextPush: v.optional(v.boolean()),
     createdAt: v.number(),
+    /** Whether the person's API keys may start agents on this computer and write to its chats; unset where the app is too old, or is not the desktop app. */
+    keyStarts: v.optional(v.boolean()),
     lastSeenAt: v.optional(v.number()),
     /** The warnings of the computer's latest beat; unset when it raised none. Show only while the device is online and `reportedAt` is as recent. */
     load: v.optional(
@@ -174,6 +206,9 @@ export const vAgentAuth = v.object({
     problem: v.optional(v.string().max(40)),
     state: vAccountState,
 });
+
+/** Why a computer said nothing to a Diagnostics page (`deviceUsageAnswers`): it was not reached in time, or would not or could not answer. */
+export const vUsageProblem = v.union(v.literal("refused"), v.literal("unreachable"));
 
 /** Where one sign-in attempt is (`agentSignIns`). */
 export const vAttemptState = v.union(v.literal("starting"), v.literal("waiting"), v.literal("signed_in"), v.literal("failed"), v.literal("cancelled"));

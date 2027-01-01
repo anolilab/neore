@@ -35,6 +35,10 @@ export const DEVICE_CHANNEL = {
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",
+    /** The Diagnostics page's own question to this computer, never a signed call: what the coding agents use, now or in the past. */
+    usage: "neore:device:usage",
+    /** A Stop on that page: ends the agent of a session, or what an ended one left running. It names a session, never a process. */
+    usageStop: "neore:device:usage-stop",
 } as const;
 
 export const LOCAL_CHANNEL = {
@@ -69,6 +73,7 @@ export const LOCAL_CHANNEL = {
     acpReports: "neore:device-local:acp-reports",
     acpSend: "neore:device-local:acp-send",
     acpSession: "neore:device-local:acp-session",
+    acpSessionMode: "neore:device-local:acp-session-mode",
     acpSessions: "neore:device-local:acp-sessions",
     acpSetup: "neore:device-local:acp-setup",
     acpSetupApprove: "neore:device-local:acp-setup-approve",
@@ -91,6 +96,8 @@ export const LOCAL_CHANNEL = {
     acpWorktreeOpen: "neore:device-local:acp-worktree-open",
     acpWorktreeRemove: "neore:device-local:acp-worktree-remove",
     acpWorktreeRunCleanup: "neore:device-local:acp-worktree-run-cleanup",
+    agentUsageGet: "neore:device-local:agent-usage-get",
+    agentUsageSend: "neore:device-local:agent-usage-send",
     auditTail: "neore:device-local:audit-tail",
     browserClearProfile: "neore:device-local:browser-clear-profile",
     browserGet: "neore:device-local:browser-get",
@@ -108,6 +115,7 @@ export const LOCAL_CHANNEL = {
     checkpointsTooLarge: "neore:device-local:checkpoints-too-large",
     confirm: "neore:device-local:confirm",
     copyDiagnostics: "neore:device-local:copy-diagnostics",
+    filesGoOnWithout: "neore:device-local:files-go-on-without",
     hostAcpUpdate: "neore:device-local:host-acp-update",
     hostConnect: "neore:device-local:host-connect",
     hostDisconnect: "neore:device-local:host-disconnect",
@@ -142,14 +150,22 @@ export const LOCAL_CHANNEL = {
     settingsGet: "neore:device-local:settings-get",
     settingsUpdate: "neore:device-local:settings-update",
     simulatorsOpen: "neore:device-local:simulators-open",
+    stopKeyTurns: "neore:device-local:stop-key-turns",
+    stopUnattendedWork: "neore:device-local:stop-unattended-work",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
+    unattendedRules: "neore:device-local:unattended-rules",
+    unattendedWork: "neore:device-local:unattended-work",
+    usageMeasuringGet: "neore:device-local:usage-measuring-get",
+    usageMeasuringSet: "neore:device-local:usage-measuring-set",
 } as const;
 
 /** Main → device window: a prompt was queued, read `promptCurrent` again; the engine's state changed, read `settingsGet`. */
 export const LOCAL_EVENT = {
     /** A coding-agent session changed: read the sessions again. */
     acp: "neore:device-local:acp",
+    /** What this computer told of the coding agents' use changed: read `agentUsageGet`. */
+    agentUsage: "neore:device-local:agent-usage-changed",
     /** A recording of the browser panel was kept or deleted: read `browserRecordings`. */
     browserRecordings: "neore:device-local:browser-recordings-changed",
     changed: "neore:device-local:changed",

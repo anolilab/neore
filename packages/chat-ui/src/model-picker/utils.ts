@@ -2,6 +2,8 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type { GatewayModel } from "@neore/ai/models";
 
+export { default as findModelById } from "./find-model-by-id";
+
 /**
  * Known creator slug → display name mapping.
  * Falls back to title-casing the slug for unknown creators.
@@ -182,14 +184,6 @@ export const getModelCapabilities = (model: GatewayModel): { id: string; label: 
     }
 
     return capabilities;
-};
-
-export const findModelById = (models: GatewayModel[], modelId: string | undefined): GatewayModel | undefined => {
-    if (!modelId) {
-        return undefined;
-    }
-
-    return models.find((m) => m.id === modelId);
 };
 
 export const formatTokenCount = (value: number | undefined): string => {

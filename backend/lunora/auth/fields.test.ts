@@ -23,6 +23,11 @@ describe("userSettings.threadTitleInstructions", () => {
     it("rejects text over the cap", () => {
         expect(validate(settings, { threadTitleInstructions: "x".repeat(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH + 1) })).toBe(false);
     });
+
+    it("carries no mark of who wrote them: the server alone writes `titleInstructionsByOthersAt`", () => {
+        expect(Object.keys(userSettingsFieldsWithoutUserId)).not.toContain("titleInstructionsByOthersAt");
+        expect(settings.parse({ threadTitleInstructions: "Short", titleInstructionsByOthersAt: 1 })).not.toHaveProperty("titleInstructionsByOthersAt");
+    });
 });
 
 describe("userSettings.keyboardShortcuts.sendAndNextThread", () => {

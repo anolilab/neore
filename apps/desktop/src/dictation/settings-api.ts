@@ -51,19 +51,26 @@ export interface SettingsView {
 }
 
 export interface SettingsApiOptions {
-    /** Ends a dictation that is running now (a deleted model, or a switch turned off, must not be used by it) and resolves once its helper has exited. */
-    cancelDictation: () => Promise<void>;
     /** Whether the speech helper exists in this build. */
     hasHelper: () => boolean;
+    /** The switch went off: resolves once the microphone is off. What was said until then still becomes text. */
+    interruptDictation: () => Promise<void>;
     models: Pick<ModelStore, "cancelDownloads" | "download" | "isDownloading" | "remove" | "status">;
     offered: ReadonlyArray<OfferedModel>;
     /** The switch changed: the shortcut follows it. */
     onEnabledChange: (enabled: boolean) => void;
     /** A download or deletion ended; a sentence for the page's status line. */
     onNotice: (message: string) => void;
+
+    /**
+     * Makes sure that no dictation uses this model's file: one that only holds the keys is cancelled, and it resolves once the helper has exited.
+     * `false` when the model is needed for words that would be lost: a locked recording, or audio whose text is being made.
+     */
+    releaseModel: (id: string) => Promise<boolean>;
     /** The model in use, after settings are applied. */
     resolveModel: (settings: DictationSettings) => string;
     settings: SettingsStore;
+
     shortcut: string;
     /** Whether the shortcut was refused when it was last registered. */
     shortcutRefused: () => boolean;
@@ -162,8 +169,11 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
         remove: async (id) => {
             const spec = specOf(id);
 
-            // A dictation may be loading this very file, and Windows will not delete a file that is open.
-            await options.cancelDictation();
+            // Windows will not delete a file that is open.
+            if (!await options.releaseModel(spec.id)) {
+                throw new Error("dictation settings: finish or cancel your dictation first, it uses this model");
+            }
+
             await options.models.remove(spec);
             options.onNotice(`${spec.label} was deleted from this computer.`);
         },
@@ -178,7 +188,7 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
             const after = options.settings.update(update);
 
             if (before.enabled && !after.enabled) {
-                await options.cancelDictation();
+                await options.interruptDictation();
                 await options.models.cancelDownloads();
             }
 

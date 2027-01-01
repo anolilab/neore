@@ -23,6 +23,7 @@ const now = {
     hasPage: true,
     mayGoOn: (): void => {},
     names: new Map(NAMES),
+    refused: false,
     url: "",
     wantsFile: false,
 };
@@ -77,6 +78,7 @@ const tabOf = (id: string): AgentTab => {
         driver: driver as unknown as AgentTab["driver"],
         id,
         isAsking: () => now.asking,
+        isRefused: () => now.refused,
         load: async (url) => {
             now.url = url.href;
             now.document += 1;
@@ -124,7 +126,7 @@ const opened = async (): Promise<AgentBrowser> => {
 beforeEach(() => {
     done.length = 0;
     shown.length = 0;
-    Object.assign(now, { asking: false, clock: 0, detail: new Map(), document: 1, hasPage: true, names: new Map(NAMES), url: "", wantsFile: false });
+    Object.assign(now, { asking: false, clock: 0, detail: new Map(), document: 1, hasPage: true, names: new Map(NAMES), refused: false, url: "", wantsFile: false });
     vi.clearAllMocks();
 });
 
@@ -340,6 +342,24 @@ describe("working in a page", () => {
 
         now.asking = true;
         await expect(describeCall(browser, "browser_read", {})).resolves.toHaveProperty("error", expect.stringContaining("waiting for the user"));
+    });
+
+    it("tells the agent that only the person can open a page refused for its certificate, and reads nothing of it", async () => {
+        const browser = createBrowser();
+        const { ok } = await describeCall(browser, "browser_open", { url: "https://localhost:8443/" });
+
+        now.refused = true;
+
+        const { ok: answer } = await run(browser, ok?.token);
+
+        expect(answer?.output).toContain("Only the user can decide to open it");
+        expect(answer?.output).not.toContain("page at");
+
+        const { error } = await describeCall(browser, "browser_read", {});
+
+        expect(error).toContain("its certificate is not trusted");
+        // Another address can be opened from there.
+        await expect(describeCall(browser, "browser_open", { url: "https://shop.example/" })).resolves.toHaveProperty("ok");
     });
 
     it("has no page in another chat, and none after the tab was closed", async () => {

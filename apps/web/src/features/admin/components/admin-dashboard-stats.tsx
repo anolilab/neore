@@ -210,7 +210,7 @@ const AdminDashboardStats = () => {
                                     <div className="flex items-center gap-2">
                                         <p className="truncate text-sm font-medium">{user.name || t`No name`}</p>
                                         {user.isAnonymous && (
-                                            <Badge className="shrink-0 text-xs" variant="outline">
+                                            <Badge className="shrink-0" variant="outline">
                                                 <GhostIcon className="mr-1 size-3" />
                                                 {t`Anonymous`}
                                             </Badge>

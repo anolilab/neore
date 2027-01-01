@@ -15,7 +15,7 @@ const MOVES_ROUTE_ONLY_UNSTOPPED = /if \(shouldMoveRoute\(routeThreadId, started
 describe("the chat screen's send", () => {
     it("sends the composer as the last write left it, not as the render saw it", () => {
         // The press reads the store itself, before anything is awaited, and the screen sends what it is handed.
-        expect(press).toContain("const written = { draftFrom: draft.draftFrom(), text: draft.get() };");
+        expect(press).toContain("const written = { draftFrom: draft.draftFrom(), isTyped: draft.isTyped(), text: draft.get() };");
         expect(screen).toContain("message.text.trim()");
         expect(screen).not.toContain("const prompt = draft.trim();");
     });

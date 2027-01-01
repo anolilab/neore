@@ -78,12 +78,20 @@ vi.mock("./remember-dispatch", async (importOriginal) => {
 
     return { ...original, takeRememberDispatch: vi.fn(original.takeRememberDispatch) };
 });
-// The owner's lock attempt reads its identity from the harness.
+// The owner's lock attempt reads their identity from the harness.
 vi.mock("../auth/session", async (importOriginal) => {
+    const resolvedFor = (context: { auth: { userId?: string | null } }) =>
+        context.auth.userId
+            ? {
+                  identity: { subject: context.auth.userId, userId: context.auth.userId },
+                  user: { _id: context.auth.userId },
+              }
+            : null;
+
     return {
         ...(await importOriginal<typeof import("../auth/session")>()),
-        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) => resolvedFor(context)?.identity ?? null,
+        getAuthUserWithIdentity: async (context: { auth: { userId?: string | null } }) => resolvedFor(context),
     };
 });
 // The harness action ctx has no `services`; dedup runs on text here.

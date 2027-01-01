@@ -72,7 +72,7 @@ const ChangelogCard: FC = () => {
                 {latestUnread.categories.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                         {latestUnread.categories.map((cat) => (
-                            <span className="bg-primary/10 text-primary-text rounded px-1.5 py-0.5 text-[10px] font-medium" key={cat.name}>
+                            <span className="bg-primary/10 text-primary-text rounded px-1.5 py-0.5 text-xs font-medium" key={cat.name}>
                                 {cat.name}
                             </span>
                         ))}
@@ -81,12 +81,12 @@ const ChangelogCard: FC = () => {
 
                 <p className="text-foreground line-clamp-2 text-xs leading-snug font-medium">{latestUnread.title}</p>
 
-                <p className="text-muted-foreground text-[11px]">
+                <p className="text-muted-foreground text-xs">
                     {formatDate(latestUnread.date, i18n.locale, { day: "numeric", month: "short", year: "numeric" })}
                 </p>
             </div>
 
-            <p className="text-primary-text text-[11px] font-medium">{t`See what's new →`}</p>
+            <p className="text-primary-text text-xs font-medium">{t`See what's new →`}</p>
         </div>
     );
 };

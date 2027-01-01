@@ -25,10 +25,12 @@ import {
     vCheckpointStateRecord,
     vGatewayTokenState,
     vHandoffReason,
+    vLimitContinueReason,
     vHandoffState,
     vHostEvent,
     vLastRestore,
     vMoveReason,
+    vRetireReason,
     vStoppedBy,
     vWorktreeState,
     vPreviewPlace,
@@ -117,6 +119,8 @@ const vExportSession = v.object({
     checkpoint: v.optional(vAcpWorkCheckpoint),
     checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
+    // The same on each chat that one send started with several agents.
+    fanOutId: v.optional(v.string()),
     folderLabel: v.string(),
     // The chat's work carried to another computer: the branch it was saved on, how much of it, and how it ended. The hashes and call ids are not exported.
     handoffs: v.optional(
@@ -134,6 +138,10 @@ const vExportSession = v.object({
     importedTurns: v.optional(v.number()),
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
+    // The wish to continue the chat by itself when its usage limit resets: when, and why it did not send.
+    limitContinue: v.optional(v.object({ at: v.number(), reason: v.optional(vLimitContinueReason) })),
+    // The name of the model the chat was started for, as the agent gave it.
+    model: v.optional(v.string()),
     // A move of the chat into a worktree of its own: where it stands or how it ended, with the closed reason, the branch the computer made and the number of
     // files copied (never a path, a token or the plan's list). The note it left in the conversation is exported with the messages.
     move: v.optional(
@@ -153,6 +161,10 @@ const vExportSession = v.object({
     // they are what a ticket is made for.
     preview: v.optional(v.object({ openedAt: v.number(), places: v.optional(v.array(vPreviewPlace)), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
+    // Another chat of the same message was kept: how this one's folder ended, why it stayed, and the branch and commit its work is on.
+    retire: v.optional(
+        v.object({ at: v.number(), branch: v.optional(v.string()), commit: v.optional(v.string()), reason: v.optional(vRetireReason), state: v.string() }),
+    ),
     status: vAcpSessionStatus,
     // The app stopped, or the agent did not answer a Stop: the chat goes on in a new session.
     stoppedBy: v.optional(vStoppedBy),
@@ -309,10 +321,13 @@ export const collectAcpSessionsForExport = internalQuery
                     capabilities,
                     checkpoint,
                     createdAt,
+                    fanOutId,
                     folderLabel,
                     importedTurns,
                     importState,
                     lastEventAt,
+                    limitContinue,
+                    model,
                     move,
                     nativeSessionId,
                     openFailed,
@@ -320,6 +335,7 @@ export const collectAcpSessionsForExport = internalQuery
                     preview,
                     previewUntil,
                     reopenInFolder,
+                    retire,
                     status,
                     stoppedBy,
                     threadId,
@@ -346,7 +362,12 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(importedTurns !== undefined && { importedTurns }),
                         ...(importState !== undefined && { importState }),
                         ...(handoffs.length > 0 && { handoffs }),
+                        ...(fanOutId !== undefined && { fanOutId }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
+                        ...(limitContinue !== undefined && {
+                            limitContinue: { at: limitContinue.at, ...(limitContinue.reason !== undefined && { reason: limitContinue.reason }) },
+                        }),
+                        ...(model !== undefined && { model: model.name }),
                         ...(move !== undefined && {
                             move: {
                                 state: move.state,
@@ -368,6 +389,15 @@ export const collectAcpSessionsForExport = internalQuery
                                 },
                             }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
+                        ...(retire !== undefined && {
+                            retire: {
+                                at: retire.at,
+                                ...(retire.branch !== undefined && { branch: retire.branch }),
+                                ...(retire.commit !== undefined && { commit: retire.commit }),
+                                ...(retire.reason !== undefined && { reason: retire.reason }),
+                                state: retire.state,
+                            },
+                        }),
                         ...(stoppedBy !== undefined && { stoppedBy }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),

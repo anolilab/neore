@@ -29,7 +29,7 @@ const catalogs = import.meta.glob<{ messages: Record<string, string> }>("../../.
 
 const SOURCE_LOCALE = "en";
 
-const everyTab = { activeOrganization: true, apiKey: true, organization: true };
+const everyTab = { activeOrganization: true, apiKey: true, diagnostics: true, organization: true };
 
 /** The navigation and search index as a user of `locale` sees them, every conditional tab listed. */
 const searchIn = (locale: string, keywords: Readonly<Record<SettingsTab, ReadonlyArray<SettingsKeywordEntry>>> = SETTINGS_KEYWORDS) => {
@@ -75,13 +75,14 @@ describe("settings search", () => {
 
     it("leaves out the tabs whose condition does not hold", () => {
         const navigation = resolveSettingsNavigation(
-            { activeOrganization: false, apiKey: false, organization: false },
+            { activeOrganization: false, apiKey: false, diagnostics: false, organization: false },
             (descriptor) => descriptor.message ?? "",
         );
         const tabs = navigation.flatMap((group) => group.items.map((item) => item.tab));
 
         expect(tabs).not.toContain("auth-api-keys");
         expect(tabs).not.toContain("auth-members");
+        expect(tabs).not.toContain("chat-diagnostics");
         expect(tabs).toContain("auth-billing");
     });
 
@@ -128,8 +129,8 @@ describe("settings search", () => {
         const { index } = searchIn("en");
 
         expect(foundTabs(index, "api keys")).toEqual(["chat-api-keys", "auth-api-keys"]);
-        // Model Restrictions lists "Blocked Models" as one of its rows.
-        expect(foundTabs(index, "models")).toEqual(["chat-default-models", "chat-models", "chat-model-filters"]);
+        // The parts of the Models page are found each by its own name.
+        expect(foundTabs(index, "models")).toEqual(["chat-models", "chat-default-models", "chat-model-filters"]);
     });
 
     it("finds a tab through the keywords and labels of its settings, under that tab's group", () => {

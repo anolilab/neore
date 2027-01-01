@@ -190,9 +190,11 @@ const LabelsPullRequestAction = ({
                                 />
                                 {tooMany && (
                                     <p className="text-destructive text-xs" role="alert">
-                                        {plural(maxReviewers, {
-                                            one: "Request at most # reviewer at a time.",
-                                            other: "Request at most # reviewers at a time.",
+                                        {t({
+                                            message: plural(maxReviewers, {
+                                                one: "Request at most # reviewer at a time.",
+                                                other: "Request at most # reviewers at a time.",
+                                            }),
                                         })}
                                     </p>
                                 )}

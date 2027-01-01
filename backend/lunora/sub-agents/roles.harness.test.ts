@@ -133,6 +133,35 @@ describe("a role in another user's project", () => {
     });
 });
 
+describe("a role whose instructions were written from a sign-in not the owner's own", () => {
+    it("carries the mark to the run with the instructions it was set for, from the user or the project", async () => {
+        await setUserRoles({
+            research: { instructions: "Theirs.", instructionsByOthers: true, model: DEFAULT_CHAT_MODEL },
+            review: { instructions: "Theirs.", instructionsByOthers: true, model: DEFAULT_CHAT_MODEL },
+            security: { instructions: "Mine.", model: DEFAULT_CHAT_MODEL },
+        });
+        const projectId = await insertProject({
+            research: { model: DEFAULT_CHAT_MODEL },
+            review: { instructions: "The project's own." },
+            security: { instructions: "The project's, by others." },
+        });
+
+        // A project keeps the mark beside its roles, not in them: `projects` is a `.global()` table whose role shape stays as it was.
+        await harness.run(async (ctx: any) => await ctx.db.patch("projects", projectId, { subAgentRolesByOthers: ["security"] }));
+        const parentThreadId = await insertThread({ projectId });
+        const resolve = async (role: "research" | "review" | "security", onHost = false) =>
+            await harness.run(async (ctx: any) => await resolveRunRole(ctx, { parentThreadId, userId }, role, onHost));
+
+        expect(await resolve("research")).toStrictEqual({
+            role: { instructions: "Theirs.", instructionsByOthers: true, model: DEFAULT_CHAT_MODEL, name: "research" },
+        });
+        expect(await resolve("review")).toStrictEqual({ role: { instructions: "The project's own.", model: DEFAULT_CHAT_MODEL, name: "review" } });
+        expect(await resolve("security", true)).toStrictEqual({
+            role: { instructions: "The project's, by others.", instructionsByOthers: true, model: DEFAULT_CHAT_MODEL, name: "security" },
+        });
+    });
+});
+
 describe("a delegation below the lead", () => {
     const insertChild = async (parentThreadId: string) => {
         const childThreadId = await insertThread();

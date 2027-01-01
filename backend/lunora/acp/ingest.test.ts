@@ -10,6 +10,7 @@ import { CLOUD_INTERACTIVE_CAPABILITIES, LOCAL_BROWSER_CAPABILITIES } from "@neo
 import { lunoraTest } from "@lunora/testing";
 import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -188,7 +189,10 @@ interface Paired {
 }
 
 const pair = async (userId: string): Promise<Paired> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };
@@ -206,6 +210,7 @@ interface Body {
     sessionId?: string;
     threadId?: string;
     turnId?: string;
+    typed?: boolean;
 }
 
 const signed = async (device: Paired, body: Body, overrides: { secret?: string } = {}) => {
@@ -714,7 +719,13 @@ describe("importing an agent's saved session", () => {
 
         expect(opened.json).toMatchObject({ ended: false, existing: false, next: 0 });
         expect(sent?.json).toMatchObject({ ended: true, next: 2 });
-        await expect(row(threadId)).resolves.toMatchObject({ runner: "host", title: "Fix the bug", userId: ownerId });
+        await expect(row(threadId)).resolves.toMatchObject({
+            hostAgentKey: "claude",
+            hostDeviceId: device.deviceId,
+            runner: "host",
+            title: "Fix the bug",
+            userId: ownerId,
+        });
         await expect(transcriptOf(threadId)).resolves.toEqual([
             ["user", "fix the bug"],
             ["assistant", "Done."],
@@ -1020,6 +1031,86 @@ describe("importing an agent's saved session", () => {
     });
 });
 
+describe("whether the owner typed a prompt a computer saves", () => {
+    const COMPUTER_MARK = [{ providerOptions: { neore: { notTyped: { draft: "computer" } } }, text: "fix the bug", type: "text" }];
+
+    const promptsOf = async (threadId: string) => {
+        const saved = await messagesOf(threadId);
+
+        return saved
+            .filter(({ message }) => message.role === "user")
+            .map(({ message, typedHere }) => {
+                return { content: message.content as unknown, typedHere: typedHere as unknown };
+            });
+    };
+
+    it("is what the computer says, on the post that starts the turn", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START(), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: "fix the bug", typedHere: true }]);
+    });
+
+    it.each([
+        ["a hook's prompt, or an older desktop's, which says nothing", {}],
+        ["a prompt it says was not typed", { typed: false }],
+    ])("is no for %s", async (_name, said) => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", ...said });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it.each([
+        ["a server over SSH", { transport: "ssh" }, true],
+        ["a machine paired by code", { transport: "headless" }, false],
+        ["the person's own browser", { transport: "extension" }, false],
+        ["a device another one speaks for", {}, true],
+    ])("is no from %s, which has no window to type in, whatever it says", async (_name, kind, isVia) => {
+        const desktop = await pair(ownerId);
+        const device = await pair(ownerId);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("devices", device.deviceId, { ...kind, ...(isVia && { viaDeviceId: desktop.deviceId }) }));
+
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it("is never changed by a later post of the turn", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START()]);
+        await ingest(device, { events: [START(), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it("is refused as anything but a yes or a no", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await expect(ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", typed: "yes" as never })).resolves.toMatchObject({ status: 400 });
+    });
+
+    it("is no for every turn of an imported transcript, whatever the post says", async () => {
+        const device = await pair(ownerId);
+        const opened = await ingest(device, { events: [IMPORT_OPEN], sessionId: "import-1" });
+        const threadId = opened.json.threadId as string;
+
+        await ingest(device, { events: [IMPORT_TURN("fix the bug", "Done."), IMPORT_END], firstSeq: 0, sessionId: "import-1", threadId, typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+});
+
 describe("a host turn", () => {
     it("shows the text so far to a second client, with the host states", async () => {
         const device = await pair(ownerId);
@@ -1259,12 +1350,35 @@ describe("a host turn", () => {
             status: 200,
         });
 
+        // The computer dropped the answer of a turn that thought and changed files before.
+        await turn(device, threadId, "t4", 0, [
+            START("four"),
+            { kind: "reasoning", text: "thinking" },
+            { error: "Dropped.", kind: "turn_end", reason: "finished", summary: { files: [{ added: 1, path: "a.ts", removed: 0 }] } },
+        ]);
+
         const { page } = (await as(ownerId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
             page: Record<string, any>[];
         };
         const replies = page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
 
-        expect(replies.map((message) => message.hostStop)).toEqual(["refusal", "empty", "empty"]);
+        expect(replies.map((message) => message.hostStop)).toEqual(["refusal", "empty", "empty", "lost"]);
+    });
+
+    it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [{ at: 1000, availableCommands: [{ description: "Shorten the session", name: "compact" }], kind: "session_state" }] });
+        await turn(device, threadId, "t1", 0, [START("/compact keep the plan"), { kind: "turn_end", reason: "finished" }]);
+
+        expect(await assistantRepliesOf(threadId)).toHaveLength(0);
+
+        await turn(device, threadId, "t2", 0, [START("/usr/bin is empty, why?"), { kind: "turn_end", reason: "finished" }]);
+
+        const replies = await assistantRepliesOf(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostStop)).toEqual(["empty"]);
     });
 
     it("saves no reply into a thread deleted during the turn, and ends the session when the desktop reopens it", async () => {
@@ -1335,7 +1449,10 @@ describe("a host turn", () => {
         await turn(device, threadId, "t1", 0, [START(), askForTool]);
         expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
 
-        await turn(device, threadId, "t1", 2, [{ kind: "permission_resolved", outcome: "allowed", requestId: "r1" }]);
+        // A rule on the computer answered another request, which nobody was asked about: this one still waits.
+        await turn(device, threadId, "t1", 2, [{ byRule: true, kind: "permission_resolved", outcome: "allowed", requestId: "ruled" }]);
+        expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+        await turn(device, threadId, "t1", 3, [{ kind: "permission_resolved", outcome: "allowed", requestId: "r1" }]);
         expect(await streamField("t1", "hostPendingPermissions")).toBeUndefined();
     });
 
@@ -1803,7 +1920,7 @@ describe("ingest refusals", () => {
 
     it("takes a server's turn under the server's own device, and only when it is signed with the server's own secret", async () => {
         const desktop = await pair(ownerId);
-        const registered = (await as(ownerId).mutation(
+        const registered = (await signedIn(harness, ownerId).mutation(
             devices.registerDevice as never,
             { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
         )) as { deviceId: string; secret: string };
@@ -2174,7 +2291,11 @@ describe("the reaper", () => {
             vi.setSystemTime(Date.now() + HOST_TURN_MAX_MS + 1000);
 
             try {
-                await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+                const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
+
+                expect(late).toMatchObject({ json: { ended: true } });
+                // Nobody pressed Stop.
+                expect(late.json).not.toHaveProperty("stopped");
             } finally {
                 vi.useRealTimers();
             }
@@ -2189,8 +2310,39 @@ describe("the reaper", () => {
             await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
             await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
 
-            await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+            // Told apart from the reaper's end, so the computer can also end what runs beside the turn.
+            await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true, stopped: true } });
             expect(await streamField("t1", "hostEndReason")).toBe("stopped");
+        });
+
+        it("says no Stop to the computer of a worker's thread, whose queued prompts stay", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("subAgentRuns", {
+                        childThreadId: threadId,
+                        createdAt: 1,
+                        depth: 1,
+                        hostTurnId: "t1",
+                        mode: "worker",
+                        name: "Coder",
+                        parentThreadId: threadId,
+                        runner: { deviceId: device.deviceId, kind: "host" },
+                        status: "running",
+                        task: "t",
+                        updatedAt: 1,
+                        userId: ownerId,
+                    }),
+            );
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+            const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
+
+            expect(late.json).toMatchObject({ ended: true });
+            expect(late.json).not.toHaveProperty("stopped");
         });
     });
 
@@ -2344,7 +2496,7 @@ describe("stopping and revoking", () => {
             ["at its next contact, however late", true],
         ])("is a notice signed with its own secret, %s, and its servers get theirs", async (_case, isRouteForgotten) => {
             const desktop = await pair(ownerId);
-            const server = (await as(ownerId).mutation(
+            const server = (await signedIn(harness, ownerId).mutation(
                 devices.registerDevice as never,
                 { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
             )) as { deviceId: string; secret: string };
@@ -3737,6 +3889,26 @@ describe("what the agent reports about itself", () => {
         expect(await rowOf(threadId)).toMatchObject({ agentState: { usage: { cost, size: 200_000, used: 12 } } });
     });
 
+    it("drops an estimate the computer takes back, and never a cost the agent named", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const usageOf = async () => {
+            const reported = await rowOf(threadId);
+
+            return reported?.agentState?.usage;
+        };
+
+        await report(device, 1000, { usage: { ...usage(10), cost: { amount: 0.4, currency: "USD", estimated: true } } });
+        await report(device, 2000, { usage: { ...usage(12), noEstimate: true } });
+
+        expect(await usageOf()).toEqual(usage(12));
+
+        await report(device, 3000, { usage: { ...usage(13), cost: { amount: 0.5, currency: "USD" } } });
+        await report(device, 4000, { usage: { ...usage(14), noEstimate: true } });
+
+        expect(await usageOf()).toEqual({ ...usage(14), cost: { amount: 0.5, currency: "USD" } });
+    });
+
     it("orders a report stamped ahead of the server clock at the server's time, so a current report is still applied", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
@@ -4262,7 +4434,7 @@ describe("the fork hold question", () => {
 
     /** The post that starts a turn typed on the computer, which says its prompt had the chat's pending handoff in front of it. */
     const handedOver = async (device: Paired, threadId: string, events: unknown[]) =>
-        await ingest(device, { carriesHandoff: true, events, firstSeq: 0, threadId, turnId: "t1" });
+        await ingest(device, { carriesHandoff: true, events, firstSeq: 0, threadId, turnId: "t1", typed: true });
 
     describe("a chat whose agent is still owed a handoff", () => {
         it("carries it in the clear answer, with the reservation, and nothing in a chat that is owed none", async () => {

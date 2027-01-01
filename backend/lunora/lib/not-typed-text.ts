@@ -12,9 +12,10 @@
  * as a prompt by Generate image or video, the question labels on answers moved out of a dismissed question card),
  * a suggestion (the model's follow-ups, the welcome screen's), the prompt improver's rewrite, a gallery item's stored
  * prompt, an organization's value filled into a prompt (a variable default, its name), and another person's message in a
- * shared chat put back into the composer (Restore to input). The server also sets `extension` on whatever a browser
- * extension's grant sends (it relays page and selection text, `auth/lib/sign-in-standing.ts`); a client may name it too,
- * which only restricts.
+ * shared chat put back into the composer (Restore to input). `computer` is a prompt a paired computer saved without
+ * saying its owner typed it (a file-event hook's, an imported transcript's, an older app's); the server sets it. The
+ * server also sets `extension` on whatever a browser extension's grant sends (it relays page and selection text,
+ * `auth/lib/sign-in-standing.ts`); a client may name it too, which only restricts.
  */
 export const NOT_TYPED_DRAFTS = [
     "promptLink",
@@ -28,6 +29,7 @@ export const NOT_TYPED_DRAFTS = [
     "organizationValue",
     "collaborator",
     "extension",
+    "computer",
 ] as const;
 
 export type NotTypedDraft = (typeof NOT_TYPED_DRAFTS)[number];
@@ -36,6 +38,9 @@ export type NotTypedDraft = (typeof NOT_TYPED_DRAFTS)[number];
 export type DraftFrom = NotTypedDraft | "impersonated";
 
 export type NotTypedMarks = { draft?: NotTypedDraft; impersonated?: true };
+
+/** What a prompt a paired computer saves is marked with, unless it says that its owner typed it. */
+export const COMPUTER_MARKS: NotTypedMarks = { draft: "computer" };
 
 const isNotTypedDraft = (value: unknown): value is NotTypedDraft => (NOT_TYPED_DRAFTS as ReadonlyArray<unknown>).includes(value);
 
@@ -59,6 +64,9 @@ export const notTypedMarksOfDraftFrom = (draftFrom: DraftFrom | undefined): NotT
 
 /** The `draftFrom` that sends a stored prompt's marks again (prompt history, Restore to input): an admin's writing first. */
 export const draftFromOfMarks = (marks: NotTypedMarks): DraftFrom | undefined => (marks.impersonated === true ? "impersonated" : marks.draft);
+
+/** Whether the `computer` mark is all there is: nobody said who typed the prompt, and nothing says that somebody else did. */
+export const isUnclaimedByComputer = (marks: NotTypedMarks): boolean => marks.draft === "computer" && marks.impersonated !== true;
 
 export const hasNotTypedMarks = (marks: NotTypedMarks): boolean => marks.draft !== undefined || marks.impersonated === true;
 
@@ -121,4 +129,38 @@ export const statelessPrompt = (text: string, marks: NotTypedMarks): string | [{
     const content = userTextContent(text, marks);
 
     return typeof content === "string" ? content : [{ content, role: "user" }];
+};
+
+/** What a message box knows about its text: whether the person typed all of it, and whether the app ever put any in. */
+export interface TypedBox {
+    readonly isTyped: boolean;
+    readonly wasFilled: boolean;
+}
+
+/**
+ * When a send may say that the person typed the message (`typed`), which lets their other agents read it. One rule for every message box:
+ *
+ * - Once the app put text in, the claim is gone. It comes back only with a send that empties the box, never by emptying it by hand.
+ * - An undo can bring the app's text back, also after a send: it ends the claim in a box that ever held some.
+ *
+ * The desktop's window keeps a copy of the rule (`apps/desktop/src/device/window/prompt-drafts.ts`), checked with the same cases
+ * (`backend/test/typed-box-cases.ts`).
+ *
+ * It is no module of its own, because the web's chat store needs it: one more module in the web's entry chunk makes the bundler fold several small
+ * shared chunks into it (+2.1 KiB gzip, `scripts/check-web-bundle.ts`).
+ */
+export const typedBox = {
+    empty: { isTyped: true, wasFilled: false } as TypedBox,
+    /** The app put text in. */
+    filled: (): TypedBox => {
+        return { isTyped: false, wasFilled: true };
+    },
+    /** A send took the text, all of it or some. */
+    sent: (box: TypedBox, isEmpty: boolean): TypedBox => {
+        return { ...box, isTyped: box.isTyped || isEmpty };
+    },
+    /** An undo or a redo changed the text. */
+    undone: (box: TypedBox): TypedBox => {
+        return { ...box, isTyped: box.isTyped && !box.wasFilled };
+    },
 };

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 
+use super::super::cost::Tally;
 use super::super::fold::{self, Lead};
 use crate::agent::provider::{Block, Message, Role};
 use crate::agent_sessions as store;
@@ -38,6 +39,10 @@ pub(in crate::agent::acp) enum Record {
     /// The person's words added to a turn that is running, at the point between the results of one reply and the next
     /// request. Unlike a `Prompt` it opens no turn and moves nothing a turn counts (`turn_start`, `unfinished`).
     Steer { text: String },
+    /// What every call to the model has cost so far, in picodollars: written when a call has ended, the summary of a compaction
+    /// and a call with no known price (which adds nothing) included, so before the `Reply` it made. An older build skips the
+    /// line, and the replies it adds have none.
+    Cost { spent: u64 },
     /// The model's reply, written **before** its calls run.
     Reply { message: Message },
     /// A call is about to run (written before it does).
@@ -96,6 +101,7 @@ impl Record {
             }
             Record::Prompt { text } => json!({ "t": "prompt", "text": text }),
             Record::Steer { text } => json!({ "t": "steer", "text": text }),
+            Record::Cost { spent } => json!({ "t": "cost", "picoUsd": spent }),
             Record::Reply { message } => {
                 json!({ "t": "assistant", "message": message_json(message) })
             }
@@ -146,6 +152,9 @@ impl Record {
             },
             "steer" => Record::Steer {
                 text: text("text")?,
+            },
+            "cost" => Record::Cost {
+                spent: line.get("picoUsd")?.as_u64()?,
             },
             "assistant" => Record::Reply {
                 message: Message::from_json(line.get("message")?)?,
@@ -221,6 +230,7 @@ pub(super) struct Restored {
     pub(super) model: Option<String>,
     pub(super) effort: Option<String>,
     pub(super) mode: Option<String>,
+    pub(super) cost: Tally,
     /// Lines to add so the record says what this load did to it: results made up for calls that had none, then either a
     /// `Resume` or an `Abandon` and its `End`.
     pub(super) repairs: Vec<Record>,
@@ -245,6 +255,9 @@ struct State {
     model: Option<String>,
     effort: Option<String>,
     mode: Option<String>,
+    cost: Tally,
+    /// The open turn has a `Cost` that no `Reply` has followed yet.
+    counted: bool,
     stopped: Option<String>,
     seen_header: bool,
     /// The calls of the last reply that have no result yet, in order, and what is known of them.
@@ -307,6 +320,7 @@ impl State {
 
                 self.turn_open = true;
                 self.join = false;
+                self.counted = false;
             }
             Record::Steer { text } => {
                 // Written only once every call of the last reply has its result; a record that says otherwise is closed as a
@@ -318,7 +332,12 @@ impl State {
                 add_prompt(&mut self.history, text, true);
                 add_prompt(&mut self.transcript, text, true);
             }
+            Record::Cost { spent } => {
+                self.cost.spent = *spent;
+                self.counted = true;
+            }
             Record::Reply { message } => {
+                self.cost.whole &= std::mem::take(&mut self.counted);
                 self.calls = message
                     .blocks
                     .iter()
@@ -520,6 +539,7 @@ impl State {
             model: self.model,
             effort: self.effort,
             mode: self.mode,
+            cost: self.cost,
             repairs,
             join_next_prompt: self.join,
             turn_start,

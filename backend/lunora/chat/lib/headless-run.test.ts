@@ -751,7 +751,7 @@ describe("runHeadlessAgent backup model", () => {
 
 describe("runHeadlessAgent context sizing for a backup", () => {
     // A 1M-window primary and a 128k backup that cannot call tools.
-    const PRIMARY = "google/gemini-2.5-flash";
+    const PRIMARY = "google/gemini-3-flash-preview";
     const NO_TOOLS_BACKUP = MODEL_REGISTRY.find(
         (m) => m.supportsToolCalling === false && m.enabled !== false && m.provider !== "external" && (m.mode ?? "text") === "text",
     )!.id;

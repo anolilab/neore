@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { isForwardHostState } from "../../chat/streaming/persistent/host";
 import { MAX_HOST_REPLY_CHARS } from "./constants";
 import type { HostMedia } from "./reply";
-import { HOST_STOP_TEXT } from "./host-stop";
-import { addMediaToTranscript, appendChildEvent, appendToTranscript, buildHostReply, emptyTranscript, hostResultText } from "./reply";
+import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
+import { addMediaToTranscript, appendChildEvent, appendToTranscript, buildHostReply, emptyTranscript, hostResultText, hostStopOf } from "./reply";
 
 const transcript = (text: string, reasoning = "", media: HostMedia[] = []) => {
     return { children: [], media, reasoning, text };
@@ -49,7 +49,7 @@ describe("buildHostReply", () => {
 
     it("saves nothing for a stopped turn, or one nobody waits for, that wrote nothing, but always records a failed one", () => {
         expect(buildHostReply({ agentKey: "claude", quietIfEmpty: true, reason: "finished", transcript: transcript("") })).toBeNull();
-        expect(buildHostReply({ agentKey: "claude", quietIfEmpty: true, reason: "finished", stop: "refusal", transcript: transcript("") })).toBeNull();
+        expect(buildHostReply({ agentKey: "claude", hostStop: "refusal", quietIfEmpty: true, reason: "finished", transcript: transcript("") })).toBeNull();
         expect(buildHostReply({ agentKey: "claude", reason: "stopped", transcript: transcript("") })).toBeNull();
         expect(buildHostReply({ agentKey: "claude", error: "boom", reason: "failed", transcript: transcript("") })).toMatchObject({
             error: "boom",
@@ -67,7 +67,7 @@ describe("buildHostReply", () => {
             expect(reply?.error).toBeUndefined();
         }
 
-        expect(buildHostReply({ agentKey: "claude", reason: "finished", transcript: withSteer })).toMatchObject({
+        expect(buildHostReply({ agentKey: "claude", hostStop: "empty", reason: "finished", transcript: withSteer })).toMatchObject({
             error: HOST_STOP_TEXT.empty,
             providerMetadata: { neore: { hostSteers: [{ at: 0, words: "Use the other file." }], hostStop: "empty" } },
             status: "failed",
@@ -75,39 +75,57 @@ describe("buildHostReply", () => {
     });
 
     it.each([
-        ["an end with nothing in it", undefined, "empty"],
-        ["a refusal", "refusal", "refusal"],
-    ] as const)("says why a prompt has no answer after %s", (_case, stop, hostStop) => {
-        expect(buildHostReply({ agentKey: "claude", reason: "finished", stop, transcript: transcript("") })).toMatchObject({
-            error: HOST_STOP_TEXT[hostStop],
-            message: { content: [] },
-            providerMetadata: { neore: { hostStop } },
-            status: "failed",
-        });
-    });
+        ["a normal end without a word", {}, "", "empty"],
+        ["thinking with no answer after it", {}, "", "empty", "thought"],
+        ["an answer", {}, "Done.", undefined],
+        ["changed files", { changes: { files: [{ added: 1, path: "a.ts", removed: 0 }] } }, "", undefined],
+        ["a form question", { questionCount: 1 }, "", undefined],
+        ["a refusal", { stop: "refusal" }, "", "refusal"],
+        ["a refusal after a few words", { stop: "refusal" }, "I can't.", "refusal"],
+        ["a dropped answer", { error: "Dropped." }, "", "lost"],
+        ["a dropped answer after its thinking", { error: "Dropped." }, "", "lost", "thought"],
+        ["a dropped answer beside changed files", { changes: { files: [] }, error: "Dropped." }, "", "lost"],
+        ["a dropped answer beside a form question", { error: "Dropped.", questionCount: 1 }, "", "lost"],
+        ["a dropped answer that came with a stop reason", { error: "Dropped.", stop: "refusal" }, "", "lost"],
+        ["an answer of which a part was dropped", { error: "Dropped." }, "half", undefined],
+        ["a limit", { reason: "failed", stop: "max_tokens" }, "half", "max_tokens"],
+        ["a failure", { error: "boom", reason: "failed" }, "", undefined],
+        ["a Stop that raced a limit", { reason: "cancelled", stop: "max_tokens" }, "half", undefined],
+        ["a restart", { reason: "interrupted", stop: "max_tokens" }, "half", undefined],
+        ["an empty end of the agent's own command", { opener: "command" }, "", undefined],
+        ["a refused command of the agent's own", { opener: "command", stop: "refusal" }, "", "refusal"],
+        ["a dropped answer to the agent's own command", { error: "Dropped.", opener: "command" }, "", "lost"],
+        ["an empty turn nobody waits for", { opener: "nothing" }, "", undefined],
+        ["a dropped answer nobody waits for", { error: "Dropped.", opener: "nothing" }, "", undefined],
+    ] as [string, Partial<Parameters<typeof hostStopOf>[0]>, string, HostStop | undefined, string?][])(
+        "decides why there is no whole answer after %s",
+        (_case, end, text, word, reasoning) => {
+            expect(hostStopOf({ opener: "prompt", questionCount: 0, reason: "finished", ...end, transcript: transcript(text, reasoning) })).toBe(word);
+        },
+    );
 
-    it("says that the answer was lost, not that the agent gave none, when the computer dropped it", () => {
-        for (const reasoning of ["", "thought"]) {
-            const lost = buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", transcript: transcript("", reasoning) });
+    it.each([
+        ["an end with nothing in it", { hostStop: "empty", reason: "finished", transcript: transcript("") }, "failed"],
+        ["a limit after a few words", { hostStop: "max_tokens", reason: "failed", transcript: transcript("half") }, "failed"],
+        ["a lost answer after some thinking", { hostStop: "lost", reason: "finished", transcript: transcript("", "thought") }, "failed"],
+        [
+            "a lost answer beside changed files",
+            { changes: { files: [{ added: 1, path: "a.ts", removed: 0 }] }, hostStop: "lost", reason: "finished", transcript: transcript("") },
+            "success",
+        ],
+    ] as [string, Omit<Parameters<typeof buildHostReply>[0], "agentKey"> & { hostStop: HostStop }, string][])(
+        "keeps the word on the reply, and its sentence for a reader that does not know it, after %s",
+        (_case, end, status) => {
+            expect(buildHostReply({ agentKey: "claude", ...end })).toMatchObject({
+                error: HOST_STOP_TEXT[end.hostStop],
+                providerMetadata: { neore: { hostStop: end.hostStop } },
+                status,
+            });
+        },
+    );
 
-            expect(lost).toMatchObject({ error: "It was lost.", status: "failed" });
-            expect(lost?.providerMetadata.neore).not.toHaveProperty("hostStop");
-        }
-
-        // Some of the answer arrived, or nobody waits for one.
-        expect(buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", transcript: transcript("half") })).not.toHaveProperty("error");
-        expect(buildHostReply({ agentKey: "claude", error: "It was lost.", quietIfEmpty: true, reason: "finished", transcript: transcript("") })).toBeNull();
-    });
-
-    it("tells a lost answer even when the agent also reported a stop reason, so the readers do not hide the loss behind the word", () => {
-        const lost = buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", stop: "refusal", transcript: transcript("") });
-
-        expect(lost).toMatchObject({ error: "It was lost.", status: "failed" });
-        expect(lost?.providerMetadata.neore).not.toHaveProperty("hostStop");
-    });
-
-    it("keeps the agent's words as its own beside the reason, and marks thinking with no answer after it", () => {
-        const refused = buildHostReply({ agentKey: "claude", reason: "finished", stop: "refusal", transcript: transcript("I can't help with that.") });
+    it("keeps the agent's words as its own beside the reason, and does not fail what it did write", () => {
+        const refused = buildHostReply({ agentKey: "claude", hostStop: "refusal", reason: "finished", transcript: transcript("I can't help with that.") });
 
         expect(refused).toMatchObject({
             message: { content: [{ text: "I can't help with that." }] },
@@ -115,24 +133,6 @@ describe("buildHostReply", () => {
             status: "success",
         });
         expect(refused).not.toHaveProperty("error");
-        expect(buildHostReply({ agentKey: "claude", reason: "finished", transcript: transcript("", "thought") })).toMatchObject({
-            providerMetadata: { neore: { hostStop: "empty" } },
-            status: "success",
-        });
-    });
-
-    it("says which limit ended a turn, but not when a Stop or a restart did", () => {
-        expect(buildHostReply({ agentKey: "claude", reason: "failed", stop: "max_tokens", transcript: transcript("half") })).toMatchObject({
-            error: HOST_STOP_TEXT.max_tokens,
-            providerMetadata: { neore: { hostStop: "max_tokens" } },
-            status: "failed",
-        });
-
-        for (const reason of ["cancelled", "interrupted"] as const) {
-            expect(
-                buildHostReply({ agentKey: "claude", reason, stop: "max_tokens", transcript: transcript("half") })?.providerMetadata.neore,
-            ).not.toHaveProperty("hostStop");
-        }
     });
 
     it("says an interrupted turn was cut off by a restart, whatever the host sent", () => {

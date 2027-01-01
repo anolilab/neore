@@ -5,9 +5,10 @@
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { markUnseen, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
+import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
+import { ORIGINS } from "../../acp/origin-prompts";
 import type { PortRow } from "../../acp/preview/controller";
 import type { ShareMark } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
@@ -17,13 +18,16 @@ import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
 import { deletedNote } from "../saved-sessions";
+import type { UnavailableRules } from "../types";
 import type { CleanupWindow } from "./api";
 import { newestOnly, restoreRows } from "./checkpoint-restores";
 import { checkpointsAvailable, checkpointsConfirmation, checkpointsLabel as checkpointsText, tooLargeNotice } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
+import { confirmThenUpdate } from "./confirm-then-update";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
+import { isPageOpen, openPage, setPageNote } from "./pages";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { previewTransitions } from "./preview-announce";
 import { PROCESSES_POLL_MS, ProcessesPanelModel, rowText, stateText, statusText, stopLabel } from "./processes-panel";
@@ -32,8 +36,11 @@ import { PromptSubmit } from "./prompt-submit";
 import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
+import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
-import { fillUnseen, fillUnseenParts } from "./unseen-dom";
+import { rulesShown, switchRule, whyThingsWait } from "./unattended-rules";
+import { switchUnattended } from "./unattended-switch";
+import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -73,6 +80,8 @@ const state: {
     /** The restores the app stopped in (`checkpointsInterrupted`), by folder id: the rows that offer to finish or undo them. */
     interrupted: Record<string, InterruptedRestore[]>;
     listings: RegistryListing[];
+    /** How many form questions wait. */
+    questions: number;
     /** What each agent reported at its last start, by key. */
     reports: Record<string, CapabilityReport>;
     requests: PermissionView[];
@@ -87,12 +96,15 @@ const state: {
      * for a configuration that changed since (another command, a removed and re-added key) is not shown.
      */
     signIn: Record<string, { config: string; status: SignInStatus }>;
+
     /** The sign-in request running for an agent, by key: one at a time (`askSignIn`). */
     signInPending: Map<string, SignInRequest>;
     /** The folders whose latest turn was too large to copy (`checkpointsTooLarge`), by folder id. */
     tooLarge: Record<string, TooLargeFolder>;
+    /** Why each rule for runs without the person would answer nothing, by the agent's key. */
+    unavailableRules: Record<string, UnavailableRules>;
     view: AcpView;
-} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, view: { agents: [], consents: [], envNames: [] } };
+} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], questions: 0, reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, unavailableRules: {}, view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -134,6 +146,13 @@ const guarded = async (action: () => Promise<void>): Promise<void> => {
     }
 };
 
+/** Marks what sets an agent up: the first page of a narrow window leaves it out (`device.css`). */
+const setup = <Part extends HTMLElement>(part: Part): Part => {
+    part.classList.add("setup");
+
+    return part;
+};
+
 const button = (label: string, ariaLabel: string, onClick: () => void): HTMLButtonElement => {
     const element = document.createElement("button");
 
@@ -145,12 +164,34 @@ const button = (label: string, ariaLabel: string, onClick: () => void): HTMLButt
     return element;
 };
 
-const item = (label: string, ...actions: HTMLElement[]): HTMLLIElement => {
-    const li = document.createElement("li");
+/** What a row is about, or that with what is said of it on a line under it. */
+type RowText = string | { detail: string; title: string };
+
+const labelOf = (label: RowText): HTMLElement => {
     const text = document.createElement("span");
 
-    text.textContent = label;
-    li.append(text);
+    if (typeof label === "string") {
+        text.textContent = label;
+
+        return text;
+    }
+
+    const title = document.createElement("strong");
+    const detail = document.createElement("small");
+
+    title.textContent = label.title;
+    detail.className = "muted";
+    detail.textContent = label.detail;
+    text.append(title, " ", detail);
+
+    return text;
+};
+
+const item = (label: RowText, ...actions: HTMLElement[]): HTMLLIElement => {
+    const li = document.createElement("li");
+
+    li.classList.toggle("titled", typeof label !== "string");
+    li.append(labelOf(label));
 
     if (actions.length > 0) {
         const group = document.createElement("span");
@@ -161,6 +202,17 @@ const item = (label: string, ...actions: HTMLElement[]): HTMLLIElement => {
     }
 
     return li;
+};
+
+/** A row with a second group of controls, which sets up what the first one uses. */
+const withSetup = (row: HTMLLIElement, ...actions: HTMLElement[]): HTMLLIElement => {
+    const group = document.createElement("span");
+
+    group.className = "row";
+    group.append(...actions);
+    row.append(setup(group));
+
+    return row;
 };
 
 // ─── Agents and variables ───────────────────────────────────────────────────
@@ -192,6 +244,7 @@ const startIn = (key: string, folder: string) =>
         const id = await globalThis.neoreDevice.acpStart(key, folder);
 
         selectSession(id);
+        openPage("session");
         await refreshSessions();
     });
 
@@ -277,7 +330,7 @@ const savedView = async (update: SavedUpdate): Promise<AcpView> => {
 
 /** The account line of an agent's row: a polite live region, so a sign-in answer or request is announced to screen readers. */
 const accountItem = (key: string, ...actions: HTMLElement[]): HTMLLIElement => {
-    const row = item(`↳ Account: ${accountText(key)}`, ...actions);
+    const row = item(`Account: ${accountText(key)}`, ...actions);
 
     row.firstElementChild?.setAttribute("role", "status");
 
@@ -350,7 +403,7 @@ const linkRows = (key: string): HTMLLIElement[] => {
     address.textContent = link.url;
     address.className = "sign-in-link";
     text.setAttribute("role", "status");
-    text.append("↳ Finish signing in on ", host, ": ", address, attempt.message === undefined || attempt.message === "" ? "" : ` ${attempt.message}`);
+    text.append("Finish signing in on ", host, ": ", address, attempt.message === undefined || attempt.message === "" ? "" : ` ${attempt.message}`);
 
     const actions = document.createElement("span");
 
@@ -536,6 +589,10 @@ const signOut = (key: string) =>
 const refreshReports = async (): Promise<void> => {
     state.reports = await globalThis.neoreDevice.acpReports();
 
+    const reasons = state.view.agents.map(async ({ key }) => [key, await globalThis.neoreDevice.unattendedRules(key)] as const);
+
+    state.unavailableRules = Object.fromEntries(await Promise.all(reasons));
+
     // An agent that was changed reports nothing until it starts again: its open list goes with the control.
     if (state.importing !== undefined && !canImportSessions(state.reports[state.importing.agentKey])) {
         state.importing = undefined;
@@ -603,10 +660,7 @@ const worktreesConfirmation = (folderLabel: string): string =>
     `Let coding agents work in separate git worktrees of “${folderLabel}”? Each thread gets its own copy of the repository on its own branch, in a folder beside it named “${folderLabel}.neore-worktrees”. `
     + "An agent working there can change the repository's branches and history, but not its hooks or settings. Turn it off again at any time.";
 
-/**
- * Turns one of a folder's switches on or off. Turning it on is a confirmation, and names the pairing epoch the window read before it asked:
- * the core refuses the switch if the pairing changed while the dialog was open.
- */
+/** Turns one of a folder's switches on, after a question, or off. */
 const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folderId: string, confirmation: string, on: boolean): void => {
     guarded(async () => {
         try {
@@ -616,11 +670,7 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
                 return;
             }
 
-            const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
-
-            if (await globalThis.neoreDevice.confirm(confirmation)) {
-                await globalThis.neoreDevice.settingsUpdate({ expectPairingEpoch: pairingEpoch, folderFeatures: { [feature]: true, folderId } });
-            }
+            await confirmThenUpdate(globalThis.neoreDevice, confirmation, { folderFeatures: { [feature]: true, folderId } });
         } finally {
             // Drawn from the core's answer, whether the change was made, declined or refused: the box shows what is set.
             state.view = await globalThis.neoreDevice.acpView();
@@ -630,7 +680,105 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
     });
 };
 
-/** Trusts what a project tells coding agents to run by itself, or takes it back. The question is the main process's own, not this page's. */
+/** Lets the agent be started in that folder while the person is away, or ends that. */
+const setUnattended = (consent: AcpConsent, on: boolean): void => {
+    guarded(async () => {
+        try {
+            await switchUnattended(globalThis.neoreDevice, { ...consent, agentLabel: agentLabel(consent.agentKey) }, on);
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
+/** What the rules of an agent are told by. How Neore's own asks is known before it starts. */
+const agentFacts = (agentKey: string) => {
+    return { agentLabel: agentLabel(agentKey), isKnown: state.reports[agentKey] !== undefined || state.view.agents.some(({ firstParty, key }) => firstParty && key === agentKey), unavailable: state.unavailableRules[agentKey] };
+};
+
+/** Draws why some things always wait, for the agents that may be started without the person. */
+const renderWhyThingsWait = (): void => {
+    const started = new Set(state.view.consents.filter(({ startsUnattended }) => startsUnattended !== undefined).map(({ agentKey }) => agentKey));
+    const reasons = whyThingsWait([...started].map((agentKey) => agentFacts(agentKey)));
+    const list = $("acp-unattended-why");
+
+    list.hidden = reasons.length === 0;
+    list.replaceChildren(...reasons.map((reason) => item(reason)));
+};
+
+/** A row under that switch: one of its rules, or what waits all the same. */
+const ruleRow = (row: HTMLLIElement): HTMLElement => {
+    row.classList.add("rule");
+
+    return setup(row);
+};
+
+/** The rules below that switch, and a line on what waits all the same. */
+const ruleItems = (consent: AcpConsent): HTMLElement[] => {
+    const hasWorktrees = state.view.folderFeatures?.[consent.folderId]?.worktrees === true;
+
+    const { rows, waits } = rulesShown(consent, { hasWorktrees, ...agentFacts(consent.agentKey) });
+    const items = rows.map(({ isOn, label, reason, rule }) => {
+        const box = document.createElement("input");
+        const text = document.createElement("label");
+
+        box.type = "checkbox";
+        box.checked = isOn;
+        box.disabled = reason !== undefined && !isOn;
+        box.addEventListener("change", () => {
+            guarded(async () => {
+                try {
+                    await switchRule(globalThis.neoreDevice, { ...consent, agentLabel: agentLabel(consent.agentKey) }, rule, box.checked);
+                } finally {
+                    state.view = await globalThis.neoreDevice.acpView();
+                    renderAgents();
+                }
+            });
+        });
+        text.append(box, ` ${label}`);
+        text.setAttribute("aria-label", `${label}: ${agentLabel(consent.agentKey)} in ${consent.folderPath}`);
+
+        const row = item(reason ?? "");
+
+        row.prepend(text);
+
+        return ruleRow(row);
+    });
+
+    return waits === undefined ? items : [...items, ruleRow(item(waits))];
+};
+
+/** The switch "May be started without me" beside one approved folder of an agent. */
+const unattendedSwitch = (consent: AcpConsent): HTMLElement => {
+    const box = document.createElement("input");
+    const label = document.createElement("label");
+
+    box.type = "checkbox";
+    box.checked = consent.startsUnattended !== undefined;
+    box.setAttribute("aria-describedby", "acp-unattended-help");
+    box.addEventListener("change", () => setUnattended(consent, box.checked));
+    label.append(box, " May be started without me");
+    label.setAttribute("aria-label", `${agentLabel(consent.agentKey)} may be started without me in ${consent.folderPath}`);
+
+    return label;
+};
+
+/** Fetches the branch of new worktrees first, or not. No question: the fetch is on for every folder until it is turned off here. */
+const setFetchFirst = (folderId: string, on: boolean): void => {
+    guarded(async () => {
+        try {
+            const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
+
+            await globalThis.neoreDevice.settingsUpdate({ ...(on && { expectPairingEpoch: pairingEpoch }), folderFeatures: { folderId, startFromLocal: !on } });
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
+/** Trusts what a project tells coding agents to run by itself, also what is new of it since, or takes it back. The question is the main process's own, not this page's. */
 const trustProject = (folderId: string, trusted: boolean): void => {
     guarded(async () => {
         try {
@@ -768,6 +916,16 @@ const renderFolders = (): void => {
                 label.append(box, " Worktrees");
                 label.setAttribute("aria-label", `Worktrees for ${folder.folderPath}`);
 
+                const fetchBox = document.createElement("input");
+                const fetchLabel = document.createElement("label");
+
+                fetchBox.type = "checkbox";
+                fetchBox.checked = view.startFromLocal?.includes(folder.folderId) !== true;
+                fetchBox.addEventListener("change", () => setFetchFirst(folder.folderId, fetchBox.checked));
+                fetchLabel.append(fetchBox, " Fetch before a new worktree");
+                fetchLabel.title = "A new worktree starts from the newest commit of its branch on the remote named origin. Nothing asks you to sign in: when the fetch does not work, it starts from the commit this computer has, and the chat says so.";
+                fetchLabel.setAttribute("aria-label", `Fetch before a new worktree of ${folder.folderPath}`);
+
                 const filesBox = document.createElement("input");
                 const filesLabel = document.createElement("label");
                 const filesOn = view.folderFeatures?.[folder.folderId]?.files === true;
@@ -801,14 +959,18 @@ const renderFolders = (): void => {
                 trustBox.checked = view.folderFeatures?.[folder.folderId]?.agentSettings === true;
                 trustBox.addEventListener("change", () => trustProject(folder.folderId, trustBox.checked));
                 trustLabel.append(trustBox, " Trust its agent settings");
-                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it.";
+                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it. After a change to them, a message you did not type, such as one from an API key, is refused until you choose Look again.";
                 trustLabel.setAttribute("aria-label", `Trust the agent settings of ${folder.folderPath}`);
 
                 const row = item(folder.folderPath);
 
                 row.append(
                     trustLabel,
+                    ...trustBox.checked
+                        ? [button("Look again", `Look at what is new or changed in the agent settings of ${folder.folderPath}`, () => trustProject(folder.folderId, true))]
+                        : [],
                     label,
+                    ...on ? [fetchLabel] : [],
                     filesLabel,
                     checkpointsLabel,
                     button("Setup script", `Show the setup script of ${folder.folderPath}`, () => openSetupPanel(folder, guarded)),
@@ -937,6 +1099,25 @@ const refreshCleanup = async (): Promise<void> => {
     renderCleanup(await globalThis.neoreDevice.acpWorktreeCleanup());
 };
 
+/** The list of pages says that an agent waits for an answer, or how many run. */
+const noteAgents = (): void => {
+    const waiting = state.requests.length + state.questions;
+    const running = state.sessions.filter(({ status }) => status !== "ended").length;
+
+    if (waiting > 0) {
+        setPageNote("agents", waiting === 1 ? "1 question for you" : `${String(waiting)} questions for you`, true);
+    } else {
+        setPageNote("agents", running === 0 ? "None running" : `${String(running)} running`);
+    }
+};
+
+/** The account line of an agent. One with a sign-in that waits for the person shows on the first page too. */
+const accountRow = (key: string, ...actions: HTMLElement[]): HTMLElement => {
+    const row = accountItem(key, ...actions);
+
+    return state.attempts[key] === undefined ? setup(row) : row;
+};
+
 const renderAgents = (): void => {
     const { view } = state;
 
@@ -946,10 +1127,11 @@ const renderAgents = (): void => {
         ...view.agents.length === 0
             ? [item("No agents yet.")]
             : view.agents.flatMap((agent) => [
-                item(
-                    agent.install === null
-                        ? `${agent.label}: ${[agent.command, ...agent.args].join(" ")}`
-                        : `${agent.label} ${agent.install.version} from the registry, by ${agent.install.publisher} (pinned, checksum ${agent.install.sha256.slice(0, 12)}…)`,
+                withSetup(
+                    item({
+                        detail: agent.install === null ? [agent.command, ...agent.args].join(" ") : `${agent.install.version} from the registry, by ${agent.install.publisher} (pinned, checksum ${agent.install.sha256.slice(0, 12)}…)`,
+                        title: agent.label,
+                    }),
                     button("Check version", `Check the version of ${agent.label}`, () => probe(agent.key)),
                     button("Check sign-in", `Check whether ${agent.label} is signed in`, () => checkSignIn(agent.key)),
                     button("Approve a folder…", `Approve a folder for ${agent.label}`, () => approveFolder(agent.key)),
@@ -964,7 +1146,7 @@ const renderAgents = (): void => {
                         });
                     }),
                 ),
-                accountItem(
+                accountRow(
                     agent.key,
                     ...!state.signInPending.has(agent.key) && canSignOut(signInOf(agent.key)) ? [button("Sign out", `Sign ${agent.label} out of its account`, () => signOut(agent.key))] : [],
                     ...signInButtons(agent.key, agent.label),
@@ -972,10 +1154,13 @@ const renderAgents = (): void => {
                 ...linkRows(agent.key),
                 ...view.consents
                     .filter((consent) => consent.agentKey === agent.key)
-                    .map((consent) =>
-                        item(
-                            `↳ ${consent.folderPath}`,
-                            button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
+                    .flatMap((consent) => [
+                        withSetup(
+                            item(
+                                consent.folderPath,
+                                button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
+                            ),
+                            unattendedSwitch(consent),
                             // Only for an agent that said it can; a missing, unknown or not-offered answer shows nothing.
                             ...canImportSessions(state.reports[agent.key])
                                 ? [button("Import sessions…", `Import saved sessions of ${agent.label} in ${consent.folderPath}`, () => openImport(agent.key, consent.folderPath))]
@@ -987,9 +1172,12 @@ const renderAgents = (): void => {
                                 });
                             }),
                         ),
-                    ),
+                        ...ruleItems(consent),
+                    ]),
             ]),
     );
+
+    renderWhyThingsWait();
 
     const scope = $<HTMLSelectElement>("acp-env-scope");
     const chosen = scope.value;
@@ -1083,20 +1271,16 @@ const answerRequests = (action: () => Promise<unknown>) =>
     });
 
 /** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. A hidden character in it is spelled out. */
-const planBlock = (text: string): { alarm: boolean; block: HTMLElement } => {
+const planBlock = (text: string, allows: ReadonlyArray<HTMLElement>): HTMLElement => {
     const block = document.createElement("section");
     const title = document.createElement("h3");
     const plan = document.createElement("pre");
 
     title.textContent = "Proposed plan";
-    block.setAttribute("aria-label", "Proposed plan");
-    plan.tabIndex = 0;
+    fillUnseen(plan, { kind: REQUEST_KINDS.plan, text });
+    block.append(title, plan, scrollBox(plan, "Proposed plan", allows).note);
 
-    const alarm = fillUnseen(plan, text, { kind: "prose" });
-
-    block.append(title, plan);
-
-    return { alarm, block };
+    return block;
 };
 
 /** The card's own warning: its `id` is what the Allow buttons point at as their description. */
@@ -1111,18 +1295,11 @@ const unseenWarning = (request: PermissionView): HTMLElement => {
     return warning;
 };
 
-/** The first line and the full text of a request, each hidden character of the agent's words spelled out in place. `true` when one has no explanation. */
-const fillRequestText = (request: PermissionView, line: HTMLElement, full: HTMLElement): boolean => {
-    const first = fillUnseen(line, [request.tool, request.target, request.folder].filter(Boolean).join(" · "));
-    const parts = [...(request.command === null ? [] : [{ text: request.command }]), { kind: "prose" as const, text: request.details }];
-
-    return fillUnseenParts(full, parts) || first;
-};
-
 /** The command is shown without a click, and so is the details of a request to leave the plan mode that brought no plan. */
 const isOpenByDefault = (request: PermissionView): boolean => request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
 
-const requestLine = (request: PermissionView): HTMLElement => {
+/** `allowsWithOthers`: the button that allows this request together with others, if one does. */
+const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HTMLElement>): HTMLElement => {
     const box = document.createElement("div");
     const line = document.createElement("div");
     const details = document.createElement("details");
@@ -1133,21 +1310,15 @@ const requestLine = (request: PermissionView): HTMLElement => {
     box.className = "request";
     line.className = "line";
     summary.textContent = request.command === null ? "Full details" : "Full command and details";
-    full.tabIndex = 0;
     // Everything the agent wrote is shown with its hidden characters spelled out in place, and the card says once that there are some.
-    let hidden = fillRequestText(request, line, full);
-
-    details.append(summary, full);
+    fillUnseen(line, { kind: "command", text: [request.tool, request.target, request.folder].filter(Boolean).join(" · ") });
+    fillUnseen(full, ...(request.command === null ? [] : [{ kind: REQUEST_KINDS.command, text: request.command }]), { kind: "prose", text: request.details });
     // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
     // own; a request to leave the plan mode that brought none has nothing else to show than its details.
     details.open = isOpenByDefault(request);
     actions.className = "row";
 
-    const plan = request.plan === null ? undefined : planBlock(request.plan);
     const warning = unseenWarning(request);
-
-    // The names of the agent's options are its words too: spelled where they are written on a button, and counted for the warning.
-    hidden ||= plan?.alarm === true || request.options.some((option) => markUnseen(option.name, { kind: "prose" }).hasAlarm);
 
     // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
     const unsaid = document.createElement("div");
@@ -1157,22 +1328,24 @@ const requestLine = (request: PermissionView): HTMLElement => {
 
     const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
-    const toolName = markUnseen(request.tool).plain;
+    const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
+    const allows: HTMLElement[] = [...allowsWithOthers];
 
     for (const option of request.options) {
-        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: "prose" }).plain}` : "Allow once";
+        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain}` : "Allow once";
 
         const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
 
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
-        if (hidden) {
-            allow.setAttribute("aria-describedby", warning.id);
-        }
-
+        describeWith(allow, warning.id, request.hidesText);
         actions.append(allow);
+        allows.push(allow);
     }
 
-    actions.append(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
+    details.append(summary, full, scrollBox(full, summary.textContent, allows).note);
+
+    // As in a question of this computer: no comes first.
+    actions.prepend(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
     if (request.options.length === 0 && !request.detailsComplete && (request.plan !== null || request.toolKind === "switch_mode")) {
         unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
@@ -1185,7 +1358,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
     }
 
-    box.append(line, ...(hidden ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(plan === undefined ? [] : [plan.block]), details, actions);
+    box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan, allows)]), details, actions);
 
     return box;
 };
@@ -1209,14 +1382,18 @@ const renderRequests = (): void => {
             const heading = document.createElement("h2");
             const ids = approveAllIds(group);
 
-            fillUnseen(heading, `${group.agentLabel} asks (${String(group.requests.length)})`);
-            section.append(heading, ...group.requests.map((request) => requestLine(request)));
+            fillUnseen(heading, { kind: "prose", text: `${group.agentLabel} asks (${String(group.requests.length)})` });
 
             // The ids are the ones drawn here. A request that arrives later redraws the bar, and answers only itself until the user presses again.
-            if (ids !== undefined) {
-                const all = button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
-                    answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
+            const all
+                = ids === undefined
+                    ? undefined
+                    : button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
+                        answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
 
+            section.append(heading, ...group.requests.map((request) => requestLine(request, all !== undefined && ids?.includes(request.id) ? [all] : [])));
+
+            if (all !== undefined) {
                 all.classList.add("primary");
                 section.append(all);
             }
@@ -1259,7 +1436,12 @@ const refreshQuestions = async (): Promise<void> => {
         decline: async (id) => await globalThis.neoreDevice.acpQuestionDecline(id),
         refresh: async () => await refreshQuestions(),
     });
-    questionCards.bar.render(await globalThis.neoreDevice.acpQuestions());
+
+    const questions = await globalThis.neoreDevice.acpQuestions();
+
+    state.questions = questions.length;
+    questionCards.bar.render(questions);
+    noteAgents();
 };
 
 // ─── Sessions ───────────────────────────────────────────────────────────────
@@ -1293,17 +1475,57 @@ const addedWordsNodes = (words: string): HTMLElement[] => {
     return [label, added];
 };
 
+/** What a turn begins with; a prompt that nobody typed says what sent it. */
+const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
+    const user = document.createElement("p");
+
+    user.className = "user";
+    user.textContent = openerText(turn);
+
+    if (turn.sentBy === undefined) {
+        return [user];
+    }
+
+    const note = document.createElement("p");
+
+    note.className = "muted";
+    note.textContent = ORIGINS[turn.sentBy.kind].words.sentBy(turn.sentBy);
+
+    return [note, user];
+};
+
+const WITHOUT_PROJECT
+    = "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.";
+
+/** What a rule of the person's allowed in the turn, instead of a question. */
+const allowedNodes = ({ allowed = [] }: SessionSnapshot["turns"][number]): HTMLElement[] => {
+    if (allowed.length === 0) {
+        return [];
+    }
+
+    const list = document.createElement("ul");
+
+    list.className = "tools";
+    list.append(...allowed.map(({ path, runsLater }) => item(`Allowed by your rule: ${path}${runsLater === true ? " (this file can run by itself later)" : ""}`)));
+
+    return [list];
+};
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
     const nodes: HTMLElement[] = [];
 
-    for (const turn of snapshot.turns) {
-        const user = document.createElement("p");
+    if (snapshot.withoutProject === true) {
+        const note = document.createElement("p");
 
-        user.className = "user";
-        user.textContent = openerText(turn);
-        nodes.push(user);
+        note.className = "muted";
+        note.textContent = WITHOUT_PROJECT;
+        nodes.push(note);
+    }
+
+    for (const turn of snapshot.turns) {
+        nodes.push(...openerNodes(turn));
 
         if (turn.thought !== "") {
             const details = document.createElement("details");
@@ -1331,7 +1553,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
             nodes.push(reply);
         }
 
-        nodes.push(...(turn.added ?? []).flatMap((words) => addedWordsNodes(words)));
+        nodes.push(...(turn.added ?? []).flatMap((words) => addedWordsNodes(words)), ...allowedNodes(turn));
 
         if (turn.stopReason !== undefined && turn.stopReason !== "end_turn") {
             const note = document.createElement("p");
@@ -1346,6 +1568,49 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
 
     if (atBottom) {
         box.scrollTop = box.scrollHeight;
+    }
+};
+
+/** The entry shown as chosen: none of the modes while the one the agent reports still has to be chosen here ({@link renderMode}). */
+const shownMode = (mode: SessionSnapshot["mode"]): string => mode === undefined || mode.needsChoice === true ? "" : mode.current;
+
+/**
+ * The agent's mode. The list is drawn anew only when it changed, so one that is open stays open while the agent writes. A mode that messages of API keys need
+ * chosen here, though the agent reports it already, stands above the list by itself: an entry that is shown as chosen could not be picked.
+ */
+const renderMode = ({ id, mode, status }: SessionSnapshot): void => {
+    const select = $<HTMLSelectElement>("acp-mode");
+    const isShown = mode !== undefined && mode.choices.length > 0 && status !== "ended";
+
+    $("acp-mode-box").hidden = !isShown;
+
+    if (!isShown) {
+        return;
+    }
+
+    const drawn = JSON.stringify([id, mode.choices, mode.needsChoice]);
+
+    if (select.dataset.drawn !== drawn) {
+        select.dataset.drawn = drawn;
+        const reported = mode.choices.find(({ value }) => value === mode.current)?.name ?? mode.current;
+
+        select.replaceChildren(
+            ...[...mode.needsChoice === true ? [{ name: `${reported}, as the agent reports it`, value: "" }] : [], ...mode.choices].map(({ name, value }) => {
+                const option = document.createElement("option");
+
+                option.value = value;
+                option.textContent = name;
+                option.disabled = value === "";
+
+                return option;
+            }),
+        );
+    }
+
+    select.disabled = status === "starting";
+
+    if (select.value !== shownMode(mode)) {
+        select.value = shownMode(mode);
     }
 };
 
@@ -1365,6 +1630,7 @@ const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     $<HTMLButtonElement>("acp-send").disabled = ended || snapshot.status === "starting";
     $<HTMLButtonElement>("acp-stop").disabled = snapshot.status !== "busy";
     $<HTMLButtonElement>("acp-end").textContent = ended ? "Remove session" : "End session";
+    renderMode(snapshot);
     // Only Neore's own agent keeps records of its sessions: the manager says which session has one.
     $("acp-delete-saved").hidden = snapshot.saved !== true;
 };
@@ -1385,22 +1651,26 @@ const hookStateText = (phase: HooksView["state"], agent: string): string => {
 
 const hookWhen = (hook: HooksView["hooks"][number]): string => hook.event === "manual" ? "Run by a button" : `When a file matching ${hook.glob ?? ""} is ${hook.event}`;
 
-const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number]): HTMLLIElement => {
+/** `approve`: the button that approves the whole file, if it waits for that. */
+const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number], approve: HTMLElement | undefined): HTMLLIElement => {
     const li = document.createElement("li");
     const title = document.createElement("strong");
     const when = document.createElement("span");
+    const sends = document.createElement("div");
     const prompt = document.createElement("pre");
 
     title.textContent = hook.name;
     when.className = "muted";
     when.textContent = ` — ${hookWhen(hook)}. Sends:`;
     prompt.textContent = hook.prompt;
-    li.append(title, when, prompt);
+
+    const allows: HTMLElement[] = approve === undefined ? [] : [approve];
+    let run: HTMLElement | undefined;
 
     if (hook.event === "manual" && view.state === "approved" && view.hash !== undefined) {
         const { hash } = view;
 
-        li.append(button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
+        run = button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
             // A button drawn for another session than the one on show never sends anything.
             if (!hooksPanel.model.canAct(sessionId, state.selected)) {
                 return;
@@ -1408,8 +1678,13 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
 
             await globalThis.neoreDevice.acpHookRun(sessionId, hook.id, hash);
             $("acp-notice").textContent = `${hook.name} sent to the agent.`;
-        })));
+        }));
+        allows.push(run);
     }
+
+    sends.className = "hook-sends";
+    sends.append(prompt, scrollBox(prompt, `What ${hook.name} sends`, allows).note);
+    li.append(title, when, sends, ...(run === undefined ? [] : [run]));
 
     return li;
 };
@@ -1455,9 +1730,9 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
     const unwatched = view.state !== "invalid" && !view.watching ? " The folder is not being watched, so file hooks cannot fire; manual hooks still work." : "";
 
     $("acp-hooks-state").textContent = `${view.state === "invalid" ? `${hookStateText("invalid", snapshot.agentLabel)} ${view.error ?? ""}` : hookStateText(view.state, snapshot.agentLabel)}${unwatched}`;
-    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook)));
 
     const actions: HTMLElement[] = [];
+    let approval: HTMLElement | undefined;
     const { hash } = view;
 
     if (hash !== undefined && (view.state === "unapproved" || view.state === "changed")) {
@@ -1481,8 +1756,11 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
             }, approveDelayMs);
         }
 
+        approval = approve;
         actions.push(approve);
     }
+
+    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook, approval)));
 
     if (view.state === "approved" || view.state === "changed") {
         actions.push(button("Revoke approval", "Revoke the approval of this hooks file", () => guarded(async () => {
@@ -1652,7 +1930,7 @@ const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeo
     setPortsStatus([ports.length === 0 ? "No servers listening." : servers, ...announcements].join(" "));
     $("acp-ports-list").replaceChildren(
         ...ports.length === 0
-            ? [item("None.")]
+            ? []
             : ports.map((port) => {
                 const label = `Port ${String(port.port)} on ${port.address} — ${port.name} (process ${String(port.pid)})`;
                 // A server on every interface is open to the network, not only to this computer.
@@ -2121,19 +2399,31 @@ const refreshSessions = async (): Promise<void> => {
 
     $("acp-sessions").replaceChildren(
         ...state.sessions.length === 0
-            ? [item("None.")]
+            ? [item("Nothing is running.")]
             : state.sessions.map((session) => {
-                const label = `${session.agentLabel} in ${session.folder} — ${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
-
-                return item(
-                    label,
-                    button(state.selected === session.id ? "Showing" : "Open", `Open the session with ${session.agentLabel} in ${session.folder}`, () => {
+                const row = item(
+                    {
+                        detail: `${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""} · ${session.folder}`,
+                        title: session.agentLabel,
+                    },
+                    button("Open", `Open the session with ${session.agentLabel} in ${session.folder}`, () => {
                         selectSession(session.id);
+                        openPage("session");
                         refreshSessions();
                     }),
                 );
+
+                row.dataset.status = session.status;
+
+                return row;
             }),
     );
+    noteAgents();
+
+    // After the rows are drawn: the keyboard goes to one of them.
+    if (state.selected === undefined && isPageOpen("session")) {
+        openPage("home");
+    }
 
     const { selected } = state;
     const snapshot = selected === undefined ? undefined : await globalThis.neoreDevice.acpSession(selected);
@@ -2239,16 +2529,39 @@ export const initAcp = async (): Promise<void> => {
                 throw new Error("open a session first");
             }
 
-            await globalThis.neoreDevice.acpSend(sessionId, prompt);
+            await globalThis.neoreDevice.acpSend(sessionId, prompt, promptDrafts.isTyped(sessionId));
             refusedPrompts.sent(sessionId);
         },
     );
+
+    $("acp-prompt").addEventListener("input", (event) => {
+        if ((event as InputEvent).inputType.startsWith("history")) {
+            promptDrafts.undone();
+        }
+    });
 
     $("acp-prompt-form").addEventListener("submit", (event) => {
         event.preventDefault();
         guarded(() => promptSubmit.submit());
     });
 
+    $("acp-mode").addEventListener("change", () => {
+        guarded(async () => {
+            const select = $<HTMLSelectElement>("acp-mode");
+            const id = selectedId();
+
+            try {
+                await globalThis.neoreDevice.acpSessionMode(id, select.value);
+            } catch (error) {
+                // The agent did not take it: what is shown is the mode it is in.
+                const { mode } = await globalThis.neoreDevice.acpSession(id);
+
+                select.value = shownMode(mode);
+
+                throw error;
+            }
+        });
+    });
     $("acp-stop").addEventListener("click", () => guarded(() => globalThis.neoreDevice.acpCancel(selectedId())));
     $("acp-delete-saved").addEventListener("click", deleteSavedRecord);
     $("acp-delete-all-saved").addEventListener("click", deleteAllSavedSessions);

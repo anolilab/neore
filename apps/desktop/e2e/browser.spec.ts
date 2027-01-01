@@ -388,7 +388,7 @@ test("a login, a page's dialog and a file are asked for in the panel, with the s
 
         await go(controls, `${web}/private`);
         await expect(heading).toContainText(`${web} asks for a user name and password`);
-        await expect(controls.locator("#question-detail")).toContainText("not encrypted");
+        await expect(controls.locator("#question-detail")).toContainText("not protected");
         await controls.fill("#username", "ada");
         await controls.fill("#password", "wrong");
         await answer("#allow");

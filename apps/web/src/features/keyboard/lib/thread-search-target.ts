@@ -1,11 +1,14 @@
 import { NEW_THREAD_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
 
 /**
- * The thread list's search, as the Focus Search shortcut reaches it. The one search field lives in the window's top bar (a phone's
- * sidebar sheet carries its own while it is open), so it is there whether or not the sidebar is. With no field on the page (a
- * phone with the sheet shut) there is nothing to focus and the shortcut must leave the keystroke to the browser's find.
+ * The thread list's search, as the Focus Search shortcut reaches it. The one search field lives in the window's top bar, so it is
+ * there whether or not the sidebar is. A phone's sidebar sheet has a button that opens the search screen instead. With neither on the
+ * page (a phone with the sheet shut) there is nothing to focus and the shortcut must leave the keystroke to the browser's find.
  */
 export const SEARCH_INPUT_SELECTOR = "[data-search-input]";
+/** The button that opens a phone's search screen, whose field takes the focus. */
+const SEARCH_OPENER_SELECTOR = "[data-search-opener]";
+
 /** The "New chat" buttons (`NEW_THREAD_ATTRIBUTE`): the place focus lands when the thread row that had it goes. */
 export const THREAD_LIST_ENTRY_SELECTOR = `[${NEW_THREAD_ATTRIBUTE}]`;
 
@@ -35,14 +38,18 @@ const findVisible = <T extends HTMLElement>(selector: string): T | undefined => 
     return undefined;
 };
 
-export const hasThreadSearchTarget = (): boolean => findVisible<HTMLInputElement>(SEARCH_INPUT_SELECTOR) !== undefined;
+export const hasThreadSearchTarget = (): boolean => findVisible(`${SEARCH_INPUT_SELECTOR}, ${SEARCH_OPENER_SELECTOR}`) !== undefined;
 
-/** Focuses the search input and selects what it holds. False when the page has no thread search. */
+/** Focuses the search input and selects what it holds, or opens the search on a phone. False when the page has no thread search. */
 export const focusThreadSearch = (): boolean => {
     const input = findVisible<HTMLInputElement>(SEARCH_INPUT_SELECTOR);
 
     if (!input) {
-        return false;
+        const opener = findVisible<HTMLButtonElement>(SEARCH_OPENER_SELECTOR);
+
+        opener?.click();
+
+        return opener !== undefined;
     }
 
     input.focus();

@@ -12,11 +12,13 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
 import type { SessionLink } from "../inference/session-link";
+import type { SleepLock } from "../keep-awake";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake, steers } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import type { ConnectedServers } from "./connected-servers";
+import type { EstimateSource, TurnTokens } from "./cost-estimate";
 import { ForkHeldError } from "./fork-held";
 import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
 import { GATEWAY_NOTICE } from "./gateway-token";
@@ -29,8 +31,8 @@ import type { ForkRenewal } from "./host-events";
 import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
-import type { SleepLock } from "./keep-awake";
 import type { MoveRefusal } from "./move/types";
+import type { OriginKind, OriginPrompt, RunEvent } from "./origin-prompts";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
 import type { StopResult, StopTarget } from "./ports/ports";
@@ -49,18 +51,27 @@ import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
+import type { QuietRun } from "./quiet-runs";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
-import type { SendResult, SessionCheckpoints } from "./session";
-import { AgentSession } from "./session";
+import type { SendResult, SessionCheckpoints, SessionOptions } from "./session";
+import { AgentSession, NO_ORIGIN } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
+import type { StartModel } from "./start-model";
 import type { TerminalHost } from "./terminals";
 import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
+import type { ProjectStanding } from "./untrusted-project";
+import { ProjectNotAcceptedError, unaccepted } from "./untrusted-project";
+import type { ProjectAlone, WithoutProject } from "./without-project";
+import { withoutProject } from "./without-project";
 
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
 const MAX_SESSIONS = 8;
+/** How many threads, and lines of each, are kept until a session of the thread has said them. */
+const MAX_OWED_THREADS = 100;
+const MAX_OWED_NOTES = 4;
 
 /** How long a failed handshake waits for the agent process to settle before its stderr is read. */
 const SPAWN_SETTLE_MS = 200;
@@ -181,6 +192,15 @@ const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: numbe
 
 const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
+/** How {@link AcpManager.sendLocal} is told to judge a prompt. */
+interface LocalPromptOptions {
+    onlyIfIdle?: boolean;
+    /** Words the person added to this turn from the web or the phone, which the agent handed back. */
+    steer?: { onDropped?: () => void; turnId: string };
+    /** The person typed it in the agent's window. A hook's prompt, and words from the web or the phone, never say so. */
+    typed?: boolean;
+}
+
 /** How many refused typed prompts a session keeps for the window to pick up. */
 const MAX_KEPT_REFUSALS = 5;
 
@@ -192,11 +212,17 @@ interface HandedOver {
 
 export interface ManagerOptions {
     appVersion: string;
+    /** Told where the agent of a start nobody typed is about to run, before its process starts (`unattended/grants.rs`). Never rejects. */
+    beforeUnwatched?: (sessionId: string, folder: string) => Promise<void>;
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
     /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
     connectedServers?: ConnectedServers;
+    /** Ends the agent of a run that was quiet for longest (`QuietRuns.makeRoom`): called where {@link ManagerOptions.freePlaces} freed none. */
+    endQuietRun?: (isFull: () => boolean) => Promise<void>;
+    /** Counts what a prompt took, or that nobody can say, for an agent that names no cost (`cost-estimate.ts`). */
+    estimateCost?: (source: EstimateSource, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -210,13 +236,15 @@ export interface ManagerOptions {
     gate?: PermissionGate;
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
+
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
+
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
 
     /** Whether the account removed the computer or the server this manager runs agents for (`RemovedDevices`): none starts there then. */
-    isRemoved?: () => boolean;
+    isRemoved?: () => boolean | "unknown";
 
     /**
      * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
@@ -230,10 +258,14 @@ export interface ManagerOptions {
     now?: () => number;
     /** Saves what the sessions do on the backend (`ingest.ts`). Without it, sessions stay on this computer. */
     observer?: SessionObserver;
+    /** A session of an agent that is not Neore's own is open, with the agent's own id of it (`agent-usage/session-ids.ts`). */
+    onAgentSession?: (nativeSessionId: string) => void;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
     /** Told what an agent says is used of its account's plan (`quota.ts`). */
     onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
+    /** What became of the run nobody was there for that the chat of this thread may have begun with. */
+    onRun?: (threadId: string, event: RunEvent) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
@@ -245,6 +277,11 @@ export interface ManagerOptions {
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
 
+    /** Notes a session that opened on this computer and answers whether an API key began its chat (`origin_sessions.rs`). Absent on a server, where none can. */
+    originSessionOpened?: (nativeSessionId: string, opened: { byOrigin: boolean; from: string | undefined; isFork: boolean }) => boolean;
+    /** Whether a prompt nobody typed began the chat of an agent's saved session, as this computer noted it. */
+    originSessionStarted?: (nativeSessionId: string) => boolean;
+
     /**
      * `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. `gateway` is a minted token and the gateway's address,
      * given only for Neore's own agent on the gateway route (the core refuses it anywhere else); a plan made with it holds the token in `secrets`.
@@ -253,8 +290,13 @@ export interface ManagerOptions {
 
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
+
     /** What sharing an open preview with the person's other devices needs. Absent in a build without a relay: nothing is offered then. */
     previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
+    /** What an agent needs to work in a folder without the project's own settings, or undefined where that cannot be said. Absent on a server. */
+    projectAlone?: (agentKey: string, folder: string) => Promise<ProjectAlone | undefined>;
+    /** Whether the project in a folder is what the person accepted of it (`untrusted-project.ts#projectStanding`). Absent on a server, where nothing unwatched starts. */
+    projectStanding?: (agentKey: string, folder: string) => Promise<ProjectStanding>;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
@@ -267,15 +309,30 @@ export interface ManagerOptions {
     terminals?: TerminalHost;
 }
 
+interface PlanOptions {
+    /** The session goes without the project's own settings, where that is known of the agent (`without-project.ts`). */
+    isAlone?: boolean;
+    /** Nobody typed what the start is for. */
+    isUnwatched?: boolean;
+    /** Of a start the backend asked for. */
+    sessionId?: string;
+    takesPrompts?: boolean;
+}
+
+/** What a session has to know when it goes without the project's own settings. */
+type ProjectFields = Pick<SessionOptions, "withoutProject">;
+
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
     forkSessionId?: string;
     guidanceMayBeHeld?: boolean;
+    model?: StartModel;
     nativeSessionId?: string;
-}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string } => {
+}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string; startModel?: StartModel } => {
     return {
         ...(remote.forkSessionId !== undefined && { forkSessionId: remote.forkSessionId }),
         ...(remote.guidanceMayBeHeld !== undefined && { guidanceMayBeHeld: remote.guidanceMayBeHeld }),
+        ...(remote.model !== undefined && { startModel: remote.model }),
         ...(remote.nativeSessionId !== undefined && { resumeSessionId: remote.nativeSessionId }),
     };
 };
@@ -299,6 +356,12 @@ const dropPlan = async (plan: SpawnPlan, link: SessionLink | undefined): Promise
         await removeQuietly(plan.cwd);
     }
 };
+
+/** A line of the app's still owed to a thread: to its chat, to its agent, or to both, each settled by itself. */
+interface OwedNote {
+    note: string;
+    waiting: Set<"agent" | "chat">;
+}
 
 /** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
 const holdsFolder = (session: AgentSession): boolean => session.summary().status !== "ended" || session.holdsProcess();
@@ -338,8 +401,8 @@ export class AcpManager {
     /** The hook runner of each session that has one; it lives and dies with the session. */
     private readonly runners = new Map<string, HookRunner>();
 
-    /** What each agent reported at its last handshake, by key. Forgotten when the agent's command may have changed. */
-    private readonly reports = new Map<string, CapabilityReport>();
+    /** What each agent said of itself at its last handshake, by key. Forgotten when the agent's command may have changed. */
+    private readonly introductions = new Map<string, { name: string; report: CapabilityReport }>();
 
     /** Sessions with a prompt typed on this computer that is not yet recorded as a turn by the backend, with how many (the window and a hook can overlap). */
     private readonly sendReservations = new Map<string, number>();
@@ -364,8 +427,8 @@ export class AcpManager {
 
     private readonly sessions = new Map<string, AgentSession>();
 
-    /** Lines for a thread that had no session when they came ({@link AcpManager.tellThread}), by thread id. */
-    private readonly owedNotes = new Map<string, { isForAgent: boolean; note: string }[]>();
+    /** Lines of a thread that no session has said yet ({@link AcpManager.tellThread}), by thread id; the longest untouched thread first. */
+    private readonly owedNotes = new Map<string, OwedNote[]>();
 
     /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
     private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
@@ -425,6 +488,14 @@ export class AcpManager {
     }
 
     /**
+     * Runs one of the agent's own commands (its launch with `args` added) and hands `use` a JSON-RPC connection to it, for a command that
+     * speaks it without the `jsonrpc` member; stops it however that ends. Nothing the command asks is answered.
+     */
+    public async withCommand<Result>(agentKey: string, args: string[], use: (connection: JsonRpcConnection) => Promise<Result>): Promise<Result> {
+        return await this.withProcess(agentKey, null, { args, bare: true }, async ({ connection }) => await use(connection));
+    }
+
+    /**
      * Starts the agent, runs the handshake, hands `use` the open connection, and stops the agent however that ends. No
      * session is opened unless `use` opens one. `folder` is null for a probe (a scratch folder stands in). Agent output
      * that reaches an error is masked with the values the user set.
@@ -452,29 +523,7 @@ export class AcpManager {
             secretLength: number;
         }) => Promise<Result>,
     ): Promise<Result> {
-        this.refuseUnsupported(agentKey);
-
-        const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
-            requireSupported(made, this.options.platform);
-            // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
-            // agent and runs through here itself, so it is not refused.
-            this.refuseRetired();
-
-            return { child: this.spawn(made, agentKey), plan: made };
-        });
-
-        const connection = new JsonRpcConnection(child.stdout, child.stdin, {
-            notification: (method, params) => handlers.notification?.(method, params),
-            request: async (method, params) => {
-                if (handlers.request === undefined) {
-                    throw new Error("no requests while the agent is not in a session");
-                }
-
-                return await handlers.request(method, params);
-            },
-        });
-
-        try {
+        return await this.withProcess(agentKey, folder, { handlers }, async ({ child, connection, plan }) => {
             let handshake: Handshake;
 
             try {
@@ -492,40 +541,25 @@ export class AcpManager {
 
             const report = reportFromHandshake(handshake.capabilities, Date.now(), steers(handshake, plan.firstParty, this.options.folderIsRemote === true));
 
-            this.reports.set(agentKey, report);
+            this.introductions.set(agentKey, { name: handshake.agentId, report });
 
             return await use({ connection, handshake, plan, report, scrub: child.scrub, secretLength: child.secretLength });
-        } catch (error) {
-            const masked = child.scrub((error as Error).message);
+        });
+    }
 
-            // The type stays: callers tell "not signed in" from other failures by it. The message is masked like the rest.
-            if (error instanceof AgentSignedOutError) {
-                throw new AgentSignedOutError(masked);
-            }
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
-            throw new Error(masked);
-        } finally {
-            connection.close(new Error("finished"));
-
-            try {
-                await child.stop();
-            } finally {
-                if (plan.scratch) {
-                    await removeQuietly(plan.cwd);
-                }
-            }
-        }
+    /** What the agent called itself the last time it was started, since this app began. */
+    public nameOf(agentKey: string): string | undefined {
+        return this.introductions.get(agentKey)?.name;
     }
 
     /** What each agent reported the last time it was started; an agent not started since this app began has none. */
     public allReports(): Record<string, CapabilityReport> {
-        return Object.fromEntries(this.reports);
+        return Object.fromEntries([...this.introductions].map(([agentKey, { report }]) => [agentKey, report]));
     }
 
     /** The agent's command may have changed: what it reported no longer says what it can do. */
     public forgetReport(agentKey: string): void {
-        this.reports.delete(agentKey);
+        this.introductions.delete(agentKey);
         this.changed();
     }
 
@@ -534,7 +568,21 @@ export class AcpManager {
         agentKey: string,
         agentLabel: string,
         folder: string,
-        remote?: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
+        remote?: {
+            folderId: string;
+            forkSessionId?: string;
+            guidanceMayBeHeld?: boolean;
+            model?: StartModel;
+            nativeSessionId?: string;
+            sessionId: string;
+            /** An API key made the chat with this start. */
+            startedByOrigin?: boolean;
+            threadId: string;
+            /** Nobody typed what this start is for: no process starts in a project that is not what the person accepted ({@link ManagerOptions.projectStanding}). */
+            unwatched?: boolean;
+        },
+        /** Asked in the step that starts the agent's process: throws when the start was called off meanwhile. */
+        assertStillWanted?: () => void,
     ): Promise<string> {
         // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
         // the thread's session either.
@@ -549,6 +597,10 @@ export class AcpManager {
 
         if (this.isFull()) {
             await this.options.freePlaces?.();
+        }
+
+        if (this.isFull()) {
+            await this.options.endQuietRun?.(() => this.isFull());
         }
 
         this.refuseStart(agentKey);
@@ -569,7 +621,7 @@ export class AcpManager {
         try {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
-            session = await this.planCurrent(agentKey, folder, (plan, link) => {
+            session = await this.planCurrent(agentKey, folder, (plan, link, projectFields) => {
                 requireSupported(plan, this.options.platform);
                 firstParty = plan.firstParty;
                 // The session takes over the place the start held.
@@ -577,6 +629,7 @@ export class AcpManager {
                 holding = false;
                 // The plan is made off the main thread: a sign-out or the server's removal can have begun meanwhile.
                 this.refuseSpawn(agentKey);
+                assertStillWanted?.();
 
                 const child = this.spawn(plan, agentKey, ask?.grant);
                 const folderInfo = this.options.hostInfo?.(agentKey, plan.cwd);
@@ -611,17 +664,20 @@ export class AcpManager {
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
                         heldForMove: () => this.moving.has(created.id),
+                        ...(this.options.originSessionOpened !== undefined && {
+                            isOriginChat: (native, opened) =>
+                                // A start that asks for a saved session makes no chat, whatever the call says.
+                                this.options.originSessionOpened?.(native, { ...opened, byOrigin: remote?.startedByOrigin === true && opened.from === undefined }) === true,
+                        }),
                         ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
-                            ended: () => {
+                            ended: (isKeptOut) => {
                                 runner?.stop();
                                 link?.close();
 
                                 // Once per session object, whatever ended it, a failed start included.
                                 if (remote !== undefined) {
-                                    this.options.openSessions?.closed(remote.sessionId);
-                                    // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
-                                    this.options.gateway?.release(remote.sessionId);
+                                    this.sessionOver(remote.sessionId, isKeptOut);
                                 }
                             },
                             turnEnded: () => runner?.turnEnded(),
@@ -631,14 +687,17 @@ export class AcpManager {
                         log: this.options.log,
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
+                        estimateCost: async (asked, turns) => await this.options.estimateCost?.({ ...asked, agentKey }, turns),
                         onChange: () => this.sessionChanged(),
                         onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
+                        onRun: (event) => this.noteRun(remote?.threadId, event),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
                         terminals: this.options.terminals,
                         ...remoteFields,
                         ...resumeFields,
                         ...hostFields,
+                        ...projectFields,
                     });
                 } catch (error) {
                     // Nothing holds the agent yet: no session was registered, so nothing else would stop it. It is stopped here, and the
@@ -650,9 +709,7 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
-                if (remote !== undefined) {
-                    this.sayOwedNotes(created, remote.threadId);
-                }
+                this.sayOwedTo(created);
 
                 if (root !== undefined) {
                     this.roots.set(created, root);
@@ -678,7 +735,7 @@ export class AcpManager {
                 }
 
                 return created;
-            }, ask, true);
+            }, ask, { isAlone: this.isAlone(remote), isUnwatched: remote?.unwatched, sessionId: remote?.sessionId, takesPrompts: true });
         } catch (error) {
             // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
             if (remote !== undefined) {
@@ -706,6 +763,8 @@ export class AcpManager {
 
             if (firstParty) {
                 this.listSavedSession(session);
+            } else if (session.nativeSessionId !== "") {
+                this.options.onAgentSession?.(session.nativeSessionId);
             }
         } catch (error) {
             runner?.stop();
@@ -714,7 +773,12 @@ export class AcpManager {
         } finally {
             // A start that failed after the handshake still told what the agent can do.
             if (session.handshake !== undefined) {
-                this.reports.set(agentKey, reportFromHandshake(session.handshake.capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)));
+                const { agentId, capabilities } = session.handshake;
+
+                this.introductions.set(agentKey, {
+                    name: agentId,
+                    report: reportFromHandshake(capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)),
+                });
             }
         }
 
@@ -799,11 +863,24 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.threadId;
     }
 
-    /** `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does. */
-    public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
+    /**
+     * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
+     * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
+     */
+    public send(sessionId: string, prompt: string, options: { context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
-        return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
+        return this.require(sessionId).send(prompt, options);
+    }
+
+    /** The turns of this kind of origin that run or wait in the sessions here (`AgentSession.originTurns`). */
+    public originTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        return this.turnsOf((session) => session.originTurns(kind));
+    }
+
+    /** The turns the agents here go on with by themselves after one (`AgentSession.originOwnTurns`). */
+    public originOwnTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        return this.turnsOf((session) => session.originOwnTurns(kind));
     }
 
     /**
@@ -815,7 +892,7 @@ export class AcpManager {
     public async sendLocal(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } } = {},
+        options: LocalPromptOptions = {},
     ): Promise<SendResult> {
         this.refuseWhileMoving(sessionId);
 
@@ -913,25 +990,26 @@ export class AcpManager {
     }
 
     /**
-     * Says one of the app's own lines in the thread's session ({@link AgentSession.tell}), whichever that is by now. With none (a switch or a
-     * `/clear` is between two), the next one of the thread says it.
+     * Says one of the app's own lines about a thread ({@link AgentSession.tell}). It is owed until the chat shows it and, with `isForAgent`,
+     * an agent has read it: by the session there is now, else the next (after a start that opened no agent, or between the two of a switch or
+     * a `/clear`). Owed while the app runs: nothing is written down.
      */
-    public tellThread(threadId: string, note: string, options: { isForAgent: boolean }): void {
-        let live: AgentSession | undefined;
+    public tellThread(threadId: string, note: string, { isForAgent }: { isForAgent: boolean }): void {
+        const owed: OwedNote = { note, waiting: new Set(isForAgent ? ["agent", "chat"] : ["chat"]) };
+        const notes = [...(this.owedNotes.get(threadId) ?? []), owed].slice(-MAX_OWED_NOTES);
+
+        this.owedNotes.delete(threadId);
+        this.owedNotes.set(threadId, notes);
+
+        if (this.owedNotes.size > MAX_OWED_THREADS) {
+            this.owedNotes.delete(this.owedNotes.keys().next().value as string);
+        }
 
         for (const session of this.sessions.values()) {
             if (session.threadId === threadId && session.summary().status !== "ended") {
-                live = session;
+                this.sayOwed(session, threadId, owed);
             }
         }
-
-        if (live === undefined) {
-            this.owedNotes.set(threadId, [...(this.owedNotes.get(threadId) ?? []), { ...options, note }]);
-
-            return;
-        }
-
-        live.tell(note, options);
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
@@ -957,7 +1035,7 @@ export class AcpManager {
             const session = this.require(sessionId);
             // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
             const epoch = session.submissionEpoch;
-            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
+            const result = await session.steer(words, NO_ORIGIN, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 // The turn's own Stop leaves the session's submission epoch alone, so `sendLocal` judges it too, as often as it asks the backend.
@@ -996,13 +1074,50 @@ export class AcpManager {
         await this.require(sessionId).setRemoteOption(optionId, valueId);
     }
 
-    /** Changes an option the session's agent offers (`AgentSession.setOption`). Throws the reason it was not changed. */
-    public async setOption(sessionId: string, optionId: string | undefined, valueId: string): Promise<void> {
-        await this.require(sessionId).setOption(optionId, valueId);
+    /** The person chooses the mode of a session's agent in the device window (`AgentSession.pickMode`). Throws the reason it was not changed. */
+    public async pickMode(sessionId: string, valueId: string): Promise<void> {
+        await this.require(sessionId).pickMode(valueId);
     }
 
     public async close(sessionId: string): Promise<void> {
-        await this.require(sessionId).close();
+        const session = this.require(sessionId);
+
+        this.forgetOwedNotes(session);
+        await session.close();
+    }
+
+    /** Ends the agent of a live session and keeps its chat (`AgentSession.rest`). False when there is none to end. */
+    public async rest(sessionId: string): Promise<boolean> {
+        const session = this.sessions.get(sessionId);
+
+        if (session === undefined || session.summary().status === "ended") {
+            return false;
+        }
+
+        await session.rest();
+
+        return true;
+    }
+
+    /** The agents of runs nobody was there for that have nothing to do (`AgentSession.quietRunSince`), and are given nothing. */
+    public quietRuns(): QuietRun[] {
+        return Array.from(this.sessions.values(), (session) => session).flatMap((session) => {
+            const since = this.sendReservations.has(session.id) ? undefined : session.quietRunSince();
+
+            return since === undefined ? [] : [{ pids: session.processTrees().pids, sessionId: session.id, since }];
+        });
+    }
+
+    /** Ends one of them and keeps its chat, unless it was heard of since. Whether it did. */
+    public async restQuiet({ sessionId, since }: QuietRun): Promise<boolean> {
+        const isStillQuiet = this.quietRuns().some((run) => run.sessionId === sessionId && run.since === since);
+
+        return isStillQuiet && (await this.rest(sessionId));
+    }
+
+    /** Where the processes of a live session start; none for one that is over. */
+    public pidsOf(sessionId: string): number[] {
+        return this.sessions.get(sessionId)?.processTrees().pids ?? [];
     }
 
     /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
@@ -1011,6 +1126,7 @@ export class AcpManager {
 
         if (session !== undefined && session.summary().status !== "ended" && !session.takingTurn() && !this.sendReservations.has(sessionId)) {
             this.options.log?.("[acp-host] a session's chat was deleted or taken over, so its agent is ended");
+            // What the thread is owed stays: taken over, it goes on in another session, which may be one of this computer's.
             await session.close();
         }
     }
@@ -1154,6 +1270,7 @@ export class AcpManager {
 
     /** Ends every session, whatever is approved: the server is being removed here, or the account removed this computer or server. */
     public async closeAll(): Promise<void> {
+        this.owedNotes.clear();
         await this.closeUnapproved({ agents: [], consents: [] });
     }
 
@@ -1335,13 +1452,17 @@ export class AcpManager {
      * and the agent may still run in the folder during the stop's grace period.
      */
     public hasLiveSession(folder: string, threadId: string): boolean {
-        for (const session of this.sessions.values()) {
-            if (holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId)) {
-                return true;
-            }
-        }
+        return this.sessionsIn(folder, threadId).length > 0;
+    }
 
-        return false;
+    /**
+     * Ends every session of this thread, or that works in this folder, and waits until their processes are gone: what may still write there is then none of this
+     * app's agents. Whether that is so. What is typed or queued in them is not sent.
+     */
+    public async closeSessionsIn(folder: string, threadId: string): Promise<boolean> {
+        await Promise.all(this.sessionsIn(folder, threadId).map(async (session) => await session.close()));
+
+        return !this.hasLiveSession(folder, threadId);
     }
 
     /** How many sessions still hold their folder: not ended, or ended with the process not yet gone. The cleanup asks again when it drops. */
@@ -1371,20 +1492,21 @@ export class AcpManager {
         return this.sendChains.size > 0;
     }
 
-    /** The sessions that run a turn on this computer, with the roots of their processes: what a load warning may name, since a Stop reaches only a turn. */
-    public busyAgentProcesses(): AgentSessionProcess[] {
-        const busy: AgentSessionProcess[] = [];
+    /** The live sessions on this computer with the roots of their processes: what a load warning may name. */
+    public agentProcesses(): AgentSessionProcess[] {
+        const live: AgentSessionProcess[] = [];
 
         for (const session of this.sessions.values()) {
             const { agentLabel, id, status } = session.summary();
-            const pids = session.processRoots;
+            const { commandsEnded, pids } = session.processTrees();
+            const turnId = session.runningTurnId;
 
-            if (status === "busy" && pids.length > 0) {
-                busy.push({ agentName: agentLabel, pids, sessionId: id });
+            if (pids.length > 0) {
+                live.push({ agentName: agentLabel, busy: status === "busy", commandsEnded, pids, sessionId: id, ...(turnId !== undefined && { turnId }) });
             }
         }
 
-        return busy;
+        return live;
     }
 
     public summaries(): SessionSummary[] {
@@ -1433,14 +1555,49 @@ export class AcpManager {
         this.killAll();
     }
 
-    private sayOwedNotes(session: AgentSession, threadId: string): void {
-        const owed = this.owedNotes.get(threadId) ?? [];
+    /** What the thread of a session just registered is still owed. */
+    private sayOwedTo(session: AgentSession): void {
+        const { threadId } = session;
 
-        for (const { isForAgent, note } of owed) {
-            session.tell(note, { isForAgent });
+        if (threadId === undefined) {
+            return;
         }
 
-        this.owedNotes.delete(threadId);
+        const owedNotes = this.owedNotes.get(threadId) ?? [];
+
+        for (const owed of owedNotes) {
+            this.sayOwed(session, threadId, owed);
+        }
+    }
+
+    private sayOwed(session: AgentSession, threadId: string, owed: OwedNote): void {
+        const settle = (half: "agent" | "chat"): void => {
+            owed.waiting.delete(half);
+
+            if (owed.waiting.size > 0) {
+                return;
+            }
+
+            const left = (this.owedNotes.get(threadId) ?? []).filter((other) => other !== owed);
+
+            if (left.length === 0) {
+                this.owedNotes.delete(threadId);
+            } else {
+                this.owedNotes.set(threadId, left);
+            }
+        };
+
+        session.tell(owed.note, {
+            ...(owed.waiting.has("chat") && { onSaid: () => settle("chat") }),
+            ...(owed.waiting.has("agent") && { onTold: () => settle("agent") }),
+        });
+    }
+
+    /** The thread's sessions are closed for good: what it was still to hear goes with them. */
+    private forgetOwedNotes(session: AgentSession): void {
+        if (session.threadId !== undefined) {
+            this.owedNotes.delete(session.threadId);
+        }
     }
 
     /** Closes every session this computer still runs for the thread. */
@@ -1519,12 +1676,26 @@ export class AcpManager {
             throw new Error("that server is being removed");
         }
 
-        if (this.options.isRemoved?.() === true) {
+        const isRemoved = this.options.isRemoved?.();
+
+        if (isRemoved === "unknown") {
+            throw new Error("Neore could not read which computers were removed from your account, so no agent starts: this computer's window in Neore says what to do");
+        }
+
+        if (isRemoved === true) {
             throw new Error("it was removed from your account, so no agent starts there: unpair it in this window, or pair it again");
         }
     }
 
     /** Throws when no session of `agentKey` may start now: its account is changing, or too many agents run. */
+    private turnsOf(read: (session: AgentSession) => string[]): { sessionId: string; turnId: string }[] {
+        return [...this.sessions].flatMap(([sessionId, session]) =>
+            read(session).map((turnId) => {
+                return { sessionId, turnId };
+            }),
+        );
+    }
+
     private refuseStart(agentKey: string): void {
         // Again: a sign-out can have begun while the superseded sessions were closing.
         this.refuseSpawn(agentKey);
@@ -1543,14 +1714,14 @@ export class AcpManager {
     private async planCurrent<Started>(
         agentKey: string,
         folder: string | null,
-        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        start: (plan: SpawnPlan, link?: SessionLink, projectFields?: ProjectFields) => Started,
         ask?: GatewayStart,
-        takesPrompts = false,
+        options: PlanOptions = {},
     ): Promise<Started> {
         this.planning.set(agentKey, (this.planning.get(agentKey) ?? 0) + 1);
 
         try {
-            return await this.planUntilCurrent(agentKey, folder, start, ask, takesPrompts);
+            return await this.planUntilCurrent(agentKey, folder, start, ask, options);
         } finally {
             const left = (this.planning.get(agentKey) ?? 1) - 1;
 
@@ -1570,6 +1741,87 @@ export class AcpManager {
         return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
     }
 
+    /** What is given back once a session the backend started is over, whatever ended it. */
+    private sessionOver(sessionId: string, isKeptOut: boolean): void {
+        // The core keeps expecting one that the project kept out: it is started once more when a message the person typed waits for it (`requested-start.ts`).
+        if (!isKeptOut) {
+            this.options.openSessions?.closed(sessionId);
+        }
+
+        // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
+        this.options.gateway?.release(sessionId);
+    }
+
+    /** Whether the session goes without the project's own settings: one of a chat that nobody typed the start of, each time. A fork of one is the person's own chat. */
+    private isAlone(remote: { forkSessionId?: string; nativeSessionId?: string; startedByOrigin?: boolean } | undefined): boolean {
+        if (remote?.nativeSessionId !== undefined) {
+            return this.options.originSessionStarted?.(remote.nativeSessionId) === true;
+        }
+
+        return remote?.startedByOrigin === true && remote.forkSessionId === undefined;
+    }
+
+    /**
+     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. The last wait
+     * before the process: a project's hooks and servers run as it starts, before any prompt is judged.
+     */
+    private async planInProject(
+        agentKey: string,
+        plan: SpawnPlan,
+        { isAlone, isUnwatched, link, sessionId }: { isAlone: boolean; isUnwatched: boolean; link: SessionLink | undefined; sessionId: string | undefined },
+    ): Promise<{ fields?: ProjectFields; plan: SpawnPlan }> {
+        try {
+            if (isUnwatched && sessionId !== undefined) {
+                await this.options.beforeUnwatched?.(sessionId, plan.cwd);
+            }
+
+            const without = isAlone ? await this.withoutProject(agentKey, plan) : undefined;
+
+            if (isUnwatched && without === undefined) {
+                await this.requireAccepted(agentKey, plan.cwd);
+            }
+
+            if (without === undefined) {
+                return { plan };
+            }
+
+            return {
+                fields: {
+                    withoutProject: {
+                        isTakenBy: without.isTakenBy,
+                        otherwise: async () => {
+                            if (isUnwatched) {
+                                await this.requireAccepted(agentKey, plan.cwd);
+                            }
+                        },
+                        sessionMeta: without.sessionMeta,
+                    },
+                },
+                plan: { ...plan, env: { ...plan.env, ...without.env } },
+            };
+        } catch (error) {
+            await dropPlan(plan, link);
+
+            throw error;
+        }
+    }
+
+    /** How to start the agent without the project's own settings, where that is known of it. Asked last: a linked server is told in the same variables. */
+    private async withoutProject(agentKey: string, plan: SpawnPlan): Promise<WithoutProject | undefined> {
+        const alone = await this.options.projectAlone?.(agentKey, plan.cwd);
+
+        return alone === undefined ? undefined : withoutProject(plan, alone);
+    }
+
+    /** Throws unless the project is what the person accepted of it. */
+    private async requireAccepted(agentKey: string, folder: string): Promise<void> {
+        const standing = unaccepted((await this.options.projectStanding?.(agentKey, folder)) ?? "unknown");
+
+        if (standing !== undefined) {
+            throw new ProjectNotAcceptedError(standing);
+        }
+    }
+
     /** The plan of an agent linked to a model server, with what sends its requests there. */
     private async withServer(plan: SpawnPlan, agentKey: string): Promise<{ link?: SessionLink; plan: SpawnPlan }> {
         const linked = await this.options.links?.start(agentKey);
@@ -1580,9 +1832,9 @@ export class AcpManager {
     private async planUntilCurrent<Started>(
         agentKey: string,
         folder: string | null,
-        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        start: (plan: SpawnPlan, link?: SessionLink, projectFields?: ProjectFields) => Started,
         ask: GatewayStart | undefined,
-        takesPrompts: boolean,
+        { isAlone = false, isUnwatched = false, sessionId, takesPrompts = false }: PlanOptions,
     ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
@@ -1592,11 +1844,14 @@ export class AcpManager {
             // linked, as for one with no gateway to ask (`planFor`).
             const isLinked = takesPrompts && this.options.links?.isLinked(agentKey) === true;
             // eslint-disable-next-line no-await-in-loop -- as above
-            const { link, plan } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
+            const { link, plan: linked } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
+            const isHeld = isAlone || isUnwatched;
+            // eslint-disable-next-line no-await-in-loop -- as above, and nothing is awaited for a start that is held to nothing
+            const { fields, plan }: { fields?: ProjectFields; plan: SpawnPlan } = isHeld ? await this.planInProject(agentKey, linked, { isAlone, isUnwatched, link, sessionId }) : { plan: linked };
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {
-                    return start(plan, link);
+                    return start(plan, link, fields);
                 } catch (error) {
                     // The folder exists before anything starts; a start that fails must not leave it behind.
                     // eslint-disable-next-line no-await-in-loop -- the loop ends here either way
@@ -1664,7 +1919,7 @@ export class AcpManager {
     private async handOver(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } },
+        options: LocalPromptOptions,
         submittedAt: number,
     ): Promise<HandedOver> {
         const now = this.options.now ?? (() => performance.now());
@@ -1786,7 +2041,7 @@ export class AcpManager {
                 }
 
                 if (options.steer === undefined) {
-                    this.keepRefused(sessionId, prompt);
+                    this.keepRefused(sessionId, prompt, options.typed);
 
                     return;
                 }
@@ -1816,7 +2071,10 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, onTurn, recheck, dropped, handoff) };
+            sent = {
+                recorded: recording.recorded,
+                result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
+            };
 
             return sent;
         } finally {
@@ -1839,9 +2097,9 @@ export class AcpManager {
     }
 
     /** Keeps a typed prompt that was refused after it was queued, so the window can show it and give its text back. Only the last few are kept. */
-    private keepRefused(sessionId: string, text: string): void {
+    private keepRefused(sessionId: string, text: string, typed = false): void {
         this.refusalCount += 1;
-        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
+        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text, ...typed && { typed: true as const } }].slice(-MAX_KEPT_REFUSALS));
         this.changed();
     }
 
@@ -1926,6 +2184,19 @@ export class AcpManager {
         }
     }
 
+    /** The sessions of this thread, or that work in this folder, that still hold their folder. */
+    private sessionsIn(folder: string, threadId: string): AgentSession[] {
+        return Array.from(this.sessions.values(), (session) => session).filter(
+            (session) => holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId),
+        );
+    }
+
+    private noteRun(threadId: string | undefined, event: RunEvent): void {
+        if (threadId !== undefined) {
+            this.options.onRun?.(threadId, event);
+        }
+    }
+
     private require(sessionId: string): AgentSession {
         const session = this.sessions.get(sessionId);
 
@@ -1988,6 +2259,72 @@ export class AcpManager {
             this,
             summaries.some((summary) => summary.status === "busy"),
         );
+    }
+
+    /**
+     * Starts the agent's program from its plan, so an installed one's files are checked first, hands `use` a connection to it, and stops it
+     * however that ends. Its output in an error is masked with the values the user set.
+     */
+    private async withProcess<Result>(
+        agentKey: string,
+        folder: string | null,
+        { args = [], bare = false, handlers = {} }: {
+            args?: string[];
+            bare?: boolean;
+            handlers?: { notification?: (method: string, params: unknown) => void; request?: (method: string, params: unknown) => Promise<unknown> };
+        },
+        use: (running: { child: AgentProcess; connection: JsonRpcConnection; plan: SpawnPlan }) => Promise<Result>,
+    ): Promise<Result> {
+        this.refuseUnsupported(agentKey);
+
+        const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
+            requireSupported(made, this.options.platform);
+            // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
+            // agent and runs through here itself, so it is not refused.
+            this.refuseRetired();
+
+            return { child: this.spawn({ ...made, args: [...made.args, ...args] }, agentKey), plan: made };
+        });
+
+        const connection = new JsonRpcConnection(
+            child.stdout,
+            child.stdin,
+            {
+                notification: (method, params) => handlers.notification?.(method, params),
+                request: async (method, params) => {
+                    if (handlers.request === undefined) {
+                        throw new Error("no requests while the agent is not in a session");
+                    }
+
+                    return await handlers.request(method, params);
+                },
+            },
+            { bare },
+        );
+
+        try {
+            return await use({ child, connection, plan });
+        } catch (error) {
+            const masked = child.scrub((error as Error).message);
+
+            // The type stays: callers tell "not signed in" from other failures by it. The message is masked like the rest.
+            if (error instanceof AgentSignedOutError) {
+                throw new AgentSignedOutError(masked);
+            }
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
+            throw new Error(masked);
+        } finally {
+            connection.close(new Error("finished"));
+
+            try {
+                await child.stop();
+            } finally {
+                if (plan.scratch) {
+                    await removeQuietly(plan.cwd);
+                }
+            }
+        }
     }
 
     private spawn(plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant): AgentProcess {

@@ -32,6 +32,7 @@ import { speechRouter } from "./routes/internal/speech.js";
 import { streamRouter } from "./routes/internal/stream.js";
 import { transcriptionRouter } from "./routes/internal/transcription.js";
 import { webhooksRouter } from "./routes/internal/webhooks.js";
+import { agentPricesRouter } from "./routes/v1/agent-prices.js";
 import { cacheRouter } from "./routes/v1/cache.js";
 import { chatRouter } from "./routes/v1/chat.js";
 import { clientStreamRouter } from "./routes/v1/client-stream.js";
@@ -134,6 +135,7 @@ app.route(
 );
 app.route("/", embeddingsRouter);
 app.route("/", modelsRouter);
+app.route("/", agentPricesRouter);
 app.route("/", rateLimitsRouter);
 app.route("/", usageRouter);
 app.route("/", eventsRouter);
@@ -253,7 +255,7 @@ export default {
             case "5 0 * * *": {
                 const aggregator = new UsageAggregator(env);
 
-                await aggregator.materializeDailyAggregates();
+                await aggregator.materializeFinishedDays();
                 await aggregator.cleanupOldUsageLogs();
                 logger.info("[Cron] Daily usage aggregation complete");
                 break;

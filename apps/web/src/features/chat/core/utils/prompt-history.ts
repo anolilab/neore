@@ -9,9 +9,8 @@
 
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
+import { isViewersOwnMessage } from "@neore/chat-ui/utils/message-author";
 import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
-
-import { isViewersOwnMessage } from "./message-author";
 
 /** `null` while the user is editing their own draft rather than a recalled entry. */
 export type PromptHistoryState = {

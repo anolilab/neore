@@ -27,7 +27,7 @@ import {
     storeImportBatches,
 } from "./import-job";
 
-const { generateText, hooks, queueFailure, reapers, registry, sent, sessionFrom } = vi.hoisted(() => {
+const { generateText, hooks, queueFailure, reapers, registry, sent, sessionFrom, signIn } = vi.hoisted(() => {
     return {
         generateText: vi.fn(),
         // Runs inside `enqueueJob`, before the message is recorded: what a delivery could read at that moment.
@@ -43,9 +43,14 @@ const { generateText, hooks, queueFailure, reapers, registry, sent, sessionFrom 
             context.auth.userId
                 ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, plan: null, role: null, userId: context.auth.userId }
                 : null,
+        // What the request's sign-in is (`signInMarks`): the owner's own unless a test says otherwise.
+        signIn: { notOwn: false },
     };
 });
 
+vi.mock("../chat/lib/sign-in-marks", () => {
+    return { signInMarks: async () => (signIn.notOwn ? { impersonated: true } : {}) };
+});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../lib/shard-scheduler", async (importOriginal) => {
@@ -155,6 +160,7 @@ beforeEach(async () => {
     reapers.length = 0;
     queueFailure.on = false;
     hooks.onSend = undefined;
+    signIn.notOwn = false;
     harness = lunoraTest(schema as never);
     await run(async (ctx) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
@@ -196,6 +202,42 @@ describe("the clock of a transaction", () => {
         // The claim moves it on; a wall-clock stamp would differ from the start's.
         await runNewest();
         await expect(jobRows()).resolves.toMatchObject([{ updatedAt: FIXED }]);
+    });
+});
+
+describe("a large file from a sign-in not the owner's own", () => {
+    it("records it on the job and marks the memories of every batch; the owner's own file marks none", async () => {
+        expect.assertions(4);
+
+        const count = MEMORY_FILE_BATCH_SIZE + 10;
+
+        signIn.notOwn = true;
+        await start(count);
+
+        await expect(jobRows()).resolves.toMatchObject([{ othersWrote: true }]);
+
+        // Each batch runs with no sign-in of its own: the job row carries the mark to the last one.
+        signIn.notOwn = false;
+        await runNewest();
+        await runNewest();
+
+        const rows = await memoryRows();
+
+        expect(rows).toHaveLength(count);
+        expect(rows.every((row) => row.othersWroteAt !== undefined)).toBe(true);
+
+        await run(async (ctx) => {
+            for (const row of rows) {
+                await ctx.db.delete("memories", row._id);
+            }
+        });
+        await start(count, ["The user has a cat"]);
+        await runNewest();
+        await runNewest();
+
+        const ownRows = await memoryRows();
+
+        expect(ownRows.some((row) => row.othersWroteAt !== undefined)).toBe(false);
     });
 });
 

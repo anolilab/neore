@@ -160,39 +160,11 @@ vi.mock("@/features/chat/goal/use-thread-goal", () => {
     return { useThreadGoal: () => harness.goal };
 });
 
-vi.mock("@/features/evals/components/save-eval-case-action", () => {
-    return { default: () => null };
-});
-
-vi.mock("./generation-model-menu", () => {
-    return { default: () => null };
-});
-
-vi.mock("./read-aloud-action", () => {
-    return { default: () => null };
-});
-
-vi.mock("./restore-to-input-action", () => {
-    return { default: () => null };
-});
-
-vi.mock("@/features/chat/checkpoints/restore-files-action", () => {
-    return { default: () => null };
-});
-
-vi.mock("./memory-usage-action", () => {
+vi.mock("./message-more-menu", () => {
     return { default: () => null };
 });
 
 vi.mock("@/features/chat/translation/message-translation", () => {
-    return { default: () => null };
-});
-
-vi.mock("@/features/chat/translation/translate-action", () => {
-    return { default: () => null };
-});
-
-vi.mock("./fork-branch-dialog", () => {
     return { default: () => null };
 });
 

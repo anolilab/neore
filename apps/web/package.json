@@ -93,6 +93,7 @@
         "@posthog/react": "catalog:analytics",
         "@t3-oss/env-core": "catalog:node",
         "@tailwindcss/vite": "catalog:build",
+        "@tanstack/charts": "catalog:tanstack",
         "@tanstack/query-core": "catalog:tanstack",
         "@tanstack/react-form": "catalog:tanstack",
         "@tanstack/react-query": "catalog:tanstack",

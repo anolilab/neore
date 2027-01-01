@@ -7,15 +7,18 @@
  * mock model, which is the real factory's answer under MOCK_LLM.
  */
 import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { MODEL_MAP } from "../../models.js";
 import { ProviderHealthService } from "../../providers/health.js";
+import { PricingService } from "../../providers/pricing.js";
+import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 import { createMockEnv, makeVirtualKeyRow } from "../helpers/mock-env.js";
 import { useTrackedAppFetch } from "../helpers/tracked-app-fetch.js";
 
 const state = vi.hoisted(() => {
-    return { failNextModel: false, streamErrorNext: false, topPs: [] as unknown[] };
+    return { abortSignal: undefined as AbortSignal | undefined, failNextModel: false, hangNextStream: false, streamErrorNext: false, topPs: [] as unknown[] };
 });
 
 vi.mock("../../providers/factory.js", async (importOriginal) => {
@@ -41,6 +44,25 @@ vi.mock("../../providers/factory.js", async (importOriginal) => {
                 },
                 doStream: async (options: LanguageModelV3CallOptions) => {
                     state.topPs.push(options.topP);
+
+                    if (state.hangNextStream) {
+                        state.hangNextStream = false;
+                        state.abortSignal = options.abortSignal;
+
+                        // Some text, then nothing more until the caller gives up.
+                        const stream = new ReadableStream({
+                            start(controller) {
+                                controller.enqueue({ type: "stream-start", warnings: [] });
+                                controller.enqueue({ id: "t1", type: "text-start" });
+                                controller.enqueue({ delta: "partial", id: "t1", type: "text-delta" });
+                                options.abortSignal?.addEventListener("abort", () => {
+                                    controller.error(options.abortSignal?.reason);
+                                });
+                            },
+                        });
+
+                        return { stream };
+                    }
 
                     const streamed = await model.doStream(options);
 
@@ -73,7 +95,7 @@ const TOOLS = [{ function: { name: "get_weather", parameters: { type: "object" }
 const fetchApp = useTrackedAppFetch();
 
 const env = async () => {
-    const row = await makeVirtualKeyRow(TOKEN, { tier: "pro" });
+    const row = await makeVirtualKeyRow(TOKEN, { org_id: "org-1", tier: "pro" });
 
     return { ...createMockEnv({ apiKeyCacheRows: [row], nodeEnv: "development" }), MOCK_LLM: "1" } as never;
 };
@@ -95,6 +117,81 @@ const framesOf = async (res: Response): Promise<string[]> => {
 };
 
 const toolPrompt = { content: 'Weather? [[tool:get_weather {"city":"Oslo"}]]', role: "user" };
+
+describe("chat fallback: cost", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ["whole", false],
+        ["streamed", true],
+    ])("charges once, what the fallback model costs, and nothing for the model that failed: %s", async (_name, isStream) => {
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const primaryApiId = MODEL_MAP.get(MODEL)?.modelApiId;
+
+        vi.spyOn(PricingService.prototype, "getPricing").mockImplementation(async (apiId) =>
+            apiId === primaryApiId ? { inputPerMillion: 1, outputPerMillion: 2 } : { inputPerMillion: 30, outputPerMillion: 70 },
+        );
+
+        state.failNextModel = true;
+
+        const res = await fetchApp(
+            chat({ messages: [{ content: "ping", role: "user" }], stream: isStream, ...(isStream && { stream_options: { include_usage: true } }) }),
+            await env(),
+        );
+        const frames = isStream ? await framesOf(res) : [await res.text()];
+        const { usage } = JSON.parse((isStream ? frames.at(-2) : frames[0]) ?? "null") as {
+            usage: { completion_tokens: number; cost: number; prompt_tokens: number };
+        };
+
+        expect(res.headers.get("X-Gateway-Fallback-Reason")).toBe("infra");
+        expect(usage.completion_tokens).toBeGreaterThan(0);
+        // Dollars per million tokens is microdollars per token.
+        expect(usage.cost).toBe((usage.prompt_tokens * 30 + usage.completion_tokens * 70) / 1_000_000);
+
+        // The backend charges once per request id, so a report sent again is still one charge.
+        expect(report.mock.calls.map(([sent]) => sent)).toEqual([
+            {
+                billingMode: "platform",
+                completionTokens: usage.completion_tokens,
+                costMicrodollars: usage.prompt_tokens * 30 + usage.completion_tokens * 70,
+                modelId: res.headers.get("X-Gateway-Fallback-Model"),
+                orgId: "org-1",
+                promptTokens: usage.prompt_tokens,
+                requestId: res.headers.get("X-Request-Id"),
+                tokenRef: undefined,
+                userId: "user-test-001",
+            },
+        ]);
+        expect(res.headers.get("X-Gateway-Fallback-Model")).not.toBe(MODEL);
+    });
+
+    it.each([
+        ["the first model", false],
+        ["the fallback", true],
+    ])("stops %s and charges nothing when the client leaves before the usage is known", async (_name, isFallback) => {
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const fixture = await env();
+
+        state.failNextModel = isFallback;
+        state.hangNextStream = true;
+
+        const res = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }], stream: true }), fixture);
+        const reader = res.body?.getReader();
+
+        await reader?.read();
+        await reader?.cancel();
+
+        expect(res.headers.has("X-Gateway-Fallback-Model")).toBe(isFallback);
+        expect(state.abortSignal?.aborted).toBe(true);
+
+        // A whole call after it: by its report, anything the cancelled one had to say was said.
+        const next = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }] }), fixture);
+
+        expect(report.mock.calls.map(([sent]) => sent.requestId)).toEqual([next.headers.get("X-Request-Id")]);
+    });
+});
 
 describe("chat fallback: top_p", () => {
     it("passes top_p to the fallback model, streamed and not", async () => {

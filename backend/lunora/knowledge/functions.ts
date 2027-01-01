@@ -12,6 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { patchMessage } from "../agent/table-writes";
 import { requireOwnedThread, requireThreadPermission } from "../agent/thread-read-access";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { extractKeywordTerms, scoreKeywordCandidates } from "./hybrid";
 import { withoutUndefined } from "../lib/patch";
@@ -85,6 +86,13 @@ export const getThreadKnowledgeFileIds = internalQuery.input({ threadId: v.id("t
 /** Vectorize's top-K ceiling: no search asks for more chunks, so a longer id list is never fanned out. */
 const MAX_CHUNK_LOOKUPS = 100;
 
+/**
+ * Chunks scanned per embedding id in the batched lookup. An embedding id normally names one chunk, but a
+ * failed re-ingest can leave a second row beside it; scanning a small fixed number per id keeps the
+ * first-row choice (earliest `_creationTime`, then `_id`) without reading an unbounded number of rows.
+ */
+const CHUNK_ROWS_PER_EMBEDDING = 4;
+
 export const getChunksByEmbeddingIds = internalQuery
     .input({
         embeddingIds: v.array(v.string()),
@@ -94,6 +102,8 @@ export const getChunksByEmbeddingIds = internalQuery
     .output(
         v.array(
             v.object({
+                /** The chunk's file was added from a sign-in not the owner's own (`knowledgeFiles.addedByOthersAt`). */
+                addedByOthers: v.optional(v.literal(true)),
                 chunkId: v.string(),
                 chunkIndex: v.number(),
                 content: v.string(),
@@ -107,8 +117,49 @@ export const getChunksByEmbeddingIds = internalQuery
         ),
     )
     .query(async ({ args: { embeddingIds, knowledgeFileIds, userId }, ctx }) => {
+        const wanted = embeddingIds.slice(0, MAX_CHUNK_LOOKUPS);
+
+        if (wanted.length === 0) {
+            return [];
+        }
+
         const fileIdSet = new Set(knowledgeFileIds);
+        const distinctEmbeddingIds = [...new Set(wanted)];
+        // One shard statement reads every wanted chunk and its owner's files in a second.
+        const { page: chunkRows } = await ctx.db.knowledgeChunks.findMany({
+            limit: distinctEmbeddingIds.length * CHUNK_ROWS_PER_EMBEDDING,
+            orderBy: [{ _creationTime: "asc" }, { _id: "asc" }],
+            where: { embeddingId: { in: distinctEmbeddingIds }, userId },
+        });
+
+        // One chunk per embedding id (the old `.first()` lookups returned one row per id): the earliest row.
+        // Iterating `wanted` (not `chunkRows`) keeps the request's order and repeats a chunk for a repeated id.
+        const chunkByEmbeddingId = new Map<string, (typeof chunkRows)[number]>();
+
+        for (const chunk of chunkRows) {
+            if (chunk.embeddingId !== undefined && !chunkByEmbeddingId.has(chunk.embeddingId)) {
+                chunkByEmbeddingId.set(chunk.embeddingId, chunk);
+            }
+        }
+
+        const ownedChunks = wanted.flatMap((embeddingId) => {
+            const chunk = chunkByEmbeddingId.get(embeddingId);
+
+            return chunk && fileIdSet.has(chunk.fileId as string) ? [chunk] : [];
+        });
+
+        if (ownedChunks.length === 0) {
+            return [];
+        }
+
+        const uniqueFileIds = [...new Set(ownedChunks.map((chunk) => chunk.fileId))];
+        const { page: fileRows } = await ctx.db.knowledgeFiles.findMany({
+            limit: uniqueFileIds.length,
+            where: { _id: { in: uniqueFileIds }, userId },
+        });
+        const files = new Map(fileRows.map((file) => [file._id as string, file]));
         const results: {
+            addedByOthers?: true;
             chunkId: string;
             chunkIndex: number;
             content: string;
@@ -119,20 +170,6 @@ export const getChunksByEmbeddingIds = internalQuery
             pageTo?: number;
             sectionHeading?: string;
         }[] = [];
-
-        // Lookups run together, and each file is read once however many of its chunks match.
-        // `Promise.all` keeps the order of `embeddingIds`, so results come back in the same order.
-        const chunks = await Promise.all(
-            embeddingIds.slice(0, MAX_CHUNK_LOOKUPS).map((embeddingId) =>
-                ctx.db
-                    .query("knowledgeChunks")
-                    .withIndex("by_embeddingId", (q) => q.eq("embeddingId", embeddingId))
-                    .first(),
-            ),
-        );
-        const ownedChunks = chunks.flatMap((chunk) => (chunk && chunk.userId === userId && fileIdSet.has(chunk.fileId as string) ? [chunk] : []));
-        const uniqueFileIds = [...new Set(ownedChunks.map((chunk) => chunk.fileId))];
-        const files = new Map(await Promise.all(uniqueFileIds.map(async (fileId) => [fileId as string, await ctx.db.get("knowledgeFiles", fileId)] as const)));
 
         for (const chunk of ownedChunks) {
             const file = files.get(chunk.fileId as string);
@@ -145,6 +182,7 @@ export const getChunksByEmbeddingIds = internalQuery
             const { pageTo } = chunk;
 
             results.push({
+                ...(file.addedByOthersAt !== undefined && { addedByOthers: true as const }),
                 chunkId: chunk._id as string,
                 chunkIndex: chunk.chunkIndex,
                 content: chunk.content,
@@ -181,6 +219,8 @@ export const keywordSearchChunks = internalQuery
     .output(
         v.array(
             v.object({
+                /** The chunk's file was added from a sign-in not the owner's own (`knowledgeFiles.addedByOthersAt`). */
+                addedByOthers: v.optional(v.literal(true)),
                 chunkId: v.string(),
                 chunkIndex: v.number(),
                 content: v.string(),
@@ -223,8 +263,9 @@ export const keywordSearchChunks = internalQuery
         const corpusSize = indexedFiles.reduce((sum, file) => sum + (file.chunkCount ?? 0), 0);
 
         const fileIdSet = new Set(knowledgeFileIds);
-        const fileNames = new Map<string, string>(indexedFiles.map((file) => [file._id as string, file.name]));
+        const fileRows = new Map<string, Pick<Doc<"knowledgeFiles">, "addedByOthersAt" | "name">>(indexedFiles.map((file) => [file._id as string, file]));
         const results: {
+            addedByOthers?: true;
             chunkId: string;
             chunkIndex: number;
             content: string;
@@ -247,29 +288,30 @@ export const keywordSearchChunks = internalQuery
                 continue;
             }
 
-            let fileName = fileNames.get(fileId);
+            let file = fileRows.get(fileId);
 
-            if (fileName === undefined) {
+            if (file === undefined) {
                 // Explicit fileIds may name a file that is not (or no longer) `indexed`.
-                const file = await ctx.db.get("knowledgeFiles", candidate.chunk.fileId);
+                const row = await ctx.db.get("knowledgeFiles", candidate.chunk.fileId);
 
-                if (!file || file.userId !== userId) {
+                if (!row || row.userId !== userId) {
                     continue;
                 }
 
-                fileName = file.name;
-                fileNames.set(fileId, fileName);
+                file = row;
+                fileRows.set(fileId, row);
             }
 
             const { pageNumber, sectionHeading } = candidate.chunk.metadata ?? {};
             const { pageTo } = candidate.chunk;
 
             results.push({
+                ...(file.addedByOthersAt !== undefined && { addedByOthers: true as const }),
                 chunkId: candidate.id,
                 chunkIndex: candidate.chunk.chunkIndex,
                 content: candidate.content,
                 fileId,
-                fileName,
+                fileName: file.name,
                 ...(pageNumber !== undefined && { pageNumber }),
                 ...(pageTo !== undefined && { pageTo }),
                 score,
@@ -522,7 +564,11 @@ export const addFile = authMutation
         // The vault row's size, not the client's claim.
         await assertKnowledgeQuota(ctx, ctx.user.userId, knowledgeTierOf(ctx.user), { bytes: Math.max(vaultFile.size, input.size, 0), files: 1 });
 
+        // A file a sign-in not the owner's own added (an admin acting as them, a browser extension's grant, an API key, which names no
+        // sign-in) is not their words: a run that reads a hit from it marks its chat (`retrieve.ts`).
+        const othersAdded = await callerSessionNotOwn(ctx);
         const insertedId = await ctx.db.insert("knowledgeFiles", {
+            ...(othersAdded && { addedByOthersAt: ctx.now }),
             collectionId: input.collectionId,
             createdAt: ctx.now,
             mimeType: input.mimeType,

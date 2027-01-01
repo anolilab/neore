@@ -1,0 +1,132 @@
+{
+    "now": {
+        "app": {
+            "cpu": 0.0124,
+            "memoryKb": 943718,
+            "programs": [
+                {
+                    "cpu": 0.0124,
+                    "memoryKb": 943718,
+                    "name": "Neore",
+                    "pid": 900,
+                    "ppid": 1,
+                    "startedAt": 1800000000000
+                }
+            ]
+        },
+        "at": 1800003600000,
+        "computer": {
+            "cpu": 0.4312,
+            "memoryKb": 31876710,
+            "totalMemoryKb": 33554432
+        },
+        "kind": "now",
+        "sessions": [
+            {
+                "agentName": "Claude Code",
+                "cpu": 0.3333,
+                "id": "s-tests",
+                "isBusy": true,
+                "isLeft": false,
+                "memoryKb": 5242880,
+                "programs": [
+                    {
+                        "cpu": 0.3,
+                        "memoryKb": 4194304,
+                        "name": "node",
+                        "pid": 1200,
+                        "ppid": 900,
+                        "readRate": 2048,
+                        "startedAt": 1800003000000,
+                        "writeRate": 0
+                    },
+                    {
+                        "cpu": 0.0333,
+                        "memoryKb": 1048576,
+                        "name": "claude",
+                        "pid": 1100,
+                        "ppid": 900,
+                        "startedAt": 1800000060000
+                    }
+                ]
+            },
+            {
+                "cpu": 0,
+                "id": "s-left",
+                "isBusy": false,
+                "isLeft": true,
+                "memoryKb": 524288,
+                "programs": [
+                    {
+                        "cpu": 0,
+                        "memoryKb": 524288,
+                        "name": "chrome-headless-shell",
+                        "pid": 810,
+                        "ppid": 1,
+                        "startedAt": 1799990000000
+                    }
+                ]
+            }
+        ],
+        "short": [
+            "memory"
+        ]
+    },
+    "past": {
+        "bars": [
+            {
+                "from": 1800000000000,
+                "to": 1800001800000
+            },
+            {
+                "from": 1800001800000,
+                "slow": "memory",
+                "to": 1800003600000,
+                "used": 0.95
+            }
+        ],
+        "isKept": true,
+        "kind": "past",
+        "period": "day",
+        "slow": [
+            {
+                "from": 1800002400000,
+                "kind": "memory",
+                "to": 1800003000000,
+                "worst": {
+                    "app": {
+                        "cpu": 0.01,
+                        "memoryKb": 900000
+                    },
+                    "cpu": 0.5,
+                    "from": 1800002460000,
+                    "memoryKb": 31000000,
+                    "programs": [
+                        {
+                            "cpu": 0.3,
+                            "memoryKb": 4194304,
+                            "name": "node",
+                            "sessionId": "s-tests"
+                        }
+                    ],
+                    "sessions": [
+                        {
+                            "cpu": 0.3,
+                            "id": "s-tests",
+                            "isLeft": false,
+                            "memoryKb": 5242880
+                        }
+                    ],
+                    "to": 1800002520000
+                },
+                "areOthersMore": true,
+                "sessionId": "s-tests"
+            }
+        ],
+        "totalMemoryKb": 33554432
+    },
+    "stop": {
+        "kind": "stop",
+        "outcome": "ended"
+    }
+}

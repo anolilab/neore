@@ -123,6 +123,21 @@ describe("POST /hosts/send for a signed-in owner", () => {
         expect(runMutation).not.toHaveBeenCalled();
     });
 
+    it("hands on that the person typed the text only when the client says so, and refuses anything but a yes or a no", async () => {
+        const runMutation = vi.fn(async () => {
+            return { outcome: "busy" as const };
+        });
+        const send = async (typed?: unknown) =>
+            await hostSendHttpAction(contextOf(runMutation), post({ requestId: "req-1", text: "fix it", threadId: "thread-1", typed }));
+
+        await send(true);
+        await send(false);
+        await send();
+
+        await expect(send("true")).resolves.toMatchObject({ status: 400 });
+        expect(runMutation.mock.calls.map((call) => (call as unknown as [unknown, Record<string, unknown>])[1].typed)).toEqual([true, undefined, undefined]);
+    });
+
     it("marks the prompt with what only the server knows, beside the draft's own source", async () => {
         const runMutation = vi.fn(async () => {
             return { outcome: "busy" as const };

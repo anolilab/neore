@@ -6,13 +6,14 @@
 //! (`sudo_client.rs`). That hands its arguments, folder and standard streams to this module over a private socket.
 //!
 //! **What runs.** For each command the app starts a process of its own (`neore-host sudo-exec`), with an environment of its own
-//! and in no terminal. It first runs `sudo -A -v`, which checks the password and runs nothing. `sudo` then remembers the
-//! password for the children of that one process. Only once the app has taken its answer back does the process run
-//! `sudo -n <args>`. So no program an agent chose or can change is ever in the way of the password.
+//! and in no terminal. It first runs `sudo -S -v`, which checks the password and runs nothing. `sudo` then remembers the
+//! password for the children of that one process, which runs `sudo -n <args>` once the app says so. So no program an agent chose
+//! or can change is ever in the way of the password. And nothing is left for `sudo` to find: the program is named by its file,
+//! which is what the person saw, and what else decides about it (`PATH`, `HOME`, `SHELL`) is not the agent's.
 //!
-//! **Who gets what.** A command is taken from a process that the agent of that session started, and the password goes to a
-//! child of a root process that the app's own process started ([`sudo_process`]). A session's kept password is
-//! used for that agent's commands only.
+//! **Who gets what.** A command is taken from a process that the agent of that session started ([`sudo_process`]). The password
+//! goes to the app's own process over the socket it was started with, which nobody else has an end of, once it has closed its
+//! memory to others. A session's kept password is used for that agent's commands only.
 //!
 //! Here the password is held in this process's memory only, under the session of one agent process, and is wiped when that
 //! process ends, when the switch goes off, on a pairing or an unpair, after [`KEEP_FOR`], and as soon as `sudo` refuses
@@ -37,12 +38,12 @@ use std::{fs, io, thread};
 
 use zeroize::Zeroizing;
 
-use crate::sudo_client::{installed_sudo, ANSWER_ENV, SESSION_ENV, SOCKET_ENV};
-use crate::sudo_command::{parse, shown_word, Line, MAX_SHOWN};
-use crate::sudo_process;
+use crate::sudo_client::{environment, installed_sudo, SESSION_ENV, SOCKET_ENV};
+use crate::sudo_command::{parse, shown_word, MAX_SHOWN};
+use crate::sudo_process::{descends_from, Peer};
 use crate::sudo_wire::{
-    read_message, read_with_files, write_message, write_with_files, Execute, Outcome, Password,
-    Progress, Request, Stdio as Streams, GO,
+    read_message, read_with_files, write_message, write_password, write_with_files, Execute,
+    Outcome, Progress, Request, Stdio as Streams, GO,
 };
 
 /// How long a password the person let the chat keep is used without asking again.
@@ -51,8 +52,12 @@ pub const KEEP_FOR: Duration = Duration::from_secs(8 * 60 * 60);
 pub const MAX_PASSWORD: usize = 1024;
 /// How often one command may be asked about when `sudo` refuses the password.
 const TRIES: usize = 3;
-/// How long a caller has to say what it asks, and to take the answer.
+/// How long a caller has to say all it asks, and to take the answer.
 const TALK_WAIT: Duration = Duration::from_secs(5);
+/// How long `sudo` may take over one password. Some systems wait seconds after a wrong one, or ask a server.
+const CHECK_WAIT: Duration = Duration::from_secs(90);
+/// How long an agent cannot ask again once the person said no: it could ask until they give in.
+const DECLINED_WAIT: Duration = Duration::from_secs(10);
 /// How long the first command of an agent waits for the app to say which process the agent is.
 const START_WAIT: Duration = Duration::from_secs(5);
 /// How often what may have ended is looked at.
@@ -67,16 +72,16 @@ const MAX_SOCKET_PATH: usize = 100;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     pub agent: String,
-    /// The whole command line that will run, with nothing in it that does not show.
+    /// The whole command line that will run, its program named by the file, with nothing in it that does not show.
     pub command: String,
     /// It writes files with what an editor of the agent's choice makes of them (`sudo -e`).
     pub edits: bool,
     /// The folder it runs in.
     pub folder: String,
-    /// The file the program is, when the line names it without a folder.
-    pub program: Option<String>,
     /// `sudo` refused the last password.
     pub refused: bool,
+    /// The shell that `sudo -s` runs, which the line does not name.
+    pub shell: Option<String>,
     /// What may be kept of the command ([`Line::summary`]): the line itself can hold a password, and belongs in the window only.
     pub summary: String,
 }
@@ -132,22 +137,15 @@ struct Session {
     /// Held while the person is asked and the password is checked, so two commands at once are one question.
     asking: Arc<Mutex<()>>,
     commands: Arc<AtomicUsize>,
+    /// When the person last said no.
+    declined: Option<Instant>,
     kept: Option<Kept>,
     /// The agent's process. None until the app started it.
     process: Option<u32>,
 }
 
-/// The one time a password is given to `sudo`: to the process the app started for this command.
-struct Check {
-    answer: Option<Zeroizing<String>>,
-    /// `sudo` came back for another one.
-    refused: bool,
-    runner: Option<u32>,
-}
-
 #[derive(Default)]
 struct State {
-    checks: Mutex<HashMap<String, Check>>,
     sessions: Mutex<HashMap<String, Session>>,
 }
 
@@ -174,20 +172,13 @@ impl State {
 pub struct Programs {
     /// The checked host binary of this computer.
     pub host: PathBuf,
-    /// Whether a process is `sudo`'s: it runs as root.
-    pub is_root: fn(u32) -> bool,
     pub sudo: PathBuf,
-}
-
-fn runs_as_root(pid: u32) -> bool {
-    sudo_process::info(pid).is_some_and(|info| info.effective_uid == 0)
 }
 
 struct Served {
     ask: Ask,
     programs: Programs,
     record: Record,
-    socket: PathBuf,
     state: Weak<State>,
 }
 
@@ -217,14 +208,6 @@ impl Drop for Socket {
     }
 }
 
-fn random_name() -> io::Result<String> {
-    let mut bytes = [0u8; 16];
-
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
 /// A folder only this user can enter. One that is there already is taken only as such.
 fn private_folder(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
@@ -240,7 +223,7 @@ fn quoted(text: &str) -> String {
 }
 
 fn write_script(path: &Path, text: &str) -> io::Result<()> {
-    let temporary = path.with_extension(random_name()?);
+    let temporary = path.with_extension(crate::random::hex::<16>()?);
 
     fs::write(
         &temporary,
@@ -272,7 +255,6 @@ impl Broker {
     pub fn start(folder: &Path, host: &Path, ask: Ask, record: Record) -> io::Result<Self> {
         let programs = Programs {
             host: fs::canonicalize(host)?,
-            is_root: runs_as_root,
             sudo: installed_sudo().ok_or_else(|| io::Error::other("this computer has no sudo"))?,
         };
 
@@ -290,6 +272,8 @@ impl Broker {
         let scripts = own.join("bin");
 
         private_folder(&own)?;
+        // Those of agents of an app that was killed.
+        let _ = fs::remove_dir_all(&scripts);
         private_folder(&scripts)?;
 
         let (listener, socket) = Self::listen(&own)?;
@@ -301,7 +285,6 @@ impl Broker {
             ask,
             programs,
             record,
-            socket: socket.path.clone(),
             state: Arc::downgrade(&state),
         });
         let stop = Arc::clone(&stopped);
@@ -326,19 +309,18 @@ impl Broker {
 
                     continue;
                 };
-                let place = Place::take(&serving, MAX_CALLERS);
-
-                // An agent can fill the places, and `sudo`'s own question must still get through: root starts only a few of those.
-                if place.is_none() && !served.is_asked_by_sudo(&stream) {
+                // Before anything else: the sooner it is known who that is, the less can another one have taken its id.
+                let (Some(peer), Some(place)) =
+                    (Peer::of(&stream), Place::take(&serving, MAX_CALLERS))
+                else {
                     continue;
-                }
-
+                };
                 let served = Arc::clone(&served);
 
                 thread::spawn(move || {
                     let _place = place;
                     // A caller that went away took its question with it.
-                    let _ = served.serve(stream);
+                    let _ = served.serve(stream, &peer);
                 });
             }
         });
@@ -361,7 +343,7 @@ impl Broker {
             }
         }
 
-        let name = random_name()?;
+        let name = crate::random::hex::<16>()?;
         let mut socket = Socket {
             folder: None,
             path: own.join(format!("{}.sock", &name[..12])),
@@ -385,30 +367,36 @@ impl Broker {
         Ok((listener, socket))
     }
 
-    /// The programs in front of an agent's `PATH`. None of them holds or sees a password, so one that an agent changes only
-    /// breaks its own `sudo`; written again for every agent, so that lasts no longer than the agent does.
-    fn write_scripts(&self) -> io::Result<()> {
+    /// The programs in front of the `PATH` of the agent of session `id`, in a folder of its own. None of them holds or sees a
+    /// password. Another program of this user can still change one, as it can anything else this agent runs, and would then ask as
+    /// this agent: see "What it does not protect from" in `docs/agents/device-core.md`.
+    fn write_scripts(&self, id: &str) -> io::Result<PathBuf> {
+        let scripts = self.scripts.join(id);
+
+        private_folder(&scripts)?;
+
         let run = format!(
             "exec {} sudo-run \"$@\"",
             quoted(&self.host.to_string_lossy())
         );
 
-        write_script(&self.scripts.join("sudo"), &run)?;
+        write_script(&scripts.join("sudo"), &run)?;
         // For a shell that puts its own folders in front of the `PATH`.
-        write_script(&self.scripts.join("neore-sudo"), &run)?;
+        write_script(&scripts.join("neore-sudo"), &run)?;
         write_script(
-            &self.scripts.join("neore-sudo-hint"),
+            &scripts.join("neore-sudo-hint"),
             "echo 'Neore does not give a password to this sudo. Run the command with neore-sudo instead of sudo.' >&2\nexit 1",
-        )
+        )?;
+
+        Ok(scripts)
     }
 
     /// Starts a session for an agent about to run, and points its environment at it. Its commands are answered once
     /// [`Self::agent_started`] said which process it is.
     pub fn open_session(&self, env: &mut BTreeMap<String, String>, agent: &str) -> io::Result<()> {
-        self.write_scripts()?;
-
-        let id = random_name()?;
-        let scripts = self.scripts.to_string_lossy();
+        let id = crate::random::hex::<16>()?;
+        let scripts = self.write_scripts(&id)?;
+        let scripts = scripts.to_string_lossy();
 
         // Without a `PATH` there is none to put the folder in front of.
         if let Some(path) = env.get_mut("PATH") {
@@ -427,6 +415,7 @@ impl Broker {
                 agent: agent.split_whitespace().collect::<Vec<_>>().join(" "),
                 asking: Arc::default(),
                 commands: Arc::default(),
+                declined: None,
                 kept: None,
                 process: None,
             },
@@ -443,7 +432,10 @@ impl Broker {
 
     /// The agent process ended: its password goes, and nothing asks for it any more.
     pub fn close_session(&self, id: &str) {
-        self.state.sessions.lock().unwrap().remove(id);
+        // Only a session that was opened here: `id` becomes the name of a folder.
+        if self.state.sessions.lock().unwrap().remove(id).is_some() {
+            let _ = fs::remove_dir_all(self.scripts.join(id));
+        }
     }
 
     /// The sessions that hold a password now.
@@ -463,7 +455,7 @@ impl Drop for Broker {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.state.sessions.lock().unwrap().clear();
-        self.state.checks.lock().unwrap().clear();
+        let _ = fs::remove_dir_all(&self.scripts);
     }
 }
 
@@ -484,18 +476,6 @@ impl Drop for Place {
     }
 }
 
-/// A question whose answer is taken back however its command ends.
-struct Asked<'a> {
-    id: String,
-    state: &'a State,
-}
-
-impl Drop for Asked<'_> {
-    fn drop(&mut self) {
-        self.state.checks.lock().unwrap().remove(&self.id);
-    }
-}
-
 /// Whether the caller's end of the connection is closed. It says nothing after its question, so anything else it does counts as
 /// well.
 #[derive(Clone)]
@@ -505,8 +485,8 @@ struct Caller {
 
 /// How a check of one password came out.
 enum Checked {
-    /// The runner waits for [`GO`].
-    Accepted(Runner),
+    /// The runner waits for [`GO`]. The flag: `sudo` asked for the password and took it.
+    Accepted(Runner, bool),
     Failed(String),
     Refused(String),
 }
@@ -515,112 +495,65 @@ enum Checked {
 struct Runner {
     child: std::process::Child,
     socket: UnixStream,
+    /// `sudo` took the password. From here on it ends by itself, since it has a command of root's to stop.
+    verified: bool,
 }
 
 impl Drop for Runner {
     fn drop(&mut self) {
         let _ = self.socket.shutdown(std::net::Shutdown::Both);
+
+        if !self.verified {
+            let _ = self.child.kill();
+        }
+
         let _ = self.child.wait();
     }
 }
 
 /// What a command of an agent is, once it was read and checked.
 struct Job {
+    args: Vec<String>,
     cwd: String,
     env: BTreeMap<String, String>,
-    line: Line,
     question: Question,
     session: String,
     streams: Streams,
 }
 
-impl Job {
-    /// Whether the program is still the file the person was shown: the agent can put another one in front of it in its `PATH`
-    /// while they read.
-    fn runs_what_was_shown(&self) -> bool {
-        found_as(&self.line, &self.env, &self.cwd) == self.question.program
-    }
-}
-
-fn found_as(line: &Line, env: &BTreeMap<String, String>, cwd: &str) -> Option<String> {
-    line.found_as(env.get("PATH")?, Path::new(cwd))
-}
-
 impl Served {
-    fn serve(&self, mut stream: UnixStream) -> io::Result<()> {
+    fn serve(&self, mut stream: UnixStream, peer: &Peer) -> io::Result<()> {
         // Some systems hand the listener's own flag on.
         stream.set_nonblocking(false)?;
-        stream.set_read_timeout(Some(TALK_WAIT))?;
         stream.set_write_timeout(Some(TALK_WAIT))?;
 
-        let Some(peer) = sudo_process::peer(&stream) else {
-            return Ok(());
+        let (request, streams) =
+            read_with_files::<Request>(&mut stream, Some(Instant::now() + TALK_WAIT))?;
+        let outcome = match self.job(peer, request, streams) {
+            Ok((job, _place)) => self.run(&stream, job)?,
+            Err(reason) => Outcome::Refused(reason),
         };
-        let (request, streams) = read_with_files::<Request>(&mut stream)?;
 
-        match request {
-            Request::Answer { id } => write_message(
-                &mut stream,
-                &Password {
-                    password: self.answer(&id, peer).map(|password| password.to_string()),
-                },
-            ),
-            Request::Run {
-                args,
-                cwd,
-                env,
-                session,
-            } => {
-                let outcome = match self.job(peer, &session, args, cwd, env, streams) {
-                    Ok((job, _place)) => self.run(&stream, job)?,
-                    Err(reason) => Outcome::Refused(reason),
-                };
-
-                write_message(&mut stream, &outcome)
-            }
-        }
-    }
-
-    fn is_asked_by_sudo(&self, stream: &UnixStream) -> bool {
-        sudo_process::peer(stream)
-            .and_then(sudo_process::info)
-            .is_some_and(|info| (self.programs.is_root)(info.parent))
-    }
-
-    /// The password for the question `id`, once, and only when `peer` was started by `sudo`, which the runner of that
-    /// question started.
-    fn answer(&self, id: &str, peer: u32) -> Option<Zeroizing<String>> {
-        let state = self.state.upgrade()?;
-        let mut checks = state.checks.lock().unwrap();
-        let check = checks.get_mut(id)?;
-        let sudo = sudo_process::info(peer)?.parent;
-        let runner = sudo_process::info(sudo)?.parent;
-
-        if Some(runner) != check.runner || !(self.programs.is_root)(sudo) {
-            return None;
-        }
-
-        let answer = check.answer.take();
-
-        check.refused = answer.is_none();
-        answer
+        write_message(&mut stream, &outcome)
     }
 
     /// Checks what a caller wants, or says why it gets nothing.
     fn job(
         &self,
-        peer: u32,
-        session: &str,
-        args: Vec<String>,
-        cwd: String,
-        env: BTreeMap<String, String>,
+        peer: &Peer,
+        Request {
+            args,
+            cwd,
+            env,
+            session,
+        }: Request,
         streams: Option<Streams>,
     ) -> Result<(Job, Place), String> {
         let state = self.state.upgrade().ok_or(ENDED)?;
         let started = Instant::now();
         let (agent, process, commands) = loop {
             let (agent, process, commands) = state
-                .session(session, |session| {
+                .session(&session, |session| {
                     (
                         session.agent.clone(),
                         session.process,
@@ -640,7 +573,8 @@ impl Served {
             thread::sleep(Duration::from_millis(20));
         };
 
-        if !sudo_process::descends_from(peer, process) {
+        // In this order: an id that is still the caller's now was so while its parents were looked at.
+        if !descends_from(peer.pid, process) || !peer.is_still_there() {
             return Err(format!(
                 "Neore asks for a password only for commands that {agent} itself started and still runs"
             ));
@@ -649,12 +583,14 @@ impl Served {
         let place = Place::take(&commands, MAX_COMMANDS)
             .ok_or("too many commands of this agent run with sudo already")?;
         let streams = streams.ok_or("the command has no input and output")?;
-        let line = parse(&args).ok_or("Neore cannot ask for this use of sudo")?;
+        let mut line = parse(&args)?.ok_or("Neore cannot ask for this use of sudo")?;
         let folder = Path::new(&cwd);
 
         if !folder.is_absolute() || !folder.is_dir() {
             return Err("the folder of the command is gone".into());
         }
+
+        line.settle(env.get("PATH").map_or("", String::as_str), folder)?;
 
         let question = Question {
             agent,
@@ -663,18 +599,18 @@ impl Served {
             })?,
             edits: line.edits,
             folder: shown_word(&cwd),
-            program: found_as(&line, &env, &cwd),
             refused: false,
+            shell: line.shell.then(own_shell),
             summary: line.summary(),
         };
 
         Ok((
             Job {
                 cwd,
-                env,
-                line,
+                env: environment(&line, env),
+                args: line.args,
                 question,
-                session: session.to_owned(),
+                session,
                 streams,
             },
             place,
@@ -746,10 +682,6 @@ impl Served {
 
         drop(one_question);
 
-        if !job.runs_what_was_shown() {
-            return Outcome::Refused("the program is not the file that was shown any more".into());
-        }
-
         // The command's own now: whoever reads its output must see the end of it.
         drop(job);
 
@@ -762,7 +694,7 @@ impl Served {
         match read_message(&mut runner.socket) {
             Ok(Progress::Exit(code)) => Outcome::Exit(code),
             Ok(Progress::Refused(reason)) => Outcome::Refused(reason),
-            Ok(Progress::Verified) | Err(_) => Outcome::Refused(UNFINISHED.into()),
+            _ => Outcome::Refused(UNFINISHED.into()),
         }
     }
 
@@ -784,9 +716,24 @@ impl Served {
             let (source, keep, password, settled) = match kept {
                 Some((password, settled)) => (Source::Kept, false, password, settled),
                 None => {
-                    let answer = (self.ask)(question.clone(), waits)
-                        .filter(|_| waits())
-                        .ok_or("no password was given")?;
+                    let is_early = state
+                        .session(&job.session, |session| session.declined)
+                        .flatten()
+                        .is_some_and(|declined| declined.elapsed() < DECLINED_WAIT);
+
+                    if is_early {
+                        return Err(DECLINED.into());
+                    }
+
+                    let answer = (self.ask)(question.clone(), waits);
+
+                    if answer.is_none() && waits() {
+                        state.session(&job.session, |session| {
+                            session.declined = Some(Instant::now());
+                        });
+                    }
+
+                    let answer = answer.filter(|_| waits()).ok_or("no password was given")?;
                     let source = if answer.by_finger {
                         Source::Finger
                     } else {
@@ -809,12 +756,13 @@ impl Served {
                 return Err("no password was given".into());
             }
 
-            match self.check(state, job, &password) {
-                Ok(Checked::Accepted(runner)) => {
+            match self.check(job, &password) {
+                Ok(Checked::Accepted(runner, asked)) => {
                     // The agent can have ended while the password was checked: then there is no session to keep it for.
                     state
                         .session(&job.session, |session| {
-                            if keep {
+                            // One that nobody looked at can be a typo.
+                            if keep && asked {
                                 session.kept = Some(Kept {
                                     password: password.clone(),
                                     settled: settled.clone(),
@@ -825,7 +773,7 @@ impl Served {
                         .ok_or(ENDED)?;
                     (self.record)(&question, source);
 
-                    if source != Source::Kept {
+                    if source != Source::Kept && asked {
                         settle(true);
                     }
 
@@ -833,8 +781,6 @@ impl Served {
                 }
                 Ok(Checked::Failed(reason)) => {
                     state.session(&job.session, |session| session.kept = None);
-                    // Where `sudo` takes one try only (`passwd_tries`), this is how a wrong password ends.
-                    settle(false);
 
                     return Err(reason);
                 }
@@ -852,22 +798,8 @@ impl Served {
     }
 
     /// Lets `sudo` check `password` in a run without a command.
-    fn check(&self, state: &State, job: &Job, password: &Zeroizing<String>) -> io::Result<Checked> {
-        let asked = Asked {
-            id: random_name()?,
-            state,
-        };
-
-        state.checks.lock().unwrap().insert(
-            asked.id.clone(),
-            Check {
-                answer: Some(password.clone()),
-                refused: false,
-                runner: None,
-            },
-        );
-
-        let (mut socket, other) = UnixStream::pair()?;
+    fn check(&self, job: &Job, password: &str) -> io::Result<Checked> {
+        let (socket, other) = UnixStream::pair()?;
         let child = Command::new(&self.programs.host)
             .arg("sudo-exec")
             .env_clear()
@@ -877,55 +809,76 @@ impl Served {
                     .filter_map(|name| Some((name, std::env::var_os(name)?))),
             )
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-            // `sudo` runs the program by its path with the prompt as its one argument.
-            .env("SUDO_ASKPASS", &self.programs.host)
-            .env(ANSWER_ENV, &asked.id)
-            .env(SOCKET_ENV, &self.socket)
             .current_dir("/")
             .stdin(Stdio::from(OwnedFd::from(other)))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
+        let mut runner = Runner {
+            child,
+            socket,
+            verified: false,
+        };
 
-        if let Some(check) = state.checks.lock().unwrap().get_mut(&asked.id) {
-            check.runner = Some(child.id());
-        }
-
-        // It waits for this before it starts `sudo`, so the question comes from a runner that is known.
-        let sent = write_with_files(
-            &mut socket,
+        runner.socket.set_read_timeout(Some(CHECK_WAIT))?;
+        write_with_files(
+            &mut runner.socket,
             &Execute {
-                args: job.line.args.clone(),
+                args: job.args.clone(),
                 cwd: job.cwd.clone(),
                 env: job.env.clone(),
                 sudo: self.programs.sudo.to_string_lossy().into_owned(),
             },
             &job.streams,
-        );
-        let mut runner = Runner { child, socket };
+        )?;
 
-        sent?;
+        // Not before it says so: until then another program of this user could look into it.
+        if read_message::<Progress>(&mut runner.socket)? != Progress::Ready {
+            return Ok(Checked::Failed(UNFINISHED.into()));
+        }
 
-        let progress = read_message::<Progress>(&mut runner.socket)?;
-        let refused = state
-            .checks
-            .lock()
-            .unwrap()
-            .get(&asked.id)
-            .is_none_or(|check| check.refused);
+        write_password(&mut runner.socket, password)?;
 
-        // Taken back before anything runs.
-        drop(asked);
-
-        Ok(match progress {
-            Progress::Verified => Checked::Accepted(runner),
-            Progress::Refused(reason) if refused => Checked::Refused(reason),
+        Ok(match read_message::<Progress>(&mut runner.socket)? {
+            Progress::Verified { asked } => {
+                runner.verified = true;
+                Checked::Accepted(runner, asked)
+            }
+            Progress::WrongPassword(reason) => Checked::Refused(reason),
             Progress::Refused(reason) => Checked::Failed(reason),
-            Progress::Exit(_) => Checked::Failed(UNFINISHED.into()),
+            Progress::Ready | Progress::Exit(_) => Checked::Failed(UNFINISHED.into()),
         })
     }
 }
 
+/// The shell of this user's account, which `sudo -s` runs where the environment names none ([`environment`]).
+fn own_shell() -> String {
+    // SAFETY: an all-zero `passwd` is a valid one: integers and null pointers.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found = std::ptr::null_mut();
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+
+    // SAFETY: every pointer is to memory that outlives the call, with the length of the buffer; the shell is read only when an
+    // entry was found, and is then a string in that buffer.
+    unsafe {
+        let answered = libc::getpwuid_r(
+            libc::getuid(),
+            &raw mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &raw mut found,
+        );
+
+        if answered != 0 || found.is_null() || entry.pw_shell.is_null() {
+            return "the shell of your account".into();
+        }
+
+        shown_word(&std::ffi::CStr::from_ptr(entry.pw_shell).to_string_lossy())
+    }
+}
+
+const DECLINED: &str =
+    "the person at this computer has just said no. Ask them in the chat before you try again";
 const ENDED: &str = "the agent this command belongs to has ended, or the switch for sudo is off";
 const UNFINISHED: &str = "the command could not be followed to its end";
 

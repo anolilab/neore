@@ -139,18 +139,6 @@ describe("ThreadListDock", () => {
         }
     });
 
-    it("hides the section bar while a query is typed in the top bar, as a search looks through every thread", () => {
-        render(<ThreadListDock />);
-
-        expect(screen.getByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeTruthy();
-
-        act(() => {
-            useThreadListUIStore.getState().setSearchQuery("budget");
-        });
-
-        expect(screen.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeNull();
-    });
-
     it("opens the add project dialog and goes to a new thread", async () => {
         const user = userEvent.setup();
 
@@ -188,7 +176,7 @@ describe("ThreadListDock", () => {
             return user;
         };
 
-        it("holds the filters and the list-wide actions, and no search type: that switch is in the top bar", async () => {
+        it("holds the filters and the list-wide actions, and no choice of what to search", async () => {
             await openMenu();
 
             expect(screen.queryByRole("menuitemradio", { name: "Chats" })).toBeNull();

@@ -44,6 +44,7 @@ const reasonLines = (): Record<HandoffReason, MessageDescriptor> => {
         secret_in_commits: msg`A local commit holds something that looks like a credential, in a file, a message or a name, and cannot be pushed without it. Take it out of your commits, or push them yourself, then try again.`,
         session_not_open: msg`The agent has not opened its session, or it has ended. Wait until it is ready, then try again.`,
         switched_off: msg`Taking files to another computer is switched off at the moment. This chat stays where it is.`,
+        target_model: msg`The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again.`,
         target_offline: msg`The other computer is offline. Open Neore on it and try again.`,
         target_outdated: msg`Neore on the other computer cannot fetch the files: it is out of date, or it runs on Windows, where this is not available yet.`,
         target_unavailable: msg`That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again.`,

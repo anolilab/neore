@@ -56,7 +56,7 @@ const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNa
         <div className={cn("flex items-center gap-2", className, classNames?.container)}>
             <div className={cn("text-muted-foreground text-xs", classNames?.text)}>
                 {t`You signed in with`}
-                <Badge className={cn("mx-2 text-xs", classNames?.badge)} variant="secondary">
+                <Badge className={cn("mx-2", classNames?.badge)} variant="secondary">
                     {lastSignIn.email ? (
                         <span className="ml-1 font-medium">{lastSignIn.email}</span>
                     ) : (

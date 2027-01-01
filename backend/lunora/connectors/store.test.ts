@@ -10,6 +10,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import schema from "../schema";
 import {
     clearConnectorGrant,
@@ -18,6 +19,7 @@ import {
     deleteMcpServerGrant,
     dropGrantsOfUser,
     getOwnedConnectorGrant,
+    listConnectorGrants,
     listGrantsForRevocation,
     listMcpServerGrants,
     markConnectorStatus,
@@ -266,6 +268,140 @@ describe("grant lifecycle", () => {
 
         await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([{ encryptedTokens: "c1:first", oauthClient }]);
         await expect(read(harness, listGrantsForRevocation, { userId: "mallory" })).resolves.toStrictEqual([]);
+    });
+});
+
+describe("connector grants listing", () => {
+    const insertDefinition = async (slug: string, overrides: Record<string, unknown> = {}): Promise<string> =>
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("connectorDefinitions", {
+                    capabilities: [],
+                    category: "dev",
+                    description: "d",
+                    isBuiltIn: true,
+                    isPremium: false,
+                    mcpProtocol: "http",
+                    mcpWorkerUrl: "https://mcp.example.com/mcp",
+                    name: slug,
+                    oauthProvider: "example",
+                    oauthScopes: [],
+                    requiresOAuth: true,
+                    slug,
+                    status: "active",
+                    toolCategories: [],
+                    ...overrides,
+                }),
+        );
+    const insertGrant = async (userId: string, connectorDefinitionId: string, overrides: Record<string, unknown> = {}): Promise<string> =>
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("userConnectors", {
+                    connectedAt: 1,
+                    connectorDefinitionId,
+                    encryptedTokens: "c1:token",
+                    hasRefreshToken: true,
+                    oauthClient,
+                    scopes: [],
+                    status: "connected",
+                    userId,
+                    ...overrides,
+                }),
+        );
+
+    it("lists connected, errored and refreshable expired grants in slug order and skips the rest", async () => {
+        const alpha = await insertDefinition("alpha");
+        const beta = await insertDefinition("beta", { mcpProtocol: "sse", mcpWorkerUrl: "https://beta.example/mcp", name: "Beta" });
+        const gamma = await insertDefinition("gamma");
+        const delta = await insertDefinition("delta");
+        const epsilon = await insertDefinition("epsilon");
+        const deprecated = await insertDefinition("deprecated", { status: "deprecated" });
+
+        const alphaGrant = await insertGrant("alice", alpha, { encryptedTokens: "c1:alpha", status: "error" });
+        const betaGrant = await insertGrant("alice", beta, { encryptedTokens: "c1:beta", lastUsedAt: 42, tokenExpiresAt: 500 });
+        const gammaGrant = await insertGrant("alice", gamma, { encryptedTokens: "c1:gamma", status: "expired" });
+
+        await insertGrant("alice", delta, { hasRefreshToken: false, status: "expired" });
+        await insertGrant("alice", epsilon, { status: "disconnected" });
+        await insertGrant("alice", deprecated);
+        await insertGrant("alice", "definition-notion");
+
+        await expect(read(harness, listConnectorGrants, { userId: "alice" })).resolves.toStrictEqual([
+            {
+                encryptedTokens: "c1:alpha",
+                hasRefreshToken: true,
+                mcpProtocol: "http",
+                mcpUrl: "https://mcp.example.com/mcp",
+                name: "alpha",
+                oauthClient,
+                ref: { id: alphaGrant, table: "userConnectors" },
+                slug: "alpha",
+                status: "error",
+            },
+            {
+                encryptedTokens: "c1:beta",
+                hasRefreshToken: true,
+                lastUsedAt: 42,
+                mcpProtocol: "sse",
+                mcpUrl: "https://beta.example/mcp",
+                name: "Beta",
+                oauthClient,
+                ref: { id: betaGrant, table: "userConnectors" },
+                slug: "beta",
+                status: "connected",
+                tokenExpiresAt: 500,
+            },
+            {
+                encryptedTokens: "c1:gamma",
+                hasRefreshToken: true,
+                mcpProtocol: "http",
+                mcpUrl: "https://mcp.example.com/mcp",
+                name: "gamma",
+                oauthClient,
+                ref: { id: gammaGrant, table: "userConnectors" },
+                slug: "gamma",
+                status: "expired",
+            },
+        ]);
+    });
+
+    it("returns every grant past 25 rows and maps two grants of one definition", async () => {
+        const sharedDefinition = await insertDefinition("c00");
+        const firstGrant = await insertGrant("bulk", sharedDefinition);
+        const secondGrant = await insertGrant("bulk", sharedDefinition);
+
+        for (let index = 1; index < 30; index += 1) {
+            await insertGrant("bulk", await insertDefinition(`c${String(index).padStart(2, "0")}`));
+        }
+
+        const grants = await read(harness, listConnectorGrants, { userId: "bulk" });
+        const slugs = grants.map((grant: { slug: string }) => grant.slug);
+
+        expect(grants).toHaveLength(31);
+        expect(slugs).toStrictEqual(["c00", "c00", ...Array.from({ length: 29 }, (_, index) => `c${String(index + 1).padStart(2, "0")}`)]);
+        expect(new Set(grants.filter((grant: { slug: string }) => grant.slug === "c00").map((grant: { ref: { id: string } }) => grant.ref.id))).toStrictEqual(
+            new Set([firstGrant, secondGrant]),
+        );
+    });
+
+    it("reads connector definitions once for three grants and not at all for a user with none", async () => {
+        for (const slug of ["one", "two", "three"]) {
+            await insertGrant("alice", await insertDefinition(slug));
+        }
+
+        await warmGlobalDb(harness);
+
+        const { cost: withGrants, result } = await measureDb(async () => await read(harness, listConnectorGrants, { userId: "alice" }));
+
+        expect(result).toHaveLength(3);
+        expect(withGrants.byTable).toStrictEqual({ connectorDefinitions: 1, userConnectors: 1 });
+        expect(withGrants.global).toBe(1);
+
+        const { cost: withoutGrants, result: empty } = await measureDb(async () => await read(harness, listConnectorGrants, { userId: "bob" }));
+
+        expect(empty).toStrictEqual([]);
+        expect(withoutGrants.byTable).toStrictEqual({ userConnectors: 1 });
+        expect(withoutGrants.global).toBe(0);
     });
 });
 

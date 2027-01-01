@@ -97,6 +97,12 @@ describe(agentPromptKinds, () => {
             expect(safe(kinds)).toBe(false);
         }
     });
+
+    it("adds a kind for skill text someone else may have written beside the skill's own kind, and none with no skill text", () => {
+        expect(agentPromptKinds({ ...noAgentPieces, enabledSkills: true, skillsByOthers: true })).toStrictEqual(["skills", "skills-by-others"]);
+        expect(agentPromptKinds({ ...noAgentPieces, skillInstructions: true, skillsByOthers: true })).toStrictEqual(["skill-instructions", "skills-by-others"]);
+        expect(agentPromptKinds({ ...noAgentPieces, skillsByOthers: true })).toStrictEqual([]);
+    });
 });
 
 describe(resumedSystemContext, () => {

@@ -97,6 +97,20 @@ describe("PromptFormDialog", () => {
         expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: "Say hello", name: "Greetings", promptId: "p1" }));
     });
 
+    it("says which fields were emptied", async () => {
+        const user = userEvent.setup();
+        const { onSubmit } = mount({ ...prompt, description: "Old words", enabledFeatures: [], reasoningEffort: undefined });
+
+        await user.clear(screen.getByRole("textbox", { name: "Description" }));
+        await user.click(save());
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({ description: null, enabledFeatures: null, model: null, reasoningEffort: null, tags: null, variables: null }),
+            );
+        });
+    });
+
     it("stays open with what was typed when the prompt could not be saved", async () => {
         const user = userEvent.setup();
         const { onClose, onSubmit } = mount(prompt);

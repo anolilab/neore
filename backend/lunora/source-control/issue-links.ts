@@ -6,7 +6,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { promptCannotBeQuoted } from "../chat/lib/attached-text";
+import { promptCannotNameChat } from "../chat/lib/attached-text";
 import { logger } from "../lib/logger";
 import type { IssueLink } from "./issue-reference";
 import { issueLinksInText } from "./issue-reference";
@@ -24,9 +24,9 @@ export const issueLinksOfThread = async (ctx: Pick<QueryCtx, "db">, userId: stri
 interface SavedPrompt {
     /** What an edited message said before: a link it already held is not pasted now, whoever wrote it, and may have been removed since. */
     editedFrom?: string;
-    message: Parameters<typeof promptCannotBeQuoted>[0];
+    message: Parameters<typeof promptCannotNameChat>[0];
     /** The thread as the message write read it. */
-    thread: Pick<Doc<"threads">, "_id" | "deleted" | "isTemporary" | "userId">;
+    thread: Pick<Doc<"threads">, "_id" | "deleted" | "isTemporary" | "runner" | "userId">;
     /** The row's `typedText`: no attachment, quote, guest note or app text. */
     typedText: string | undefined;
     /** Who sent the message. */
@@ -83,14 +83,19 @@ export const addIssueLinks = async (
 
 /**
  * Links the issues the owner pasted into a message of their own thread. Only text they typed counts: a row an outside agent
- * or the app wrote part of, or one with a not-typed mark, links nothing. Reads nothing unless the text holds an issue link,
+ * or the app wrote part of, or one with a not-typed mark, links nothing. In a chat on a computer a prompt nobody said they typed (an older
+ * app's) still links, which only its owner sees. Reads nothing unless the text holds an issue link,
  * and never fails the message it runs beside.
  */
 export const linkTypedIssues = async (
     ctx: Pick<MutationCtx, "db" | "now">,
     { editedFrom = "", message, thread, typedText, userId }: SavedPrompt,
 ): Promise<void> => {
-    if (typedText === undefined || userId === undefined || thread.userId !== userId || thread.isTemporary || thread.deleted || promptCannotBeQuoted(message)) {
+    if (typedText === undefined || userId === undefined || thread.userId !== userId || thread.isTemporary || thread.deleted) {
+        return;
+    }
+
+    if (promptCannotNameChat(message, { onComputer: thread.runner === "host" })) {
         return;
     }
 

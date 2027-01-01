@@ -11,7 +11,9 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import { ORIGINS, type TurnOrigin } from "../../acp/lib/origin";
 import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
+import { storedOrigin } from "../../acp/lib/stored-origin";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
@@ -26,7 +28,11 @@ import {
     MAX_OPEN_ACP_HANDOFFS_PER_DEVICE,
     MAX_OPEN_ACP_MOVES_PER_DEVICE,
     MAX_OPEN_ACP_RESTORES_PER_DEVICE,
+    MAX_OPEN_ACP_RETIRES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
+    MAX_OPEN_ACP_USAGE_READS_PER_DEVICE,
+    MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE,
+    USAGE_CALL_DEADLINE_MS,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
 import {
@@ -34,6 +40,7 @@ import {
     countOpenCalls,
     isAcpAuthTool,
     isAcpTool,
+    isAcpUsageTool,
     isAuthCapable,
     isCheckpointCapable,
     isContextCapable,
@@ -42,7 +49,9 @@ import {
     isHandoffCapable,
     isLongRunningAcpCall,
     isMoveCapable,
+    isRetireCapable,
     isSteerCapable,
+    isUsageCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -59,9 +68,12 @@ export type AcpCallKind =
     | "acp_move"
     | "acp_permission_answer"
     | "acp_restore"
+    | "acp_retire"
     | "acp_send"
     | "acp_set_config"
-    | "acp_start";
+    | "acp_start"
+    | "acp_usage_read"
+    | "acp_usage_stop";
 
 /** What a call's input may hold: text, a flag, a list of ids, or one object of text and flags (a start's `worktree`, whose `handoff` is one more and whose `startBranches` are a list of them; a steer's `report`). */
 type CallInputValue =
@@ -104,8 +116,17 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         case "acp_restore": {
             return MAX_OPEN_ACP_RESTORES_PER_DEVICE;
         }
+        case "acp_retire": {
+            return MAX_OPEN_ACP_RETIRES_PER_DEVICE;
+        }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
+        }
+        case "acp_usage_read": {
+            return MAX_OPEN_ACP_USAGE_READS_PER_DEVICE;
+        }
+        case "acp_usage_stop": {
+            return MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE;
         }
         default: {
             return MAX_OPEN_ACP_CALLS_PER_DEVICE;
@@ -161,15 +182,64 @@ const inputRefusal = (
     return hasRefusedCharacter(context) ? "context_unsupported" : undefined;
 };
 
+/**
+ * Whether the device can hold `calls` more of this kind, by the budget {@link createAcpCall} answers `busy` from: for a caller that must
+ * know before it spends anything on them.
+ *
+ * A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
+ * lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
+ * Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
+ * A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
+ */
+export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, kind: AcpCallKind, now: number, calls = 1): Promise<boolean> => {
+    const limit = openBudgetOf(kind);
+    const budgetOf = (name: string): string => {
+        if (isAcpAuthTool(name)) {
+            return "auth";
+        }
+
+        return isAcpUsageTool(name) ||
+            ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_retire", "acp_set_config"].includes(name)
+            ? name
+            : "other";
+    };
+    const open = await countOpenCalls(
+        ctx,
+        deviceId,
+        (call) =>
+            isAcpTool(call.toolName) &&
+            !(
+                call.status === "pending" &&
+                (!isLongRunningAcpCall(call.toolName) || call.claimedAt === undefined) &&
+                now - call.createdAt > ACP_CLAIM_WINDOW_MS
+            ) &&
+            // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
+            !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
+            // Nobody waits for one of these past its deadline either, whoever has claimed it.
+            !(isAcpUsageTool(call.toolName) && now >= call.deadline) &&
+            budgetOf(call.toolName) === budgetOf(kind),
+        limit,
+    );
+
+    return open + calls <= limit;
+};
+
+/**
+ * What a call is, and for the two that somebody else than the person can make its origin or a plain `undefined`: signed into the call, in an envelope of its own
+ * version, so neither the page nor an older app can take it for the person's. Said by every caller, since one that forgot it would send it as the person's.
+ */
+type KindOfCall =
+    | { kind: "acp_send" | "acp_start"; origin: TurnOrigin | undefined }
+    | { kind: Exclude<AcpCallKind, "acp_send" | "acp_start">; origin?: undefined };
+
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    args: {
+    args: KindOfCall & {
         deviceId: Id<"devices">;
         input: Record<string, CallInputValue>;
-        kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
-        /** Every call names a thread but the sign-in calls (`devices/auth.ts`): they belong to no chat. */
+        /** Every call names a thread but those of a computer's own screens (`devices/auth.ts`, `devices/usage.ts`): they belong to no chat. */
         threadId?: Id<"threads">;
         userId: string;
         /** Signs no chat title: the computer writes the envelope to its audit log, and a call that needs no title never lets a locked chat's out. */
@@ -177,10 +247,10 @@ export const createAcpCall = async (
     },
     now: number,
 ): Promise<AcpCallResult> => {
-    const { deviceId, kind, threadId, userId } = args;
+    const { deviceId, kind, origin, threadId, userId } = args;
 
-    // A call without a thread is a sign-in call alone; no other call may be made without the chat it belongs to.
-    if (threadId === undefined && !isAcpAuthTool(kind)) {
+    // No other call may be made without the chat it belongs to.
+    if (threadId === undefined && !isAcpAuthTool(kind) && !isAcpUsageTool(kind)) {
         return { error: "ineligible" };
     }
 
@@ -217,6 +287,22 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // The same for a retire, which an older build could not judge by the run either.
+    if (kind === "acp_retire" && !isRetireCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    const switchId = origin === undefined ? undefined : ORIGINS[origin.kind].switchOf(device, origin);
+
+    if (origin !== undefined && !ORIGINS[origin.kind].isCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // The caller judged the switch in this transaction and worded it (`acp/key-chats.ts`): no call is signed without one, whoever forgot to.
+    if (origin !== undefined && switchId === undefined) {
+        return { error: "ineligible" };
+    }
+
     // Words added to a running turn go only to a desktop that reads the key: an older build drops it and would run them as a second prompt behind the turn.
     if (kind === "acp_send" && Object.hasOwn(args.input, "steer") && !isSteerCapable(device)) {
         return { error: "outdated" };
@@ -224,6 +310,11 @@ export const createAcpCall = async (
 
     // A sign-in call goes only to a desktop that answers it: an older build never signs a result for an unknown `acp_*` call, so it would run to its deadline.
     if (isAcpAuthTool(kind) && !isAuthCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // The same for what a Diagnostics page asks.
+    if (isAcpUsageTool(kind) && !isUsageCapable(device)) {
         return { error: "outdated" };
     }
 
@@ -240,40 +331,12 @@ export const createAcpCall = async (
         return { error: refusal };
     }
 
-    // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
-    // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
-    // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
-    const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => {
-        if (isAcpAuthTool(name)) {
-            return "auth";
-        }
-
-        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
-    };
-    // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
-    const open = await countOpenCalls(
-        ctx,
-        deviceId,
-        (call) =>
-            isAcpTool(call.toolName) &&
-            !(
-                call.status === "pending" &&
-                (!isLongRunningAcpCall(call.toolName) || call.claimedAt === undefined) &&
-                now - call.createdAt > ACP_CLAIM_WINDOW_MS
-            ) &&
-            // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
-            !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
-            budgetOf(call.toolName) === budgetOf(kind),
-        limit,
-    );
-
-    if (open >= limit) {
+    if (!(await hasOpenCallRoom(ctx, deviceId, kind, now))) {
         return { error: "busy" };
     }
 
     const thread = threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: threadId } });
-    const deadline = now + DEVICE_CALL_DEADLINE_MS;
+    const deadline = now + (isAcpUsageTool(kind) ? USAGE_CALL_DEADLINE_MS : DEVICE_CALL_DEADLINE_MS);
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the call is written only for a device `userId` owns (the read above), so the row's owner is the device's
     const callId = await ctx.db.insert("deviceCalls", {
         createdAt: now,
@@ -286,6 +349,7 @@ export const createAcpCall = async (
         ...(kind === "acp_send" &&
             Object.hasOwn(args.input, "context") &&
             device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
+        ...(origin !== undefined && { origin: storedOrigin(origin) }),
         signature: "",
         status: "pending",
         // The words of a steer are answered for by what the computer reports (`acp/ingest.ts`): the call says it is one.
@@ -303,11 +367,20 @@ export const createAcpCall = async (
         issuedAt: now,
         kind: "call",
         nonce: crypto.randomUUID(),
+        ...(origin !== undefined && {
+            origin: {
+                kind: origin.kind,
+                name: origin.name,
+                startsChat: origin.startsChat === true,
+                switchId,
+                ...(origin.run && { leaveBy: origin.run.leaveBy, source: origin.source }),
+            },
+        }),
         taintedBy,
         threadId,
         threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
-        v: 1,
+        v: origin === undefined ? 1 : 2,
     });
     const secret = await decryptKey(device.encryptedSecret, "device-secrets");
 

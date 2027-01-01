@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../index.js";
-import { createMockCtx as createMockContext, createMockEnv, makeVirtualKeyRow } from "./helpers/mock-env.js";
+import { createMockCtx as createMockContext, createMockEnv, makeVirtualKeyRow, MockKVNamespace } from "./helpers/mock-env.js";
 
 const APP_ORIGIN = "https://app.example";
 
@@ -33,6 +33,40 @@ describe("/v1/models capabilities", () => {
 
         expect(data.find((model) => model.id === "google/gemini-3-flash-preview")?.supportsAudioInput).toBe(true);
         expect(data.filter((model) => model.id.startsWith("anthropic/")).every((model) => !("supportsAudioInput" in model))).toBe(true);
+    });
+});
+
+describe("/v1/models prices", () => {
+    const MODEL = "meta-llama/llama-3.1-8b-instruct";
+
+    const pricingOf = async (price: unknown): Promise<unknown> => {
+        const pricingKv = new MockKVNamespace();
+
+        // Every other model is looked up in this empty price document, so nothing reaches the network.
+        await pricingKv.put("models_dev_full", "{}");
+        await pricingKv.put(`pricing:v4:openrouter:${MODEL}`, JSON.stringify(price));
+
+        const context = createMockContext();
+        const request = new Request("https://gateway.example/v1/models?mode=text");
+        const response = await app.fetch(request, createMockEnv({ pricingKv }), context as unknown as ExecutionContext);
+        const { data } = await response.json<{ data: { id: string; pricing?: unknown }[] }>();
+
+        await context.flush();
+
+        return data.find((model) => model.id === MODEL)?.pricing;
+    };
+
+    it("lists both cache prices, one of 0 included, since that is what the gateway charges", async () => {
+        expect(await pricingOf({ cachedInputPerMillion: 0, cacheWritePerMillion: 1.5, inputPerMillion: 1.25, outputPerMillion: 10 })).toEqual({
+            cache_write_per_million: 1.5,
+            cached_input_per_million: 0,
+            input_per_million: 1.25,
+            output_per_million: 10,
+        });
+    });
+
+    it("leaves out a cache price it does not know", async () => {
+        expect(await pricingOf({ inputPerMillion: 1.25, outputPerMillion: 10 })).toEqual({ input_per_million: 1.25, output_per_million: 10 });
     });
 });
 

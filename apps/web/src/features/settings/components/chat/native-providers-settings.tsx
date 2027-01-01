@@ -414,10 +414,8 @@ const NativeProvidersSettings: FC = () => {
                                         <div className="flex flex-wrap items-center gap-2">
                                             <CloudIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                             <span className="text-sm font-medium">{provider.name}</span>
-                                            <Badge className="text-xs" variant="outline">
-                                                {labels[provider.type]}
-                                            </Badge>
-                                            <Badge className="text-xs" variant="secondary">
+                                            <Badge variant="outline">{labels[provider.type]}</Badge>
+                                            <Badge variant="secondary">
                                                 <Plural one="# model" other="# models" value={provider.models.length} />
                                             </Badge>
                                         </div>
@@ -690,7 +688,7 @@ const NativeProvidersSettings: FC = () => {
 
                         <div aria-live="polite" role="status">
                             {probeState.status === "ok" && (
-                                <p className="flex items-center gap-2 text-xs text-green-700 dark:text-green-400">
+                                <p className="text-success-foreground flex items-center gap-2 text-xs">
                                     <CheckCircleIcon aria-hidden="true" className="size-3.5" />
                                     {canFetchModels
                                         ? t`Connected — ${probeState.modelCount} models listed (${probeState.latencyMs}ms)`

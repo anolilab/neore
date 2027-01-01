@@ -67,6 +67,8 @@
   staging key an hour after its upload is created; the shard housekeeping sweep
   (`file.sweepStagedChatUploads`) is the backstop and also drops upload state
   untouched for an hour. There is no signed `PUT` path any more.
+  `purpose=knowledge` (never for a guest) is not staged: it writes to the final key `knowledge/<userId>/<uploadId>` (knowledge types, 5 MB), outside the sweep and
+  the hour's reap; a job a day later deletes it only while no `knowledgeFiles` row names it (`knowledge/uploads.ts`).
 
 - **Guest merges** (`lib/account-merge.ts`; [reference](../../../docs/agents/guest-merge.md)): keep every step safe
   to run twice; save progress through `releaseMergeLease`, never from the job payload; every writing step checks the

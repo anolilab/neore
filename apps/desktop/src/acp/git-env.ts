@@ -34,7 +34,10 @@ export const withoutConfigHooks = async (env: NodeJS.ProcessEnv, list: (args: Re
     return hooks.size === 0 ? env : { ...env, ...Object.fromEntries(switches), GIT_CONFIG_COUNT: String(before + hooks.size) };
 };
 
-/** The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. */
+/**
+ * The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. The core holds a worktree to a list of
+ * its own before a rule answers there (`packages/device-core/src/request_rules/git/keys.rs`); `tests/common/git_settings.json` of that package says of each setting what both do.
+ */
 const PLAIN_KEYS: ReadonlyArray<RegExp> = [
     /^core\.(?:autocrlf|bare|eol|filemode|ignorecase|logallrefupdates|longpaths|precomposeunicode|repositoryformatversion|safecrlf|symlinks|untrackedcache)$/u,
     /^branch\..+\.(?:description|merge|rebase|remote|vscode-merge-base)$/u,

@@ -277,7 +277,7 @@ const ImageEditor: React.FC<ImageEditorProperties> = ({ isOpen, onClose, onSave,
 
                 <div className="flex flex-col gap-4">
                     {/* Image Canvas */}
-                    <div className="relative flex min-h-[400px] items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                    <div className="bg-muted relative flex min-h-[400px] items-center justify-center overflow-hidden rounded-lg">
                         <canvas
                             className="max-h-[400px] max-w-full cursor-crosshair"
                             height={600}

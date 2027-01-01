@@ -85,17 +85,15 @@ const ShellResult: FC<{ input: unknown; output: unknown; uid: string }> = ({ inp
                 <div className="mb-2">
                     <span
                         className={cn(
-                            "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium",
-                            exitFailed
-                                ? "bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200"
-                                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
+                            "inline-block rounded-full px-2 py-0.5 text-xs font-medium",
+                            exitFailed ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success-foreground",
                         )}
                     >
                         {exitLabel}
                     </span>
                 </div>
             )}
-            {view.error !== undefined && <p className="mb-2 text-red-600 dark:text-red-400">{view.error}</p>}
+            {view.error !== undefined && <p className="text-destructive mb-2">{view.error}</p>}
             {view.output !== "" && (
                 <div className="mb-2">
                     <SectionLabel id={`${uid}-out`}>{t`Output (stdout and stderr)`}</SectionLabel>
@@ -104,7 +102,7 @@ const ShellResult: FC<{ input: unknown; output: unknown; uid: string }> = ({ inp
                     </pre>
                 </div>
             )}
-            {view.truncated && <p className="mb-2 font-medium text-amber-700 dark:text-amber-300">{t`Output cut at ${DEVICE_OUTPUT_CAP_LABEL}`}</p>}
+            {view.truncated && <p className="text-warning-foreground mb-2 font-medium">{t`Output cut at ${DEVICE_OUTPUT_CAP_LABEL}`}</p>}
         </>
     );
 };
@@ -134,7 +132,7 @@ const FsResult: FC<{ input: unknown; output: unknown; toolName: string }> = ({ i
                     {view.body}
                 </pre>
             )}
-            {view.truncated && <p className="mt-1 font-medium text-amber-700 dark:text-amber-300">{t`Output cut at ${DEVICE_OUTPUT_CAP_LABEL}`}</p>}
+            {view.truncated && <p className="text-warning-foreground mt-1 font-medium">{t`Output cut at ${DEVICE_OUTPUT_CAP_LABEL}`}</p>}
         </div>
     );
 };
@@ -248,7 +246,7 @@ const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, too
                 {t`Stop command`}
             </Button>
             {problem !== undefined && (
-                <span className="text-red-600 dark:text-red-400" role="alert">
+                <span className="text-destructive" role="alert">
                     {problem}
                 </span>
             )}
@@ -282,14 +280,7 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
     };
 
     return (
-        <div
-            className={cn(
-                "mb-4 rounded-lg border",
-                isFailed
-                    ? "border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/50"
-                    : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/50",
-            )}
-        >
+        <div className={cn("mb-4 rounded-lg border", isFailed ? "border-destructive/30 bg-destructive/10" : "border-border bg-muted/50")}>
             <button
                 aria-expanded={isExpanded}
                 className="flex w-full items-center gap-2 p-3 text-left text-sm"
@@ -303,11 +294,9 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
                 )}
                 <MonitorIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <span className="font-mono font-medium">{toolName}</span>
-                <span className="truncate rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
-                    {device}
-                </span>
+                <span className="bg-muted text-muted-foreground truncate rounded-full px-1.5 py-0.5 text-xs font-medium">{device}</span>
             </button>
-            <div className={cn("flex items-center gap-2 px-3 pb-3 text-xs", isFailed ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
+            <div className={cn("flex items-center gap-2 px-3 pb-3 text-xs", isFailed ? "text-destructive" : "text-muted-foreground")}>
                 {isWaiting && <CircleNotchIcon aria-hidden="true" className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />}
                 <span aria-live="polite" role="status">
                     {statusText[display]}
@@ -316,9 +305,9 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
             <ScreenPicture device={device} output={part.output} />
             {leftRunning(part) && <BackgroundJob device={device} toolCallId={part.toolCallId} />}
             {isExpanded && (
-                <div className="border-t border-gray-200 p-3 text-xs text-gray-700 dark:border-gray-700 dark:text-gray-300">
+                <div className="border-border text-foreground border-t p-3 text-xs">
                     <ExpandedBody part={part} toolName={toolName} />
-                    {part.errorText !== undefined && <pre className="font-mono whitespace-pre-wrap text-red-600 dark:text-red-400">{part.errorText}</pre>}
+                    {part.errorText !== undefined && <pre className="text-destructive font-mono whitespace-pre-wrap">{part.errorText}</pre>}
                 </div>
             )}
         </div>

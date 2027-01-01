@@ -73,9 +73,9 @@ const secureOrigin = (name: string, raw: string): URL => {
 export const backendOrigin = (raw: string | undefined = process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL): URL => secureOrigin("NEORE_BACKEND_URL", raw);
 
 /**
- * The gateway's origin, handed to the core with a minted token and nowhere else (`NEORE_GATEWAY_URL`): a token is a credential, and whoever chose this address
- * would receive it. An origin with no path (the core refuses anything else), as the string the core takes. `undefined` when the build has none (a release
- * without the variable): no session then asks for a token.
+ * The gateway's origin (`NEORE_GATEWAY_URL`), handed to the core with a minted token: a token is a credential, and whoever chose this address would receive
+ * it. Its public price list is read from it too, with no credential (`acp/agent-prices.ts`), and nothing else. An origin with no path (the core refuses
+ * anything else), as the string the core takes. `undefined` when the build has none (a release without the variable): no session then asks for a token.
  */
 export const gatewayOrigin = (raw: string | undefined = process.env.NEORE_GATEWAY_URL ?? DEFAULT_GATEWAY_URL): string | undefined =>
     raw === undefined || raw === "" ? undefined : secureOrigin("NEORE_GATEWAY_URL", raw).origin;

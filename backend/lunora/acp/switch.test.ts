@@ -12,6 +12,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -84,7 +85,7 @@ const CLAUDE = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", 
 const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
 const CLAUDE_OTHER_FOLDER = { ...CLAUDE, folderId: "f2", folderLabel: "docs" };
 const MODEL = "openai/gpt-4.1-mini";
-const OTHER_MODEL = "google/gemini-2.0-flash-001";
+const OTHER_MODEL = "google/gemini-2.5-flash-lite";
 const NOT_ALLOWED = /does not allow agents on your computer/u;
 const NOT_APPROVED = /not approved/u;
 const HEX_ID = /^[\da-f]{8}$/u;
@@ -133,7 +134,10 @@ let manifestAt = 0;
 
 /** A paired, online computer that offers `offers`. */
 const pairedDevice = async (userId: string, offers: unknown[] = [CLAUDE, CODEX]): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
 
     manifestAt += 1;
 

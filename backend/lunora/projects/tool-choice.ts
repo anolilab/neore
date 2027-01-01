@@ -8,6 +8,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import type { MutationCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { saveUserSettings } from "../auth/lib/preference-writes";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -19,6 +20,42 @@ import { MAX_PROJECT_TOOL_CHOICES, MAX_PROJECT_TOOL_TOTAL_CHARS, normalizeProjec
 
 /** The oldest entries whose projects are looked up when a save would pass the cap: each project row is read whole, so only a few. */
 const ENTRIES_CHECKED_AT_CAP = 8;
+
+/**
+ * A person's choices with one project's list set, or removed (`null`). Shared by the choices of servers and of skills. A new entry past
+ * {@link MAX_PROJECT_TOOL_CHOICES} is refused, never an old one of a live project dropped.
+ */
+export const withProjectEntry = async (
+    ctx: MutationCtx,
+    choices: Readonly<Record<string, string[]>> | undefined,
+    projectId: string,
+    list: string[] | null,
+): Promise<Record<string, string[]>> => {
+    let kept = Object.entries(choices ?? {}).filter(([key]) => key !== projectId);
+
+    if (list && kept.length >= MAX_PROJECT_TOOL_CHOICES) {
+        // At the cap, entries of projects that no longer EXIST make room first. Existence is read past row-level security: the guarded
+        // read shows only the caller's own, public and active-organization projects, and a live project of another organization they
+        // belong to must not read as gone, or its saved restriction would be dropped.
+        const oldest = kept.slice(0, ENTRIES_CHECKED_AT_CAP);
+        const ids = oldest.flatMap(([key]) => ctx.db.normalizeId("projects", key) ?? []);
+        const { page } = ids.length > 0 ? await systemDb(ctx).projects.findMany({ consistency: "primary", where: { _id: { in: ids } } }) : { page: [] };
+        const alive = new Set(page.map((row) => row._id as string));
+        const gone = new Set(oldest.filter(([key]) => !alive.has(key)).map(([key]) => key));
+
+        kept = kept.filter(([key]) => !gone.has(key));
+
+        if (kept.length >= MAX_PROJECT_TOOL_CHOICES) {
+            throw new LunoraError("BAD_REQUEST", "Too many projects have a choice. Reset it in one first.", { data: { code: PROJECT_TOOL_CHOICE_FULL } });
+        }
+    }
+
+    return Object.fromEntries(list ? [...kept, [projectId, list]] : kept);
+};
+
+/** How many characters a person's choices hold together. */
+export const totalChars = (choices: Readonly<Record<string, string[]>>): number =>
+    Object.values(choices).reduce((total, list) => total + list.reduce((sum, entry) => sum + entry.length, 0), 0);
 
 /**
  * The caller's choice for a project: the server keys, or `null` for none made (every server). `null` too for a project the caller
@@ -68,29 +105,9 @@ export const setProjectToolChoice = authMutation
         }
 
         const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
-        let kept = Object.entries(settings?.projectToolChoices ?? {}).filter(([key]) => key !== args.projectId);
+        const projectToolChoices = await withProjectEntry(ctx, settings?.projectToolChoices, args.projectId, normalized && normalized.keys);
 
-        if (normalized && kept.length >= MAX_PROJECT_TOOL_CHOICES) {
-            // At the cap, entries of projects that no longer EXIST make room first. Existence is read past row-level security: the guarded
-            // read shows only the caller's own, public and active-organization projects, and a live project of another organization they
-            // belong to must not read as gone, or its saved restriction would be dropped.
-            const oldest = kept.slice(0, ENTRIES_CHECKED_AT_CAP);
-            const ids = oldest.flatMap(([key]) => ctx.db.normalizeId("projects", key) ?? []);
-            const { page } = ids.length > 0 ? await systemDb(ctx).projects.findMany({ consistency: "primary", where: { _id: { in: ids } } }) : { page: [] };
-            const alive = new Set(page.map((row) => row._id as string));
-            const gone = new Set(oldest.filter(([key]) => !alive.has(key)).map(([key]) => key));
-
-            kept = kept.filter(([key]) => !gone.has(key));
-
-            if (kept.length >= MAX_PROJECT_TOOL_CHOICES) {
-                throw new LunoraError("BAD_REQUEST", "Too many projects have a choice. Reset it in one first.", { data: { code: PROJECT_TOOL_CHOICE_FULL } });
-            }
-        }
-
-        const next = normalized ? [...kept, [args.projectId as string, normalized.keys] as [string, string[]]] : kept;
-        const totalChars = next.reduce((total, [, keys]) => total + keys.reduce((sum, key) => sum + key.length, 0), 0);
-
-        if (totalChars > MAX_PROJECT_TOOL_TOTAL_CHARS) {
+        if (totalChars(projectToolChoices) > MAX_PROJECT_TOOL_TOTAL_CHARS) {
             throw new LunoraError("BAD_REQUEST", "Too many servers are named across projects. Reset the choice in one first.", {
                 data: { code: PROJECT_TOOL_CHOICE_FULL },
             });
@@ -98,7 +115,7 @@ export const setProjectToolChoice = authMutation
 
         // Nothing stored and nothing to store: no settings row is made for a choice that is already absent.
         if (settings !== null || normalized) {
-            await saveUserSettings(ctx.db, settings, userId, { projectToolChoices: Object.fromEntries(next) }, ctx.user.activeOrganization?.id ?? null);
+            await saveUserSettings(ctx.db, settings, userId, { projectToolChoices }, ctx.user.activeOrganization?.id ?? null);
         }
 
         // Counts only: a key holds a server's address.

@@ -66,6 +66,7 @@ describe("otel/tracer", () => {
             const telemetry = new RequestTelemetry(null);
 
             expect(telemetry.enabled).toBe(false);
+            expect(telemetry.rootEnded).toBe(true);
 
             const span = telemetry.startSpan("test");
 
@@ -96,6 +97,24 @@ describe("otel/tracer", () => {
 
         afterEach(() => {
             fetchSpy.mockRestore();
+        });
+
+        it("reports rootEnded only after the root span ends", () => {
+            const telemetry = new RequestTelemetry(config);
+
+            expect(telemetry.rootEnded).toBe(true);
+
+            const root = telemetry.startSpan("root");
+
+            expect(telemetry.rootEnded).toBe(false);
+
+            const child = telemetry.startSpan("child", { parent: root });
+
+            telemetry.endSpan(child);
+            expect(telemetry.rootEnded).toBe(false);
+
+            telemetry.endSpan(root);
+            expect(telemetry.rootEnded).toBe(true);
         });
 
         it("generates a 32-hex-char trace ID and 16-hex-char span IDs", () => {

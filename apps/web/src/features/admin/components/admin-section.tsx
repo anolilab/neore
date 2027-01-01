@@ -24,7 +24,7 @@ export const AdminSection = ({ action, children, className, description, title }
             // With an action, the heading and the action share a row while there is room and the action wraps under it on a phone.
             <CardHeader className={cn("px-1", action && "flex flex-wrap items-center justify-between gap-x-4 gap-y-2")}>
                 <div className="min-w-0 flex-1 basis-60 space-y-1.5">
-                    <CardTitle className="text-[15px] font-semibold">{title}</CardTitle>
+                    <CardTitle className="text-sm font-semibold">{title}</CardTitle>
                     {description ? <CardDescription className="text-sm">{description}</CardDescription> : null}
                 </div>
                 {action ? <div className="flex max-w-full flex-wrap items-center gap-2">{action}</div> : null}

@@ -254,7 +254,11 @@ describe("prompts", () => {
 
 describe("computeGoalProgress", () => {
     it("derives progress from task statuses", () => {
-        expect(computeGoalProgress(["done", "done", "running", "needs_review", "blocked", "failed", "todo", "queued"])).toStrictEqual({
+        const [first, ...others] = (["done", "done", "running", "needs_review", "blocked", "failed", "todo", "queued"] as const).map((status) => {
+            return { status };
+        });
+
+        expect(computeGoalProgress([{ ...first!, lastEnd: { by: "computer", how: "done" } }, ...others])).toStrictEqual({
             blocked: 1,
             done: 2,
             failed: 1,
@@ -262,6 +266,7 @@ describe("computeGoalProgress", () => {
             needsReview: 1,
             percent: 25,
             total: 8,
+            unchecked: 1,
         });
     });
 

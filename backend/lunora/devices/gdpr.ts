@@ -12,7 +12,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { carryCallOf } from "../acp/lib/carry-calls";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
-import { inputWithoutContext, isAcpAuthTool } from "./lib/state";
+import { inputWithoutContext, isAcpAuthTool, keySwitchOf, unattendedSwitchOf } from "./lib/state";
 
 const BATCH = 200;
 
@@ -62,12 +62,16 @@ export const collectDevicesForExport = internalQuery
                     acpOffers,
                     acpRemoteSignIn,
                     agentAuth,
+                    agentUsage,
                     appVersion,
                     contextPush,
                     createdAt,
                     filesFolders,
+                    keyStarts,
+                    keyStartsOffFor,
                     lastSeenAt,
                     loadAgents,
+                    loadAgentTurns,
                     loadReportedAt,
                     loadWarnings,
                     manifest,
@@ -75,18 +79,25 @@ export const collectDevicesForExport = internalQuery
                     platform,
                     projectIds,
                     transport,
+                    unattended,
+                    unattendedOffFor,
                     worktreeFolders,
+                    worktreesLeft,
                 }) => {
                     return {
                         acpOffers,
                         acpRemoteSignIn,
                         agentAuth,
+                        // The reports themselves are in the export's records (`agent-usage/gdpr.ts`).
+                        agentUsageReportedAt: agentUsage?.reportedAt,
                         appVersion,
                         contextPush,
                         createdAt,
                         filesFolders,
+                        keyStarts: keySwitchOf({ keyStarts, keyStartsOffFor }) !== undefined,
                         lastSeenAt,
                         loadAgents,
+                        loadAgentTurns,
                         loadReportedAt,
                         loadWarnings,
                         name,
@@ -94,8 +105,12 @@ export const collectDevicesForExport = internalQuery
                         projectIds,
                         tools: (manifest ?? []).map((tool) => tool.name),
                         transport,
+                        unattended: unattended?.map(({ agentKey, folderId }) => {
+                            return { agentKey, folderId, on: unattendedSwitchOf({ unattended, unattendedOffFor }, { agentKey, folderId }) !== undefined };
+                        }),
                         // `folderRepoKeys` is left out: a hash under the account's own key that says nothing without it.
                         worktreeFolders,
+                        worktreesLeft,
                     };
                 },
             ),
@@ -110,15 +125,17 @@ export const deleteUserDevices = internalMutation
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { userId }, ctx }) => {
-        const [devices, calls, revocations, signIns] = await Promise.all([
+        const [devices, calls, revocations, signIns, usageAnswers] = await Promise.all([
             ctx.db.devices.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.deviceCalls.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.devicePairingRevocations.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.agentSignIns.findMany({ limit: BATCH, where: { userId } }),
+            ctx.db.deviceUsageAnswers.findMany({ limit: BATCH, where: { userId } }),
         ]);
 
         await Promise.all([
             ...signIns.page.map(async (row) => await ctx.db.delete("agentSignIns", row._id)),
+            ...usageAnswers.page.map(async (row) => await ctx.db.delete("deviceUsageAnswers", row._id)),
             ...devices.page.map(async (row) => await ctx.db.delete("devices", row._id)),
             ...calls.page.map(async (row) => await ctx.db.delete("deviceCalls", row._id)),
             ...revocations.page.map(async (row) => await ctx.db.delete("devicePairingRevocations", row._id)),
@@ -129,5 +146,5 @@ export const deleteUserDevices = internalMutation
             await deleteShardRoute(ctx, "device", device._id as string);
         }
 
-        return { hasMore: devices.page.length >= BATCH || calls.page.length >= BATCH || revocations.page.length >= BATCH || signIns.page.length >= BATCH };
+        return { hasMore: [devices, calls, revocations, signIns, usageAnswers].some(({ page }) => page.length >= BATCH) };
     });

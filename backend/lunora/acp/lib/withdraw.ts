@@ -21,6 +21,7 @@ const turnIdOf = (call: Call): string | undefined => {
     }
 };
 
+/** Expires the open calls that match. Answers whether there was one and nobody ever claimed any: a claim that lapsed back to `pending` keeps its time. */
 const withdraw = async (
     ctx: MutationCtx,
     threadId: Id<"threads">,
@@ -28,22 +29,32 @@ const withdraw = async (
     reason: string,
     matches: (call: Call) => boolean,
     statuses: ReadonlyArray<"claimed" | "pending"> = ["pending", "claimed"],
-): Promise<void> => {
+): Promise<boolean> => {
     const session = await sessionOfThread(ctx, threadId);
 
     if (!session) {
-        return;
+        return false;
     }
+
+    let claimed = 0;
+
+    let found = 0;
 
     for (const status of statuses) {
         const { page } = await ctx.db.deviceCalls.findMany({ limit: 50, where: { deviceId: session.deviceId, status } });
 
         for (const call of page) {
-            if (matches(call)) {
-                await patchDeviceCall(ctx, call._id, { completedAt: now, error: reason, status: "expired", ...ACP_CLEARED });
+            if (!matches(call)) {
+                continue;
             }
+
+            found += 1;
+            claimed += call.claimedAt === undefined ? 0 : 1;
+            await patchDeviceCall(ctx, call._id, { completedAt: now, error: reason, status: "expired", ...ACP_CLEARED });
         }
     }
+
+    return found > 0 && claimed === 0;
 };
 
 /** The turn a send adds its words to (`steer: { turnId }`, `lib/steer-turn.ts`), or none for an ordinary send. */
@@ -69,10 +80,12 @@ export const withdrawSteersOfThread = async (ctx: MutationCtx, threadId: Id<"thr
     ]);
 };
 
-/** A prompt the computer has not acknowledged does not run after the person pressed Stop. */
-export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
+/**
+ * A prompt the computer has not acknowledged does not run after the person pressed Stop, or once its turn is over for another reason. Answers whether it is known
+ * never to have reached the computer: one it claimed and did not answer may be running there.
+ */
+export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number): Promise<boolean> =>
     await withdraw(ctx, stream.threadId as Id<"threads">, now, "Stopped", (call) => call.toolName === "acp_send" && turnIdOf(call) === stream.hostTurnId);
-};
 
 /** Expires the unclaimed steers of the thread of a turn that ended (`withdrawSteersOfThread`). */
 export const withdrawSteers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {

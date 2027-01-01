@@ -2876,23 +2876,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_wait_that_fails_still_ends_what_the_command_started() {
-        let group = Arc::new(Group::default());
-        let running = {
-            let group = Arc::clone(&group);
-
-            thread::spawn(move || {
-                let owner = group.owner();
-
-                owned(owner, "sleep 7361 & wait", Duration::from_secs(60))
-            })
-        };
-        let until = Instant::now() + Duration::from_secs(5);
-
-        while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-
-        let shell = group.state.lock().unwrap().pids[0] as libc::pid_t;
         let alive = || {
             Command::new("pgrep")
                 .args(["-f", "sleep 7361"])
@@ -2901,37 +2884,58 @@ mod tests {
                 .unwrap_or(false)
         };
 
-        // The control: the background command is running.
-        let until = Instant::now() + Duration::from_secs(5);
+        // The run may see the exit before this test takes it away. Such a run ends well and shows nothing, so another is made.
+        let failed = (0..20).any(|_| {
+            let group = Arc::new(Group::default());
+            let running = {
+                let group = Arc::clone(&group);
 
-        while !alive() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
+                thread::spawn(move || {
+                    let owner = group.owner();
 
-        assert!(alive(), "the control: the background command started");
+                    owned(owner, "sleep 7361 & wait", Duration::from_secs(60))
+                })
+            };
+            let until = Instant::now() + Duration::from_secs(5);
 
-        // Takes the shell's exit away from the run: only the shell is killed here, and its group is left.
-        // SAFETY: signals and reaps a child this test's own run started.
-        unsafe {
-            libc::kill(shell, libc::SIGKILL);
-            libc::waitpid(shell, std::ptr::null_mut(), 0);
-        }
+            while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
+                thread::sleep(Duration::from_millis(10));
+            }
 
-        assert!(
-            running.join().unwrap().is_err(),
-            "the run reports the failed wait"
-        );
+            let shell = group.state.lock().unwrap().pids[0] as libc::pid_t;
 
-        let until = Instant::now() + Duration::from_secs(10);
+            // The control: the background command is running.
+            let until = Instant::now() + Duration::from_secs(5);
 
-        while alive() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(20));
-        }
+            while !alive() && Instant::now() < until {
+                thread::sleep(Duration::from_millis(10));
+            }
 
-        assert!(
-            !alive(),
-            "the command's tree was left running after a failed wait"
-        );
+            assert!(alive(), "the control: the background command started");
+
+            // Takes the shell's exit away from the run: only the shell is killed here, and its group is left.
+            // SAFETY: signals and reaps a child this test's own run started.
+            unsafe {
+                libc::kill(shell, libc::SIGKILL);
+                libc::waitpid(shell, std::ptr::null_mut(), 0);
+            }
+
+            let failed = running.join().unwrap().is_err();
+            let until = Instant::now() + Duration::from_secs(10);
+
+            while alive() && Instant::now() < until {
+                thread::sleep(Duration::from_millis(20));
+            }
+
+            assert!(
+                !alive(),
+                "the command's tree was left running after the run ended"
+            );
+
+            failed
+        });
+
+        assert!(failed, "no run reported the failed wait");
     }
 
     /// What a command that echoes one planted variable prints, per environment choice.

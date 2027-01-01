@@ -7,6 +7,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 /** The clock the tests that check a stamp run on. */
 const NOW = 1_800_000_000_000;
@@ -133,7 +134,10 @@ const manifest = async (deviceId: string, secret: string, extra: Row) => {
 
 /** A paired, online computer that offers the (agent, folder) pair. */
 const pairedDevice = async (): Promise<Device> => {
-    const { deviceId, secret } = (await as(OWNER).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, OWNER).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
 
     await as(OWNER).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: [OFFER] })) as never);
 
@@ -334,6 +338,36 @@ describe("creating a worker on a computer", () => {
 
             expect(await sendCalls()).toHaveLength(2);
             expect((await contexts()).filter((context) => context !== undefined)).toHaveLength(1);
+        });
+
+        it.each([
+            ["an imported skill, which the person did not write in the editor", "upload", true],
+            ["only the person's own skill", "editor", false],
+        ] as const)("marks the lead chat when the brief's guidance holds %s, and only then", async (_name, source, marked) => {
+            const device = await pairedDevice();
+
+            await sharing(device);
+            await run(async (context) => {
+                const skillId = await context.db.insert("skills", {
+                    category: "general",
+                    description: "How to review",
+                    instructions: "Follow it.",
+                    name: "review",
+                    slug: "review",
+                    source: source === "upload" ? { filename: "review.md", type: "upload", uploadedAt: 0 } : { type: "editor" },
+                    tags: [],
+                    userId: OWNER,
+                    visibility: "private",
+                });
+
+                await context.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: OWNER });
+            });
+            await dispatchFromLead(undefined as never, "call-guided", { name: "Guided", runner: { ...hostWorker(device).host, kind: "host" } });
+
+            const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+            expect(await contexts()).toStrictEqual([expect.stringContaining("Follow it.")]);
+            expect(lead.othersWordsAt !== undefined).toBe(marked);
         });
 
         it("stays home when the computer's owner did not switch sharing on, or an admin acts as the person", async () => {
@@ -672,8 +706,25 @@ describe("the end of a host turn", () => {
         expect(error).toContain("declined");
         expect(error).toContain("It changed a file.");
         expect(error.length).toBeLessThan(1000);
-        expect(result).toBe(`${longText}\n\nIt changed a file: \`src/kept.ts\`.`);
+        expect(result).toBe(`It changed a file: \`src/kept.ts\`.\n\n${longText}`);
         expect((await leadMessages()).join(",")).toContain("END-OF-ANSWER");
+    });
+
+    it("names the changed files to the lead also when the words of a refused turn are too long for a result", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "a".repeat(13_000) },
+            { kind: "turn_end", reason: "finished", stop: "refusal", summary: { files: [{ added: 1, path: "src/kept.ts", removed: 0 }] } },
+        ]);
+
+        const { result } = await runRow(receipt.runId);
+
+        expect(result).toContain("`src/kept.ts`");
+        expect(result.endsWith("…")).toBe(true);
     });
 
     it("keeps the error short and gives the lead every changed file by name when an agent with many long paths refuses", async () => {
@@ -752,6 +803,11 @@ describe("the end of a host turn", () => {
         ],
         ["many changed files", { summary: { files: changed(22) } }, "`src/file-20.ts` and 2 more."],
         ["an answer the computer lost", { error: "The answer was lost." }, "The answer was lost."],
+        [
+            "an answer the computer lost and changed files",
+            { error: "The answer was lost.", summary: { files: changed(1) } },
+            "The answer was lost. It changed a file: `src/file-1.ts`.",
+        ],
     ])("tells the lead what happened when the agent ends without a word, with %s", async (_case, end, told) => {
         const device = await pairedDevice();
         const receipt = await dispatchWithLead(device);
@@ -767,6 +823,23 @@ describe("the end of a host turn", () => {
         expect(ended.status).toBe("succeeded");
         expect(ended.result).toContain(told);
         expect((await leadMessages()).join(",")).not.toContain("returned no text");
+    });
+
+    it("tells the lead of a form question as something the agent did, not as an end without an answer", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "question_refused", message: "Which key?", reason: "secret" },
+            { kind: "turn_end", reason: "finished" },
+        ]);
+
+        const { result } = await runRow(receipt.runId);
+
+        expect(result).toContain("in its thread");
+        expect(result).not.toContain("without an answer");
     });
 
     it("is a no-op for a turn nobody dispatched", async () => {
@@ -836,6 +909,36 @@ describe("the end of a host turn", () => {
         expect(leadText.startsWith("ROLE: review\n")).toBe(true);
         expect(leadText).toContain("Name the file.");
         expect(leadText.indexOf("Name the file.")).toBeLessThan(leadText.indexOf("From the lead"));
+    });
+
+    it.each([
+        ["a project owner's", { instructionsBy: "projectOwner" }, true],
+        ["written from a sign-in not the owner's own", { instructionsByOthers: true }, true],
+        ["the person's own", {}, false],
+    ])("marks the lead chat only when the role's instructions are %s", async (_name, by, marked) => {
+        const device = await pairedDevice();
+        const receipt = await createHostWorker(device);
+
+        // Creating the worker here is a sign-in the harness cannot place, which marks the lead itself: start from a clean lead.
+        await run(async (context) => {
+            const row = (await context.db.get("threads", leadId)) as Row;
+            const lead = Object.fromEntries(Object.entries(row).filter(([key]) => !["_creationTime", "_id", "othersWordsAt"].includes(key)));
+
+            await context.db.replace("threads", leadId as never, lead as never);
+        });
+        // The worker's first run launched with a role; every later run keeps it.
+        await run(
+            async (context) =>
+                await context.db.patch("subAgentRuns", receipt.runId, { role: { instructions: "Name the file.", model: "m", name: "review", ...by } }),
+        );
+        await sessionOpen(device, receipt.workerId);
+        await finishTurn(device, receipt.workerId);
+        await dispatchFromLead(receipt.workerId, "call-lead-role");
+
+        const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+        expect(await sendCalls()).toHaveLength(2);
+        expect(lead.othersWordsAt !== undefined).toBe(marked);
     });
 
     it("starts the next queued message when the turn ends", async () => {

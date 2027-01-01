@@ -27,8 +27,8 @@ use crate::acp_question::{
     PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
 };
 use crate::acp_worktree::{
-    consent_for, consent_for_id, drop_agent_approvals, forget_updated_folder, project_trusted,
-    prune, trust_project, AcpWorktree, FolderFeatures,
+    consent_for, drop_agent_approvals, forget_updated_folder, project_trusted, prune,
+    trust_project, AcpWorktree, FolderFeatures,
 };
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
@@ -41,6 +41,8 @@ pub use crate::agent_policy::{first_party, is_secret_name, SENTINEL_COMMAND};
 use crate::engine::{now_ms, validate_roots, DeviceState, Event};
 use crate::fs::{self as confined_fs, MediaRead};
 use crate::hmac::to_hex;
+use crate::project_settings::files::TrustedFiles;
+use crate::request_rules::Rules;
 
 pub(crate) const MAX_AGENTS: usize = 20;
 pub(crate) const MAX_CONSENTS: usize = 100;
@@ -170,6 +172,17 @@ pub struct AcpConsent {
     pub folder_label: String,
     /// Canonical. The agent's folder must be this one to start.
     pub folder_path: String,
+    /// The id of the person's switch "May be started without me" for this pair, a new one each time it is switched on; `None` while it is off. Part of the
+    /// approval, so it goes with it. Never on a server's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_unattended: Option<String>,
+    /// What the person allowed the agent in advance while it runs so. Goes off with the switch above, and with the approval.
+    #[serde(default, skip_serializing_if = "is_no_rule")]
+    pub unattended_rules: Rules,
+}
+
+fn is_no_rule(rules: &Rules) -> bool {
+    !rules.any()
 }
 
 /// What the main process spawns: nothing else may start an agent.
@@ -227,6 +240,7 @@ pub struct AcpAgentView {
     pub install: Option<AcpInstall>,
     pub key: String,
     pub label: String,
+    pub program: Option<AgentProgram>,
 }
 
 #[derive(Debug, Serialize)]
@@ -237,6 +251,8 @@ pub struct AcpView {
     pub env_names: Vec<String>,
     /// What the person switched on for each approved folder, by folder id; a folder with nothing on is absent.
     pub folder_features: BTreeMap<String, FolderFeatures>,
+    /// The folders, by id, whose new worktrees start from what the folder has, with no fetch before.
+    pub start_from_local: BTreeSet<String>,
     /// The worktrees the desktop made, which the local window lists and removes.
     pub worktrees: Vec<AcpWorktree>,
 }
@@ -281,6 +297,9 @@ pub enum AcpUpdate {
     /// Trusts what a project tells coding agents to run by itself (`project_settings.rs`), or takes that back. The main process asks the person
     /// in a dialog of its own words first.
     TrustProject {
+        /// What the person was shown of its files (`ProjectLook::files`), on this computer.
+        #[serde(default)]
+        files: Option<TrustedFiles>,
         folder_id: String,
         trusted: bool,
     },
@@ -483,6 +502,57 @@ pub(crate) fn runs_claude_code(agent: &AcpAgent) -> bool {
         || agent.args.iter().any(|arg| names_adapter(arg))
 }
 
+/// A coding agent the desktop has rules of its own for: which logs are its, and how it is linked to another server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentProgram {
+    Claude,
+    Codex,
+    OpenCode,
+    Pi,
+}
+
+/// Which program `agent` runs: the one place that says so. Its command line names it, in any letter case and also with the ending of a
+/// Windows program; Claude Code is known by its key too ([`runs_claude_code`]).
+pub(crate) fn program_of(agent: &AcpAgent) -> Option<AgentProgram> {
+    let named = std::iter::once(&agent.command)
+        .chain(&agent.args)
+        .flat_map(|word| names_in(word))
+        .find_map(|name| match name.as_str() {
+            "codex-acp" => Some(AgentProgram::Codex),
+            "pi-acp" => Some(AgentProgram::Pi),
+            _ => None,
+        });
+    let runs_opencode = names_in(&agent.command)
+        .last()
+        .is_some_and(|name| name == "opencode")
+        && agent.args.iter().any(|arg| arg == "acp");
+
+    named
+        .or(runs_opencode.then_some(AgentProgram::OpenCode))
+        .or(runs_claude_code(agent).then_some(AgentProgram::Claude))
+}
+
+/// The names in a word of a command line: each part of a path, in lower case, without a package's version (`codex-acp@2.18.0`; a scope,
+/// `@owner`, is a name of its own) and without the ending of a Windows program.
+fn names_in(word: &str) -> Vec<String> {
+    word.split(['/', '\\'])
+        .map(|name| {
+            let name = name.to_ascii_lowercase();
+            let name = match name.rfind('@') {
+                Some(version) if version > 0 => &name[..version],
+                _ => &name,
+            };
+
+            [".exe", ".cmd", ".bat"]
+                .iter()
+                .find_map(|ending| name.strip_suffix(ending))
+                .unwrap_or(name)
+                .to_owned()
+        })
+        .collect()
+}
+
 /// The full environment of one agent: built, then the global variables, then the agent's own.
 /// Every user variable is validated again here, so a hand-edited `device.json` cannot slip a reserved name in.
 /// Claude Code is also told it runs under Neore (its `User-Agent` says so), unless the person set the name.
@@ -558,11 +628,13 @@ impl DeviceState {
                     install: agent.install.clone(),
                     key: agent.key.clone(),
                     label: agent.label.clone(),
+                    program: program_of(agent),
                 })
                 .collect(),
             env_names: settings.acp_env.names(),
             consents: settings.acp_consents,
             folder_features: settings.folder_features,
+            start_from_local: settings.start_from_local,
             worktrees: settings.acp_worktrees,
         }
     }
@@ -677,6 +749,8 @@ impl DeviceState {
                             folder_id,
                             folder_label: folder_label(&canonical),
                             folder_path: canonical,
+                            starts_unattended: None,
+                            unattended_rules: Rules::default(),
                         });
                     }
                 }
@@ -734,8 +808,12 @@ impl DeviceState {
                         drop_tree_pins(settings, agent_key.as_deref());
                     }
                 }
-                AcpUpdate::TrustProject { folder_id, trusted } => {
-                    trust_project(settings, &folder_id, trusted)?;
+                AcpUpdate::TrustProject {
+                    files,
+                    folder_id,
+                    trusted,
+                } => {
+                    trust_project(settings, &folder_id, trusted, files)?;
                 }
             }
 
@@ -1075,15 +1153,6 @@ impl DeviceState {
         confined_fs::read_media(&roots, reference)
     }
 
-    /// The files of an approved folder that tell coding agents to run something by themselves (`project_settings.rs`), for the question whether
-    /// the person trusts the project.
-    pub fn acp_project_settings(&self, folder_id: &str) -> Result<Vec<String>, String> {
-        let root = consent_for_id(&self.settings(), None, folder_id, None)
-            .ok_or("that folder is not approved for any agent")?;
-
-        Ok(crate::project_settings::found(Path::new(root.path())))
-    }
-
     /// Registers a request from a coding agent and blocks until it is answered, cancelled or times out.
     /// Run it on a worker thread. The outcome is exactly what the agent receives.
     pub fn acp_permission_ask(&self, request: PermissionRequest) -> Outcome {
@@ -1142,8 +1211,9 @@ impl DeviceState {
         Ok(answers.len())
     }
 
-    /// The host sent `session/cancel` or the agent ended: its waiting requests are answered cancelled.
+    /// The turn ended, the host sent `session/cancel` or the agent ended: its waiting requests are answered cancelled, and no rule answers for the turn any more.
     pub fn acp_permission_cancel_session(&self, session_id: &str) {
+        self.unattended_grants.end(session_id);
         self.acp_permissions.cancel_session(session_id);
     }
 
@@ -1167,6 +1237,7 @@ impl DeviceState {
 
     /// The session ended, or its start failed. Idempotent.
     pub fn acp_session_closed(&self, session_id: &str) {
+        self.unattended_grants.forget(session_id);
         self.acp_sessions.closed(session_id);
     }
 
@@ -1578,6 +1649,60 @@ mod tests {
             "gemini",
             &["--experimental-acp"]
         )));
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_command_line_in_any_letter_case_and_on_windows() {
+        let program = |key: &str, command: &str, args: &[&str]| {
+            program_of(&AcpAgent {
+                args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+                command: command.to_owned(),
+                env: EnvVars::default(),
+                install: None,
+                key: key.to_owned(),
+                label: key.to_owned(),
+            })
+        };
+
+        for (known, command, args) in [
+            (
+                Some(AgentProgram::Codex),
+                "npx",
+                &["-y", "@agentclientprotocol/codex-acp@2.18.0"] as &[&str],
+            ),
+            (Some(AgentProgram::Codex), "/usr/local/bin/codex-acp", &[]),
+            (Some(AgentProgram::Codex), r"C:\Tools\Codex-ACP.exe", &[]),
+            (Some(AgentProgram::Codex), r"C:\npm\codex-acp.CMD", &[]),
+            (
+                Some(AgentProgram::Pi),
+                "/opt/node",
+                &["/data/agents/pi-acp/node_modules/pi-acp/dist/index.js"],
+            ),
+            (
+                Some(AgentProgram::OpenCode),
+                "/data/agents/opencode/opencode",
+                &["acp"],
+            ),
+            (
+                Some(AgentProgram::OpenCode),
+                r"C:\agents\OpenCode.exe",
+                &["acp"],
+            ),
+            (None, "opencode", &["run"]),
+            (
+                Some(AgentProgram::Claude),
+                r"C:\Tools\Claude-Agent-ACP.exe",
+                &[],
+            ),
+            (None, "/opt/my-codex-acp-fork", &[]),
+        ] {
+            assert_eq!(program("mine", command, args), known, "{command} {args:?}");
+        }
+
+        assert_eq!(
+            program("claude-acp", "/bin/x", &[]),
+            Some(AgentProgram::Claude)
+        );
     }
 
     #[test]

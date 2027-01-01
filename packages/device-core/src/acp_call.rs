@@ -22,13 +22,16 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::acp_usage::UsageView;
 use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
-use crate::envelope::{self, CallEnvelope, Domain, Signed};
+use crate::envelope::{self, CallEnvelope, CallOrigin, Domain, OriginKind, Signed};
 use crate::store::Host;
+use crate::unattended::clock::Clock;
+use crate::unattended::OriginPlace;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
-const ID_MAX: usize = 128;
+pub(crate) const ID_MAX: usize = 128;
 /// The longest prompt one command carries. The backend caps a call's whole input at 32 KiB; this is the same
 /// limit on the prompt alone, in characters, with room to spare for the rest of the input.
 const TEXT_MAX: usize = 32 * 1024;
@@ -38,10 +41,17 @@ pub const HOST_CONTEXT_MAX_BYTES: usize = 64 * 1024;
 /// The fixed reason of a context that arrives while the person has not switched it on. The backend matches it, so
 /// it is a token, not a sentence.
 pub const CONTEXT_OFF: &str = "context_off";
+/// The fixed reasons a call that nobody typed is refused with, those of an API key's first. The backend matches them, so they are tokens, not sentences.
+pub const KEY_STARTS_OFF: &str = "key_starts_off";
+pub const KEY_STARTS_NOT_HERE: &str = "key_starts_not_here";
+/// The prompt could not be noted in [`crate::origin_sessions`], so a later start of its session would not know of it.
+pub const NOT_RECORDED: &str = "not_recorded";
+/// The agent had the prompt of this call already, before the app stopped: it is not given again.
+pub const ALREADY_SENT: &str = "already_sent";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 14] = [
+const TOOLS: [&str; 17] = [
     "acp_answer",
     "acp_auth_start",
     "acp_auth_status",
@@ -53,9 +63,12 @@ const TOOLS: [&str; 14] = [
     "acp_move",
     "acp_permission_answer",
     "acp_restore",
+    "acp_retire",
     "acp_send",
     "acp_set_config",
     "acp_start",
+    "acp_usage_read",
+    "acp_usage_stop",
 ];
 
 /// Whether a call's tool name is a coding-agent command rather than a device tool.
@@ -199,6 +212,15 @@ pub enum AcpCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
     },
+    /// Ends the agent of one chat of a run, commits what its worktree holds to the worktree's branch and removes it (`acp_retire.rs`). Ids only: the desktop
+    /// finds the folder and the branch in the core's own list, and asks the core again before each step.
+    Retire {
+        folder_id: String,
+        kept_thread_id: String,
+        run_id: String,
+        thread_id: String,
+        worktree_id: String,
+    },
     Send {
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
         /// Never part of `text`, so the saved prompt stays what the person typed.
@@ -235,11 +257,19 @@ pub enum AcpCommand {
         /// backend's record of this same agent, folder and computer, and never widens what the pair is approved for.
         #[serde(skip_serializing_if = "Option::is_none")]
         fork_session_id: Option<String>,
+        /// The model the session must be on before its first prompt leaves (protocol 19). Whether the agent offers it is judged by the host, against
+        /// what the agent itself reports once it is open.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<StartModel>,
         /// The agent's own id of a saved session to load instead of opening a new one (harness switch S4). The
         /// host loads it only when the agent said it can; it is the backend's record of this same agent, folder and
         /// computer, and it never widens what the pair is approved for.
         #[serde(skip_serializing_if = "Option::is_none")]
         native_session_id: Option<String>,
+        /// The session to load is the one Neore itself had open in this chat when the app stopped (protocol 17). Read here alone, for the mark
+        /// [`DeviceState::acp_prepare`] sets.
+        #[serde(skip_serializing)]
+        resumed: bool,
         session_id: String,
         thread_id: String,
         /// The thread's own worktree, when the start asks for one ([`start_worktree`]). Set, the session works in that
@@ -247,6 +277,22 @@ pub enum AcpCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<StartWorktree>,
     },
+    /// Reads what the agents on this computer use, for a page on another device of the person ([`crate::acp_usage`]).
+    UsageRead { view: UsageView },
+    /// Ends the agent of a session, or what an ended one left running; without a session, what all ended ones left.
+    UsageStop {
+        force: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
+    },
+}
+
+/// One value of one of the agent's own options, by the ids the agent gave them.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartModel {
+    pub option_id: String,
+    pub value_id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -272,6 +318,10 @@ pub struct AcpPrepared {
     pub expires_at: u64,
     /// The guidance epoch when the call was prepared: dispatching a command that carries guidance under another is refused.
     pub guidance_epoch: u64,
+    /// What made the call; left out for a call of the person's. Whoever acts on the command asks
+    /// [`DeviceState::origin_refusal`] again right before the agent gets the prompt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<CallOrigin>,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -279,6 +329,22 @@ pub struct AcpPrepared {
     /// an untainted call prepares exactly as before. The core has already marked the call's session by it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tainted_by: Vec<String>,
+}
+
+/// A running session a prompt nobody typed is about to reach.
+pub struct OriginSession<'a> {
+    pub agent_key: &'a str,
+    /// What the agent called itself in its handshake.
+    pub agent_name: &'a str,
+    /// The agent's process has had no prompt before this one, and its session was opened anew: none was loaded, forked or handed over.
+    pub is_first: bool,
+    /// The id of the call that brought the prompt.
+    pub call_id: &'a str,
+    /// The folder it runs in, as the desktop started it.
+    pub folder: &'a str,
+    /// The agent's own id of it.
+    pub native_session_id: &'a str,
+    pub session_id: &'a str,
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
@@ -413,7 +479,10 @@ impl DeviceState {
         // The epoch is that of the target the call is for, this computer or the server it names.
         let guidance_epoch =
             self.guidance_epoch(signer.host.as_ref().map(|host| host.device_id.as_str()));
-        let (command, refusal) = match self.acp_command(&call, signer.host.as_ref()) {
+        let (command, refusal) = match self
+            .judge_origin(&call, signer.host.as_ref())
+            .and_then(|()| self.acp_command(&call, signer.host.as_ref()))
+        {
             Ok(command) => (Some(command), None),
             Err(reason) => (None, Some(reason)),
         };
@@ -425,20 +494,35 @@ impl DeviceState {
         //
         // A start that loads a saved agent session (`native_session_id`) or forks one (`fork_session_id`) brings back
         // context this process never saw: the marks live in memory only, so after a restart nothing here can say what
-        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session.
+        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session. One the backend
+        // signs as `resumed` is the chat's own session, opened again: the backend kept what it was given and
+        // signs that as the taint, so without one it is marked as resumed only.
+        //
+        // What an API key sent marks its session too, but not here: the prompt may still be refused, and one the agent never got marks nothing
+        // ([`Self::origin_prompt_leaves`]). A saved session one did reach is known from this computer's own record, whatever the backend signs of it.
+        let now = now_ms();
+        let is_tainted = !call.tainted_by.is_empty()
+            || matches!(&command, Some(AcpCommand::Start { fork_session_id, native_session_id, .. })
+                if [fork_session_id, native_session_id].into_iter().flatten().any(|id| self.origin_sessions.was_prompted(id, now)));
         let marked = match &command {
-            Some(AcpCommand::Send { session_id, .. }) if !call.tainted_by.is_empty() => {
+            Some(AcpCommand::Send { session_id, .. }) if is_tainted => {
                 self.acp_permissions.mark_tainted(session_id)
+            }
+            Some(AcpCommand::Start {
+                resumed: true,
+                session_id,
+                ..
+            }) if !is_tainted => {
+                self.acp_permissions.mark_resumed(session_id);
+
+                false
             }
             Some(AcpCommand::Start {
                 fork_session_id,
                 native_session_id,
                 session_id,
                 ..
-            }) if !call.tainted_by.is_empty()
-                || fork_session_id.is_some()
-                || native_session_id.is_some() =>
-            {
+            }) if is_tainted || fork_session_id.is_some() || native_session_id.is_some() => {
                 self.acp_permissions.mark_tainted(session_id)
             }
             _ => false,
@@ -470,6 +554,10 @@ impl DeviceState {
             );
         }
 
+        if signer.host.is_none() {
+            self.unattended_announced(&call.call_id, command.as_ref(), call.origin.as_ref());
+        }
+
         // A request already waiting that could be approved with others no longer can: the window reads the list again,
         // or its "Approve all" would stay drawn for ids the core now refuses.
         if marked {
@@ -482,10 +570,137 @@ impl DeviceState {
             device_id: signer.device_id,
             expires_at: call.expires_at,
             guidance_epoch,
+            origin: call.origin,
             refusal,
             server: signer.host.map(|host| host.name),
             tainted_by: call.tainted_by,
         })
+    }
+
+    /// Notes what a verified call says of a session a run began: that it did, and which message was the first to come for it (`unattended/grants.rs`).
+    fn unattended_announced(
+        &self,
+        call_id: &str,
+        command: Option<&AcpCommand>,
+        origin: Option<&CallOrigin>,
+    ) {
+        match command {
+            Some(AcpCommand::Start {
+                fork_session_id,
+                native_session_id,
+                resumed,
+                session_id,
+                ..
+            }) => {
+                let is_new = fork_session_id.is_none() && native_session_id.is_none() && !resumed;
+                let run = origin
+                    .filter(|origin| {
+                        is_new && origin.kind == OriginKind::Unattended && origin.starts_chat
+                    })
+                    .map(|origin| (call_id, origin.switch_id.as_str()));
+                let is_open = self.acp_sessions.get(session_id).is_some();
+
+                self.unattended_grants.announced(session_id, run, is_open);
+            }
+            Some(AcpCommand::Send { session_id, .. }) => {
+                self.unattended_grants.prompt_came(session_id, call_id);
+            }
+            _ => {}
+        }
+    }
+
+    /// The last thing before the agent gets a prompt nobody typed. Under the save lock, so no switch-off falls in between: the switch is still the one the call was
+    /// signed under, the prompt is noted on disk by the agent's own id of the session, and the running session is marked, so each of its requests is
+    /// answered in this computer's window from here on. Answers why the prompt must stay, or `None` when it may leave.
+    pub fn origin_prompt_leaves(
+        &self,
+        session: &OriginSession,
+        origin: &CallOrigin,
+    ) -> Option<&'static str> {
+        let OriginSession {
+            agent_key,
+            call_id,
+            folder,
+            native_session_id,
+            session_id,
+            ..
+        } = session;
+        let at = OriginPlace::of_session(origin, agent_key, folder);
+        let held = self.save_lock.lock().unwrap();
+
+        if self.was_sent(call_id, origin) {
+            return Some(ALREADY_SENT);
+        }
+
+        if let Some(reason) = self.origin_refusal(call_id, origin, &at) {
+            return Some(reason);
+        }
+
+        let noted = self
+            .origin_sessions
+            .prompt_leaves(native_session_id, call_id, now_ms())
+            .and_then(|()| match origin.kind {
+                OriginKind::ApiKey => Ok(()),
+                // Last, so what counts as a run did leave.
+                OriginKind::Unattended => self
+                    .unattended_leaves(origin, &at, call_id, native_session_id)
+                    .inspect_err(|_| self.origin_sessions.take_back(call_id, now_ms())),
+            });
+
+        if let Err(error) = noted {
+            eprintln!("[device-core] a prompt nobody typed was not noted: {error}");
+
+            return Some(NOT_RECORDED);
+        }
+
+        let marked = self.acp_permissions.mark_tainted(session_id);
+
+        if origin.kind == OriginKind::Unattended {
+            self.unattended_grant(session, &origin.switch_id);
+        }
+
+        drop(held);
+
+        // As in [`Self::acp_prepare`]: a request that waits can no longer be approved with others.
+        if marked {
+            self.emit(crate::engine::Event::AcpPermissionsChanged);
+        }
+
+        None
+    }
+
+    /// Whether the agent had the prompt of this call. A run is noted in two files, one after the other: an app that stopped between them noted a prompt that never left,
+    /// so both have to hold it.
+    fn was_sent(&self, call_id: &str, origin: &CallOrigin) -> bool {
+        self.origin_sessions.had_call(call_id, now_ms())
+            && match origin.kind {
+                OriginKind::ApiKey => true,
+                OriginKind::Unattended => self.unattended_runs.may_have(call_id, Clock::read()),
+            }
+    }
+
+    /// Notes a session that opened ([`crate::origin_sessions::OriginSessions::opened`]) and answers whether a prompt nobody typed began its chat.
+    pub fn origin_session_opened(
+        &self,
+        id: &str,
+        by_origin: bool,
+        from: Option<&str>,
+        is_fork: bool,
+    ) -> bool {
+        self.origin_sessions.opened(
+            &crate::origin_sessions::Opened {
+                id,
+                by_origin,
+                from,
+                is_fork,
+            },
+            now_ms(),
+        )
+    }
+
+    /// Whether a prompt nobody typed began the chat of an agent's saved session: asked before an agent starts to load it.
+    pub fn origin_session_started(&self, id: &str) -> bool {
+        self.origin_sessions.was_started(id, now_ms())
     }
 
     /// Step 3: the signed result of a call. `outcome` is `accepted` or the reason the command was not carried out.
@@ -511,25 +726,28 @@ impl DeviceState {
     /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
     /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`],
-    /// an accepted `acp_handoff` its own ([`crate::acp_handoff::output`]), and a sign-in call
-    /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`]. It rides in the
+    /// an accepted `acp_handoff` and `acp_retire` their own ([`crate::acp_handoff::output`], [`crate::acp_retire::output`]), and a sign-in call
+    /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`], and a usage call (`acp_usage_*`) its own
+    /// ([`crate::acp_usage::output`]). It rides in the
     /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
         let (call, _) = self.verified_acp_call(signed)?;
 
-        let document = match call.tool.as_str() {
-            "acp_restore" => crate::acp_checkpoint::output(body)?,
-            "acp_handoff" => crate::acp_handoff::output(body)?,
-            "acp_move" => crate::acp_move::output(body)?,
-            "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
-                crate::acp_auth::output(body)?
-            }
-            _ => {
-                return Err(
-                    "only a restore, a move, a handoff or a sign-in carries a document".to_owned(),
-                )
-            }
-        };
+        let document =
+            match call.tool.as_str() {
+                "acp_restore" => crate::acp_checkpoint::output(body)?,
+                "acp_handoff" => crate::acp_handoff::output(body)?,
+                "acp_move" => crate::acp_move::output(body)?,
+                "acp_retire" => crate::acp_retire::output(body)?,
+                "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
+                    crate::acp_auth::output(body)?
+                }
+                "acp_usage_read" | "acp_usage_stop" => crate::acp_usage::output(&call.tool, body)?,
+                _ => return Err(
+                    "only a restore, a move, a handoff, a retire, a sign-in or a usage call carries a document"
+                        .to_owned(),
+                ),
+            };
 
         self.acp_sign_result(signed, "accepted", Some(&document))
     }
@@ -559,7 +777,10 @@ impl DeviceState {
             audit["host"] = json!(host.name);
         }
 
-        self.audit(audit);
+        // An open Diagnostics page asks every few seconds: its reads would push everything else out of the log. A stop is written like any call.
+        if !(accepted && call.tool == "acp_usage_read") {
+            self.audit(audit);
+        }
 
         let mut payload = json!({
             "v": 1, "kind": "result", "callId": call.call_id, "deviceId": signer.device_id,
@@ -581,6 +802,64 @@ impl DeviceState {
         ))
     }
 
+    /// Whether a call with an origin may be carried out: never on a server, only while the person's switch for it is the one the call was signed
+    /// under, and never as words added to a running turn or with account guidance, which are the person's own to send.
+    fn judge_origin(&self, call: &CallEnvelope, host: Option<&Host>) -> Result<(), String> {
+        let Some(origin) = &call.origin else {
+            return Ok(());
+        };
+
+        if host.is_some() {
+            return Err(match origin.kind {
+                OriginKind::ApiKey => KEY_STARTS_NOT_HERE,
+                OriginKind::Unattended => crate::unattended::NOT_HERE,
+            }
+            .into());
+        }
+
+        // Before the switch is asked: the agent had this one, and the answer has to say so.
+        if self.was_sent(&call.call_id, origin) {
+            return Err(ALREADY_SENT.into());
+        }
+
+        if let Some(leave_by) = origin.leave_by {
+            self.unattended_deadlines.received(
+                &call.call_id,
+                leave_by,
+                call.issued_at,
+                Clock::read(),
+            );
+        }
+
+        // A send names its session alone. Where that runs is judged before the prompt leaves.
+        let (agent_key, folder_id) = (
+            id_of(&call.input, "agentKey"),
+            id_of(&call.input, "folderId"),
+        );
+        let at = match (&agent_key, &folder_id) {
+            (Some(agent_key), Some(folder_id)) if call.tool == "acp_start" => {
+                OriginPlace::Approval {
+                    agent_key,
+                    folder_id,
+                }
+            }
+            _ => OriginPlace::Any,
+        };
+
+        if let Some(reason) = self.origin_refusal(&call.call_id, origin, &at) {
+            return Err(reason.into());
+        }
+
+        if ["context", "steer"]
+            .iter()
+            .any(|key| call.input.get(key).is_some())
+        {
+            return Err("what nobody typed is a prompt and nothing beside it".into());
+        }
+
+        Ok(())
+    }
+
     fn acp_command(&self, call: &CallEnvelope, host: Option<&Host>) -> Result<AcpCommand, String> {
         let input = &call.input;
 
@@ -596,11 +875,13 @@ impl DeviceState {
             "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
                 self.acp_auth_command(call, host)
             }
+            "acp_usage_read" | "acp_usage_stop" => crate::acp_usage::command(call, host),
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
             "acp_handoff" => self.acp_handoff_command(input, host),
             "acp_move" => self.acp_move_command(input, host),
+            "acp_retire" => self.acp_retire_command(input, call.thread_id.as_deref(), host),
             "acp_answer" => question_answer_command(input),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
@@ -852,6 +1133,23 @@ impl DeviceState {
         if native_session_id.is_some() && fork_session_id.is_some() {
             return refusal("a start loads a saved session or forks one, not both");
         }
+        // Never ignored: what it allows is the person's to know of, so a start that says it in any other shape is refused.
+        let resumed = match input.get("resumed") {
+            None => false,
+            Some(Value::Bool(true)) if native_session_id.is_some() => true,
+            Some(_) => return refusal("a resumed start names the session it loads"),
+        };
+        // Never ignored: the agent would answer on its default model, which the person did not choose.
+        let model = match input.get("model") {
+            None => None,
+            Some(model) => match (id_of(model, "optionId"), id_of(model, "valueId")) {
+                (Some(option_id), Some(value_id)) => Some(StartModel {
+                    option_id,
+                    value_id,
+                }),
+                _ => return refusal("a start's model is not valid"),
+            },
+        };
         let settings = self.settings();
         // A server's pairs are its own: an approval for this computer says nothing about a server, or the other way round.
         let agents = host.map_or(&settings.acp_agents, |host| &host.acp_agents);
@@ -893,7 +1191,9 @@ impl DeviceState {
                 folder_label: consent.folder_label,
                 folder_path: consent.folder_path,
                 fork_session_id,
+                model,
                 native_session_id,
+                resumed,
                 session_id,
                 thread_id,
                 worktree,
@@ -1002,7 +1302,7 @@ impl DeviceState {
 
     /// The (agent, folder) pairs the manifest offers to the web and the phone: labels and opaque ids, no path.
     /// A folder whose repository the desktop reported a keyed hash for ([`Self::acp_set_repo_keys`]) carries it as `repoKey`, and one whose worktrees
-    /// switch is on says so: work from another computer is only ever checked out in a worktree.
+    /// switch is on says so, and how many more it takes: work from another computer is only ever checked out in a worktree.
     pub fn acp_offers(&self) -> Vec<Value> {
         let settings = self.settings();
         let repo_keys = self.acp_repo_keys.lock().unwrap().clone();
@@ -1027,6 +1327,10 @@ impl DeviceState {
 
                 if crate::acp_worktree::worktrees_on(&settings, &consent.folder_id) {
                     offer["worktrees"] = json!(true);
+                    offer["worktreesLeft"] = json!(crate::acp_worktree::places_left(
+                        &settings,
+                        &consent.folder_id
+                    ));
                 }
 
                 Some(offer)
@@ -1081,6 +1385,8 @@ mod tests {
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
+                starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             }],
             pairing: Some(Pairing {
                 account_label: "me".into(),
@@ -1170,7 +1476,9 @@ mod tests {
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
                 fork_session_id: None,
+                model: None,
                 native_session_id: None,
+                resumed: false,
                 session_id: "s1".into(),
                 thread_id: "t1".into(),
                 worktree: None,
@@ -1199,7 +1507,10 @@ mod tests {
             id: id.into(),
             path: format!("/home/me/neore.neore-worktrees/{id}"),
             removing: false,
+            run_id: None,
             thread_id: thread.into(),
+            unattended: None,
+            work: None,
         }
     }
 
@@ -1373,6 +1684,125 @@ mod tests {
     }
 
     #[test]
+    fn a_start_may_say_that_the_folder_itself_is_no_answer() {
+        let (state, _dir, _) = state_with("worktree-only", with_worktrees_on);
+        let only_of = |worktree: Value| {
+            state
+                .acp_prepare(&call("acp_start", start_with_worktree(worktree)))
+                .map(|prepared| match prepared.command {
+                    Some(AcpCommand::Start {
+                        worktree: Some(worktree),
+                        ..
+                    }) => worktree.only,
+                    _ => panic!("no start in a worktree"),
+                })
+        };
+
+        assert_eq!(only_of(json!({ "id": "11111111", "only": true })), Ok(true));
+        assert_eq!(only_of(json!({ "id": "11111112" })), Ok(false));
+
+        for bad in [json!(false), json!("true"), json!(null)] {
+            assert_eq!(
+                start_refusal(
+                    &state,
+                    start_with_worktree(json!({ "id": "11111111", "only": bad }))
+                )
+                .as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_may_name_the_run_its_worktree_is_kept_under() {
+        let (state, _dir, _) = state_with("worktree-run", with_worktrees_on);
+        let run_of = |run: Value| {
+            let input = start_with_worktree(json!({ "id": "11111111", "only": true, "run": run }));
+
+            match state
+                .acp_prepare(&call("acp_start", input))
+                .unwrap()
+                .command
+            {
+                Some(AcpCommand::Start {
+                    worktree: Some(worktree),
+                    ..
+                }) => worktree.run,
+                _ => None,
+            }
+        };
+
+        assert_eq!(run_of(json!(RUN)).as_deref(), Some(RUN));
+
+        for bad in [json!(null), json!(""), json!("a run"), json!(7)] {
+            assert_eq!(run_of(bad), None);
+        }
+    }
+
+    #[test]
+    fn an_offer_says_how_many_more_worktrees_its_folder_takes() {
+        let left = |state: &DeviceState| state.acp_offers()[0].get("worktreesLeft").cloned();
+        let (off, _dir, _) = state("worktrees-left-off");
+
+        assert_eq!(left(&off), None);
+
+        let (some, _dir2, _) = state_with("worktrees-left", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "t1"));
+
+            let mut going = registered("0a1b2c3e", "t2");
+
+            going.removing = true;
+            settings.acp_worktrees.push(going);
+        });
+
+        assert_eq!(
+            left(&some),
+            Some(json!(crate::acp_worktree::MAX_PER_FOLDER - 1))
+        );
+
+        // The computer's own limit counts too: other folders can hold what is left of it.
+        let (busy, _dir3, _) = state_with("worktrees-left-computer", |settings| {
+            with_worktrees_on(settings);
+
+            for n in 2..crate::acp_worktree::MAX_WORKTREES {
+                let mut elsewhere = registered(&format!("{n:08x}"), "t9");
+
+                elsewhere.folder_id = "other".into();
+                settings.acp_worktrees.push(elsewhere);
+            }
+        });
+
+        assert_eq!(left(&busy), Some(json!(2)));
+    }
+
+    #[test]
+    fn the_offers_are_sent_again_when_a_folder_takes_more_or_fewer_worktrees_than_before() {
+        let (state, _dir, events) = state_with("worktrees-left-changed", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "t1"));
+        });
+        let folder = state.settings().acp_worktrees[0].folder_id.clone();
+        let sent = || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| matches!(event, Event::Changed))
+                .count()
+        };
+
+        state
+            .acp_worktree_removing(&folder, "0a1b2c3d", true, None)
+            .unwrap();
+        assert_eq!(sent(), 1);
+
+        // It took no place any more: nothing is new.
+        state.acp_worktree_unregister(&folder, "0a1b2c3d").unwrap();
+        assert_eq!(sent(), 1);
+    }
+
+    #[test]
     fn a_new_worktree_may_be_told_which_branch_each_repository_of_the_project_starts_from() {
         let (state, _dir, _) = state_with("worktree-start-branches", with_worktrees_on);
         let develop = json!({ "branch": "develop", "repository": "https://github.com/acme/app" });
@@ -1528,6 +1958,44 @@ mod tests {
         let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
 
         assert!(prepared.command.is_none());
+    }
+
+    #[test]
+    fn a_start_may_name_a_model_and_is_refused_when_it_says_so_in_another_shape() {
+        let (state, _dir, _) = state("start-model");
+        let mut input = start_input("claude", "f1");
+
+        input["model"] = json!({ "optionId": "model", "valueId": "opus" });
+
+        let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+        let command = serde_json::to_value(prepared.command.unwrap()).unwrap();
+
+        assert_eq!(
+            command["model"],
+            json!({ "optionId": "model", "valueId": "opus" })
+        );
+
+        // Never read as "no model": the agent would answer on its default one.
+        for bad in [
+            Value::Null,
+            json!("opus"),
+            json!({}),
+            json!({ "optionId": "model" }),
+            json!({ "optionId": "model", "valueId": "" }),
+            json!({ "optionId": "x".repeat(129), "valueId": "opus" }),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["model"] = bad;
+
+            let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(
+                prepared.refusal.as_deref(),
+                Some("a start's model is not valid")
+            );
+        }
     }
 
     #[test]
@@ -2821,6 +3289,265 @@ mod tests {
         assert!(!state.acp_session_opened("s1"));
     }
 
+    /// A call an API key made, as the backend signs it; `change` alters the envelope before it is signed.
+    fn key_call(tool: &str, input: Value, change: impl FnOnce(&mut Value)) -> Signed {
+        let mut envelope = json!({
+            "v": 2, "kind": "call", "callId": "k1", "deviceId": "dev1", "tool": tool,
+            "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": [],
+            "origin": { "kind": "api_key", "name": "CI", "switchId": "on-1", "startsChat": true },
+            "issuedAt": 1, "expiresAt": now_ms() + 60_000, "nonce": "k1"
+        });
+
+        change(&mut envelope);
+
+        envelope::sign_value(&secret(), Domain::Call, &envelope)
+    }
+
+    fn key_origin(switch_id: &str) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            leave_by: None,
+            name: "CI".into(),
+            source: None,
+            starts_chat: false,
+            switch_id: switch_id.into(),
+        }
+    }
+
+    fn session_of(native_session_id: &str) -> OriginSession<'_> {
+        OriginSession {
+            agent_key: "claude",
+            agent_name: "",
+            is_first: false,
+            call_id: "k0",
+            folder: "/code/app",
+            native_session_id,
+            session_id: "s1",
+        }
+    }
+
+    fn keys_on(settings: &mut Settings) {
+        settings.key_starts = Some("on-1".into());
+    }
+
+    #[test]
+    fn a_key_call_is_refused_while_the_switch_is_off_or_is_another_switch_on() {
+        for (name, id) in [("key-off", None), ("key-other", Some("on-2".to_owned()))] {
+            let (state, _dir, _) = state_with(name, |settings| settings.key_starts = id);
+            let state = Arc::new(state);
+
+            for (tool, input) in [
+                ("acp_send", send_to("s1")),
+                ("acp_start", start_input("claude", "f1")),
+            ] {
+                let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
+
+                assert!(prepared.command.is_none(), "{tool}");
+                assert_eq!(prepared.refusal.as_deref(), Some(KEY_STARTS_OFF));
+            }
+
+            // What was refused marks nothing: the person's own session is as it was.
+            let asked = ask_as(&state, "s1", "r1");
+
+            state
+                .acp_permission_answer_remote("s1", "r1", "y")
+                .expect("the session is not marked");
+            asked.join().unwrap();
+        }
+    }
+
+    /// Whether another device may allow a request of the session.
+    fn is_open_to_others(state: &Arc<DeviceState>, session: &str) -> bool {
+        let asked = ask_as(state, session, "r1");
+        let answer = state.acp_permission_answer_remote(session, "r1", "y");
+
+        if answer.is_err() {
+            state
+                .acp_permission_answer(id_of_session(state, session), "y")
+                .unwrap();
+        }
+
+        asked.join().unwrap();
+
+        answer.is_ok()
+    }
+
+    #[test]
+    fn a_prompt_of_a_key_marks_its_session_as_it_leaves_and_not_before() {
+        let (state, _dir, _) = state_with("key-leaves", keys_on);
+        let state = Arc::new(state);
+
+        for (tool, input) in [
+            ("acp_start", start_input("claude", "f1")),
+            ("acp_send", send_to("s1")),
+        ] {
+            assert!(state
+                .acp_prepare(&key_call(tool, input, |_| {}))
+                .unwrap()
+                .command
+                .is_some());
+        }
+
+        // The desktop may still refuse it, for the agent's mode.
+        assert!(is_open_to_others(&state, "s1"));
+
+        // The switch is another one since: it stays, and marks nothing.
+        assert_eq!(
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-0")),
+            Some(KEY_STARTS_OFF)
+        );
+        assert!(is_open_to_others(&state, "s1"));
+        assert_eq!(
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
+            None
+        );
+        assert!(!is_open_to_others(&state, "s1"));
+    }
+
+    #[test]
+    fn a_prompt_of_a_key_that_cannot_be_noted_stays() {
+        let (state, _dir, _) = state_with("key-unnoted", keys_on);
+        let state = Arc::new(state);
+
+        assert_eq!(
+            state.origin_prompt_leaves(&session_of(""), &key_origin("on-1")),
+            Some(NOT_RECORDED)
+        );
+        assert!(is_open_to_others(&state, "s1"));
+    }
+
+    #[test]
+    fn a_saved_session_a_key_wrote_to_is_marked_again_whatever_the_backend_signs() {
+        let (state, _dir, _) = state_with("key-saved", keys_on);
+        let state = Arc::new(state);
+
+        assert_eq!(
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
+            None
+        );
+
+        for (session, saved, resumed, open) in
+            [("s2", "native", true, false), ("s3", "another", true, true)]
+        {
+            let mut input = start_input("claude", "f1");
+
+            input["sessionId"] = json!(session);
+            input["nativeSessionId"] = json!(saved);
+            input["resumed"] = json!(resumed);
+            assert!(state
+                .acp_prepare(&call("acp_start", input))
+                .unwrap()
+                .command
+                .is_some());
+            assert_eq!(is_open_to_others(&state, session), open, "{saved}");
+        }
+    }
+
+    #[test]
+    fn a_typed_prompt_does_not_clear_what_a_key_sent() {
+        for (name, tool, input) in [
+            ("key-send", "acp_send", send_to("s1")),
+            ("key-start", "acp_start", start_input("claude", "f1")),
+        ] {
+            let (state, _dir, _) = state_with(name, keys_on);
+            let state = Arc::new(state);
+            let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
+
+            assert_eq!(
+                state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
+                None
+            );
+
+            assert!(prepared.command.is_some(), "{:?}", prepared.refusal);
+            assert_eq!(
+                prepared.origin,
+                Some(CallOrigin {
+                    starts_chat: true,
+                    ..key_origin("on-1")
+                })
+            );
+
+            // The person types next, in the same session.
+            assert!(state
+                .acp_prepare(&call("acp_send", send_to("s1")))
+                .unwrap()
+                .origin
+                .is_none());
+
+            let asked = ask_as(&state, "s1", "r1");
+
+            assert_eq!(
+                state.acp_permission_answer_remote("s1", "r1", "y").err(),
+                Some(crate::acp_permission::LOCAL_ONLY.to_owned())
+            );
+            let id = id_of_session(&state, "s1");
+
+            assert!(state.acp_permission_answer_batch(&[id]).is_err());
+            state.acp_permission_answer(id, "y").unwrap();
+            asked.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn an_origin_cannot_be_dropped_added_or_moved_to_another_call() {
+        let (state, _dir, _) = state_with("key-shape", keys_on);
+        let refused = |tool: &str, input: Value, change: fn(&mut Value)| {
+            state.acp_prepare(&key_call(tool, input, change)).is_err()
+        };
+        let send = || send_to("s1");
+
+        // The version says there is an origin, so a call without one is no call, and an older build reads version 1 alone.
+        assert!(refused("acp_send", send(), |call| {
+            call.as_object_mut().unwrap().remove("origin");
+        }));
+        assert!(refused("acp_send", send(), |call| call["v"] = json!(1)));
+        assert!(refused("acp_send", send(), |call| call["origin"]["kind"] =
+            json!("schedule")));
+        assert!(refused("acp_send", send(), |call| call["origin"]["more"] =
+            json!(true)));
+        assert!(refused("acp_send", send(), |call| {
+            call["origin"]["name"] = json!("a\nb");
+        }));
+        assert!(refused(
+            "acp_permission_answer",
+            json!({ "sessionId": "s1", "requestId": "r1", "optionId": "y" }),
+            |_| {}
+        ));
+        assert!(refused(
+            "acp_answer",
+            json!({ "sessionId": "s1", "requestId": "r1", "action": "decline" }),
+            |_| {}
+        ));
+        assert!(refused("shell_run", json!({ "command": "ls" }), |_| {}));
+        assert!(!refused("acp_send", send(), |_| {}));
+    }
+
+    #[test]
+    fn a_key_sends_no_steer_and_no_guidance_and_starts_only_what_was_approved() {
+        let (state, _dir, _) = state_with("key-narrow", |settings| {
+            keys_on(settings);
+            settings.acp_context = true;
+        });
+        let refusal = |tool: &str, input: Value| {
+            state
+                .acp_prepare(&key_call(tool, input, |_| {}))
+                .unwrap()
+                .refusal
+        };
+        let mut steer = send_to("s1");
+        steer["steer"] = json!({ "turnId": "u0" });
+        let mut guided = send_to("s1");
+        guided["context"] = json!("notes");
+
+        assert!(refusal("acp_send", steer).is_some());
+        assert!(refusal("acp_send", guided).is_some());
+        assert_eq!(
+            refusal("acp_start", start_input("claude", "another-folder")).as_deref(),
+            Some("not approved on this computer")
+        );
+        assert_eq!(refusal("acp_start", start_input("claude", "f1")), None);
+    }
+
     #[test]
     fn a_tainted_steer_marks_its_session_like_any_send() {
         let (state, _dir, _) = state("taint-steer");
@@ -2915,6 +3642,143 @@ mod tests {
 
         for waiting in [restored, forked, plain] {
             waiting.join().unwrap();
+        }
+    }
+
+    fn resumed_start(session: &str, call_id: &str, taint: Value) -> Signed {
+        let mut input = start_input("claude", "f1");
+
+        input["sessionId"] = json!(session);
+        input["nativeSessionId"] = json!("agent-side-id");
+        input["resumed"] = json!(true);
+
+        tainted_call("acp_start", input, call_id, taint)
+    }
+
+    #[test]
+    fn a_chat_resumed_after_a_restart_is_allowed_from_another_device_one_request_at_a_time() {
+        use crate::acp_permission::Outcome;
+
+        let (state, _dir, _) = state("resumed-remote");
+        let state = Arc::new(state);
+
+        assert!(state
+            .acp_prepare(&resumed_start("s1", "c1", json!([])))
+            .unwrap()
+            .command
+            .is_some());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permissions()[0].batchable);
+        assert!(state
+            .acp_permission_answer_batch(&[id_of_session(&state, "s1")])
+            .is_err());
+
+        state.acp_permission_answer_remote("s1", "r1", "y").unwrap();
+        assert_eq!(
+            waiting.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_resumed_chat_that_holds_untrusted_content_is_allowed_only_in_the_window() {
+        use crate::acp_permission::LOCAL_ONLY;
+
+        let (state, _dir, _) = state("resumed-tainted");
+        let state = Arc::new(state);
+
+        // What the session was given before the restart is signed into its start; what it is given after rides on a send.
+        state
+            .acp_prepare(&resumed_start("s1", "c1", json!(["web"])))
+            .unwrap();
+        state
+            .acp_prepare(&resumed_start("s2", "c2", json!([])))
+            .unwrap();
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s2"),
+                "c3",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        for (session, request) in [("s1", "r1"), ("s2", "r2")] {
+            let waiting = ask_as(&state, session, request);
+
+            assert_eq!(
+                state
+                    .acp_permission_answer_remote(session, request, "y")
+                    .unwrap_err(),
+                LOCAL_ONLY
+            );
+            state.acp_permission_cancel_session(session);
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_saved_or_forked_session_that_is_not_signed_as_resumed_is_allowed_only_in_the_window() {
+        use crate::acp_permission::LOCAL_ONLY;
+
+        let (state, _dir, _) = state("restored-remote");
+        let state = Arc::new(state);
+
+        for (call_id, key, session) in [
+            ("c1", "nativeSessionId", "s1"),
+            ("c2", "forkSessionId", "s2"),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["sessionId"] = json!(session);
+            input[key] = json!("agent-side-id");
+            state
+                .acp_prepare(&tainted_call("acp_start", input, call_id, json!([])))
+                .unwrap();
+
+            let waiting = ask_as(&state, session, call_id);
+
+            assert_eq!(
+                state
+                    .acp_permission_answer_remote(session, call_id, "y")
+                    .unwrap_err(),
+                LOCAL_ONLY
+            );
+            state.acp_permission_cancel_session(session);
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_start_signed_as_resumed_names_the_session_it_loads_and_says_nothing_else() {
+        let (state, _dir, _) = state("resumed-shape");
+
+        for (key, value) in [
+            // No session to load, and a fork, which is never one Neore had open itself.
+            (None, json!(true)),
+            (Some("forkSessionId"), json!(true)),
+            (Some("nativeSessionId"), json!(false)),
+            (Some("nativeSessionId"), json!("true")),
+            (Some("nativeSessionId"), Value::Null),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            if let Some(key) = key {
+                input[key] = json!("agent-side-id");
+            }
+            input["resumed"] = value;
+
+            let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(
+                prepared.refusal.as_deref(),
+                Some("a resumed start names the session it loads")
+            );
         }
     }
 
@@ -3562,6 +4426,78 @@ mod tests {
         assert!(state.acp_sessions.opened(session));
     }
 
+    const RUN: &str = "11111111-2222-4333-8444-555555555555";
+
+    fn retire_input() -> Value {
+        json!({ "folderId": "f1", "keptThreadId": "t9", "runId": RUN, "worktreeId": "0a1b2c3d" })
+    }
+
+    #[test]
+    fn a_retire_is_judged_by_the_registry_and_for_the_chat_its_envelope_names() {
+        let with = |run: Option<&str>, thread: &str| {
+            let mut worktree = registered("0a1b2c3d", thread);
+
+            worktree.run_id = run.map(str::to_owned);
+            worktree
+        };
+        let prepared = |name: &str, worktree: crate::acp_worktree::AcpWorktree, input: Value| {
+            let (state, _dir, _) = state_with(name, |settings| {
+                worktrees_on_for_f1(settings);
+                settings.acp_worktrees.push(worktree);
+
+                let mut kept = registered("0a1b2c3e", "t9");
+
+                kept.run_id = Some(RUN.into());
+                settings.acp_worktrees.push(kept);
+            });
+
+            state.acp_prepare(&call("acp_retire", input)).unwrap()
+        };
+
+        assert_eq!(
+            prepared("retire-ok", with(Some(RUN), "t1"), retire_input()).command,
+            Some(AcpCommand::Retire {
+                folder_id: "f1".into(),
+                kept_thread_id: "t9".into(),
+                run_id: RUN.into(),
+                thread_id: "t1".into(),
+                worktree_id: "0a1b2c3d".into(),
+            })
+        );
+
+        for (name, worktree, reason) in [
+            ("retire-other", with(Some(RUN), "t2"), "other_chat"),
+            ("retire-kept", with(Some(RUN), "t9"), "kept_chat"),
+            ("retire-no-run", with(None, "t1"), "not_of_run"),
+        ] {
+            let refused = prepared(name, worktree, retire_input());
+
+            assert!(refused.command.is_none(), "{name}");
+            assert_eq!(refused.refusal.as_deref(), Some(reason));
+        }
+
+        let mut path = retire_input();
+
+        path["path"] = json!("/home/me/neore");
+        assert!(prepared("retire-path", with(Some(RUN), "t1"), path)
+            .command
+            .is_none());
+    }
+
+    #[test]
+    fn a_retires_answer_is_signed_for_a_retire_alone() {
+        let (state, _dir, _) = state("retire-sign");
+        let answer = r#"{"phrase":"stayed","reason":"in_use"}"#;
+        let signed = state
+            .acp_sign_list(&call("acp_retire", retire_input()), answer)
+            .unwrap();
+
+        assert_eq!(result_of(&signed)["output"], json!(answer));
+        assert!(state
+            .acp_sign_list(&call("acp_move", move_plan()), answer)
+            .is_err());
+    }
+
     fn move_plan() -> Value {
         json!({ "mode": "plan", "sessionId": "s1" })
     }
@@ -4007,6 +4943,7 @@ mod tests {
                 shell_jobs: false,
                 kind: "call".into(),
                 nonce: "n".into(),
+                origin: None,
                 tainted_by: Vec::new(),
                 thread_id: None,
                 thread_title: String::new(),
@@ -4068,5 +5005,80 @@ mod tests {
 
         assert!(!audit.contains("SECRETLINK"));
         assert!(!audit.contains("SECRETWORDS"));
+    }
+
+    #[test]
+    fn a_usage_call_names_a_view_or_a_session_and_never_a_chat() {
+        let (state, _dir, _) = state_with("usage-calls", |_| {});
+        let prepared =
+            |tool: &str, input: Value| state.acp_prepare(&auth_call(tool, input)).unwrap();
+        let command = |tool: &str, input: Value| prepared(tool, input).command;
+
+        assert_eq!(
+            command("acp_usage_read", json!({ "view": "week" })),
+            Some(AcpCommand::UsageRead {
+                view: UsageView::Week
+            })
+        );
+        assert_eq!(
+            command(
+                "acp_usage_stop",
+                json!({ "force": true, "sessionId": "s-1" })
+            ),
+            Some(AcpCommand::UsageStop {
+                force: true,
+                session_id: Some("s-1".into())
+            })
+        );
+        assert_eq!(
+            command("acp_usage_stop", json!({ "force": false })),
+            Some(AcpCommand::UsageStop {
+                force: false,
+                session_id: None
+            })
+        );
+
+        // An id that is there and is none must not read as "all of them".
+        for input in [
+            json!({}),
+            json!({ "force": "yes" }),
+            json!({ "force": false, "sessionId": "" }),
+            json!({ "force": false, "sessionId": null }),
+            json!({ "force": false, "sessionId": 4711 }),
+        ] {
+            assert_eq!(command("acp_usage_stop", input), None);
+        }
+
+        for input in [
+            json!({}),
+            json!({ "view": "year" }),
+            json!({ "view": ["now"] }),
+        ] {
+            assert_eq!(command("acp_usage_read", input), None);
+        }
+
+        let of_a_chat = call("acp_usage_read", json!({ "view": "now" }));
+
+        assert!(state.acp_prepare(&of_a_chat).unwrap().refusal.is_some());
+    }
+
+    #[test]
+    fn a_page_that_asks_again_and_again_does_not_fill_the_log_and_a_stop_is_in_it() {
+        let (state, _dir, _) = state_with("usage-audit", |_| {});
+        let past =
+            json!({ "kind": "past", "bars": [], "isKept": true, "period": "day", "slow": [], "totalMemoryKb": 1 })
+                .to_string();
+        let read = auth_call("acp_usage_read", json!({ "view": "day" }));
+        let result = result_of(&state.acp_sign_list(&read, &past).unwrap());
+
+        assert!(result["output"].as_str().unwrap().contains("\"day\""));
+        assert!(state.audit_tail().is_empty());
+
+        let stop = auth_call("acp_usage_stop", json!({ "force": false }));
+
+        state
+            .acp_sign_list(&stop, r#"{"kind":"stop","outcome":"ended"}"#)
+            .unwrap();
+        assert!(state.audit_tail().join("\n").contains("acp_usage_stop"));
     }
 }

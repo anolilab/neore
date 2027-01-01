@@ -3,6 +3,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
+import type { OriginRefusal, RunCounts } from "./origin-prompts";
 import type { PlanEntry } from "./plan";
 import type { HostAnswer, HostQuestionField } from "./question";
 import { cutText, QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
@@ -87,7 +88,10 @@ export interface TurnSummary {
 
 /** The agent's context use (ACP `usage_update`): tokens in context now, of its window, and a cost when it reported one. */
 export interface AgentUsage {
-    cost?: { amount: number; currency: string };
+    /** `estimated`: worked out here from the maker's list prices, for an agent that names no cost (`cost-estimate.ts`). */
+    cost?: { amount: number; currency: string; estimated?: true };
+    /** The estimate sent before no longer holds, and there is no new one: it is taken back. An agent's own cost stays. */
+    noEstimate?: true;
     size: number;
     used: number;
 }
@@ -134,15 +138,19 @@ export interface AgentChoiceList {
 export type ReportedStop = Extract<StopReason, "max_tokens" | "max_turn_requests" | "refusal">;
 
 export interface TurnEndEvent {
+    /** Beside the stop `agent_mode`: the name of the mode the person is to choose. */
+    askingMode?: string;
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
+    /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
+    run?: RunCounts;
 
     /**
      * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
      * and records the end as before.
      */
-    stop?: ReportedStop;
+    stop?: OriginRefusal | ReportedStop | typeof NOT_SENT;
     summary?: TurnSummary;
 
     /**
@@ -199,16 +207,18 @@ export interface PlanEvent {
 
 /**
  * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), as does one of a
- * turn the agent began itself (`ownTurn`), and the event itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
+ * turn the agent began itself (`ownTurn`) and one whose prompt was typed in the agent's window (`typed`), and the event itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
  * wait. Never changes the events a channel keeps: the backend drops a repeated slot, whatever it says then.
  */
-export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[]; ownTurn?: true } => {
+export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[]; ownTurn?: true; typed?: true } => {
     const carriesHandoff = events.some((event) => event.kind === "turn_start" && event.carriesHandoff === true);
     const isOwnTurn = events.some((event) => event.kind === "turn_start" && event.own === true);
+    const isTyped = events.some((event) => event.kind === "turn_start" && event.typed === true);
 
     return {
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(isOwnTurn && { ownTurn: true }),
+        ...(isTyped && { typed: true }),
         events: events.map((event): WireEvent => {
             if (event.kind === "turn_start") {
                 return { kind: event.kind, text: event.text };
@@ -232,6 +242,14 @@ export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: t
  */
 export const CHECKPOINT_POSTING = true;
 
+/** What the backend is told about the prompt a turn starts with, beside its words. */
+export interface TurnMarks {
+    /** The chat's pending handoff went in front of it (`ForkHoldReserved.pendingHandoff`). */
+    carriesHandoff?: boolean;
+    /** The person typed it in the agent's window on this computer. */
+    typed?: boolean;
+}
+
 export type HostEvent =
     | CheckpointEvent
     | LinkedServerEvent
@@ -249,8 +267,8 @@ export type HostEvent =
     | { field: "reasoning" | "text"; kind: "child_text"; spawnId: string; text: string }
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
-    | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
-    | { carriesHandoff?: boolean; kind: "turn_start"; own?: boolean; text: string }
+    | { byRule?: true; kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
+    | (TurnMarks & { kind: "turn_start"; own?: boolean; text: string })
     | { kind: "reasoning" | "text"; text: string };
 
 /** An event as it is posted. */
@@ -269,6 +287,8 @@ export interface HostSessionInfo {
     nativeSessionId?: string;
     /** For a session the backend started with a saved session id (harness switch S4): whether the agent loaded it, and why not. */
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
+    /** The agent works without the project's own settings (`without-project.ts`), and the chat says so. */
+    withoutProject?: true;
     /** The branch of the worktree this session works in (never a path), posted with `session_open` so the backend can show it. Absent when the session works in the approved folder itself. */
     worktreeBranch?: string;
     /** Set when the session works in a worktree of the folder: the folder's own path is then the worktree's, for what is read from the disk. Stays on this computer: `capSessionInfo` does not post it. */
@@ -309,13 +329,29 @@ export type ForkRenewal = "refused" | "renewed" | "unreachable";
 
 /**
  * How a session ended here. `closed`: the person or the app ended it on purpose, and its chat stays ended. `agent_ended`: the agent exited, or gave its session
- * up, by itself; a system that shuts down stops the agents before the app, so nobody can say that the person wanted that end. `stop_unanswered`: it was ended
+ * up, by itself, or the person ended it to free what it used and keeps the chat (`AgentSession.rest`); a system that shuts down stops the agents before the app,
+ * so of an exit nobody can say that the person wanted it. `stop_unanswered`: it was ended
  * because it did not answer a Stop.
  */
 export type SessionEnd = "agent_ended" | "closed" | "stop_unanswered";
 
 /** What a close post may name (`backend/lunora/acp/validators.ts#vStoppedBy`): the causes the backend lets a chat go on from. */
 export type CloseReason = "app_stopped" | "stop_unanswered";
+
+/** What the end of a turn says beside its reason and its error. */
+export interface TurnEndDetails {
+    /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
+    askingMode?: string;
+    /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
+    neverSent?: boolean;
+    /** Why a prompt of an API key's never reached the agent. */
+    originRefusal?: OriginRefusal;
+    /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
+    resetAt?: number;
+    /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
+    run?: RunCounts;
+    summary?: TurnSummary;
+}
 
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
@@ -332,6 +368,8 @@ export interface SessionObserver {
 
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
+    /** A rule of the person's answered a request: nobody was asked, so no `permissionRequested` came before it. Not told what it was about. */
+    permissionRuled?: (sessionId: string, turnId: string) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */
     plan?: (sessionId: string, turnId: string, entries: PlanEntry[]) => void;
     /** The host answered a form of the agent's itself (it asks for a secret, or cannot be posed): posted once, and it opens no pause. */
@@ -341,6 +379,8 @@ export interface SessionObserver {
     questionResolved?: (sessionId: string, turnId: string, event: QuestionResolvedEvent) => void;
     /** The local session is over. */
     sessionEnded: (sessionId: string, end: SessionEnd) => void;
+    /** The agent still loads its saved session, told again and again until it has: a session the backend started is ended there when it hears nothing of it. */
+    sessionLoading?: (sessionId: string) => void;
     /** `threadId` is known when the backend started the session (`acp_start`); otherwise opening it makes the thread. */
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
     /** The agent reported something about itself outside a turn (its usage now, or its advertised commands). Coalesced by the poster. */
@@ -353,11 +393,10 @@ export interface SessionObserver {
     thought: (sessionId: string, turnId: string, delta: string) => void;
     /** `output` is the tail of what the call printed, masked and cut (`tool-output.ts`); `exit` is set once its terminal has exited. */
     tool: (sessionId: string, turnId: string, tool: ToolReport) => void;
-    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number) => void;
+    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, details?: TurnEndDetails) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
-    /** `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`). */
-    turnStarted: (sessionId: string, turnId: string, user: string, carriesHandoff?: boolean) => void;
+    turnStarted: (sessionId: string, turnId: string, user: string, marks?: TurnMarks) => void;
 
     /**
      * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post
@@ -394,6 +433,7 @@ export const capSessionInfo = (info: HostSessionInfo): HostSessionInfo => {
         ...(info.reattach !== undefined && {
             reattach: { loaded: info.reattach.loaded, ...(info.reattach.reason !== undefined && { reason: info.reattach.reason }) },
         }),
+        ...(info.withoutProject === true && { withoutProject: true }),
     };
 };
 
@@ -614,15 +654,14 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
  */
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
-    error: string | undefined,
-    summary: TurnSummary | undefined,
-    usageLimit?: UsageLimit,
-    stop?: ReportedStop,
+    error?: string,
+    { askingMode, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
         reason,
         ...(error !== undefined && { error: error.slice(0, 1000) }),
+        ...(askingMode !== undefined && { askingMode }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };
@@ -659,13 +698,17 @@ export const endReasonOf = (reason: StopReason | "failed"): "cancelled" | "faile
 
 const REPORTED_STOPS: ReadonlyArray<ReportedStop> = ["max_tokens", "max_turn_requests", "refusal"];
 
+/** What the backend is told of a turn whose prompt its agent never got ({@link TurnEndDetails.neverSent}); it matches the word (`NOT_SENT` in `backend/lunora/acp/lib/host-stop.ts`). */
+export const NOT_SENT = "not_sent";
+
 /** The stop reason the backend is told beside {@link endReasonOf}, or undefined for an end that needs no reason. */
 export const reportedStopOf = (reason: StopReason | "failed"): ReportedStop | undefined => REPORTED_STOPS.find((stop) => stop === reason);
 
 /** What one post came to: the backend's next `seq`, a request to resend from there, a refusal, or a reason to try again. */
 export type PostResult =
     | { kind: "gap"; next: number }
-    | { ended: boolean; existing?: boolean; kind: "ok"; next: number; threadId?: string }
+    /** `stopped`: a turn's post found it ended by a Stop on the Neore side, not by the reaper. */
+    | { ended: boolean; existing?: boolean; kind: "ok"; next: number; stopped?: boolean; threadId?: string }
     | { kind: "refused" }
     | { kind: "retry" };
 

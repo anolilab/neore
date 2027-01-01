@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
-import { composerDraftFrom } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection, PromptHistoryState } from "@/features/chat/core/utils/prompt-history";
 import { buildPromptHistoryEntries, buildPromptHistoryMarks, isStillRecalled, navigatePromptHistory } from "@/features/chat/core/utils/prompt-history";
 
@@ -55,6 +55,7 @@ export const usePromptHistory = (getCurrentText: () => string) => {
             }
 
             stateRef.current = step.state;
+            noteComposerFilled();
             // A recalled entry replaces the draft as a whole: the mark is the entry's message's, or the draft's own on the way back.
             pendingRef.current = { mark: step.state === null ? draftMarkRef.current : marksRef.current.get(step.text), text: step.text };
 

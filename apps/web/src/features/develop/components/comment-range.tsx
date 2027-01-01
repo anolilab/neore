@@ -188,7 +188,7 @@ export const useCommentRange = ({
     };
 
     const reasons: Record<RangeRefusal, string> = {
-        hunk: t`A comment covers lines of one block of the diff: the lines between two blocks are not shown here.`,
+        hunk: t`A comment covers lines of one block of the diff, and cannot reach over what lies between two.`,
         side: t`These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones.`,
     };
     const range = chosen === null ? null : commentRange(lines, chosen.anchor, chosen.head);

@@ -31,7 +31,7 @@ describe(directModelRefusal, () => {
     });
 
     it("allows a model the rules allow, and a user with no rules", async () => {
-        await expect(directModelRefusal(withRules({ blockedModels: ["openai/o3"] }), "user-1", undefined, "openai/gpt-5")).resolves.toBeUndefined();
+        await expect(directModelRefusal(withRules({ blockedModels: ["openai/gpt-5.1"] }), "user-1", undefined, "openai/gpt-5")).resolves.toBeUndefined();
         await expect(directModelRefusal(withRules({}), "user-1", undefined, "openai/gpt-5")).resolves.toBeUndefined();
     });
 
@@ -80,9 +80,9 @@ describe(workflowModelRefusals, () => {
     it("passes a graph whose models the rules allow, and one with no AI node without reading the rules", async () => {
         const noRead = { runQuery: vi.fn() } as never;
 
-        await expect(workflowModelRefusals(withRules({ blockedModels: ["openai/o3"] }), "user-1", undefined, [aiNode("openai/gpt-5")])).resolves.toStrictEqual(
-            [],
-        );
+        await expect(
+            workflowModelRefusals(withRules({ blockedModels: ["openai/gpt-5.1"] }), "user-1", undefined, [aiNode("openai/gpt-5")]),
+        ).resolves.toStrictEqual([]);
         await expect(workflowModelRefusals(noRead, "user-1", undefined, [imageNode])).resolves.toStrictEqual([]);
     });
 

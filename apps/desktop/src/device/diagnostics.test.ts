@@ -29,7 +29,7 @@ const SECRETS = [
 ];
 
 const host: HostView = {
-    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], firstParty: false, install: null, key: "k", label: "Agent" }],
+    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], firstParty: false, install: null, key: "k", label: "Agent", program: null }],
     acpConsents: [{ agentKey: "k", folderId: "f", folderLabel: "secret-project", folderPath: "/Users/ada/secret-project" }],
     acpContext: false,
     acpTrustedProjects: [],
@@ -75,12 +75,15 @@ const view: SettingsView = {
     acpRemoteSignIn: false,
     acpSshAgent: false,
     agentSteering: false,
+    agentUsage: false,
+    agentUsageSources: [],
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
     browserTools: false,
     dependenciesUnavailable: null,
     hosts: [host],
+    keyStarts: false,
     mcpImport: false,
     mcpServers: [{ args: [], command: "x", env: { API_TOKEN: "sk-live-abcdefghijklmnopqrstuvwxyz" }, name: "m", network: "off" }],
     mcpStatus: [{ name: "m", networkGap: null, note: "", problem: "cannot start in /Users/ada/secret-project", sandboxed: true }],

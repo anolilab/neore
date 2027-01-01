@@ -567,7 +567,10 @@ describe("EventWebhookHostsCard", () => {
         await waitFor(() => {
             expect(screen.queryByRole("button", { name: "Confirm removal of b.example.com" })).toBeNull();
         });
-        expect(document.activeElement).toBe(hostInput());
+        // The prompt goes first and the focus moves an effect later.
+        await waitFor(() => {
+            expect(document.activeElement).toBe(hostInput());
+        });
     });
 
     it("does not announce an approval after a removal that began while the list was still refreshing", async () => {

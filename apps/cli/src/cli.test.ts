@@ -13,6 +13,9 @@ import type { Context } from "./commands";
 import { configDirectory, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
 import { formatTable, renderStream, shouldUseColor } from "./render";
 
+/** What no terminal may get: a control character but a line break and a tab, or a mark that turns the direction of text. */
+const UNSAFE = /(?![\n\t])[\p{Cc}\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
+
 const sink = (isTTY = false) => {
     const chunks: string[] = [];
 
@@ -25,9 +28,9 @@ const sink = (isTTY = false) => {
     };
 };
 
-const ioFor = () => {
-    const stdout = sink();
-    const stderr = sink();
+const ioFor = (isTTY = false) => {
+    const stdout = sink(isTTY);
+    const stderr = sink(isTTY);
 
     return { env: { NO_COLOR: "1" } as NodeJS.ProcessEnv, stderr, stdout };
 };
@@ -363,6 +366,22 @@ describe("chat end to end against a fake API", () => {
         expect(await run([...create, "--timezone", "Europe/Berlin"], context)).toBe(EXIT.usage);
         expect(await run([...create, "--cron", "0 9 * * *", "--timezone", ""], context)).toBe(EXIT.usage);
         expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
+    });
+
+    it.each([
+        [{ by: "computer", how: "stopped" }, "todo", "last run  stopped by an agent on your computer\nreason    Nobody answered.\n"],
+        [{ by: "computer", how: "done" }, "completed", "last run  finished by an agent on your computer, not checked\nreason    Nobody answered.\n"],
+        [{ by: "chat", how: "failed" }, "failed", "last run  failed\nerror     Nobody answered.\n"],
+        [null, "failed", "error     Nobody answered.\n"],
+    ])("says how the last run of a task ended: %j", async (lastEnd, status, words) => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const context = contextWith((async () =>
+            Response.json({ id: "t1", lastEnd, lastError: "Nobody answered.", status, title: "News" })) as unknown as typeof fetch);
+
+        expect(await run(["tasks", "status", "t1"], context)).toBe(EXIT.ok);
+        expect(context.io.stdout.text()).toContain(words);
+        expect(context.io.stdout.text().includes("last run")).toBe(lastEnd !== null);
     });
 
     it("creates a task limited to the tools, files and skills it names, where an empty list allows none", async () => {
@@ -888,6 +907,236 @@ describe("thread send --fresh", () => {
             expect(io.stderr.text()).toContain("has no --fresh");
         },
     );
+});
+
+const ONLINE_ROW = /c1\s+Laptop\s+online\s+claude\s+f1\s+neore/u;
+const OFF_ROW = /c2\s+Mini\s+off for keys/u;
+
+describe("threads on a computer", () => {
+    type Answer = { body: Record<string, unknown>; status?: number };
+
+    /** Answers each request by its method and path, in the order given for it; the last answer stays. */
+    const world = async (argv: string[], answers: Record<string, Answer[]>, isTTY = false) => {
+        const asked: { body?: Record<string, unknown>; path: string }[] = [];
+        const io = ioFor(isTTY);
+        let clock = 0;
+        const context = {
+            fetch: async (url: string, init: RequestInit) => {
+                const path = `${String(init.method ?? "GET")} ${new URL(url).pathname.replace("/api/v1", "")}`;
+                const queue = answers[path] ?? [{ body: { error: { code: "not_found", message: "no" } }, status: 404 }];
+                const answer = queue.length > 1 ? queue.shift()! : queue[0]!;
+
+                asked.push({ path, ...(init.body && { body: JSON.parse(String(init.body)) as Record<string, unknown> }) });
+
+                return Response.json(answer.body, { status: answer.status ?? 200 });
+            },
+            io,
+            now: () => clock,
+            sleep: async (ms: number) => {
+                clock += ms;
+            },
+            stdinIsTTY: true,
+        } as unknown as Context;
+        const code = await run([...argv, "--api-key", "nk_1", "--api-url", "https://x"], context);
+
+        return { asked, code, io };
+    };
+    const SENT = { body: { messageId: "m1", streamId: "s1", threadId: "t1" }, status: 202 };
+    const refusal = (code: string, status: number): Answer => {
+        return { body: { error: { code, message: code } }, status };
+    };
+    const START = ["thread", "start", "hello", "--computer", "c1", "--folder", "f1", "--agent", "claude"];
+    const RUN = "GET /computer-chats/t1/runs/s1";
+    const runOf = (status: string, more: Record<string, unknown> = {}): Answer => {
+        return { body: { error: null, status, streamId: "s1", text: null, threadId: "t1", ...more } };
+    };
+
+    it("starts one where the flags say, and prints its id", async () => {
+        const { asked, code, io } = await world([...START, "-m", "opus"], { "POST /computer-chats": [SENT] });
+
+        expect(code).toBe(EXIT.ok);
+        expect(asked).toStrictEqual([
+            { body: { agentKey: "claude", computerId: "c1", folderId: "f1", model: "opus", prompt: "hello" }, path: "POST /computer-chats" },
+        ]);
+        expect(io.stdout.text()).toBe("t1\n");
+    });
+
+    it.each([
+        [["thread", "start", "hello", "--computer", "c1"], "go together"],
+        [["thread", "send", "t1", "hello", "--computer", "c1"], "has no --computer"],
+        [[...START, "--effort", "50"], "takes no --effort"],
+    ])("refuses %j before any request", async (argv, words) => {
+        const { asked, code, io } = await world(argv, {});
+
+        expect(code).toBe(EXIT.usage);
+        expect(asked).toHaveLength(0);
+        expect(io.stderr.text()).toContain(words);
+    });
+
+    it.each<[string, Answer[], number, string]>([
+        ["the reply", [runOf("accepted"), runOf("running"), runOf("done", { text: "Fixed" })], 0, ""],
+        ["what went wrong", [runOf("error", { error: { code: "agent_mode", message: "Choose the mode Manual" } })], 1, "Choose the mode Manual"],
+        ["that it waits for a person", [runOf("running"), runOf("waiting_on_person")], 2, "waiting on a person"],
+        ["that it is not done in time", [runOf("running")], 2, "no finished reply yet"],
+    ])("waits and tells %s", async (_case, runs, exit, words) => {
+        const { code, io } = await world([...START, "--wait"], { "POST /computer-chats": [SENT], [RUN]: runs });
+
+        expect(code).toBe(exit);
+        expect(io.stderr.text()).toContain(words);
+        expect(io.stdout.text()).toBe(exit === 0 ? "Fixed\n" : "");
+    });
+
+    it.each(["host_thread_read_only", "insufficient_scope"])("sends into a thread on a computer after %s", async (code) => {
+        const { asked, code: exit } = await world(["thread", "send", "t1", "hello"], {
+            "POST /chat": [refusal(code, 409)],
+            "POST /computer-chats/t1/messages": [SENT],
+        });
+
+        expect(exit).toBe(EXIT.ok);
+        expect(asked.map(({ path }) => path)).toStrictEqual(["POST /chat", "POST /computer-chats/t1/messages"]);
+        expect(asked[1]?.body).toStrictEqual({ prompt: "hello" });
+    });
+
+    it("names the scope the thread first asked for when the key has neither", async () => {
+        const { code, io } = await world(["thread", "send", "t1", "hello"], {
+            "POST /chat": [
+                { body: { error: { code: "insufficient_scope", details: { required: ["chat:write"] }, message: "lacks chat:write" } }, status: 403 },
+            ],
+            "POST /computer-chats/t1/messages": [refusal("insufficient_scope", 403)],
+        });
+
+        expect(code).toBe(EXIT.auth);
+        expect(io.stderr.text()).toContain("chat:write");
+    });
+
+    it.each([
+        [["--fresh"], "host_thread_read_only", EXIT.usage, "takes no --fresh"],
+        [["-m", "opus"], "host_thread_read_only", EXIT.usage, "takes no --fresh"],
+        [["--effort", "50"], "insufficient_scope", EXIT.auth, "insufficient_scope"],
+        [["--fresh"], "insufficient_scope", EXIT.auth, "insufficient_scope"],
+    ])("does not drop %j on its way to a computer after %s", async (flags, first, exit, words) => {
+        const { asked, code, io } = await world(["thread", "send", "t1", "hello", ...flags], { "POST /chat": [refusal(first, 409)] });
+
+        expect(code).toBe(exit);
+        expect(asked).toHaveLength(1);
+        expect(io.stderr.text()).toContain(words);
+    });
+
+    it("tells of the missing scope, not of a missing thread, for a thread that is not on a computer", async () => {
+        const { asked, code, io } = await world(["thread", "send", "t1", "hello"], {
+            "POST /chat": [refusal("insufficient_scope", 403)],
+            "POST /computer-chats/t1/messages": [refusal("not_found", 404)],
+        });
+
+        expect(asked).toHaveLength(2);
+        expect(code).toBe(EXIT.auth);
+        expect(io.stderr.text()).toContain("insufficient_scope");
+    });
+
+    it.each([
+        ["an answer that is lost", START, { body: {}, status: 502 }, "threads ls"],
+        ["an answer that names no thread", START, { body: { streamId: "s1" }, status: 202 }, "threads ls"],
+        ["a lost answer for a thread that is there", ["thread", "send", "t1", "hello"], { body: {}, status: 502 }, "threads show t1"],
+    ])("sends once and says where to look after %s", async (_case, argv, answer, hint) => {
+        const { asked, code, io } = await world(argv, {
+            "POST /chat": [refusal("host_thread_read_only", 409)],
+            "POST /computer-chats": [answer],
+            "POST /computer-chats/t1/messages": [answer],
+        });
+
+        expect(code).not.toBe(EXIT.ok);
+        expect(asked.filter(({ path }) => path.startsWith("POST /computer-chats"))).toHaveLength(1);
+        expect(io.stderr.text()).toContain("The run may have started");
+        expect(io.stderr.text()).toContain(hint);
+    });
+
+    describe("what an agent and a computer wrote", () => {
+        // An escape sequence that writes to the clipboard, a line that goes back over the one before, and text that reads the other way round.
+        const NASTY = "ok\u{1B}]52;c;cm0gLXJm\u{7}\rno\u{202E}txt\n\tend";
+        const SAFE = "ok]52;c;cm0gLXJmnotxt\n\tend";
+        const chat = { body: { messageId: "m1", status: "done", text: NASTY, threadId: "t1" } };
+        const cases: [string, string[], Record<string, Answer[]>][] = [
+            ["the reply of a thread on a computer", [...START, "--wait"], { "POST /computer-chats": [SENT], [RUN]: [runOf("done", { text: NASTY })] }],
+            ["the reply of a thread", ["thread", "send", "t1", "hello", "--wait"], { "POST /chat": [chat] }],
+            ["the reply of a chat", ["chat", "hello", "--no-stream"], { "POST /chat": [chat] }],
+            [
+                "a thread that is shown",
+                ["threads", "show", "t1"],
+                {
+                    "GET /threads/t1": [{ body: { createdAt: 1, id: "t1", title: "T" } }],
+                    "GET /threads/t1/messages": [{ body: { data: [{ createdAt: 1, id: "m1", role: "assistant", text: NASTY }], nextCursor: null } }],
+                },
+            ],
+        ];
+
+        it.each(cases)("is made safe for a terminal, and left as it is for a pipe and for --json: %s", async (_case, argv, answers) => {
+            const [terminal, piped, json] = [await world(argv, answers, true), await world(argv, answers), await world([...argv, "--json"], answers, true)];
+
+            expect(terminal.io.stdout.text()).toContain(SAFE);
+            expect(terminal.io.stdout.text()).not.toMatch(UNSAFE);
+            expect(piped.io.stdout.text()).toContain(NASTY);
+            expect(json.io.stdout.text()).toContain(JSON.stringify(NASTY));
+        });
+
+        it("is made safe in names too", async () => {
+            const nasty = "La\u{1B}[2Jptop\u{202E}";
+            const body = {
+                data: [
+                    {
+                        agents: [{ agentKey: "claude", agentLabel: "C", folderId: "f1", folderLabel: nasty }],
+                        id: "c1",
+                        name: nasty,
+                        online: true,
+                        startsFromKeys: true,
+                    },
+                ],
+                nextCursor: null,
+            };
+            const answers = { "GET /computers": [{ body }] };
+            const [terminal, piped] = [await world(["computers", "ls"], answers, true), await world(["computers", "ls"], answers)];
+
+            expect(terminal.io.stdout.text()).toContain("La[2Jptop");
+            expect(terminal.io.stdout.text()).not.toMatch(UNSAFE);
+            expect(piped.io.stdout.text()).toContain(nasty);
+        });
+
+        it("is made safe as it streams, wherever it is cut", async () => {
+            for (const isTTY of [true, false]) {
+                const io = ioFor(isTTY);
+
+                await renderStream(
+                    events(...Array.from(NASTY, (text) => ({ text, type: "text" }) as StreamEvent), { status: "done", type: "done" } as StreamEvent),
+                    io,
+                );
+                expect(io.stdout.text()).toBe(`${isTTY ? SAFE : NASTY}\n`);
+            }
+        });
+    });
+
+    it("lists the computers with what a start needs", async () => {
+        const { io } = await world(["computers", "ls"], {
+            "GET /computers": [
+                {
+                    body: {
+                        data: [
+                            {
+                                agents: [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" }],
+                                id: "c1",
+                                name: "Laptop",
+                                online: true,
+                                startsFromKeys: true,
+                            },
+                            { agents: [], id: "c2", name: "Mini", online: true, startsFromKeys: false },
+                        ],
+                        nextCursor: null,
+                    },
+                },
+            ],
+        });
+
+        expect(io.stdout.text()).toMatch(ONLINE_ROW);
+        expect(io.stdout.text()).toMatch(OFF_ROW);
+    });
 });
 
 describe("policy check", () => {

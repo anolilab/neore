@@ -14,14 +14,14 @@ const SETTINGS_URL_RE = /[?&](?:settings|settingsTab|q|search)=/;
 const SEARCH_FIELD = "Search settings";
 
 /**
- * Tab, the setting's row label as the tab shows it, and the combobox that holds focus afterwards. All three rows sit
+ * Tab, the page title it opens under, the setting's row label as the tab shows it, and the combobox that holds focus afterwards. All three rows sit
  * below the first screen of a tab that is not open yet. A label names a control (the model picker, which takes focus);
  * a card title does not (focus stays in the search field).
  */
 const SETTINGS = [
-    { focusName: "Image to video", row: "Image to video", tab: "Default Models" },
-    { focusName: SEARCH_FIELD, row: "Onboarding", tab: "Personalization" },
-    { focusName: SEARCH_FIELD, row: "Data Export", tab: "Privacy & Data" },
+    { focusName: "Image to video", row: "Image to video", tab: "Default models", title: "Models" },
+    { focusName: SEARCH_FIELD, row: "Onboarding", tab: "Personalization", title: "Personalization" },
+    { focusName: SEARCH_FIELD, row: "Data Export", tab: "Privacy & Data", title: "Privacy & Data" },
 ] as const;
 
 const HIGHLIGHT_SELECTOR = ".outline-primary";
@@ -53,7 +53,7 @@ test.describe("Settings search", () => {
         // Named: other tabs' components in the dialog have a live region of their own.
         const status = dialog.getByRole("status", { exact: true, name: "Search results" });
 
-        for (const { focusName, row, tab } of SETTINGS) {
+        for (const { focusName, row, tab, title } of SETTINGS) {
             await field.focus();
             await page.keyboard.type(row);
 
@@ -68,7 +68,7 @@ test.describe("Settings search", () => {
 
             await page.keyboard.press("Enter");
 
-            await expect(dialog.getByRole("heading", { name: tab, level: 2 })).toBeVisible();
+            await expect(dialog.getByRole("heading", { name: title, level: 2 })).toBeVisible();
 
             // The row exists once the lazy tab has rendered; it is outlined, scrolled into view inside the tab's scroll area.
             const target = dialog.getByText(row, { exact: true }).first();

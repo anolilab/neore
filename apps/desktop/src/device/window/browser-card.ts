@@ -15,7 +15,7 @@ const fill = (select: HTMLSelectElement, options: ReadonlyArray<{ id: string; la
 };
 
 /** The recordings, with what plays and deletes each. */
-const initRecordings = (): (() => Promise<void>) => {
+const initRecordings = (onShown: () => void): (() => Promise<void>) => {
     const record = $("browser-record") as HTMLInputElement;
     const status = $("browser-recordings-status");
     const list = $("browser-recordings");
@@ -62,6 +62,7 @@ const initRecordings = (): (() => Promise<void>) => {
         const { enabled, recordings } = await neoreDevice.browserRecordings();
 
         record.checked = enabled;
+        onShown();
         list.replaceChildren(...recordings.map((recording) => row(recording)));
     };
 
@@ -78,7 +79,8 @@ const initRecordings = (): (() => Promise<void>) => {
     return show;
 };
 
-export const initBrowser = (): void => {
+/** `onShown` runs when the switches of the panel are drawn again. */
+export const initBrowser = (onShown: () => void): void => {
     const enabled = $("browser-enabled") as HTMLInputElement;
     const source = $("browser-import-source") as HTMLSelectElement;
     const target = $("browser-import-profile") as HTMLSelectElement;
@@ -86,7 +88,7 @@ export const initBrowser = (): void => {
     const submit = $("browser-import-submit") as HTMLButtonElement;
     const status = $("browser-import-status");
     const stored = { value: false };
-    const showRecordings = initRecordings();
+    const showRecordings = initRecordings(onShown);
 
     const showProfiles = async (): Promise<void> => {
         const [profiles, sources] = await Promise.all([neoreDevice.browserProfiles(), neoreDevice.browserImportSources()]);
@@ -137,6 +139,7 @@ export const initBrowser = (): void => {
 
         enabled.checked = stored.value;
         $("browser-more").hidden = !stored.value;
+        onShown();
     };
 
     enabled.addEventListener("change", () => {

@@ -70,7 +70,9 @@ describe("the thread mode ceiling holds every run and every self-approving codin
 
     it("refuses under a supervised ceiling in the one place that decides it", () => {
         expect(textOf("acp/lib/organization-cap.ts")).toContain("organizationAllowsUnattendedRuns(");
-        expect(textOf("tasks/internal.ts")).toContain("organizationAllowsUnattendedRuns(");
+        expect(textOf("tasks/claim.ts")).toContain("organizationAllowsUnattendedRuns(");
+        // Every claim of a task's round asks it there: that of our own runs, and the start on a person's computer.
+        expect(filesCalling("admitRound(")).toStrictEqual(["tasks/computer-start.ts", "tasks/internal.ts"]);
         expect(textOf("source-control/pr-watch-wake.ts")).toContain("organizationAllowsUnattendedRuns(");
     });
 

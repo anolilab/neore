@@ -259,7 +259,7 @@ const makeDefaultToolCall = (
                 >
                     {isExpanded ? <CaretDownIcon aria-hidden="true" className="size-4" /> : <CaretRightIcon aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
-                    {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{serverChip}</span>}
+                    {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-xs">{serverChip}</span>}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
                     {isError && <WarningCircleIcon aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
@@ -654,7 +654,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                         <div className="border-border border-b p-3">
                             <div className="mb-1 flex items-center gap-1.5">
                                 <TerminalIcon className="text-muted-foreground size-3" />
-                                <span className="text-muted-foreground text-[10px] font-semibold uppercase">{t`Output`}</span>
+                                <span className="text-muted-foreground text-xs font-semibold uppercase">{t`Output`}</span>
                             </div>
                             <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stdout}</pre>
                         </div>
@@ -663,7 +663,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     {/* Stderr (warnings) */}
                     {output.stderr && (
                         <div className="border-border border-b p-3">
-                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-amber-800 dark:text-amber-300">{output.stderr}</pre>
+                            <pre className="text-warning-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stderr}</pre>
                         </div>
                     )}
 
@@ -767,7 +767,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
                 <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
                 <div className="min-w-0 flex-1">
                     <span className="text-muted-foreground text-sm">{actionLabel}</span>
-                    {input?.url && input.action === "navigate" && <p className="text-muted-foreground truncate text-[11px]">{input.url}</p>}
+                    {input?.url && input.action === "navigate" && <p className="text-muted-foreground truncate text-xs">{input.url}</p>}
                 </div>
             </div>
         );
@@ -802,7 +802,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
                     <GlobeIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
                     <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium">{output.title || output.url || t`Screenshot`}</span>
                     {output.url && (
-                        <a className="text-muted-foreground text-[10px] hover:underline" href={output.url} rel="noopener noreferrer" target="_blank">
+                        <a className="text-muted-foreground text-xs hover:underline" href={output.url} rel="noopener noreferrer" target="_blank">
                             {t`Open`}
                         </a>
                     )}

@@ -18,7 +18,6 @@ import {
     BrowserWindow,
     clipboard,
     ClipboardItem,
-    dialog,
     globalShortcut,
     ipcMain,
     Menu,
@@ -34,6 +33,10 @@ import {
     Tray,
 } from "electron";
 
+import { AgentPrices, PRICES_FILE } from "./acp/agent-prices.js";
+import type { CodexResets } from "./acp/codex-resets.js";
+import { createAgentResetsHandler, createUseAgentResetHandler } from "./acp/codex-resets.js";
+import { CostEstimates, ESTIMATES_FILE } from "./acp/cost-estimate.js";
 import { enterRelay, stayAtRelay } from "./acp/preview/direct/routes.js";
 import { connectDirect } from "./acp/preview/direct/secure-link.js";
 import { createDirectSetting } from "./acp/preview/direct/setting.js";
@@ -41,6 +44,8 @@ import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windo
 import { openViewer } from "./acp/preview/direct/viewer.js";
 import { openPreviewWindow } from "./acp/preview/window.js";
 import { AgentQuotas, createAgentQuotasHandler, QUOTA_FILE } from "./acp/quota.js";
+import type { AgentUsageWindow } from "./agent-usage/window.js";
+import { createAgentUsageWindowHandler } from "./agent-usage/window.js";
 import { leaveAppImage } from "./app-image.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
@@ -55,6 +60,7 @@ import {
     windowBackground,
     writeAppearance,
 } from "./appearance.js";
+import { askOn, guardRecording, showNative } from "./ask-native.js";
 import { createSetBadgeHandler } from "./badge.js";
 import type { Browser } from "./browser/index.js";
 import { createBrowser } from "./browser/index.js";
@@ -62,8 +68,12 @@ import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
 import { registerDeviceIpc } from "./device/index.js";
+import type { DictationActivity } from "./dictation/controller.js";
+import { isTyping } from "./dictation/hold.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
+import type { DictationTray } from "./dictation/tray.js";
+import { dictationTray } from "./dictation/tray.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
@@ -80,10 +90,10 @@ import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./ope
 import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
-import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
+import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback, signedInSession } from "./sign-in.js";
 import type { SimulatorPanel } from "./simulator/index.js";
 import { createSimulatorPanel } from "./simulator/index.js";
-import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
+import { backendOrigin, clampText, gatewayOrigin, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
@@ -111,6 +121,8 @@ interface ShellState {
     deviceReady: boolean;
     /** Set in `start`: the tray's "Dictation settings…" opens its local window. */
     dictation?: Dictation;
+    /** What a locked recording is doing now, for the tray and the quit question. */
+    dictationActivity?: DictationActivity;
     /** What the shell knows of this computer's shared folders; set once the device core loaded (`open-folder.ts`). */
     folders?: LocalFolders;
     isQuitting: boolean;
@@ -125,6 +137,8 @@ interface ShellState {
     pendingSignIn?: SignInHandoff;
     /** What each coding agent said is used of its plan; set with the device core. */
     quotas?: AgentQuotas;
+    /** The resets of the Codex agents' plans; set once the device core loaded. */
+    resets?: CodexResets;
     /** What a quit would stop in the device module; set once the device core loaded. */
     runningWork?: () => string[];
     signInFlow?: PendingSignIn;
@@ -132,6 +146,10 @@ interface ShellState {
     simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
+    /** When the person last typed in the main window. Which key it was is not kept. */
+    typedAt: number;
+    /** What the coding agents used here in the five hours that go on now; set once the device core loaded. */
+    usageWindow?: AgentUsageWindow;
 }
 
 const origin = siteOrigin();
@@ -189,7 +207,7 @@ const hiddenMenuBar: BrowserWindowConstructorOptions = process.platform === "dar
 // URL schemes are case-insensitive and the parser lowercases them, so the command-line filters compare case-insensitively too.
 const SCHEME_PREFIX = `${SCHEME}://`;
 
-const state: ShellState = { deviceReady: false, isQuitting: false };
+const state: ShellState = { deviceReady: false, isQuitting: false, typedAt: -Infinity };
 const pendingDeepLinks: string[] = [];
 
 /**
@@ -389,6 +407,14 @@ const siteCapabilities = (isMain: boolean): string[] => {
         capabilities.push("agent-quotas");
     }
 
+    if (state.deviceReady && state.resets !== undefined) {
+        capabilities.push("agent-resets");
+    }
+
+    if (state.deviceReady && state.usageWindow !== undefined) {
+        capabilities.push("agent-usage-window");
+    }
+
     if (VIBRANCY) {
         capabilities.push("vibrancy");
     }
@@ -401,7 +427,7 @@ const siteCapabilities = (isMain: boolean): string[] => {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
         // `host-files-save`: the core answers `save` with a whole file; a page of a newer build asks for nothing an older app lacks.
-        capabilities.push("device", "mcp-import", "host-files", "host-files-save", "inference-servers");
+        capabilities.push("device", "mcp-import", "host-files", "host-files-save", "inference-servers", "usage");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.
@@ -1017,6 +1043,11 @@ const createMainWindow = (): BrowserWindow => {
     win.on("resize", () => stateSaver.call());
 
     guardSiteWindow(win, reveal);
+    win.webContents.on("before-input-event", (_event, input) => {
+        if (isTyping(input)) {
+            state.typedAt = Date.now();
+        }
+    });
 
     win.on("close", (event) => {
         // Saved here too: a hide keeps the window alive, but the next launch should still start where it was left.
@@ -1097,7 +1128,7 @@ const linkHandler =
           });
 
 /** Changes who opens `neore://` links and shows it in the menu. A computer without the xdg tools keeps what it has. */
-const updateLinks = guarded(async (change: () => LinkState | Promise<LinkState>): Promise<void> => {
+const updateLinks = guarded(async (change: () => Promise<LinkState>): Promise<void> => {
     try {
         state.links = await change();
     } catch (error) {
@@ -1122,7 +1153,7 @@ const installAppMenu = (): void => {
                     links: {
                         isEnabled: canChoose,
                         isOurs: links === "ours",
-                        toggle: () => updateLinks(async () => (state.links === "ours" ? linkHandler.remove() : await linkHandler.register(true))),
+                        toggle: () => updateLinks(async () => await (state.links === "ours" ? linkHandler.remove() : linkHandler.register(true))),
                     },
                 },
                 ...panel,
@@ -1163,9 +1194,13 @@ const handOffNavigate = (target: string): void => {
 };
 
 /** A deep link's text goes into the composer for the user to read and send. The shell never sends it. */
-const handOffDraft = (text: string): void => {
+const handOffDraft = (text: string, focus = true): void => {
     state.pendingDraft = text;
-    focusMain();
+
+    if (focus) {
+        focusMain();
+    }
+
     state.mainWindow?.webContents.send(CHANNEL.draft);
 };
 
@@ -1399,6 +1434,11 @@ const openTerminalFromTray = async (): Promise<void> => {
     }
 };
 
+const trayNow = (): DictationTray =>
+    dictationTray(state.dictationActivity, { cancel: () => state.dictation?.cancel(), finish: () => state.dictation?.finish() });
+
+const trayIcon = (file: string) => nativeImage.createFromPath(path.join(__dirname, file)).resize({ height: 18 });
+
 const buildTrayMenu = (): Menu => {
     const login = loginItemMenuState({
         isPackaged: app.isPackaged,
@@ -1407,6 +1447,7 @@ const buildTrayMenu = (): Menu => {
     });
 
     return Menu.buildFromTemplate([
+        ...trayNow().items,
         { click: () => focusMain(), label: "Open Neore" },
         { accelerator: QUICK_COMPOSER_SHORTCUT, click: () => toggleQuickComposer(), label: "Quick Composer" },
         { click: () => startBrowserSignIn(), label: "Sign in with browser" },
@@ -1431,12 +1472,22 @@ const toggleLoginItem = (): void => {
     state.tray?.setContextMenu(buildTrayMenu());
 };
 
+const showDictationActivity = (activity: DictationActivity | undefined): void => {
+    state.dictationActivity = activity;
+
+    const { icon, toolTip } = trayNow();
+
+    state.tray?.setImage(trayIcon(icon));
+    state.tray?.setToolTip(toolTip);
+    state.tray?.setContextMenu(buildTrayMenu());
+};
+
 const createTray = (): void => {
     try {
-        const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ height: 18 });
-        const tray = new Tray(icon);
+        const { icon, toolTip } = trayNow();
+        const tray = new Tray(trayIcon(icon));
 
-        tray.setToolTip("Neore");
+        tray.setToolTip(toolTip);
         tray.setContextMenu(buildTrayMenu());
         tray.on("click", () => focusMain());
 
@@ -1487,6 +1538,21 @@ const registerIpc = (): void => {
     registerCopyFile();
 
     ipcMain.handle(CHANNEL.agentQuotas, createAgentQuotasHandler({ isTrusted, list: () => state.quotas?.list(new Set(state.folders?.servers?.hosts().map((host) => host.deviceId))) ?? [] }));
+    ipcMain.handle(CHANNEL.agentResets, createAgentResetsHandler({ isTrusted, list: async () => await state.resets?.list() ?? [] }));
+    ipcMain.handle(CHANNEL.agentUsageWindow, createAgentUsageWindowHandler({ isTrusted, read: async () => await state.usageWindow?.read() ?? [] }));
+    ipcMain.handle(
+        CHANNEL.useAgentReset,
+        createUseAgentResetHandler({
+            isTrusted,
+            use: async (event: IpcMainInvokeEvent, id) => {
+                if (state.resets === undefined) {
+                    throw new Error("use-agent-reset: not available");
+                }
+
+                return await state.resets.use(id, async (question) => await askOn(BrowserWindow.fromWebContents(event.sender), question));
+            },
+        }),
+    );
 
     ipcMain.handle(CHANNEL.notify, (event, payload: unknown) => {
         if (!isTrusted(event)) {
@@ -1718,15 +1784,29 @@ const registerIpc = (): void => {
     const quotas = new AgentQuotas({ file: path.join(app.getPath("userData"), QUOTA_FILE), log: (message) => console.error(message) });
 
     state.quotas = quotas;
+
+    const userData = app.getPath("userData");
+    const agentPrices = new AgentPrices({ file: path.join(userData, PRICES_FILE), gatewayUrl: gatewayOrigin(), log });
+    const estimates = new CostEstimates({ file: path.join(userData, ESTIMATES_FILE), log, prices: agentPrices });
+
     state.deviceReady = registerDeviceIpc({
+        agentPrices,
         browser: state.browser,
         directPreviews,
+        estimates,
         isTrusted: isMainWindow,
+        notify: notifier.system,
         onFolders: (folders) => {
             state.folders = folders;
         },
+        onResets: (resets) => {
+            state.resets = resets;
+        },
         onRunningWork: (running) => {
             state.runningWork = running;
+        },
+        onUsageWindow: (usageWindow) => {
+            state.usageWindow = usageWindow;
         },
         // An agent's sign-in link, after the person clicked Open. Only `https`, and a failure is logged without the link.
         openLink: (url) => {
@@ -1827,6 +1907,14 @@ const checkForUpdates = async (): Promise<void> => {
             // Applied on the next launch; a restart mid-reply would lose the stream.
             notifier.system("Neore update installed", `Version ${info.version} will be used after you restart Neore.`);
         });
+        autoUpdater.on("appimage-filename-updated", (file) => {
+            try {
+                linkHandler?.moved(file);
+            } catch (error) {
+                // The update itself goes on.
+                log(`${SCHEME_PREFIX} links still open the old AppImage: ${String(error)}`);
+            }
+        });
         autoUpdater.on("error", (error) => {
             log(`update failed: ${error.message}`);
             report.failed();
@@ -1876,10 +1964,14 @@ const start = (): void => {
     // Electron grants every permission unless told otherwise. Only the site gets any, and the dictation window its microphone:
     // one policy answers for both sessions (`dictation/permissions.ts`), so they cannot drift apart.
     const dictation = createDictation({
+        account: async () => await signedInSession(session.defaultSession.cookies, origin),
         canTakeDraft: () => state.mainWindow !== undefined && !state.mainWindow.isDestroyed() && isDraftTarget(origin, state.mainWindow.webContents.getURL()),
         handOffDraft,
         isSiteUrl: (url) => isTrustedUrl(origin, url),
+        isTypingInNeore: (since) => state.mainWindow?.isFocused() === true && state.typedAt >= since,
         log,
+        notify: notifier.system,
+        onActivity: showDictationActivity,
         sitePermissions: ALLOWED_PERMISSIONS,
     });
     const ses = session.defaultSession;
@@ -1888,13 +1980,10 @@ const start = (): void => {
     ses.setPermissionCheckHandler(dictation.policy.check);
     shellProbe.dictation = dictation.probe;
     state.dictation = dictation;
+    guardRecording({ interrupt: dictation.interrupt, isRecording: dictation.isRecording, mainWindow: () => state.mainWindow });
 
     state.browser = createBrowser({
-        confirm: async ({ accept, detail, message }) => {
-            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
-
-            return response === 1;
-        },
+        confirm: async (question) => await askOn(undefined, question),
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
@@ -2009,8 +2098,12 @@ const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
 
 /** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
 const runningWork = (): Promise<string[]> | string[] | undefined => {
-    const work = state.runningWork?.() ?? [];
+    const work = [...state.runningWork?.() ?? []];
     const terminal = state.terminals?.runningCommand();
+
+    if (state.dictationActivity !== undefined) {
+        work.push("A dictation is not finished yet.");
+    }
 
     if (terminal === undefined) {
         return work.length === 0 ? undefined : work;
@@ -2035,8 +2128,10 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     // Asked from the tray or the dock the app may be behind others. A sheet on a hidden window would not be seen.
     app.focus({ steal: true });
 
-    const parent = BrowserWindow.getFocusedWindow();
-    const result = parent === null || parent === state.composer ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    const focused = BrowserWindow.getFocusedWindow();
+    // The dictation window can close while the question is open, and would take a sheet on it along.
+    const isPassing = focused === state.composer || (focused !== null && state.dictation?.isWindow(focused.webContents, focused.webContents.getURL()) === true);
+    const result = await showNative(isPassing ? undefined : focused, options);
 
     return result.response === 1;
 };

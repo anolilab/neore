@@ -27,8 +27,8 @@ const WWW_PREFIX_RE = /^www\./u;
 const TRAILING_SLASH_RE = /\/$/u;
 
 const STATE_COLORS: Record<string, string> = {
-    merged: "text-purple-600 dark:text-purple-400",
-    open: "text-green-600 dark:text-green-400",
+    merged: "text-foreground",
+    open: "text-success-foreground",
 };
 
 const useNearViewport = (): [React.RefObject<HTMLAnchorElement | null>, boolean] => {

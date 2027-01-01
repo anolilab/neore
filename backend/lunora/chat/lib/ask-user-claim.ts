@@ -11,8 +11,10 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { markLeadChain, markOthersWords } from "../../agent/others-words";
 import type { AskUserInput, AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { ASK_USER_ANSWER_MAX, ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
+import { carriesQuotedLines } from "./attached-text";
 import type { ClaimResult } from "./tool-approval-claim";
 import { claimToolApproval, findPendingRequestOnLatestTurn } from "./tool-approval-claim";
 
@@ -113,6 +115,20 @@ export const claimAskUserAnswer = async (
 
     if (claim.kind !== "claimed" || reply.kind === "dismiss") {
         return claim;
+    }
+
+    // The answer reaches the model as the tool's result, with no row of its own: written by a session that is not the owner's own, or holding
+    // quoted lines (someone else's words, as on any user row), it leaves the chat no longer the owner's words alone (`agent/others-words.ts`).
+    // Rolled back with the claim if a check below refuses.
+    const quotes =
+        reply.kind === "answer"
+            ? carriesQuotedLines(answer ?? "")
+            : reply.kind === "answers" && reply.answers.some((part) => carriesQuotedLines(part.note ?? ""));
+
+    if (answeredByImpersonator || quotes) {
+        await markOthersWords(ctx, threadId, Date.now());
+        // A sub-agent's question answered from a lead's card: the answer reaches every chat above it through the reports.
+        await markLeadChain(ctx, threadId, Date.now());
     }
 
     // The form of the reply must be the form of the question: one question takes text, several take a list.

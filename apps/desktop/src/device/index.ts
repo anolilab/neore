@@ -9,49 +9,62 @@
  * which is a separate BrowserWindow with its own preload and a file: URL. The site cannot reach these,
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
-import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
+import { randomUUID } from "node:crypto";
+import { arch, homedir, networkInterfaces, platform, release, totalmem, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
+import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, MessageBoxOptions, PowerMonitor, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 import { WebSocket } from "ws";
 
+import type { AgentPrices } from "../acp/agent-prices";
+import { agentScopes } from "../acp/agent-scope";
+import { fetchBase } from "../acp/base/fetch";
+import { BaseFetches } from "../acp/base/shared";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
+import { CodexResets, RESETS_FILE } from "../acp/codex-resets";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { ConnectedServers } from "../acp/connected-servers";
+import type { CostEstimates } from "../acp/cost-estimate";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import type { Fetched } from "../acp/handoff";
 import { HandoffRefused, receiveHandoff, RepoKeyOffers, RepoKeys, runHandoff } from "../acp/handoff";
+import { clearScratch } from "../acp/handoff/scratch";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
-import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunEvent, RunRules } from "../acp/origin-prompts";
+import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
+import { QuietRuns } from "../acp/quiet-runs";
 import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
-import { runRequestedStart } from "../acp/requested-start";
+import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
+import { KeptChats, retireWorktree } from "../acp/retire";
+import { RunPrograms } from "../acp/run-programs";
+import { RunRulesOfCore } from "../acp/run-rules";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
-import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor, fetchedFolders } from "../acp/session-root";
 import { SetupApprovals } from "../acp/setup/approvals";
 import { approvedFolderOf, WorktreeSetup } from "../acp/setup/worktree-setup";
 import { shellPolicyChange } from "../acp/shell-policy";
@@ -59,15 +72,25 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
-import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
-import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
+import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, ProjectLook, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
+import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/untrusted-project";
+import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
-import { WORKTREE_PHRASES } from "../acp/worktree";
+import type { ProjectAlone } from "../acp/without-project";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
-import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf, WorktreeStartFailed } from "../acp/worktree-start";
+import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
+import { WorktreeReports } from "../acp/worktree-reports";
+import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import { Progress } from "../agent-usage/progress";
+import type { AgentUsageView } from "../agent-usage/sender";
+import { AgentUsageSender } from "../agent-usage/sender";
+import { AgentSessionIds } from "../agent-usage/session-ids";
+import { bySource, progressFileOf } from "../agent-usage/sources";
+import { AgentUsageWindow } from "../agent-usage/window";
+import type { NativeQuestion } from "../ask-native";
+import { askOn, showNative } from "../ask-native";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import { HostFiles } from "../host-files";
@@ -79,19 +102,21 @@ import { RequestLog } from "../inference/log";
 import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
+import { createSleepLock } from "../keep-awake";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import { revealFolder } from "../open-targets";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
+import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
-import { loadAgentRuns, loadSecretPath } from "./addon";
+import { loadAgentRuns, loadGitReceive, loadLowPowerMode, loadProcessStop, loadProcessUsage, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
-import { createLoadMonitor, systemLoad } from "./load";
+import { createLoadMonitor, readComputer, systemLoad } from "./load";
 import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -105,7 +130,14 @@ import { SavedSessions } from "./saved-sessions";
 import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
-import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
+import type { CoreEvent, DeviceCore, Prompt, SettingsView, UnavailableRules } from "./types";
+import { remoteDocument, stopDocument } from "./usage/remote";
+import { createMeasuringSetting } from "./usage/setting";
+import type { StopOutcome } from "./usage/stop";
+import { stopLeftovers } from "./usage/stop";
+import type { Period, UsageNow, UsagePast } from "./usage/view";
+import { nowView, pastView } from "./usage/view";
+import { UsageWatcher } from "./usage/watcher";
 import {
     readAcpUpdate,
     readAfter,
@@ -127,6 +159,7 @@ import {
     readMcpImportRequest,
     readMcpImportReviewId,
     readMcpImportTicks,
+    readModeId,
     readNativeSessionId,
     readOptionalDeviceId,
     readOptionId,
@@ -151,6 +184,8 @@ import {
     readSignInMethodId,
     readSshAlias,
     readTouchIdAnswer,
+    readUsageStop,
+    readUsageView,
     readWorktreeId,
 } from "./validate";
 
@@ -201,6 +236,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         panelEpoch?: number;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
+        resets?: CodexResets;
         saved?: SavedSessions;
         servers?: ServerAgents;
         setup?: WorktreeSetup;
@@ -208,8 +244,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+
+    // Asked for now, so that the first agent of this run already finds its memory scope (`agent-scope.ts`).
+    void agentScopes.start();
+
     /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
     const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
+    /** Which of the agents' sessions Neore opened, and the telling of what the agents used (`agent-usage/`). Nothing is told without the core. */
+    const agentSessionIds = new AgentSessionIds(path.join(app.getPath("userData"), "agent-session-ids.json"), () => state.transport?.status().deviceId ?? null);
+    let agentUsage: AgentUsageSender | undefined;
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -224,7 +267,68 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
     const load = createLoadMonitor(systemLoad());
-    const agentLoad = createAgentLoadSampler(systemProcessReader());
+    const programs = systemProcessReader();
+    const agentLoad = createAgentLoadSampler(programs);
+    const isMeasuring = createMeasuringSetting(path.join(app.getPath("userData"), "usage-measuring.json"));
+    /** What the agents used in the last week, measured while one runs (`usage/watcher.ts`). It leaves this computer only as an answer to the owner's own open page (`usage/remote.ts`). */
+    const usage = new UsageWatcher({
+        appPid: process.pid,
+        computer: readComputer,
+        cores: programs?.cores ?? 1,
+        file: path.join(app.getPath("userData"), "usage-history.json"),
+        isOn: isMeasuring.get(),
+        log: (message) => console.warn(message),
+        now: Date.now,
+        power: () => {
+            return { lowPower: loadLowPowerMode()(), onBattery: options.power?.isOnBatteryPower() ?? false };
+        },
+        read: programs?.table,
+        readNow: programs === undefined ? undefined : loadProcessUsage(),
+        sessions: () => state.acp?.agentProcesses() ?? [],
+        uptime: () => uptime() * 1000,
+        warnings: () => load.current(),
+    });
+
+    // The app may have stopped between the switch and the delete.
+    if (isMeasuring.isRefused()) {
+        usage.forget();
+    }
+
+    /** What a Diagnostics page is told, here or on another device of the person: measuring is fast for 15 seconds from here. */
+    const usageView = async (asked: Period | "now"): Promise<UsageNow | UsagePast> => {
+        const totalMemoryKb = totalmem() / 1024;
+
+        if (asked !== "now") {
+            return pastView(usage.history, { isKept: isMeasuring.get(), now: Date.now(), period: asked, totalMemoryKb });
+        }
+
+        const { highCpu, lowMemory } = load.current();
+
+        return nowView(await usage.look(), {
+            agents: new Map((state.acp?.agentProcesses() ?? []).map((agent) => [agent.sessionId, agent])),
+            boot: Date.now() - uptime() * 1000,
+            cores: programs?.cores ?? 1,
+            platform: process.platform,
+            short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
+            totalMemoryKb,
+        });
+    };
+
+    const stopUsage = async ({ force, sessionId }: { force: boolean; sessionId?: string }): Promise<StopOutcome> => {
+        const hasRested = sessionId !== undefined && (await state.acp?.rest(sessionId)) === true;
+        // Also after an agent ended: what it started goes with it but for what got away, and the question promised that too.
+        const outcome = await stopLeftovers({ leftovers: async () => await usage.leftovers() }, loadProcessStop(), {
+            force,
+            ...(sessionId !== undefined && { sessionId }),
+        });
+
+        return hasRested && outcome === "gone" ? "ended" : outcome;
+    };
+
+    options.power?.on("lock-screen", () => usage.setLocked(true));
+    options.power?.on("unlock-screen", () => usage.setLocked(false));
+    options.power?.on("suspend", () => usage.slept());
+    options.power?.on("resume", () => usage.slept());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -262,13 +366,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** A native question with Cancel as the default button and the detail shown whole: the files an import will open, or the exact command line a server will run. */
-    const askNative = async ({ accept, detail, message }: { accept: string; detail: string; message: string }): Promise<boolean> => {
-        const dialogOptions = { buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-        const parent = liveLocal();
-        const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-        return result.response === 1;
-    };
+    const askNative = async (question: NativeQuestion): Promise<boolean> => await askOn(liveLocal(), question);
 
     /** Reads other tools' MCP config files for the page, after the person confirms and ticks here (`mcp-import.ts`). */
     const mcpImports = new McpImport({
@@ -331,6 +429,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         inferenceLog.flush();
     });
 
+    /** As the person left it, until the app quits: wide, it shows its list of pages beside the open one (`window/pages.ts`). */
+    const localSize = { height: 600, width: 560 };
+
     const openLocalWindow = (): void => {
         const live = liveLocal();
 
@@ -348,7 +449,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const win = new BrowserWindow({
             alwaysOnTop: true,
             center: true,
-            height: 600,
+            height: localSize.height,
             minHeight: 420,
             minWidth: 420,
             title: "Neore — this computer",
@@ -360,7 +461,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 webSecurity: true,
                 webviewTag: false,
             },
-            width: 560,
+            width: localSize.width,
         });
 
         win.webContents.setWindowOpenHandler(() => {
@@ -370,6 +471,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         win.webContents.on("will-navigate", (event) => event.preventDefault());
         win.webContents.on("will-redirect", (event) => event.preventDefault());
         win.webContents.on("will-attach-webview", (event) => event.preventDefault());
+        win.on("resize", () => {
+            // Filling the screen is for now, not a size of its own.
+            if (win.isMaximized() || win.isFullScreen()) {
+                return;
+            }
+
+            const [width = localSize.width, height = localSize.height] = win.getSize();
+
+            Object.assign(localSize, { height, width });
+        });
         win.on("closed", () => {
             // Closing the window is a "no" to everything it was asking.
             state.local = undefined;
@@ -450,13 +561,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** Why no agent was started in a project, behind "the project's own agent settings". What is said to do is there for each. */
+    const NOT_STARTED: Readonly<Record<UnacceptedStanding, string>> = {
+        changed: "are not as you last saw them. Choose “Look again” under Coding agents",
+        unknown: "could not all be looked at",
+        untrusted: "are not trusted yet",
+    };
+
     // A start asked for from elsewhere was refused: only somebody at this computer can trust the project, in the window's list of folders.
-    const announceUntrustedProject = (agent: string, folder: string): void => {
+    const announceUntrustedProject = (agent: string, folder: string, standing: UnacceptedStanding): void => {
         openLocalWindow();
         send(state.local?.webContents, LOCAL_EVENT.acp);
 
         if (Notification.isSupported()) {
-            new Notification({ body: `${agent} was not started in ${folder}: the project's own agent settings are not trusted yet.`, title: "Do you trust this project?" }).show();
+            new Notification({ body: `${agent} was not started in ${folder}: the project's own agent settings ${NOT_STARTED[standing]}.`, title: "Do you trust this project?" }).show();
+        }
+    };
+
+    /** An agent begins to work here that nobody at this computer asked for, so the person is told. */
+    const announceOriginStart = (origin: OriginCall | undefined, { agentLabel, folderLabel }: { agentLabel: string; folderLabel: string }): void => {
+        if (origin !== undefined && Notification.isSupported()) {
+            options.notify?.(ORIGINS[origin.kind].words.startedBy(origin), `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
         }
     };
 
@@ -526,6 +651,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Whether the account removed the pairing that stands now. */
     const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
+
+    /** The same, for what would start work here: `unknown` when the list of removals is lost. */
+    const standing = (): boolean | "unknown" => removed.standing(requireTransport().status().deviceId ?? "");
 
     /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
     const forgetUnpairedRemovals = (): void => {
@@ -612,6 +740,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const endRemovedPairing = async (): Promise<void> => {
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         state.signIn?.cancelRemote();
         send(state.local?.webContents, LOCAL_EVENT.changed);
 
@@ -624,6 +753,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /**
+     * The account removed `deviceId`: this computer, as it is paired now or was before. What its coding agents used went with it on the backend, so nothing is
+     * owed for that and nothing more is told, and the pairing that stands ends as above.
+     */
+    const noteRemoval = (deviceId: string): void => {
+        try {
+            requireCore().agentUsageSettled(deviceId, null, true);
+        } catch (error) {
+            // Not saved: the next answer to a deletion says it again, and nothing is told of a removed computer.
+            console.error(`[neore-desktop] the switch for what coding agents used could not be turned off: ${(error as Error).message}`);
+        }
+
+        agentUsage?.changed();
+
+        if (deviceId === requireTransport().status().deviceId && !removed.has(deviceId)) {
+            removed.add(deviceId);
+            void endRemovedPairing();
+        }
+    };
+
     /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
     const settingsView = (): SettingsView => {
         const view = requireTransport().settingsGet();
@@ -632,7 +781,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return {
             ...view,
             hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            keyTurns: originWork("api_key").length,
             ...isRemoved && { isRemoved: true },
+            canGoOnWithout: canGoOnWithout(),
+            storageNote: [view.storageNote, lostNote()].filter(Boolean).join(" ") || null,
         };
     };
 
@@ -640,9 +792,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const requireHost = (core: DeviceCore): HostPoster => {
         state.host ??= new HostPoster({
             // The turn may be running, queued in the session, or still held for a session that is opening.
-            cancelTurn: (sessionId, turnId) => {
+            cancelTurn: (sessionId, turnId, isStop) => {
                 state.acp?.cancelTurn(sessionId, turnId);
                 state.early?.cancel(sessionId, turnId);
+
+                // A Stop whose own command never came (it was refused, or expired) ends the setup script too. The backend does not call the reaper's
+                // end a Stop, nor one in a sub-agent's thread, whose queued prompts stay.
+                // A message still waiting was sent after that Stop: its agent is wanted.
+                if (isStop && state.early?.holds(sessionId) !== true) {
+                    state.setup?.stop(sessionId, turnId);
+                }
             },
             deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
             endpoint: new URL("hosts/ingest", backendOrigin()),
@@ -663,9 +822,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             removal: {
                 holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
-                onRemoved: () => {
-                    void endRemovedPairing();
-                },
+                onRemoved: noteRemoval,
                 removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
@@ -749,6 +906,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         options.browser?.ownedBy(requireTransport().status().deviceId ?? null);
     }
 
+    if (state.core !== undefined) {
+        const { core } = state;
+        const progress = bySource((source) => new Progress(path.join(app.getPath("userData"), progressFileOf(source))));
+
+        agentUsage = new AgentUsageSender({
+            backend: backendOrigin(),
+            core,
+            isRemoved: () => standing() !== false,
+            log: (message) => console.error(message),
+            onChange: () => send(state.local?.webContents, LOCAL_EVENT.agentUsage),
+            onRemoved: noteRemoval,
+            prices: async () => await options.agentPrices?.list(),
+            progress,
+            sessions: () => agentSessionIds.list(),
+        });
+        agentUsage.start();
+        options.onUsageWindow?.(new AgentUsageWindow({
+            agents: () => (JSON.parse(core.acpView()) as AcpView).agents,
+            core,
+            isRemoved: () => standing() !== false,
+            prices: async () => await options.agentPrices?.list(),
+            quotas: () => options.quotas?.list() ?? [],
+        }));
+    }
+
     // The run before may have left revokes owed (a quit, an offline end): they are read now and sent as soon as the computer is paired.
     if (state.core !== undefined) {
         requireGateway(state.core);
@@ -798,16 +980,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
-    const sleepLock = new SleepLock(
-        {
-            isStarted: (id) => powerSaveBlocker.isStarted(id),
-            start: () => powerSaveBlocker.start("prevent-app-suspension"),
-            stop: (id) => {
-                powerSaveBlocker.stop(id);
-            },
-        },
-        (message) => console.error(message),
-    );
+    const sleepLock = createSleepLock(powerSaveBlocker, "prevent-app-suspension", (message) => console.error(message));
 
     /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
@@ -829,7 +1002,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
             isGone: async (root) => await isWorktreeGone(view(), root),
             // As `beginRun` judges a commit.
-            isWithdrawn: () => unpairing || isPairingRemoved(),
+            isWithdrawn: () => unpairing || standing() !== false,
             locks: worktreeLocks,
             log: (line) => console.error(line),
             onOverBudget: switchCheckpointsOff,
@@ -861,6 +1034,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             sign: (payload) => core.signTurn(payload),
         });
 
+    /** The threads somebody wrote in while that could not be written down: their worktrees stay while the app runs. */
+    const takenUnwritten = new Set<string>();
+
+    /** Notes on the worktree made for a run what became of the run. A note that cannot be written costs neither the message nor the run anything. */
+    const noteRun = (threadId: string, event: RunEvent): void => {
+        try {
+            requireCore().acpWorktreeRun(threadId, event);
+        } catch (error) {
+            if (event === "taken") {
+                takenUnwritten.add(threadId);
+            }
+
+            console.error(`[neore-desktop] what became of a run could not be noted: ${(error as Error).message}`);
+        }
+    };
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
@@ -869,33 +1058,49 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const gatewayTokens = requireGateway(core);
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
-        const spawnMarked = agentSpawner(loadAgentRuns());
+        const spawnMarked = agentSpawner(loadAgentRuns(), agentScopes.current);
 
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
             connectedServers: connectedServers(core),
+            endQuietRun: async (isFull) => await quietRuns.makeRoom(isFull),
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
+            estimateCost: async (source, turns) => await options.estimates?.add(source, turns),
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
-            isRemoved: isPairingRemoved,
+            isRemoved: standing,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
+            onAgentSession: (nativeSessionId) => {
+                try {
+                    agentSessionIds.record(nativeSessionId);
+                } catch (error) {
+                    // It costs this session its mark on the usage page, never the session.
+                    console.error(`[neore-desktop] a session could not be listed for the usage page: ${(error as Error).message}`);
+                }
+            },
             onChange: () => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 sessionsChanged();
             },
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            onRun: noteRun,
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
+            originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
+            originSessionStarted: (nativeSessionId) => core.originSessionStarted(nativeSessionId),
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
+            beforeUnwatched: async (sessionId, folder) => await runRules.lookAt(sessionId, null, folder),
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
             plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
+            projectAlone: async (agentKey, folder) => (JSON.parse(await core.acpProjectAloneAsync(agentKey, folder)) as ProjectAlone | null) ?? undefined,
+            projectStanding: standingOf,
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
@@ -908,6 +1113,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return state.acp;
     };
+
+    if (state.core !== undefined && options.quotas !== undefined) {
+        state.resets = new CodexResets({
+            agents: requireAcp,
+            appVersion: app.getVersion(),
+            file: path.join(app.getPath("userData"), RESETS_FILE),
+            quotas: options.quotas,
+            registered: () => (JSON.parse(requireCore().acpView()) as AcpView).agents,
+        });
+        options.onResets?.(state.resets);
+    }
 
     /** Imports an agent's saved sessions: the agent is started in an approved folder, and the transcript goes to the backend from here. */
     const requireImporter = (): AcpImporter => {
@@ -923,6 +1139,137 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.importer;
     };
 
+    /** Why a call that nobody typed may not run any more: its origin's switch is off or another one, or an unpair has begun. */
+    const originRefusalNow = ({ callId, ...origin }: OriginCall, { agentKey, folder }: OriginPlace): OriginRefusal | undefined => {
+        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin), callId, agentKey, folder);
+
+        // A word this app does not know refuses here too.
+        return reason === null ? undefined : originRefusalOf(reason) ?? ORIGINS[origin.kind].off;
+    };
+
+    /** What the project an agent works in is beside what the person accepted of it. */
+    const standingOf = async (agentKey: string, folder: string): Promise<ProjectStanding> =>
+        await projectStanding(requireCore().acpProjectStandingAsync(agentKey, folder), console.error);
+
+    const runRules = new RunRulesOfCore(requireCore, (message) => {
+        console.error(`[neore-desktop] ${message}`);
+    });
+
+    /** The programs of agents that work on a run nobody is there for, by their session. */
+    const runPrograms = new RunPrograms(programs?.table);
+
+    /** The person's rules for a run, and what runs of its agent before it begins. */
+    const runRulesOf = (sessionId: string, origin: OriginCall): RunRules | undefined => {
+        const rules = runRules.of(sessionId, origin);
+
+        return (
+            rules && {
+                ...rules,
+                prepare: async (folder) => {
+                    await rules.prepare(folder);
+                    await runPrograms.note(sessionId, state.acp?.pidsOf(sessionId) ?? []);
+                },
+            }
+        );
+    };
+
+    const quietRuns = new QuietRuns({
+        log: (message) => console.error(message),
+        programs: runPrograms,
+        rest: async (run) => (await state.acp?.restQuiet(run)) === true,
+        runs: () => state.acp?.quietRuns() ?? [],
+    });
+
+    /** Such a prompt as its session judges it once more, right before the agent gets it. */
+    const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
+        return {
+            kind: origin.kind,
+            leaves: (nativeSessionId, { agentKey, agentName, folder, isFirst }) => {
+                const { callId, ...signed } = origin;
+                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, agentName, callId, folder, isFirst, nativeSessionId, sessionId });
+
+                // A word this app does not know keeps the prompt here too.
+                return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
+            },
+            name: origin.name,
+            project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
+            refusal: (place) => originRefusalNow(origin, place),
+            rules: runRulesOf(sessionId, origin),
+            ...origin.source !== undefined && { source: origin.source },
+        };
+    };
+
+    /** The starts under way that nobody typed, by the session each is to open, and whether the person called it off. */
+    const originStarts = new Map<string, OriginPlace & { isCalledOff: boolean; kind: OriginKind }>();
+
+    /** Every turn of this kind of origin that runs, is queued or waits for its session on this computer. */
+    const originTurns = (kind: OriginKind): { sessionId: string; turnId: string }[] => [...state.acp?.originTurns(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
+
+    /** Refuses one more where as many as may be are under way: an agent here can hold an API key itself, and start more agents with it. */
+    const refuseTurnsFull = (origin: OriginCall | undefined, sessionId: string): void => {
+        if (origin === undefined) {
+            return;
+        }
+
+        // What an agent goes on with by itself counts too, but not against a prompt for that very session, which takes it over.
+        const ownTurns = (state.acp?.originOwnTurns(origin.kind) ?? []).filter((turn) => turn.sessionId !== sessionId);
+
+        if (originTurns(origin.kind).length + ownTurns.length >= ORIGINS[origin.kind].maxTurns) {
+            throw new Error(ORIGINS[origin.kind].full);
+        }
+    };
+
+    /** What the person can end of it: those turns, what an agent goes on with by itself after one, and a start that has no message here yet. */
+    const originWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): { sessionId: string; turnId?: string }[] => {
+        const turns = [...state.acp?.originOwnTurns(kind) ?? [], ...originTurns(kind)];
+        const starts = [...originStarts].filter(([sessionId, start]) => start.kind === kind && !start.isCalledOff && turns.every((turn) => turn.sessionId !== sessionId));
+
+        return [
+            ...turns,
+            ...starts.map(([sessionId]) => {
+                return { sessionId };
+            }),
+        ].filter(({ sessionId }) => isMeant(sessionId));
+    };
+
+    /** Tells the sessions of one agent in one approved folder, its worktrees included. */
+    const sessionsOf = (agentKey: string, folderId: string): ((sessionId: string) => boolean) => {
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const sessions = new Map(state.acp?.summaries().map((session) => [session.id, session]));
+
+        return (sessionId) => {
+            const session = originStarts.get(sessionId) ?? sessions.get(sessionId);
+
+            return session?.agentKey === agentKey && coveringFor(view, agentKey, session.folder)?.consent.folderId === folderId;
+        };
+    };
+
+    /** Stops it all. What the person typed behind a turn stays queued, and runs next; a start that another's message waits for goes on. */
+    const stopOriginWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): number => {
+        const work = originWork(kind, isMeant);
+
+        for (const { sessionId, turnId } of work) {
+            if (turnId === undefined) {
+                continue;
+            }
+
+            state.acp?.cancelTurn(sessionId, turnId, { keepQueue: true });
+            state.early?.cancel(sessionId, turnId);
+        }
+
+        for (const [sessionId, start] of originStarts) {
+            if (start.kind !== kind || !isMeant(sessionId) || state.early?.holdsOther(sessionId, kind) === true) {
+                continue;
+            }
+
+            start.isCalledOff = true;
+            // Ends its setup script too, or keeps it from starting.
+            state.setup?.stop(sessionId);
+        }
+
+        return work.length;
+    };
+
     /** Messages that arrived before their session opened (`acp/early-sends.ts`). */
     const requireEarly = (): EarlySends => {
         const core = requireCore();
@@ -934,8 +1281,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, turnId, context) => {
-                requireAcp().send(sessionId, text, turnId, context);
+            send: (sessionId, text, { context, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { context, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -956,8 +1303,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
+            estimateCost: async (source, turns) => await options.estimates?.add(source, turns),
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
-            isComputerRemoved: isPairingRemoved,
+            isComputerRemoved: standing,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
@@ -1000,9 +1348,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    const fetchScratch = (): string => path.join(app.getPath("userData"), "worktree-fetch");
+    /** Loaded at its use, so a missing addon is a fetch that failed and nothing worse. */
+    const receiveInto = async (request: string): Promise<boolean> => await loadGitReceive()(request);
+    /** Those that go on when no start waits for them any more. Apart from the clones: a quit does not ask about one, and no work in the folder waits for it. */
+    const fetchRuns = new CloneRuns();
+    /** The fetches of the branch new worktrees start from (`acp/base/`). */
+    const baseFetches = new BaseFetches(async (request, stop) => {
+        const id = randomUUID();
+        const signal = AbortSignal.any([stop, fetchRuns.begin(id, request.folderPath)]);
+
+        try {
+            return await fetchBase(request, { scratch: fetchScratch(), store: receiveInto }, signal);
+        } finally {
+            fetchRuns.end(id);
+        }
+    });
+
     /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
     const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
-        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
+        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch(), store: receiveInto });
 
     /**
      * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
@@ -1013,6 +1378,34 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         call: AppliedCall,
         server?: ServerRuntime,
     ): Promise<void> => {
+        // By the pairing's own epoch, not the guidance one: the account-guidance switch moves that too, and calls no start off.
+        const isStillPaired = (): boolean => state.core?.pairingEpoch() === call.pairingEpoch;
+        const assertPaired = (): void => {
+            if (unpairing || !isStillPaired()) {
+                throw new StartCalledOff();
+            }
+        };
+
+        const { origin } = call;
+        // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one that a message of the person's, or of another kind of origin, waits for.
+        const overReason = (): StartCalledOff | undefined => {
+            if (origin === undefined || state.early?.holdsOther(command.sessionId, origin.kind) === true) {
+                return undefined;
+            }
+
+            if (originStarts.get(command.sessionId)?.isCalledOff === true) {
+                return new StartCalledOff();
+            }
+
+            const refusal = originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath });
+
+            return refusal && new StartCalledOff({ kind: origin.kind, refusal });
+        };
+
+        if (origin !== undefined) {
+            originStarts.set(command.sessionId, { agentKey: command.agentKey, folder: command.folderPath, isCalledOff: false, kind: origin.kind });
+        }
+
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
                 // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
@@ -1021,20 +1414,54 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     void requireHost(requireCore()).agentSignedOut(sessionId);
                 }
             },
+            // An unpair or another pairing since the call was judged (pairing the same computer again keeps its servers), or a Stop while a start in
+            // a worktree was under way. Not a removal: the manager refuses that with a reason of its own.
+            assertStillWanted: (start) => {
+                assertPaired();
+
+                const over = state.setup?.wasStopped(start.sessionId) === true ? new StartCalledOff() : overReason();
+
+                if (over !== undefined) {
+                    throw over;
+                }
+            },
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
-            // Not while the work of another computer is fetched, which can take minutes.
+            // Not while anything is fetched: the work of another computer can take minutes, and starts at the same time share the fetch of their branch.
             folderOf: async (start, onNewCheckout) => {
                 if (server !== undefined || start.worktree === undefined) {
                     return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
                 }
 
                 const work = await fetchWork(start, requireCore(), receiveWork);
+                const baseFetch = await fetchNewBase(
+                    start,
+                    requireCore(),
+                    async (request) => await requireSetup().before(start.sessionId, async (signal) => await baseFetches.run(request, signal)),
+                );
 
                 return await worktreeLocks.run(
                     folderKey(start.folderId),
-                    async () => await startFolderOf(start, requireCore(), { onNewCheckout, ...(work !== undefined && { work }) }),
+                    async () => {
+                        // Before a checkout and its branch are made. Not a Stop: a message sent since may want the start again, which is asked after it.
+                        assertPaired();
+
+                        const isUnattended = call.origin?.kind === "unattended" && call.origin.startsChat;
+
+                        if (!isUnattended) {
+                            noteRun(start.threadId, "taken");
+                        }
+
+                        return await startFolderOf(start, requireCore(), {
+                            isUnattended,
+                            onNewCheckout,
+                            // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
+                            onStartNote: (note) => requireAcp().tellThread(start.threadId, note, { isForAgent: false }),
+                            ...(baseFetch !== undefined && { baseFetch }),
+                            ...(work !== undefined && { work }),
+                        });
+                    },
                 );
             },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
@@ -1042,21 +1469,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
+            startedByOrigin: call.origin?.startsChat === true,
+            unwatched: call.origin !== undefined,
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
-                    // A Stop, an unpair, a removal or another pairing while the script ran: the agent this start was for is not wanted any more.
-                    assertStillWanted: (start) => {
-                        if (unpairing || isPairingRemoved() || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
-                            throw new WorktreeStartFailed(WORKTREE_PHRASES.cancelled);
-                        }
-                    },
-                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree),
+                    // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing, nor for a
+                    // computer the account removed or may have.
+                    begin: async (start, worktree) =>
+                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false && overReason() === undefined),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
-            projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
-                announceUntrustedProject(agentLabel, folderLabel);
+            modelNotTaken: (sessionId, problem) => {
+                // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it.
+                    void requireHost(requireCore()).modelNotTaken(sessionId, problem);
+                }
+            },
+            projectUntrusted: ({ agentLabel, folderLabel, sessionId }, found) => {
+                announceUntrustedProject(agentLabel, folderLabel, found);
 
                 // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
                 if (server === undefined) {
@@ -1072,6 +1505,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             worktreeLock: async (key, work) => await worktreeLocks.run(key, work),
         });
+
+        originStarts.delete(command.sessionId);
     };
 
     /** The clones running now, so a cancel can reach the one it names. */
@@ -1086,7 +1521,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The cleanup of worktrees whose chat was archived or deleted (`acp/worktree-sweep.ts`), asked on launch, when a session ends and every few hours. */
     const requireSweep = (): WorktreeSweep => {
         const core = requireCore();
-        const keepsFile = path.join(app.getPath("userData"), "worktree-keeps.json");
+        const userData = app.getPath("userData");
+        const log = (message: string): void => console.error(message);
 
         state.sweep ??= new WorktreeSweep({
             core: () => requireCore(),
@@ -1096,12 +1532,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             forgetCheckpoints: async ({ folderId, id }) => {
                 await requireCheckpoints().forget({ folderId, worktreeId: id });
             },
+            holdsNothingElse: async ({ folderId, id, path: root }) => await requireCheckpoints().holdsOnlyWhatIsThere({ folderId, path: root, worktreeId: id }),
             inUse: worktreeInUse,
-            keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
+            isTaken: ({ threadId }) => takenUnwritten.has(threadId),
+            keeps: new WorktreeKeeps(path.join(userData, "worktree-keeps.json"), log),
             locks: worktreeLocks,
             log: (message) => console.error(message),
             // A pass that ran in the background (launch, the timer, a session's end) changed what the window lists: it asks again.
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            reports: new WorktreeReports(path.join(userData, "worktree-reports.json"), log),
         });
 
         return state.sweep;
@@ -1132,7 +1571,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing || isPairingRemoved()) {
+        if (unpairing || standing() !== false) {
             cloneRuns.cancel(callId);
         }
 
@@ -1148,13 +1587,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.setup ??= new WorktreeSetup({
             approvals: new SetupApprovals(path.join(userData, "acp-setup-approvals.json")),
+            awaited: (sessionId) => state.early?.holds(sessionId) === true,
             environment: async (worktree) => JSON.parse(await requireCore().acpSetupEnvAsync(worktree)) as Record<string, string>,
             log: (message) => console.error(message),
             logDirectory: path.join(userData, "worktree-setup"),
             runs: { begin: beginRun, cancel: (id) => cloneRuns.cancel(id), end: (id) => cloneRuns.end(id) },
             // No kept `sudo` password: the script is the repository's, not an agent the person is watching.
             // Made at a run, not now: the approvals are read and dropped without the native module.
-            spawn: (plan, key) => agentSpawner(loadAgentRuns())(plan, key),
+            // In a memory scope as an agent is: a build the script runs ends alone when it runs out.
+            spawn: (plan, key) => agentSpawner(loadAgentRuns(), agentScopes.current)(plan, key),
         });
 
         return state.setup;
@@ -1175,6 +1616,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
         cloneRuns.abortOutside(coveredPaths(view));
+        fetchRuns.abortOutside(fetchedFolders(view));
         void dropUnapprovedSetups(view);
     };
 
@@ -1390,6 +1832,41 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    const keptChats = new KeptChats();
+
+    /** A signed `acp_retire`: one chat of a run is over, its work committed and its worktree removed, or the answer says why the folder stayed (`acp/retire.ts`). */
+    const retireCall = async (command: Extract<AcpCommand, { kind: "retire" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        if (forServer || pairingMoved(call)) {
+            throw new Error("pairing_changed");
+        }
+
+        // Registered like a commit, so a quit asks first and an unpair or a withdrawn approval stops it. Under the shared folder, not the worktree: there it
+        // would be the very work its own removal waits for.
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const signal = beginRun(call.callId, approvalOf(view, command.folderId)?.folderPath);
+
+        try {
+            const answer = await retireWorktree(
+                command,
+                {
+                    closeSessions: async (worktree) => state.acp === undefined || (await state.acp.closeSessionsIn(worktree.path, worktree.threadId)),
+                    core: requireCore(),
+                    isPairingOver: () => pairingMoved(call),
+                    log: (message) => console.error(message),
+                    signal,
+                    sweep: requireSweep(),
+                },
+                keptChats,
+                call.expiresAt,
+            );
+
+            // Kept in the receipt: asked again for a lost answer, the computer says the same.
+            return { keep: true, list: JSON.stringify(answer) };
+        } finally {
+            cloneRuns.end(call.callId);
+        }
+    };
+
     /** Where a handoff keeps what it makes for one call. */
     const handoffScratch = (): string => path.join(app.getPath("userData"), "handoff");
 
@@ -1453,7 +1930,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             return "accepted" as const;
         }
 
-        return (server?.early ?? requireEarly()).submit(command, call);
+        const outcome = (server?.early ?? requireEarly()).submit(command, call);
+
+        // Sent after a Stop, as "interrupt and send" does: a start still under way goes on for this message.
+        if (server === undefined) {
+            state.setup?.wanted(command.sessionId, command.turnId);
+        }
+
+        return outcome;
     };
 
     /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
@@ -1465,6 +1949,29 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
             }
         })();
+    };
+
+    /** Stops the turn the backend named, and on this computer what runs beside it. */
+    const cancelCommand = (command: Extract<AcpCommand, { kind: "cancel" }>, server: Pick<ServerRuntime, "acp" | "early"> | undefined): void => {
+        // The turn may have ended already; that is not a refusal.
+        (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
+        (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
+
+        // A server has no clones and no worktrees.
+        if (server !== undefined) {
+            return;
+        }
+
+        // A running clone has no turn: the backend names it by its call id, in the turn's place. One registry for both: a commit, like a
+        // clone, has no turn and is named by its call id, and a stop that comes first is kept.
+        cloneRuns.cancel(command.turnId);
+
+        // A Stop of the thread ends the setup that runs for it, waited for or not, and is kept for a start it overtook. A cancel that keeps the
+        // queue leaves it, as a precaution: what waits behind the setup is still to run. So does a Stop that arrives after a later message,
+        // which still waits.
+        if (command.keepQueue !== true && !requireEarly().holds(command.sessionId)) {
+            requireSetup().stop(command.sessionId, command.turnId);
+        }
     };
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
@@ -1480,6 +1987,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A command made for one of this computer's servers runs against that server's own agents and holds.
         const server = call.deviceId === undefined ? undefined : requireServers().get(call.deviceId);
+
+        if (server === undefined) {
+            // The backend can be reached now. Not awaited on purpose: it never rejects, and the call has its own time.
+            void requireSweep().tellWaiting();
+        }
 
         switch (command.kind) {
             case "authStart":
@@ -1501,17 +2013,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 })();
             }
             case "cancel": {
-                // The turn may have ended already; that is not a refusal.
-                (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
-                // A Stop of the thread ends the setup that runs for it, waited for or not.
-                state.setup?.stop(command.sessionId);
-                (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
-
-                // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
-                if (server === undefined) {
-                    // One registry for both: a commit, like a clone, has no turn and is named by its call id, and a stop that comes first is kept.
-                    cloneRuns.cancel(command.turnId);
-                }
+                cancelCommand(command, server);
 
                 return "accepted";
             }
@@ -1624,7 +2126,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "restore": {
                 return restoreCall(command, call, server !== undefined);
             }
+            case "retire": {
+                return retireCall(command, call, server !== undefined);
+            }
             case "send": {
+                refuseTurnsFull(call.origin, command.sessionId);
+
                 return sendCommand(command, call, server);
             }
             case "setConfig": {
@@ -1639,9 +2146,32 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
                 // first wait here: a message replayed after it finds the session starting, not left behind.
+                refuseTurnsFull(call.origin, command.sessionId);
+                announceOriginStart(call.origin, command);
+
                 void startRequestedSession(command, call, server);
 
                 return HELD;
+            }
+            case "usageRead":
+            case "usageStop": {
+                // The core refused a server when it prepared the call; a pairing that ended since was another account's.
+                if (server !== undefined || pairingMoved(call)) {
+                    throw new Error(PAIRING_CHANGED);
+                }
+
+                return (async () => {
+                    try {
+                        return {
+                            list: command.kind === "usageRead" ? remoteDocument(await usageView(command.view)) : stopDocument(await stopUsage(command)),
+                        };
+                    } catch (error) {
+                        // The words of a failure stay here: they may name a file.
+                        console.error(`[usage] ${command.kind}: ${(error as Error).message}`);
+
+                        throw new Error("failed", { cause: error });
+                    }
+                })();
             }
             default: {
                 throw new Error("unknown command");
@@ -1657,11 +2187,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             lapsed: (held) => posterOfHeld(held.deviceId)?.endLapsedTurn(held.sessionId, held.turnId, held.threadId, { error: NEVER_OPENED, reason: "failed" }),
             log: (message) => console.error(message),
             receiptFile: path.join(app.getPath("userData"), "acp-host-receipts.json"),
-            refused: (held, reason) =>
+            refused: (held, reason) => {
+                const originRefusal = originRefusalOf(reason);
+
                 posterOfHeld(held.deviceId)?.endLapsedTurn(held.sessionId, held.turnId, held.threadId, {
-                    error: `the message was not sent: ${reason}`.slice(0, 1000),
+                    error: originRefusal === undefined ? `the message was not sent: ${reason}`.slice(0, 1000) : refusalWords(originRefusal, { agentLabel: "The agent" }),
                     reason: "failed",
-                }),
+                    stop: originRefusal,
+                });
+            },
         });
 
         return state.commands;
@@ -1729,6 +2263,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // Before the worktrees: it only lists what is there, and works through it by itself.
         requireCheckpoints().start();
+        quietRuns.start();
 
         try {
             requireSweep().start();
@@ -1744,6 +2279,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose; `startCleanup` never rejects
         cleaned.catch(() => {});
     }
+
+    // What an earlier run of the app was downloading when it stopped. Not waited for: no start uses these folders for anything but its own.
+    const launchedAt = Date.now();
+
+    void clearScratch(fetchScratch(), launchedAt);
+    void clearScratch(handoffScratch(), launchedAt);
 
     const reap = setInterval(() => {
         // eslint-disable-next-line unicorn/prefer-await -- a timer is not waited for
@@ -1776,12 +2317,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A coding agent is being signed in.");
         }
 
+        if (state.resets?.isSending === true) {
+            work.push("A reset of your ChatGPT plan is being used.");
+        }
+
         return work;
     });
 
     app.on("will-quit", () => {
         hasQuit = true;
         clearInterval(reap);
+        usage.close();
         state.sweep?.stop();
         state.checkpoints?.stop();
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
@@ -1793,7 +2339,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             loadAgentRuns().killAll();
         }
 
+        agentUsage?.stop();
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
         state.servers?.stop();
@@ -1812,6 +2360,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
 
             const paired = await requireTransport().pair(deviceId, secret, accountLabel);
+
+            agentUsage?.changed();
 
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
             // A declined pairing keeps the existing one: nothing to open.
@@ -1841,6 +2391,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A pairing to another device ends the first account's: its conversations do not stay on this computer for the next one to find (the servers
                 // it kept are gone from the core by now). A pairing again of the same device keeps everything. The marker survives a quit.
                 if (pairedBefore !== null && pairedBefore !== undefined && pairedBefore !== deviceId) {
+                    usage.forget();
+
                     const notes = await requireSavedSessions().retireForNewPairing();
 
                     for (const note of notes) {
@@ -1855,7 +2407,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 const panelNote = await state.panelCleared;
 
                 if (panelNote !== undefined) {
-                    const shown = dialog.showMessageBox({
+                    const shown = showNative(undefined, {
                         detail: panelNote,
                         message: "This computer is paired, but the browser panel was not signed out",
                         type: "error",
@@ -1880,8 +2432,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
-        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.busyAgentProcesses() ?? [], warnings));
+        await usage.beat();
+
+        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.agentProcesses() ?? [], warnings));
     });
+
+    // Asked by the page while it can be seen; only the main window is given the question (`preload.ts`). The page learns session ids and names of programs, never a path or an argument.
+    relay(DEVICE_CHANNEL.usage, async (_event, view) => await usageView(readUsageView(view)));
+
+    relay(DEVICE_CHANNEL.usageStop, async (_event, request): Promise<StopOutcome> => await stopUsage(readUsageStop(request)));
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
         const target = readOptionalDeviceId(deviceId);
@@ -1918,13 +2477,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The add-project picker: this computer and the ssh hosts of ~/.ssh/config. The page asks; a connection, a folder
     // created on a server and a folder shared from one each need a native confirmation (`machines.ts`).
     const machines = createAddProjectMachines({
-        confirm: async ({ detail, message }) => {
-            const dialogOptions = { buttons: ["Cancel", "OK"], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-            const parent = liveLocal();
-            const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-            return result.response === 1;
-        },
+        confirm: async ({ detail, message }) => await askNative({ accept: "OK", detail, message }),
         home: () => homedir(),
         hostBrowse: async (deviceId, folder, after) => requireTransport().hostBrowse(deviceId, folder, after),
         hostConnect: async (deviceId) => requireTransport().hostConnect(deviceId, false),
@@ -2221,6 +2774,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
+    local(LOCAL_CHANNEL.usageMeasuringGet, () => isMeasuring.get());
+    local(LOCAL_CHANNEL.usageMeasuringSet, (isOn) => {
+        if (typeof isOn !== "boolean") {
+            throw new TypeError("device: the switch for measuring must be on or off");
+        }
+
+        isMeasuring.set(isOn);
+        usage.setOn(isOn);
+    });
+
+    local(LOCAL_CHANNEL.agentUsageGet, (): AgentUsageView => agentUsage?.view() ?? { isDeleting: false, isOn: false, isRunning: false, sources: [] });
+    local(LOCAL_CHANNEL.agentUsageSend, async () => await agentUsage?.sendNow());
+
     local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
@@ -2274,14 +2840,23 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return note !== undefined && failure instanceof Error ? new Error(`${failure.message} ${note}`, { cause: failure }) : failure;
     };
 
+    local(LOCAL_CHANNEL.stopKeyTurns, () => stopOriginWork("api_key"));
+    local(LOCAL_CHANNEL.unattendedWork, (agentKey, folderId) => originWork("unattended", sessionsOf(readAgentKey(agentKey), readFolderId(folderId))).length);
+    local(LOCAL_CHANNEL.stopUnattendedWork, (agentKey, folderId) => stopOriginWork("unattended", sessionsOf(readAgentKey(agentKey), readFolderId(folderId))));
+
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
-        const json = readSettingsUpdate(update);
-        const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
+        const asked = JSON.parse(readSettingsUpdate(update)) as {
             acpContext?: unknown;
             folderFeatures?: unknown;
             host?: { acpContext?: unknown };
+            unattended?: { agentKey?: unknown };
             unpair?: unknown;
         };
+        const { acpContext, folderFeatures, host, unattended, unpair } = asked;
+        // Which rules an agent can have goes by the name it gave when it started, and only this process heard it.
+        const json = JSON.stringify(
+            typeof unattended?.agentKey === "string" ? { ...asked, unattended: { ...unattended, agentName: state.acp?.nameOf(unattended.agentKey) } } : asked,
+        );
         const enabling = acpContext === true || host?.acpContext === true;
 
         const apply = async (): Promise<SettingsView> => {
@@ -2299,6 +2874,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 unpairing = true;
                 // A clone or a commit asked under the pairing that is going away is stopped: it must not reach its push once the pairing is gone.
                 cloneRuns.abortAll();
+                fetchRuns.abortAll();
             }
 
             try {
@@ -2334,7 +2910,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
 
+                agentUsage?.changed();
                 unpaired = unpair === true;
+
+                if (unpaired) {
+                    usage.forget();
+                }
 
                 // The core knows of no pairing that ended, so nothing is owed.
                 if (unpaired && !endAgentsOfOldPairing()) {
@@ -2406,6 +2987,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     options.quotas?.clear();
                     unpairing = false;
                 }
+
+                // Again: the sessions of that pairing have ended only now.
+                if (unpaired) {
+                    usage.forget();
+                    // A computer that is still paired goes on from its sums: without them, what follows would look like a whole session's.
+                    options.estimates?.clear();
+                }
             }
 
             if (notes.length > 0) {
@@ -2458,8 +3046,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         const dialogOptions = { buttons: ["Cancel", "OK"], cancelId: 0, defaultId: 1, message, type: "question" as const };
-        const parent = liveLocal();
-        const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+        const result = await showNative(liveLocal(), dialogOptions);
 
         return result.response === 1;
     });
@@ -2470,23 +3057,45 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpView, () => JSON.parse(requireCore().acpView()) as AcpView);
 
-    /** The person's word on a project, or `false` when they declined. `files` is what the core found; "" where only a server could know. */
-    const askToTrust = async (folder: string, files: string, server?: string): Promise<boolean> => {
-        const question = trustQuestion(folder, files, server);
-        const parent = liveLocal();
-        const { response } = parent === undefined ? await dialog.showMessageBox(question) : await dialog.showMessageBox(parent, question);
+    /** The person's word on a project, or `false` when they declined. */
+    const askToTrust = async (question: MessageBoxOptions | TrustQuestion): Promise<boolean> => {
+        const { response } = await showNative(liveLocal(), question);
 
         return response === 1;
     };
 
-    const trustProject = (folderId: string, trusted: boolean): AcpView => {
-        const update: TrustProjectUpdate = { folderId, op: "trustProject", trusted };
+    /** `look` is what the person was shown: that, and nothing that came after it, is what a yes covers for what nobody typed. */
+    const trustProject = (folderId: string, look: ProjectLook | false): AcpView => {
+        const update: TrustProjectUpdate = {
+            ...look !== false && look.files && { files: look.files },
+            folderId,
+            op: "trustProject",
+            trusted: look !== false,
+        };
 
         return JSON.parse(requireCore().acpUpdate(JSON.stringify(update))) as AcpView;
     };
 
-    /** The files the core finds in an approved folder now, for the question; "" when there are none. */
-    const projectFiles = async (folderId: string): Promise<string> => (JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[]).join(", ");
+    /** All that the core finds in an approved folder now. It walks the whole project, which can take a while. */
+    const lookAtProject = async (folderId: string): Promise<ProjectLook> => JSON.parse(await requireCore().acpProjectLookAsync(folderId)) as ProjectLook;
+
+    /** Whether work that nobody typed may come to this folder: from an API key, or while the person is away. */
+    const takesUntyped = (folderId: string): boolean => {
+        const { keyStarts } = JSON.parse(requireCore().settingsGet()) as SettingsView;
+        const { consents } = JSON.parse(requireCore().acpView()) as AcpView;
+
+        return keyStarts || consents.some((consent) => consent.folderId === folderId && consent.startsUnattended !== undefined);
+    };
+
+    /**
+     * What the question about a project names, and what a yes to it trusts. Files are kept for what nobody typed alone, so while nothing of the kind may come here the
+     * question is made of what a start is refused for, which is known at once.
+     */
+    const lookToAsk = async (folderId: string): Promise<ProjectLook> =>
+        (takesUntyped(folderId) ? await lookAtProject(folderId) : { places: JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[] });
+
+    const questionAbout = (folder: string, { files, places }: ProjectLook): TrustQuestion =>
+        trustQuestion(folder, places.join(", "), files === undefined ? {} : { forOrigins: files === null ? "unread" : "kept" });
 
     /** The same for a server; "" as well when it is not connected or is too old to say, and the question is then worded without them. */
     const serverFiles = async (deviceId: string, folderId: string): Promise<string> => {
@@ -2507,14 +3116,66 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         } catch (error) {
             const consent = isRefusedHere(error) ? (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderPath === folder) : undefined;
 
-            if (consent === undefined || !(await askToTrust(consent.folderPath, refusedFiles(error)))) {
+            if (consent === undefined) {
                 throw error;
             }
 
-            trustProject(consent.folderId, true);
+            // The refusal's own names, for a project that cannot be looked at or changed meanwhile.
+            const refused: ProjectLook = { places: [refusedFiles(error)] };
+            let look = refused;
+
+            try {
+                const found = await lookToAsk(consent.folderId);
+
+                look = found.places.length > 0 ? found : { ...found, ...refused };
+            } catch (error_) {
+                console.error("[neore-desktop] a project could not be looked at for the question about it:", (error_ as Error).message);
+            }
+
+            if (!(await askToTrust(questionAbout(consent.folderPath, look)))) {
+                throw error;
+            }
+
+            trustProject(consent.folderId, look);
 
             return await start();
         }
+    };
+
+    /** Trusts a project of this computer after the question, or takes it back. One that is trusted already is asked about by what is new. Answers whether it is trusted now. */
+    const trustHere = async (id: string, trusted: boolean): Promise<boolean> => {
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const consent = view.consents.find((candidate) => candidate.folderId === id);
+
+        if (consent === undefined) {
+            throw new Error("that folder is not approved for any agent");
+        }
+
+        if (!trusted) {
+            trustProject(id, false);
+
+            return false;
+        }
+
+        const wasTrusted = view.folderFeatures?.[id]?.agentSettings === true;
+        const look = wasTrusted ? await lookAtProject(id) : await lookToAsk(id);
+
+        if (wasTrusted && look.files !== null && (look.news ?? look.places).length === 0) {
+            await askToTrust({ buttons: ["OK"], detail: consent.folderPath, message: NOTHING_NEW, type: "info" });
+
+            return true;
+        }
+
+        const question = look.news === undefined || look.news.length === 0 ? questionAbout(consent.folderPath, look) : changesQuestion(consent.folderPath, look.news, look.files !== null);
+
+        // Declining leaves it as it was.
+        if (await askToTrust(question)) {
+            trustProject(id, look);
+
+            return true;
+        }
+
+        return wasTrusted;
     };
 
     local(LOCAL_CHANNEL.acpTrustProject, async (folderId, trusted, deviceId) => {
@@ -2525,18 +3186,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const id = readFolderId(folderId);
 
         if (deviceId === undefined) {
-            const consent = (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderId === id);
-
-            if (consent === undefined) {
-                throw new Error("that folder is not approved for any agent");
-            }
-
-            const isTrusted = trusted && (await askToTrust(consent.folderPath, await projectFiles(id)));
-
-            // Declining leaves it as it was: untrusted, since the window offers to trust only then.
-            trustProject(id, isTrusted);
-
-            return isTrusted;
+            return await trustHere(id, trusted);
         }
 
         const server = readDeviceId(deviceId);
@@ -2547,7 +3197,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("that folder is not approved for any agent on this server");
         }
 
-        const isTrusted = trusted && (await askToTrust(consent.folderPath, await serverFiles(server, id), host.name));
+        const isTrusted = trusted && (await askToTrust(trustQuestion(consent.folderPath, await serverFiles(server, id), { server: host.name })));
         const update: TrustProjectUpdate = { folderId: id, op: "trustProject", trusted: isTrusted };
 
         requireCore().hostAcpUpdate(server, JSON.stringify(update));
@@ -2606,9 +3256,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         try {
-            const files = await projectFiles(added.folderId);
+            const look = await lookToAsk(added.folderId);
 
-            return files !== "" && (await askToTrust(added.folderPath, files)) ? trustProject(added.folderId, true) : view;
+            return look.places.length > 0 && (await askToTrust(questionAbout(added.folderPath, look))) ? trustProject(added.folderId, look) : view;
         } catch (error) {
             // The approval is saved whatever became of the question, which a start asks again.
             console.error("[neore-desktop] a project's agent settings could not be asked about:", (error as Error).message);
@@ -2660,8 +3310,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             noLink: true,
             type: "question" as const,
         };
-        const parent = liveLocal();
-        const answered = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+        const answered = await showNative(liveLocal(), dialogOptions);
 
         return answered.response === 1 ? await requireSweep().commitAndRemove(wanted.folderId, wanted.id) : { message: "Cancelled.", status: "refused" };
     });
@@ -2690,13 +3339,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpRegistryInstall, async (id, version) => {
         state.installer ??= new AgentInstaller({
             // A native dialog worded here from the registry entry, not by the window.
-            confirm: async ({ detail, message }) => {
-                const dialogOptions = { buttons: ["Cancel", "Install"], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-                const parent = liveLocal();
-                const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-                return result.response === 1;
-            },
+            confirm: async ({ detail, message }) => await askNative({ accept: "Install", detail, message }),
             core: requireCore,
             fetch: options.fetch,
             registry: requireRegistry(),
@@ -2782,6 +3425,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
+    local(LOCAL_CHANNEL.unattendedRules, (agentKey) => {
+        const key = readAgentKey(agentKey);
+
+        return JSON.parse(requireCore().unattendedRulesOf(key, requireAcp().nameOf(key) ?? null)) as UnavailableRules;
+    });
 
     local(LOCAL_CHANNEL.acpImportList, (agentKey, folder) => {
         const [key, cwd] = [readAgentKey(agentKey), readFolder(folder)];
@@ -2861,9 +3509,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPreviewUnshare, (id) => requireAcp().unsharePreview(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
+    // The one way to change an agent's mode: from this window. The web and the phone are refused (`AgentSession.setRemoteOption`).
+    local(LOCAL_CHANNEL.acpSessionMode, async (id, mode) => {
+        await requireAcp().pickMode(readSessionId(id), readModeId(mode));
+    });
 
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
-    local(LOCAL_CHANNEL.acpSend, async (id, prompt) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt)));
+    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { typed: typed === true }));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => {
         const sessionId = readSessionId(id);
@@ -2927,6 +3579,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The text goes to the clipboard only from this window, built from an allow-list (see diagnostics.ts).
+    local(LOCAL_CHANNEL.filesGoOnWithout, () => goOnWithout());
     local(LOCAL_CHANNEL.copyDiagnostics, async (deviceId) => {
         const view = requireTransport().settingsGet();
         const context = {
@@ -3012,24 +3665,34 @@ const promptSummary = ({ body }: Prompt): string => {
 };
 
 export interface DeviceIpcOptions {
+    /** The makers' price list, which the count of what coding agents used needs (`agent-usage/sender.ts`). Without it nothing is counted. */
+    agentPrices?: Pick<AgentPrices, "list">;
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
     browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetPairing" | "importCookies" | "importSources" | "owePairing" | "ownedBy" | "profiles" | "recordings" | "setEnabled">;
     /** Whether this computer and the person's others connect directly for a shared preview. */
     directPreviews?: DirectSetting;
+    /** About what the sessions of agents that name no cost cost (`acp/cost-estimate.ts`). */
+    estimates?: CostEstimates;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
     isTrusted: (event: IpcMainInvokeEvent) => boolean;
+    /** Shows one of the shell's own notices (`notifier.ts`); a click runs `open`. Absent in tests that do not cover it. */
+    notify?: (title: string, body: string, open: () => void) => void;
     /** Called once the core has loaded, with what the shell knows of this computer's shared folders (`open-folder.ts`). */
     onFolders?: (folders: LocalFolders) => void;
+    /** Called once the core has loaded, with the resets of the Codex agents here (`acp/codex-resets.ts`). Needs `quotas`. */
+    onResets?: (resets: CodexResets) => void;
     /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
     onRunningWork?: (running: () => string[]) => void;
     /** Called with the promise of the start-up cleanup (the retry of marked deletes, then the worktree sweep's start), which never rejects; tests only. */
     onStartCleanup?: (cleaned: Promise<void>) => void;
+    /** Called once the core has loaded, with what the coding agents used here in their five hours (`agent-usage/window.ts`). */
+    onUsageWindow?: (usageWindow: AgentUsageWindow) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
-    /** Tells when the computer wakes from sleep (Electron's `powerMonitor`): the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
-    power?: { on: (event: "resume", listener: () => void) => unknown };
+    /** Electron's `powerMonitor`. When the computer wakes from sleep the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
+    power?: Pick<PowerMonitor, "isOnBatteryPower" | "on">;
     /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
     quotas?: AgentQuotas;
     /** The simulator window, opened from the device window. Absent in tests that do not cover it. */

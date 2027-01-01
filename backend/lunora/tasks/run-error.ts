@@ -5,8 +5,9 @@
  */
 import { parseCustomModelId } from "@neore/ai/models";
 
-import { isAgentRunError, readableRunError } from "../chat/lib/agent-run";
+import { AgentRunError, readableRunError } from "../chat/lib/agent-run";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
+import { PERMANENT_RUN_ERRORS, USER_FIXABLE_RUN_ERRORS } from "../triggers/failure-streak";
 
 /**
  * A failure the runner raised itself, worded for the user (skill unusable, model
@@ -19,8 +20,14 @@ export class TaskRunError extends Error {
     }
 }
 
-/** A round refused because its owner left the task's organization: it fails the same way every time, so the task stops recurring. */
-export const stopsRecurrence = (error: unknown): boolean => isAgentRunError(error, "left-organization");
+/** How a failed round counts toward the pause of the task's schedule, by the sets a trigger's failed run is judged by; `undefined`: it says nothing. */
+export const failureOutcome = (error: unknown): "permanent" | "user-fixable" | undefined => {
+    if (!(error instanceof AgentRunError) || !USER_FIXABLE_RUN_ERRORS.has(error.kind)) {
+        return undefined;
+    }
+
+    return PERMANENT_RUN_ERRORS.has(error.kind) ? "permanent" : "user-fixable";
+};
 
 /**
  * What the task, or the agent step of a workflow, shows as its error. Our own {@link TaskRunError} and the

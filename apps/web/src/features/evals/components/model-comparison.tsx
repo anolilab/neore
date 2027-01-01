@@ -99,7 +99,7 @@ const ModelComparison = ({ datasetId }: ModelComparisonProps) => {
             )}
             {data.omittedTargets > 0 && (
                 <p className="text-muted-foreground text-sm" role="status">
-                    {plural(data.omittedTargets, { one: "# more target is not shown.", other: "# more targets are not shown." })}
+                    {t({ message: plural(data.omittedTargets, { one: "# more target is not shown.", other: "# more targets are not shown." }) })}
                 </p>
             )}
             <div className="overflow-x-auto">

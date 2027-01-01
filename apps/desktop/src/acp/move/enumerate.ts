@@ -24,10 +24,11 @@ const LINK_TARGET_MAX_BYTES = 4096;
 const NONE = "";
 const NEWLINE_END = /\n$/u;
 
-/** What a step may ask beyond its arguments: its output as bytes, the error output, text for git's input, a stop that waits for all of git (`GitOptions.stopsWhole`), a shorter time. */
+/** What a step may ask beyond its arguments: its output as bytes, the error output, text for git's input, a stop that ends or waits for all of git (`GitOptions.ownGroup`, `stopsWhole`), a shorter time. */
 interface MoveGitOptions {
     bytes?: boolean;
     input?: string;
+    ownGroup?: boolean;
     stderr?: boolean;
     stopsWhole?: boolean;
     timeoutMs?: number;
@@ -52,6 +53,7 @@ export const gitIn = (folder: string, git: Git, signal: AbortSignal | undefined,
                 env: await quiet(),
                 ...(options.input !== undefined && { input: options.input }),
                 maxOutputBytes: OUTPUT_BYTES,
+                ...(options.ownGroup === true && { ownGroup: true }),
                 signal,
                 ...(options.stderr === true && { stderr: true }),
                 ...(options.stopsWhole === true && { stopsWhole: true }),

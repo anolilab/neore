@@ -433,3 +433,61 @@ describe(mayExtractMemory, () => {
         expect(mayExtractMemory(true, thread, { message: { content: [guestTextPart("I live in Berlin", "note-1")], role: "user" } })).toBe(false);
     });
 });
+
+describe("a continuation that offers instruction_read again", () => {
+    const resumeWithProject = async (byOthers: boolean) => {
+        const runMutation = vi.fn(async (ref: unknown) => (ref === internal.chat.tool_permissions.recordPendingToolApprovals ? false : null));
+        const runQuery = vi.fn(async (ref: unknown) => {
+            if (ref === internal.projects.functions.getProjectContextForRun) {
+                return { byOthers, instructions: [{ content: "A rule.", description: "When deploying", id: "r1", title: "Deploy" }], text: null };
+            }
+
+            if (ref === internal.chat.tool_permissions.getPendingToolApproval) {
+                return { toolName: null };
+            }
+
+            if (ref === internal.auth.functions.getDecryptedProviderKeysQuery) {
+                return {};
+            }
+
+            return ref === internal.auth.functions.getUserPreferencesQuery ? { memoryEnabled: false, timezone: "UTC" } : null;
+        });
+        const agent = {
+            approveToolCall: vi.fn(async () => {
+                return {
+                    consumeStream: async () => {},
+                    fullStream: (async function* none() {})(),
+                    order: 2,
+                    promptMessageId: "tool-result-1",
+                    savedMessages: [reply],
+                    steps: Promise.resolve([]),
+                };
+            }),
+            options: {},
+        };
+
+        vi.mocked(getAgent).mockResolvedValue(agent as never);
+
+        await resumeApprovedRun(
+            { runMutation, runQuery, scheduler: { runAfter: vi.fn(async () => "job") } } as never,
+            {
+                approvalId: "approval-1",
+                approved: true,
+                config: { ...BASE_CONFIG, projectId: "project-1", toolNames: ["instruction_read"] } as ToolRunConfig,
+                streamId: "stream-1",
+                threadId: "thread-1",
+                userId: "owner-1",
+            },
+            { steerable: false },
+        );
+
+        return runMutation.mock.calls.filter((call) => (call as unknown[])[0] === internal.agent.others_words_mark.markOthersWordsOfRun);
+    };
+
+    it("marks the chat before the files are read again when they now hold another member's words, and not for the owner's own", async () => {
+        expect(await resumeWithProject(true)).toStrictEqual([
+            [internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: "thread-1", userId: "owner-1" }],
+        ]);
+        expect(await resumeWithProject(false)).toStrictEqual([]);
+    });
+});

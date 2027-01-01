@@ -68,6 +68,24 @@ describe("searchPastChats tool", () => {
         expect(text).not.toContain(String(SENT_AT));
     });
 
+    it("marks the run's chat before the model reads a title that may be another person's words, and keeps the flag from the model", async () => {
+        const runMutation = vi.fn(async () => null);
+        const runQuery = vi.fn(async (reference: unknown) =>
+            reference === internal.memory.functions.getUserTimeZone ? "Europe/Berlin" : { ...FOUND, othersTitles: true },
+        );
+
+        await expect(run({ runMutation, runQuery, threadId: "thread-1", userId: "owner-1" }, { query: "Lisbon" })).resolves.toStrictEqual(FOUND_FOR_MODEL);
+        expect(runMutation).toHaveBeenCalledExactlyOnceWith(internal.agent.others_words_mark.markOthersWordsOfRun, {
+            threadId: "thread-1",
+            userId: "owner-1",
+        });
+
+        const quiet = vi.fn(async () => null);
+
+        await run({ ...contextWith(async () => "Europe/Berlin").context, runMutation: quiet }, { query: "Lisbon" });
+        expect(quiet).not.toHaveBeenCalled();
+    });
+
     it("dates the hits in UTC when the timezone read fails", async () => {
         const { context } = contextWith(async () => {
             throw new Error("shard unreachable");

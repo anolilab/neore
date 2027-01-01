@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { createContext, useMemo, useSyncExternalStore } from "react";
 
 /**
  * The user's code-highlight and Mermaid theme choice, read by the Streamdown
@@ -31,6 +31,12 @@ export const DEFAULT_STREAMDOWN_APPEARANCE: StreamdownAppearance = {
     // `[light, dark]`: the light palette for light mode. The reverse put a dark palette on a light page (and the light one on dark).
     shikiTheme: ["min-light", "poimandres"],
 };
+
+/**
+ * `false` around text whose code blocks are never cut, whatever the person chose: a box that scrolls as a whole, where a block of its own height would be a
+ * second thing to scroll.
+ */
+export const CapCodeBlocksContext = createContext(true);
 
 // Held on an object so the setter mutates a property rather than rebinding a module-level `let`.
 const store: { current: StreamdownAppearance; listeners: Set<() => void> } = {

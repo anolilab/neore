@@ -3,6 +3,7 @@
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
 import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
+import { requestHidesText } from "@neore/ai/utils";
 
 import type { SessionTaint } from "./session-taint";
 import { taintOfSession } from "./session-taint";
@@ -17,16 +18,23 @@ import { sessionOfThread } from "./sessions";
 type Pending = Infer<typeof vPendingPermission>;
 
 /**
- * Why the computer lets only its own window allow a session's requests, if it does: the session was handed untrusted content
- * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
- * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
+ * What a session holds that Neore did not see, if anything. The computer lets only its own window allow the requests of a session that was handed untrusted
+ * content (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). One of a chat Neore resumed
+ * itself (`resumed`) may be allowed from another device too, which says so to the person. All three are marked on the computer as well
+ * (`device-core` `acp_prepare`); a decline is accepted from anywhere.
  */
-export const localOnlyReason = (session: (Pick<Doc<"acpSessions">, "restored"> & SessionTaint) | null): "restored" | "tainted" | undefined => {
+type SessionStanding = "restored" | "resumed" | "tainted" | undefined;
+
+const standingOf = (session: (Pick<Doc<"acpSessions">, "restored" | "resumed"> & SessionTaint) | null): SessionStanding => {
     if (session !== null && taintOfSession(session).length > 0) {
         return "tainted";
     }
 
-    return session?.restored === true ? "restored" : undefined;
+    if (session?.restored === true) {
+        return "restored";
+    }
+
+    return session?.resumed === true ? "resumed" : undefined;
 };
 
 export const liveHostStream = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Doc<"persistentStreams"> | null> =>
@@ -41,14 +49,11 @@ const REQUEST_SCAN_CHUNKS = 400;
 /**
  * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
  * reject-once options are listed, the one that allows least first: an "always" option can neither be shown nor sent.
- * `localOnly`: the computer allows this session's requests only in its own window and refuses a remote allow itself
+ * Of a `tainted` or `restored` session the computer allows requests only in its own window and refuses a remote allow itself
  * (`device-core/src/acp_permission.rs`), so none is listed; a decline stays.
  */
-export const waitingRequests = async (
-    ctx: Pick<QueryCtx, "db">,
-    stream: Doc<"persistentStreams">,
-    localOnly: "restored" | "tainted" | undefined,
-): Promise<Pending[]> => {
+const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persistentStreams">, standing: SessionStanding): Promise<Pending[]> => {
+    const localOnly = standing === "tainted" || standing === "restored";
     // A form question waits in the same list under a prefixed entry (`question-pause.ts`) and is read by `acp/questions.ts`: it is never a permission.
     const waiting = new Set((stream.hostPendingPermissions ?? []).filter((id) => !isQuestionPauseId(id)));
 
@@ -72,17 +77,18 @@ export const waitingRequests = async (
         const planMissing = event.toolKind === "switch_mode" && (event.plan === undefined || event.plan.trim() === "");
 
         found.set(event.requestId, {
+            // Judged here for the web and the phone, from every computer: none sends a verdict of its own.
+            hidesText: requestHidesText(event),
             // A request that was cut, or whose plan did not come with it, is declined or answered on the computer, never allowed from here.
             // Nor one that ends the agent's permission checks: this computer's core refuses it too, an older one's may not. The one that allows least is first.
             options: answerableOptions(event.options, isPlanLike({ command: event.command, kind: event.toolKind, plan: event.plan })).filter(
-                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !planMissing && localOnly === undefined),
+                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !planMissing && !localOnly),
             ),
             requestId: event.requestId,
             tool: event.tool,
             ...(incomplete && { incomplete: true }),
             ...(planMissing && { planMissing: true }),
-            ...(localOnly === "tainted" && { tainted: true }),
-            ...(localOnly === "restored" && { restored: true }),
+            ...(standing !== undefined && { [standing]: true }),
             ...(event.command !== undefined && { command: event.command }),
             ...(event.folder !== undefined && { folder: event.folder }),
             ...(event.plan !== undefined && { plan: event.plan }),
@@ -113,5 +119,5 @@ export const hostRequestsNow = async (
 
     const session = await sessionOfThread(ctx, threadId);
 
-    return { requests: await waitingRequests(ctx, stream, localOnlyReason(session)), session, stream };
+    return { requests: await waitingRequests(ctx, stream, standingOf(session)), session, stream };
 };

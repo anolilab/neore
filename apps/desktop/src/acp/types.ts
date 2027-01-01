@@ -3,6 +3,8 @@
  * Everything in a transcript came from an agent: the window renders it with `textContent` only.
  */
 
+import type { ModeChoice } from "./asking-mode";
+import type { AllowedChange, OriginSender } from "./origin-prompts";
 import type { HostQuestionField } from "./question";
 
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
@@ -42,6 +44,17 @@ export interface AcpConsent {
     folderId: string;
     folderLabel: string;
     folderPath: string;
+    /** The person's switch "May be started without me" for this pair: the id of its switch-on, unset while it is off. */
+    startsUnattended?: string;
+    /** What the person allowed the agent in advance while it runs so; unset while every rule is off. */
+    unattendedRules?: UnattendedRules;
+}
+
+/** The three rules of one approved agent in one folder (`Rules` in `request_rules.rs`). */
+export interface UnattendedRules {
+    changeFiles: boolean;
+    readPullRequest: boolean;
+    runCommands: boolean;
 }
 
 /** A permission request waiting for the user: the core's `acpPermissions`, parsed. */
@@ -53,6 +66,8 @@ export interface PermissionView {
     details: string;
     detailsComplete: boolean;
     folder: string;
+    /** Something the agent wrote in it holds a hidden character that nothing explains, as the core judged it. */
+    hidesText: boolean;
     id: number;
     /** The agent's own allow-once options; no "always" option is ever listed. */
     options: { kind: string; name: string; optionId: string }[];
@@ -102,7 +117,17 @@ export interface AcpWorktree {
     path: string;
     /** Set while git deletes the folder, and after a removal that stopped halfway. */
     removing?: boolean;
+    /** The run of the chat it was made for, when that is one of several one message was sent to (`acp_retire.rs`). */
+    runId?: string;
     threadId: string;
+
+    /**
+     * Set while it is that of a run nobody was there for, and nobody wrote in its chat: `worktree-sweep.ts#clearRuns`. `aliveAt`: the run's last sign of life, or the
+     * latest it can be while it is at work; `beganAt`: when its prompt left. Epoch ms, both.
+     */
+    unattended?: { aliveAt: number; beganAt?: number };
+    /** The branch and the commit its work is on, kept with `removing`. */
+    work?: { branch: string; commit: string };
 }
 
 /** What the person switched on for one approved folder. */
@@ -116,18 +141,32 @@ export interface FolderFeatures {
     worktrees: boolean;
 }
 
+/** The coding agents the desktop has rules of its own for, as the core knows them by their command line (`acp.rs#program_of`). */
+export type AgentProgram = "claude" | "codex" | "opencode" | "pi";
+
 export interface AcpView {
-    agents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: AcpInstall | null; key: string; label: string }[];
+    agents: {
+        args: string[];
+        command: string;
+        envNames: string[];
+        firstParty: boolean;
+        install: AcpInstall | null;
+        key: string;
+        label: string;
+        program: AgentProgram | null;
+    }[];
     consents: AcpConsent[];
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */
     folderFeatures?: Record<string, FolderFeatures>;
+    /** The folders, by id, whose new worktrees start from what the folder has: their branch is not fetched first (`base/fetch.ts`). */
+    startFromLocal?: string[];
     /** The worktrees the core registered, which the window lists and removes. */
     worktrees?: AcpWorktree[];
 }
 
 /** The part of the view that says which folders an agent may work in. */
-export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "worktrees">;
+export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "startFromLocal" | "worktrees">;
 
 export type AcpUpdate
     = | { args: string[]; command: string; key: string; label: string; op: "saveAgent" }
@@ -139,9 +178,24 @@ export type AcpUpdate
 
 /** Not one of the window's updates: only the main process sends it, after its own question (`LOCAL_CHANNEL.acpTrustProject`). */
 export interface TrustProjectUpdate {
+    /** What the person was shown of its files ({@link ProjectLook.files}), on this computer. */
+    files?: Record<string, Record<string, string>>;
     folderId: string;
     op: "trustProject";
     trusted: boolean;
+}
+
+/** What the core found in a project, for the question whether to trust it (`device-core/src/acp_project.rs`). */
+export interface ProjectLook {
+    /**
+     * The files with their hashes, by place, handed back unread with a yes. Null when not all of them could be read, and unset when they were not asked for: then nothing
+     * that nobody typed goes there.
+     */
+    files?: Record<string, Record<string, string>> | null;
+    /** What is new or changed since the last yes, by name. Unset for a project that is not trusted, or was before its files were kept. */
+    news?: string[];
+    /** The files, and folders of files, that tell an agent to run something. */
+    places: string[];
 }
 
 export type StopReason = "cancelled" | "end_turn" | "failed" | "max_tokens" | "max_turn_requests" | "refusal" | "usage_limit";
@@ -159,11 +213,15 @@ export interface ToolState {
 export interface TurnState {
     /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
     added?: string[];
+    /** What a rule of the person's allowed the agent to change in it, in the order it asked. */
+    allowed?: AllowedChange[];
     id: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
+    /** What sent the prompt, when nobody typed it. */
+    sentBy?: OriginSender;
     /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
     stoppedBy?: "loop";
     /** Set once the turn ended; unset while it runs. */
@@ -185,6 +243,8 @@ export interface SessionSnapshot {
     endReason?: string;
     folder: string;
     id: string;
+    /** The agent's mode and the ones it offers. Changed in the device window alone. */
+    mode?: ModeChoice;
     queued: string[];
 
     /**
@@ -196,6 +256,8 @@ export interface SessionSnapshot {
     saved?: boolean;
     status: SessionStatus;
     turns: TurnState[];
+    /** The agent works without the project's own settings (`without-project.ts`). */
+    withoutProject?: true;
 }
 
 /** A typed prompt that was refused after the window had cleared its text: the window shows it and puts the text back. */
@@ -204,6 +266,8 @@ export interface RefusedPrompt {
     at: number;
     id: number;
     text: string;
+    /** Typed in this window. Absent for words added to a turn from the web or the phone: sent again from the box, they are not marked as typed here. */
+    typed?: true;
 }
 
 /** What the session list shows; the transcript is read per session. */

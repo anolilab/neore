@@ -17,6 +17,16 @@ describe("pushHeadline", () => {
         });
     });
 
+    it.each([
+        ["failure", "Task failed"],
+        ["skipped", "Task skipped"],
+        ["stopped", "Task stopped"],
+        ["success", "Task finished"],
+        ["waiting", "A task waits for you"],
+    ] as const)("says of a task whose outcome is %s: %s", (outcome, title) => {
+        expect(pushHeadline({ outcome, title: "Weekly report", type: "task" }).title).toBe(title);
+    });
+
     it("leaves every other subject as it is stored", () => {
         expect(pushHeadline({ body: "Done", title: "Weekly report", type: "task" })).toStrictEqual({ body: "Weekly report\nDone", title: "Task finished" });
     });

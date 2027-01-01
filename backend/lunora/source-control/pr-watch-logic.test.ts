@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
     approvalsOf,
     decideWatch,
+    PR_WATCH_MAX_REPEATED_FAILURES,
     PR_WATCH_MAX_WAKES,
+    PR_WATCH_NO_CHECKS_MS,
     PR_WATCH_WAKE_COOLDOWN_MS,
     type PullRequestObservation,
     type PullRequestWatchState,
@@ -33,23 +35,30 @@ describe("decideWatch", () => {
         expect(decideWatch({}, { ...quiet, state: "merged" }, NOW)).toStrictEqual({ action: "end", reason: "closed", state: {} });
     });
 
-    it("records the baseline silently, even when checks fail, the branch conflicts and a review exists", () => {
-        const decision = decideWatch(
-            {},
-            { ...quiet, checks: "failing", failingCheckNames: ["ci"], mergeable: "conflicting", reviews: [{ authorLogin: "a", id: "r1" }] },
-            NOW,
-        );
+    it("records the baseline silently, even when checks fail and a review exists", () => {
+        const decision = decideWatch({}, { ...quiet, checks: "failing", failingCheckNames: ["ci"], reviews: [{ authorLogin: "a", id: "r1" }] }, NOW);
 
         expect(decision.action).toBe("baseline");
         expect(decision.state).toStrictEqual({
             baselined: true,
             checksHeadSha: "aaa",
-            conflictHeadSha: "aaa",
             extended: true,
             headSha: "aaa",
             rebaseHeadSha: "",
             reviewId: "r1",
         });
+    });
+
+    it("says once at the start that the branch conflicts, and nothing else that is already so", () => {
+        const conflicting = { ...quiet, checks: "failing" as const, mergeable: "conflicting" as const };
+        const first = decideWatch({ wakes: 1 }, conflicting, NOW);
+
+        expect(first).toMatchObject({
+            action: "wake",
+            reasons: ["conflict"],
+            state: { baselined: true, checksHeadSha: "aaa", conflictHeadSha: "aaa", wakes: 2 },
+        });
+        expect(decideWatch(first.state, conflicting, NOW + PR_WATCH_WAKE_COOLDOWN_MS).action).toBe("none");
     });
 
     it("keeps no undefined keys in the baseline of a quiet pull request", () => {
@@ -496,6 +505,144 @@ describe("decideWatch: passing, settled, base, approval and merge", () => {
         // Not delivered yet (the poll stores the reason as pending).
         expect(reasonsOf(decideWatch({ ...woke.state, lastWakeAt: undefined, pending: ["merged"] }, merged, later(1)))).toStrictEqual(["merged"]);
         expect(decideWatch(woke.state, merged, later(1))).toMatchObject({ action: "end", reason: "closed" });
+    });
+});
+
+describe("decideWatch: checks that fail again on the same commit", () => {
+    const failing = (...failingChecks: string[]): PullRequestObservation => {
+        return { ...quiet, checks: "failing", checksSettled: true, failingChecks };
+    };
+    const running: PullRequestObservation = { ...quiet, checks: "pending", checksSettled: false, failingChecks: [] };
+    const green: PullRequestObservation = { ...quiet, checksSettled: true, failingChecks: [] };
+
+    /** The reasons of each read, one cooldown apart, from a watch that saw the checks running. */
+    const wakesOf = (...reads: PullRequestObservation[]): string[][] => {
+        let { state } = decideWatch({}, running, NOW);
+
+        return reads.map((read, index) => {
+            const decision = decideWatch(state, read, NOW + index * PR_WATCH_WAKE_COOLDOWN_MS);
+
+            state = decision.state;
+
+            return decision.action === "wake" ? decision.reasons : [];
+        });
+    };
+
+    it.each([
+        ["a re-run seen while it ran", [failing("ci"), running, failing("ci")]],
+        ["a re-run that began and ended between two reads: the host gives it another id", [failing("1"), failing("2")]],
+        ["another check, which had passed before", [failing("1"), failing("1", "2")]],
+    ])("wakes again for %s", (_case, reads) => {
+        expect(wakesOf(...reads).at(-1)).toStrictEqual(["checks"]);
+    });
+
+    it("waits for the re-run to be over, and tells its failures once", () => {
+        const partly = { ...failing("4"), checksSettled: false };
+
+        expect(
+            wakesOf(failing("1", "2", "3"), partly, { ...failing("4", "5"), checksSettled: false }, failing("4", "5", "6"), failing("4", "5", "6")),
+        ).toStrictEqual([["checks"], [], [], ["checks"], []]);
+    });
+
+    it("says nothing while the same failure stands, also when a late check runs beside it or one of them passes", () => {
+        expect(wakesOf(failing("1", "2"), { ...failing("1", "2"), checksSettled: false }, failing("1", "2"), failing("1"))).toStrictEqual([
+            ["checks"],
+            [],
+            [],
+            [],
+        ]);
+    });
+
+    it("stops telling a check that keeps flapping, and tells the pass after the last failure told", () => {
+        const flaps = Array.from({ length: PR_WATCH_MAX_REPEATED_FAILURES + 2 }, () => [failing("ci"), running]).flat();
+        const told = wakesOf(...flaps, green, running, failing("ci"), green);
+
+        expect(told.flat().filter((reason) => reason === "checks")).toHaveLength(PR_WATCH_MAX_REPEATED_FAILURES + 1);
+        expect(told.flat().at(-1)).toBe("passed");
+    });
+
+    it("starts over with a new commit", () => {
+        const pushed = { ...failing("9"), headSha: "bbb" };
+
+        expect(wakesOf(failing("1"), failing("2"), pushed, { ...pushed, failingChecks: ["10"] }).flat()).toStrictEqual([
+            "checks",
+            "checks",
+            "checks",
+            "checks",
+        ]);
+    });
+
+    it("records what already failed silently for a watch that ran before it was kept", () => {
+        const old = { ...baselined, checksHeadSha: "aaa", settledHeadSha: "aaa" };
+        const first = decideWatch(old, failing("1"), NOW);
+
+        expect(first.action).toBe("none");
+        expect(decideWatch(first.state, failing("2"), NOW)).toMatchObject({ action: "wake", reasons: ["checks"] });
+    });
+
+    it("drops a pass that waits out the cooldown once the commit fails again", () => {
+        const waiting = decideWatch({ ...baselined, checksHeadSha: "aaa", failedChecks: [], lastWakeAt: NOW }, green, NOW + 1);
+
+        expect(waiting.state.pending).toStrictEqual(["passed"]);
+        expect(decideWatch(waiting.state, failing("2"), NOW + 2).state.pending).toStrictEqual(["checks"]);
+    });
+});
+
+describe("decideWatch: a pull request without checks", () => {
+    const bare: PullRequestObservation = { ...quiet, checksSettled: false, noChecks: true };
+    const soon = NOW + PR_WATCH_NO_CHECKS_MS - 1;
+    const late = NOW + PR_WATCH_NO_CHECKS_MS;
+    const start = decideWatch({}, bare, NOW);
+
+    it("says once that no check has started, after waiting for one to be reported, and not again for later commits", () => {
+        expect(start.action).toBe("baseline");
+
+        const waited = decideWatch(start.state, bare, soon);
+
+        expect(waited.action).toBe("none");
+
+        const told = decideWatch(waited.state, bare, late);
+
+        expect(told).toMatchObject({ action: "wake", reasons: ["unchecked"], state: { uncheckedHeadSha: "aaa" } });
+
+        const pushed = decideWatch(told.state, { ...bare, headSha: "bbb" }, late * 2);
+
+        expect(pushed.action).toBe("none");
+        expect(decideWatch(pushed.state, { ...bare, headSha: "bbb" }, late * 3).action).toBe("none");
+    });
+
+    it("says nothing when the checks are only late, and counts anew from a push", () => {
+        const pushed = decideWatch(start.state, { ...bare, headSha: "bbb" }, soon);
+
+        expect(decideWatch(pushed.state, { ...bare, headSha: "bbb" }, late).action).toBe("none");
+        expect(decideWatch(start.state, { ...quiet, checks: "pending", noChecks: false }, late).action).toBe("none");
+    });
+
+    it("tells a commit without checks in a repository that had some before", () => {
+        const told = decideWatch(start.state, bare, late);
+        const checked = decideWatch(told.state, { ...quiet, checks: "pending", headSha: "bbb", noChecks: false }, late * 2);
+        const pushed = decideWatch(checked.state, { ...bare, headSha: "ccc" }, late * 3);
+
+        expect(decideWatch(pushed.state, { ...bare, headSha: "ccc" }, late * 4)).toMatchObject({ action: "wake", reasons: ["unchecked"] });
+    });
+
+    it("does not blame missing checks while the branch conflicts: the host may start none until that is solved", () => {
+        const conflicting = decideWatch(start.state, { ...bare, mergeable: "conflicting" }, NOW + 1);
+
+        expect(conflicting).toMatchObject({ action: "wake", reasons: ["conflict"] });
+        expect(decideWatch(conflicting.state, { ...bare, mergeable: "conflicting" }, late * 2).action).toBe("none");
+    });
+
+    it("drops the word that waits out a cooldown once a check starts, and tells it for the next commit that has none", () => {
+        const waiting = decideWatch({ ...start.state, lastWakeAt: late }, bare, late);
+
+        expect(waiting.state.pending).toStrictEqual(["unchecked"]);
+        expect(decideWatch(waiting.state, { ...quiet, checks: "pending", noChecks: false }, late * 2).action).toBe("none");
+
+        const pushed = decideWatch(waiting.state, { ...bare, headSha: "bbb" }, late * 2);
+
+        expect(pushed.action).toBe("none");
+        expect(decideWatch(pushed.state, { ...bare, headSha: "bbb" }, late * 3)).toMatchObject({ action: "wake", reasons: ["unchecked"] });
     });
 });
 

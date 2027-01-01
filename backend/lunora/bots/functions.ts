@@ -1,10 +1,11 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_THREAD_PERMISSION_MODE, type ThreadPermissionMode } from "../chat/lib/thread-permission-mode";
 import { listBuiltInTools } from "../chat/lib/tool-builder";
 import { deleteBotConnectorAccess } from "../connectors/access";
@@ -34,6 +35,7 @@ const vToolSelectionInput = v.object({
 const vBot = v.object({
     _creationTime: v.number(),
     _id: v.string(),
+    computerByOthersAt: v.optional(v.number()),
     computerEnabled: v.boolean(),
     createdAt: v.number(),
     description: v.optional(v.string()),
@@ -206,12 +208,15 @@ export const createBot = authMutation
             throw new LunoraError("BAD_REQUEST", `You can have at most ${MAX_BOTS_PER_USER} bots.`);
         }
 
+        // A name and instructions sent from a sign-in not the owner's own (an admin acting as them, a browser extension's grant) are not
+        // the owner's words: the bot is marked (`schema.ts`).
+        const instructionsByOthers = await callerSessionNotOwn(context);
         const botId = await context.db.insert("bots", {
             computerEnabled: args.computerEnabled,
             createdAt: now,
             description: args.description,
             instructions: args.instructions,
-            ...(context.user.impersonatedBy && { instructionsByImpersonator: true as const }),
+            ...(instructionsByOthers && { instructionsByImpersonator: true as const }),
             model: args.model,
             name: args.name,
             ...(args.permissionMode && args.permissionMode !== DEFAULT_THREAD_PERMISSION_MODE && { permissionMode: args.permissionMode }),
@@ -323,6 +328,9 @@ export const updateBot = authMutation
         }
 
         const nextSelection = toolSelection === undefined ? bot.toolSelection : storedToolSelection(toolSelection);
+        // A name or instructions changed from a sign-in not the owner's own (an admin acting as them, a browser extension's grant) are not
+        // the owner's words: the mark stays (`schema.ts`).
+        const promptTextByOthers = changesPromptText(bot, rest) && (await callerSessionNotOwn(context));
 
         await patchRow(context.db, "bots", bot, {
             ...withoutUndefined({ ...rest, updatedAt: context.now }),
@@ -331,8 +339,7 @@ export const updateBot = authMutation
             ...(toolSelection !== undefined && { toolSelection: nextSelection }),
             ...(nextSkills !== undefined && { skillSelection: nextSkills ?? undefined }),
             ...(homeProjectId !== undefined && { homeProjectId: homeProjectId ?? undefined }),
-            // A name or instructions an admin acting as the owner changed are not the owner's words: the mark stays (`schema.ts`).
-            ...(context.user.impersonatedBy && changesPromptText(bot, rest) && { instructionsByImpersonator: true as const }),
+            ...(promptTextByOthers && { instructionsByImpersonator: true as const }),
         });
 
         context.log.event("bots.update_bot", {
@@ -371,7 +378,7 @@ export const updateBot = authMutation
 /**
  * The owner's review of a bot an admin wrote while acting as them: "Keep as mine" drops `instructionsByImpersonator`, so
  * the bot's name and instructions count as the owner's own again (`chat/lib/system-context-kinds.ts`). An own edit never
- * clears the mark; only this does, and never from an impersonated session.
+ * clears the mark; only this does, and only from the owner's own sign-in (`callerSessionNotOwn`).
  */
 export const keepBotInstructions = authMutation
     .use(rateLimit("bots/update"))
@@ -379,8 +386,9 @@ export const keepBotInstructions = authMutation
     .input({ botId: v.id("bots"), seen: v.object({ instructions: v.string().max(MAX_LENGTH.document), name: v.string().max(MAX_LENGTH.short) }) })
     .output(v.null())
     .mutation(async ({ args: { botId, seen }, ctx: context }) => {
-        if (context.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A bot cannot be kept as the owner's while impersonating");
+        // Only the owner's own sign-in: an admin acting as them or a browser extension's grant would clear a mark they may have set.
+        if (await callerSessionNotOwn(context)) {
+            throw new LunoraError("FORBIDDEN", "A bot cannot be kept as the owner's while impersonating or from a browser extension");
         }
 
         const bot = await context.db.get("bots", botId as Id<"bots">);
@@ -498,19 +506,28 @@ export const getBotForRun = internalQuery
  * chat), or `null` when neither leads to a bot of the caller's. A sub-agent child's thread names no bot, so the chain is followed
  * up to its lead, at most one step per nesting level.
  */
-export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { botId?: string; threadId?: string; userId: string }) => {
+export const findRunBot = async (
+    ctx: QueryCtx,
+    { botId, thread, threadId, userId }: { botId?: string; thread?: Doc<"threads"> | null; threadId?: string; userId: string },
+) => {
     let id = botId;
     let next = id === undefined ? threadId : undefined;
 
     for (let step = 0; next !== undefined && step <= SUB_AGENT_MAX_DEPTH; step += 1) {
         const normalized = ctx.db.normalizeId("threads", next);
-        const thread = normalized ? await ctx.db.get("threads", normalized) : null;
+        let current: Doc<"threads"> | null;
 
-        if (thread?.userId !== userId) {
+        if (step === 0 && thread !== undefined) {
+            current = thread;
+        } else {
+            current = normalized ? await ctx.db.get("threads", normalized) : null;
+        }
+
+        if (current?.userId !== userId) {
             break;
         }
 
-        id = thread.botId;
+        id = current.botId;
 
         if (id !== undefined) {
             break;
@@ -526,7 +543,7 @@ export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { b
             next = run.userId === userId ? run.parentThreadId : undefined;
         } else {
             // A finished run's row is pruned after a while; the child's `subagent` link to its parent stays, so the chain is still followed.
-            next = await subAgentParentOf(ctx, thread._id);
+            next = await subAgentParentOf(ctx, current._id);
         }
     }
 

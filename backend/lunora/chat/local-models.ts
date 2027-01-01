@@ -23,6 +23,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { callerSessionMarks } from "../auth/lib/caller-session";
 import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
+import { markOthersWords } from "../agent/others-words";
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
@@ -58,6 +59,7 @@ import {
 import { requireOwnedThread } from "../agent/thread-read-access";
 import {
     type DraftFrom,
+    hasNotTypedMarks,
     mergeNotTypedMarks,
     type NotTypedMarks,
     notTypedMarksOfDraftFrom,
@@ -221,19 +223,24 @@ export const saveLocalTurnHandler = async (
             updatedAt: now,
         });
     } else {
-        threadId = (await insertThread(ctx.db, {
-            createdBy: userId,
-            ...(args.language && { language: args.language }),
-            lastReplyAt: now,
-            mode: "text",
-            model: args.model,
-            ...(newThreadMode && { permissionMode: newThreadMode }),
-            status: "active",
-            tags: ["chat", "local"],
-            title: deriveLocalThreadTitle(prompt),
-            updatedAt: now,
-            userId,
-        })) as Id<"threads">;
+        threadId = (await insertThread(
+            ctx.db,
+            {
+                createdBy: userId,
+                ...(args.language && { language: args.language }),
+                lastReplyAt: now,
+                mode: "text",
+                model: args.model,
+                ...(newThreadMode && { permissionMode: newThreadMode }),
+                status: "active",
+                tags: ["chat", "local"],
+                title: deriveLocalThreadTitle(prompt),
+                updatedAt: now,
+                userId,
+            },
+            // A turn a session that is not the owner's own saved marks the chat below; it is never stamped as holding their words alone.
+            { typedByOwner: !hasNotTypedMarks(sessionMarks) },
+        )) as Id<"threads">;
 
         if (args.temporary) {
             const userSettings = await ctx.db
@@ -247,6 +254,12 @@ export const saveLocalTurnHandler = async (
     }
 
     // The turn is the owner's own text and their local model's reply, saved into a chat others may read: stored masked with their terms.
+    // The reply is the browser's text: a session that is not the owner's own (an admin acting as them, an extension's grant) wrote this
+    // turn, a regenerate with no new prompt too, so the chat no longer holds the owner's words alone.
+    if (hasNotTypedMarks(sessionMarks)) {
+        await markOthersWords(ctx, threadId, now);
+    }
+
     const shared = await ctx.db.get("threads", threadId);
     const maskTurn = async <ROW extends { message?: unknown; reasoning?: string; text?: string }>(
         rows: ROW[],

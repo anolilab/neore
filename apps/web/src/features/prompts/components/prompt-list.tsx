@@ -30,8 +30,8 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useCheckout from "@/features/billing/hooks/use-checkout";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
-import type { PromptVariable } from "../lib/prompt-variables";
 import PromptEmptyState from "./prompt-empty-state";
+import type { PromptFormData } from "./prompt-form-dialog";
 import PromptFormDialog from "./prompt-form-dialog";
 import PromptHistoryDialog from "./prompt-history-dialog";
 import PromptItem from "./prompt-item";
@@ -189,18 +189,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
     }, []);
 
     const handleSubmit = useCallback(
-        async (data: {
-            content: string;
-            description?: string;
-            enabledFeatures?: string[];
-            isFavorite?: boolean;
-            model?: string;
-            name: string;
-            promptId?: Id<"prompts">;
-            reasoningEffort?: number;
-            tags?: string[];
-            variables?: PromptVariable[];
-        }) => {
+        async (data: PromptFormData) => {
             try {
                 if (data.promptId) {
                     await updatePrompt({
@@ -219,14 +208,14 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                 } else {
                     await createPrompt({
                         content: data.content,
-                        description: data.description,
-                        enabledFeatures: data.enabledFeatures,
+                        description: data.description ?? undefined,
+                        enabledFeatures: data.enabledFeatures ?? undefined,
                         isFavorite: data.isFavorite,
-                        model: data.model,
+                        model: data.model ?? undefined,
                         name: data.name,
-                        reasoningEffort: data.reasoningEffort,
-                        tags: data.tags,
-                        variables: data.variables,
+                        reasoningEffort: data.reasoningEffort ?? undefined,
+                        tags: data.tags ?? undefined,
+                        variables: data.variables ?? undefined,
                     });
                     toast.success(t`Prompt created successfully`);
                 }
@@ -447,8 +436,8 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
             {/* Favorites Section */}
             {favoritePrompts.length > 0 && (
                 <div className="space-y-4">
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                        <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
+                    <h2 className="flex items-center gap-2 text-sm font-semibold">
+                        <StarIcon aria-hidden="true" className="text-foreground size-4" weight="fill" />
                         {t`Favorites`}
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -473,7 +462,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
 
             {/* All Prompts Section */}
             <div className="space-y-4">
-                {favoritePrompts.length > 0 && <h2 className="text-[15px] font-semibold">{t`All Prompts`}</h2>}
+                {favoritePrompts.length > 0 && <h2 className="text-sm font-semibold">{t`All Prompts`}</h2>}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {otherPrompts.map((prompt) => (
                         <PromptItem

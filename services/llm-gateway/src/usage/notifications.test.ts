@@ -319,6 +319,23 @@ describe("evaluateRules rule selection", () => {
         expect(await notificationsFor("model-a")).toEqual([expect.objectContaining({ ruleId: "scoped" })]);
     });
 
+    it.each([
+        ["the rule names the retired model and the call is its successor's", "openai/o3", "openai/gpt-5.1"],
+        ["the rule names the successor and the call the retired model", "openai/gpt-5.1", "openai/o3"],
+        ["both name the retired model", "openai/o3", "openai/o3"],
+    ])("alerts and blocks when %s", async (_name, modelFilter, modelId) => {
+        addLogs({ createdAt: sqliteTime("-1 minutes") });
+        addRule({ action: "notify", id: "notify", modelFilter, threshold: 1 });
+        addRule({ action: "block", id: "block", modelFilter, threshold: 1 });
+        addRule({ action: "block", id: "other", modelFilter: "openai/gpt-5", threshold: 1 });
+
+        const result = await evaluateRules(t.env, "user-1", undefined, usage(modelId));
+
+        expect(result.blocked).toBe(true);
+        expect(result.notifications.map(({ ruleId }) => ruleId)).toEqual(["notify"]);
+        expect(lastTriggered("other")).toBeNull();
+    });
+
     it("evaluates a rule without a model filter for any model", async () => {
         addRule({ threshold: 1 });
 

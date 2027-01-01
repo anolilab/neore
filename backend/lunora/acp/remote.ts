@@ -21,6 +21,7 @@ import type { ByteMeter } from "../agent/branch-rows";
 import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
@@ -33,23 +34,27 @@ import { MAX_LENGTH } from "../lib/validators";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
-import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
+import { countOpenCalls, isDeviceOnline, isDeviceOutdated, isStartModelCapable, type WorktreeRefusal, worktreeRefusalOf } from "../devices/lib/state";
 import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS, STEER_INTERRUPTED_REASON } from "./lib/constants";
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { activeMove, movingError } from "./lib/move-marker";
-import { withdrawSend, withdrawSteersOfThread } from "./lib/withdraw";
+import { withdrawSteersOfThread } from "./lib/withdraw";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
+import type { TurnOrigin } from "./lib/origin";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
-import { REFUSAL_PREFIX } from "./lib/calls";
+import { endStartingSession, REFUSAL_PREFIX } from "./lib/calls";
 import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
+import { cancelLimitContinue } from "./lib/limit-continue";
+import { givenUpError, isGivenUpNow } from "./lib/retire-marker";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
-import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } from "./lib/start";
+import { HOST_START_OUT_OF_SCOPE, hostStartError, offerOf, OUTDATED_NOTICE, startFailureMessage, startRefusalOf, webSessionId } from "./lib/start";
+import { currentModelOf, reportedModels, type StartModel } from "./lib/start-model";
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
@@ -61,6 +66,8 @@ import { fitsIdBytes, vPendingPermission } from "./validators";
 
 /** A double tap, or a retry after a lost answer, within this is the same start. */
 const START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+/** The sessions of one send that are read before another of its agents starts: more than its chats have by then, since they start together. */
+const FAN_OUT_ROWS = 20;
 /** The rows {@link forkEndsPath} walks back from the chat's newest message to the copy's last one. */
 const FORK_TAIL_ROWS = 500;
 
@@ -83,19 +90,32 @@ export interface StartHostSessionInput {
     /** Make the thread and take the claim, but queue no session: the caller does that once it has copied the history in (`forkHostThreadRun`). */
     deferOpen?: boolean;
     deviceId: Id<"devices">;
+    /**
+     * The start is one of several with the same task (`fan-out.ts`), all under this id: it runs in a worktree of its own or not at all, so it is refused where
+     * the computer has said it has none for the folder.
+     */
+    fanOutId?: string;
     folderId: string;
     /** The chat this start forks (with `forkSessionId`): its claim and session id are its own, not an ordinary start's. */
     forkOfThreadId?: string;
     /** The agent's own session id to fork into the new thread's session (`forkHostThread`); no client names it. */
     forkSessionId?: string;
+    /** The model the chat is started for, by the ids its agent reported on this computer; any other is refused (`lib/start-model.ts`). */
+    model?: Pick<StartModel, "optionId" | "valueId">;
+    /** A worktree of its own or no start at all, whatever the project's option says: the agent never opens in the shared folder. */
+    onlyInWorktree?: boolean;
     /** The caller's verified active organization (`ctx.user.activeOrganization`), unset in the personal space. */
     organizationId?: string;
+    /** An API key asks for the start (`lib/origin.ts`): signed as its own, and the chat is one the key made. */
+    origin: TurnOrigin | undefined;
     /** The project the thread is filed under; the start then remembers its runner there (`lib/project-runner.ts`). */
     projectId?: Id<"projects">;
     /** What the session the new one forks was handed over (`acpSessions.taintedBy`): carried, so a fork never has less warning than its source. */
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
     teamId?: string;
+    /** What the chat is called, in place of the agent and the folder. */
+    title?: string;
     /**
      * Run the new thread in a worktree of its own. Unset, the project's option decides (`lib/worktree-option.ts`, read here for the caller); `true`
      * asks for one whatever it says and `false` asks for none (a start that must work on a branch already checked out in the folder, like the
@@ -127,6 +147,56 @@ const answerRetry = async (
     return { started: false, ...(first && { threadId: first.threadId as string }) };
 };
 
+/** The most agents one send starts: what the split view shows side by side, and what one computer carries. The owner's choice. */
+const MAX_FAN_OUT = 3;
+
+const WORKTREE_REFUSALS: Readonly<Record<WorktreeRefusal, string>> = {
+    outdated: OUTDATED_NOTICE,
+    unsupported: "Several agents can only be started on a computer with the Neore desktop app, not on a server.",
+    worktrees_off: "Worktrees are off for that folder. Turn them on in the desktop app first.",
+};
+
+/** Refuses a start that is one of several where it could have no worktree of its own, past their number, or in another folder than the others. Nothing is written. */
+const refuseFanOut = async (ctx: MutationCtx, args: { device: Doc<"devices">; fanOutId: string; folderId: string; userId: string }): Promise<void> => {
+    const { device, fanOutId, folderId, userId } = args;
+    const refusal = worktreeRefusalOf(device, folderId);
+
+    if (refusal !== undefined) {
+        throw hostStartError(refusal, WORKTREE_REFUSALS[refusal]);
+    }
+
+    const { page } = await ctx.db.acpSessions.findMany({ limit: FAN_OUT_ROWS, where: { fanOutId, userId } });
+
+    if (new Set(page.map((session) => session.threadId)).size >= MAX_FAN_OUT || page.length >= FAN_OUT_ROWS) {
+        throw hostStartError("fan_out_full", `At most ${String(MAX_FAN_OUT)} agents can be started with one message.`);
+    }
+
+    if (page.some((session) => session.deviceId !== device._id || session.folderId !== folderId)) {
+        throw hostStartError("failed", "The agents of one message are started in one folder.");
+    }
+};
+
+/** The chosen model as the agent itself last reported it on this computer, name included. Refused when it is not one of those, or the app is too old to start on it. */
+const offeredModel = async (
+    ctx: MutationCtx,
+    args: { agentKey: string; device: Doc<"devices">; model: Pick<StartModel, "optionId" | "valueId">; userId: string },
+): Promise<StartModel> => {
+    const { agentKey, device, model, userId } = args;
+
+    if (!isStartModelCapable(device)) {
+        throw hostStartError("outdated", OUTDATED_NOTICE);
+    }
+
+    const reported = await reportedModels(ctx, { agentKey, deviceId: device._id, userId });
+    const choice = reported?.optionId === model.optionId ? reported.models.find(({ value }) => value === model.valueId) : undefined;
+
+    if (choice === undefined) {
+        throw hostStartError("model_unknown", "That agent does not offer this model on that computer any more. Choose another one.");
+    }
+
+    return { name: choice.name, optionId: model.optionId, valueId: choice.value };
+};
+
 /** The body of {@link startHostSession}, callable from another mutation that starts an agent for its own purpose. */
 export const startHostSessionFor = async (
     ctx: MutationCtx,
@@ -138,7 +208,7 @@ export const startHostSessionFor = async (
     const offer = offerOf(device, args.agentKey, args.folderId);
 
     if (!device?.encryptedSecret || !offer) {
-        throw new LunoraError("BAD_REQUEST", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
+        throw hostStartError("not_approved", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
     }
 
     // The session id comes from the client id, so a retry finds the first try's session whatever it became since.
@@ -182,12 +252,18 @@ export const startHostSessionFor = async (
     }
 
     if (!isDeviceOnline(device, ctx.now)) {
-        throw new LunoraError("BAD_REQUEST", "That computer is not online.");
+        throw hostStartError("offline", "That computer is not online.");
     }
 
     if (firstTry) {
         return await answerRetry(ctx, device._id, hostSessionId, firstTry.result ?? "", project?._id ?? "");
     }
+
+    if (args.fanOutId !== undefined) {
+        await refuseFanOut(ctx, { device, fanOutId: args.fanOutId, folderId: offer.folderId, userId });
+    }
+
+    const model = args.model === undefined ? undefined : await offeredModel(ctx, { agentKey: offer.agentKey, device, model: args.model, userId });
 
     // No live claim was read above, and none can be taken in between: this transaction is the only writer of it.
     const claimedAt = await claimFence(ctx, claimScope, startKey, { ttlMs: args.deferOpen === true ? FORK_CLAIM_TTL_MS : START_CLAIM_TTL_MS, userId });
@@ -210,7 +286,7 @@ export const startHostSessionFor = async (
     const refused = await hostOrganizationRefusal(ctx, organizationId || capOrganizationId, userId);
 
     if (refused) {
-        throw new LunoraError("FORBIDDEN", refused);
+        throw hostStartError(refused === LEFT_ORGANIZATION_MESSAGE ? "left_organization" : "not_allowed", refused, "FORBIDDEN");
     }
 
     // Filed under the organization it was started in, as a chat is: its cap holds the thread whatever space it is used from.
@@ -225,7 +301,9 @@ export const startHostSessionFor = async (
         runner: "host",
         status: "active",
         tags: ["chat", "host"],
-        title: `${offer.agentLabel} · ${offer.folderLabel}`.slice(0, MAX_LENGTH.short),
+        // With its model the title is told from the default one, so no local model's title replaces it (`chat/local-titles.ts`): the chats of one send have one
+        // prompt, and would all be called the same.
+        title: (args.title ?? `${offer.agentLabel}${model === undefined ? "" : ` (${model.name})`} · ${offer.folderLabel}`).slice(0, MAX_LENGTH.short),
         updatedAt: ctx.now,
         userId,
     });
@@ -237,14 +315,21 @@ export const startHostSessionFor = async (
     }
 
     // The project's option, for the caller, when the caller did not say. (A fork returned above, and asks through its source chat.)
-    const inOwnWorktree = args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId)));
+    const inOwnWorktree =
+        args.fanOutId !== undefined || args.onlyInWorktree === true || (args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId))));
     const call = await openHostSession(
         ctx,
         {
             device,
+            ...(args.fanOutId !== undefined && { fanOutId: args.fanOutId }),
             ...(args.forkSessionId !== undefined && { forkSessionId: args.forkSessionId }),
             hostSessionId,
+            origin: args.origin && { ...args.origin, startsChat: true },
+            // A chat that begins is handed nothing.
+            originPrompted: false,
+            ...(model !== undefined && { model }),
             offer,
+            ...(args.onlyInWorktree === true && { onlyInWorktree: true }),
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
             userId,
@@ -255,7 +340,7 @@ export const startHostSessionFor = async (
 
     if ("error" in call) {
         // Throwing rolls the thread and the session back with the claim.
-        throw new LunoraError("BAD_REQUEST", startFailureMessage(call.error));
+        throw hostStartError(startRefusalOf(call.error), startFailureMessage(call.error));
     }
 
     // The project's default is recorded when the agent opens (`acp/ingest.ts`), not here: a start the computer refuses leaves it.
@@ -278,7 +363,7 @@ export const startHostSession = authMutation
     })
     .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
     .mutation(async ({ args, ctx }) => {
-        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...args, organizationId: ctx.user.activeOrganization?.id });
+        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...args, organizationId: ctx.user.activeOrganization?.id, origin: undefined });
 
         ctx.log.event("acp.start_host_session", { started: result.started });
 
@@ -388,6 +473,11 @@ export const beginHostFork = internalMutation
         const session = await sessionOfThread(ctx, thread._id);
         const nativeId = session?.nativeSessionId;
 
+        // The branch a fork starts from is being committed to.
+        if (isGivenUpNow(session, ctx.now)) {
+            throw givenUpError();
+        }
+
         // A chat that is being moved into its own worktree is forked once the move has ended: the agent's session it would copy is about to end.
         if (activeMove(session, ctx.now) !== undefined) {
             throw movingError();
@@ -434,6 +524,7 @@ export const beginHostFork = internalMutation
             folderId: session.folderId,
             forkOfThreadId: String(thread._id),
             forkSessionId: nativeId,
+            origin: undefined,
             ...(organizationId && { organizationId }),
             ...(!organizationId && capOrganizationId && { capOrganizationId }),
             ...(thread.projectId && { projectId: thread.projectId }),
@@ -664,6 +755,7 @@ export const openHostFork = internalMutation
             });
         }
 
+        const model = currentModelOf(current);
         const call = await openHostSession(
             ctx,
             {
@@ -671,6 +763,10 @@ export const openHostFork = internalMutation
                 forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,
                 hostSessionId: await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.forkOfThreadId) }),
+                // A fork is the person's own act.
+                origin: undefined,
+                originPrompted: current.originPrompted === true,
+                ...(model !== undefined && { model }),
                 offer,
                 ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
                 threadId: thread._id,
@@ -1257,6 +1353,13 @@ export const getProjectRunnerDefault = authQuery
         return offered ? runner : null;
     });
 
+/** Said with a stop whose computer is not online now. */
+const unreachableOf = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions"> | null, now: number): Promise<{ unreachable?: true }> => {
+    const device = session && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }));
+
+    return device && isDeviceOnline(device, now) ? {} : { unreachable: true };
+};
+
 /**
  * Stops the turn a host thread is running: what the host wrote is kept, the stream ends, and the computer is told
  * to cancel (`stopHostTurn`). A prompt it has not yet received is withdrawn, so it cannot start once the turn is over.
@@ -1264,20 +1367,39 @@ export const getProjectRunnerDefault = authQuery
 export const cancelHostTurn = authMutation
     .use(rateLimit("hosts/answer"))
     // `streamId` names the turn the caller saw. When it is given and another turn is live now, nothing is stopped.
-    .input({ streamId: v.optional(v.id("persistentStreams")), threadId: v.id("threads") })
+    // `start` stops an agent that has not opened its session yet instead (it may be loading a long one): the computer learns it from the answer
+    // to its next question about the session (`lib/session-over.ts`), and the chat goes on with a fresh agent on the next message.
+    .input({ start: v.optional(v.literal(true)), streamId: v.optional(v.id("persistentStreams")), threadId: v.id("threads") })
     // `reason` says why nothing was stopped: no turn was live, or another turn is live (`streamId` named a different one).
     // `delivered` says whether the computer was told to cancel. False means the stream ended but the stop did not reach the
     // computer, so the agent may still be running: the caller keeps its next message held instead of sending it.
+    // `unreachable`: the computer is not online, so the stop waits for it and its agent may go on until then.
     .output(
         v.object({
             cancelled: v.boolean(),
             delivered: v.optional(v.boolean()),
             reason: v.optional(v.union(v.literal("no_turn"), v.literal("other_turn"))),
+            unreachable: v.optional(v.literal(true)),
         }),
     )
     .mutation(async ({ args, ctx }) => {
         if (!(await ownHostThread(ctx, args.threadId, ctx.user.userId))) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        if (args.start === true) {
+            const session = await sessionOfThread(ctx, args.threadId);
+            const isStarting = session?.status === "starting";
+
+            if (isStarting) {
+                await endStartingSession(ctx, session.deviceId, session.hostSessionId, ctx.now);
+                // A chat that began to load because it was set to continue must not go on by itself after a Stop.
+                await cancelLimitContinue(ctx, session);
+            }
+
+            ctx.log.event("acp.cancel_host_start", { cancelled: isStarting });
+
+            return isStarting ? { cancelled: true, ...(await unreachableOf(ctx, session, ctx.now)) } : { cancelled: false, reason: "no_turn" as const };
         }
 
         // The turn the caller named is the one to stop when it is still a live host turn of this thread, even if a newer host
@@ -1302,17 +1424,13 @@ export const cancelHostTurn = authMutation
             return { cancelled: false, reason: "other_turn" as const };
         }
 
-        if (stream.hostState === "accepted") {
-            await withdrawSend(ctx, stream, ctx.now);
-        }
-
         const withdrewPrompt = stream.hostState === "accepted";
 
         const delivered = await stopHostTurn(ctx, stream, ctx.now);
 
         ctx.log.event("acp.cancel_host_turn", { cancelled: true, delivered, withdrewPrompt });
 
-        return { cancelled: true, delivered };
+        return { cancelled: true, delivered, ...(await unreachableOf(ctx, await sessionOfThread(ctx, args.threadId), ctx.now)) };
     });
 
 /** The requests the agent in this thread is waiting on, for the web and the phone to show. The owner's thread only. */
@@ -1414,6 +1532,9 @@ export const answerHostPermission = authMutation
         // The client's word that it showed the request's plan whole. An app from before plans were shown cannot say so, and its allow is refused.
         planShown: v.optional(v.literal(true)),
         requestId: v.string().max(128),
+        // The client's word that it said the session was resumed and may have read what Neore does not know of. An app from before such a request could be
+        // allowed here cannot say so, and its allow is refused.
+        resumedShown: v.optional(v.literal(true)),
         threadId: v.id("threads"),
     })
     .output(
@@ -1482,6 +1603,13 @@ export const answerHostPermission = authMutation
             throw new LunoraError(
                 "BAD_REQUEST",
                 "This request proposes a plan that this version of the app does not show. Update or reload the app, or allow it on your computer.",
+            );
+        }
+
+        if (allowing && request.resumed === true && args.resumedShown !== true) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                "This session was resumed, and this version of the app does not say what that means. Update or reload the app, or allow the request on your computer.",
             );
         }
 

@@ -154,12 +154,12 @@ describe(saveLocalTurnHandler, () => {
         const first = await save(OWNER, {});
         const agent = { kind: "model", model: "openai/gpt-4.1-mini" };
 
-        await harness.run(async (ctx: any) => await ctx.db.patch("threads", first.threadId, { activeAgent: agent, model: "google/gemini-2.0-flash-001" }));
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", first.threadId, { activeAgent: agent, model: "google/gemini-2.5-flash-lite" }));
         await save(OWNER, { prompt: "again", threadId: first.threadId });
 
         const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", first.threadId));
 
-        expect(thread).toMatchObject({ activeAgent: agent, model: "google/gemini-2.0-flash-001" });
+        expect(thread).toMatchObject({ activeAgent: agent, model: "google/gemini-2.5-flash-lite" });
     });
 
     it("refuses a server-side endpoint, so the client cannot write replies under it", async () => {
@@ -353,6 +353,35 @@ describe("regenerate and edit on the local path", () => {
 
         expect(row.message.content).toStrictEqual([document, image, { text: "reworded", type: "text" }]);
         expect(row.fileIds).toStrictEqual([fileId]);
+    });
+
+    it("stamps a new chat as holding its owner's words, and marks it for good when a session not the owner's writes a turn, a regenerate too", async () => {
+        await seedEndpoint(OWNER, "local-browser");
+
+        const first = await save(OWNER, { prompt: "hi", reply: "first answer" });
+        const threadOf = async () => await harness.run(async (ctx: any) => await ctx.db.get("threads", first.threadId));
+        const { holdsOnlyOwnersWords } = await import("../agent/others-words");
+
+        expect(holdsOnlyOwnersWords(await threadOf())).toBe(true);
+
+        await harness.run(
+            async (ctx: any) =>
+                await saveLocalTurnHandler(
+                    ctx,
+                    OWNER,
+                    {
+                        branch: { kind: "regenerate", messageId: first.userMessageId },
+                        model: MODEL,
+                        outcome: "complete",
+                        prompt: "",
+                        reply: "an admin's reply",
+                        threadId: first.threadId,
+                    } as never,
+                    { sessionMarks: { impersonated: true } },
+                ),
+        );
+
+        expect(holdsOnlyOwnersWords(await threadOf())).toBe(false);
     });
 
     it("saves marked a prompt the owner did not type, and an edit of it keeps the mark", async () => {

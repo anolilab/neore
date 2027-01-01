@@ -4,7 +4,7 @@ import { v } from "lunorash/server";
 import { vPinnedGoal } from "../chat/goals/validators";
 import { vSnoozeWake } from "../chat/snooze-validators";
 import { vGroupChat } from "../chat/group/validators";
-import { vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
+import { vSubAgentRoleName, vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
 import { vAgentRef } from "./agent-switch-validators";
 import { vVectorDimension } from "./vector/tables";
 
@@ -633,8 +633,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
  * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
  * `maskOwner` names whose terms a shared row's placeholders stand for: the server restores them and no client reads it.
+ * `typedHere` says the owner typed a prompt of a chat on a computer (`acp/own-tools-reads.ts` reads it).
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedHere", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
@@ -755,6 +756,10 @@ export const vThreadDocFields = {
     hasContextReset: v.optional(v.boolean()),
     // Written only by `chat/agent-switch.ts`, when a switch stores a handoff.
     hasHandoff: v.optional(v.boolean()),
+    // Written only by `agent/table-writes.ts#setThreadHost` and the inserts of a chat that begins on a computer, and never on a viewer's read (`OWNER_STATE_KEYS`).
+    hostAgentKey: v.optional(v.string()),
+    hostAgentLabel: v.optional(v.string()),
+    hostDeviceId: v.optional(v.string()),
     // Written only by `agent/table-writes.ts#setInputNeeded`: the owner's own turn marks it, never a client.
     inputNeededUntil: v.optional(v.number()),
     // Written only by `source-control/merge-keep.ts` (the agent's tool, or the owner), and never on a viewer's read (`OWNER_STATE_KEYS`).
@@ -779,6 +784,8 @@ export const vThreadDocFields = {
     // Written only by `chat/sharing.ts#setThreadOrgShare` and the org-share revocation (`agent/org-share.ts`), so not a create or patch field.
     orgSharedWith: v.optional(v.string()),
     orgShareId: v.optional(v.string()),
+    // Written only by `agent/others-words.ts`: the triggers there and `markOthersWords`. Internal: `publicThread` omits it.
+    othersWordsAt: v.optional(v.number()),
     // Written by `chat/thread-state.ts#setThreadPermissionMode` (the owner, for a cloud thread), by its internal
     // `copyThreadPermissionMode` (a branch of the owner's own thread, or a new chat of the owner's bot taking the bot's mode, after the
     // owner check), and by the ACP handoff's insert
@@ -831,6 +838,8 @@ export const vThreadDocFields = {
     titleVectorId: v.optional(v.string()),
     // User turns on the thread, kept by the messages triggers. Internal: `publicThread` omits it.
     userTurnCount: v.optional(v.number()),
+    // Written only in the insert of a chat a person starts by typing (`wordsMarkStamp`). Internal: `publicThread` omits it.
+    wordsMarkVersion: v.optional(v.number()),
     // Written only by `sub-agents/functions.ts#setWorkerPolicy`, which checks the caller owns the thread.
     workerPolicy: v.optional(vWorkerPolicy),
 };
@@ -994,6 +1003,8 @@ export const vProjectDocFields = {
     organizationChangedAt: v.optional(v.number()),
     // What members of the organization may do with the rule files, set by the owner (`projects/functions.ts#setRuleFileOrgAccess`).
     ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
+    // Written only by `projects/rule-file-proposals.ts` through `markRuleFilesSaving`, when the owner accepts a member's suggestion.
+    ruleFilesByOthersAt: v.optional(v.number()),
     ruleFileSuggestingSince: v.optional(v.number()),
     // Written by `acp/lib/project-runner.ts`, never by a caller: the runner a new thread here starts on.
     runnerAgentKey: v.optional(v.string()),
@@ -1002,6 +1013,8 @@ export const vProjectDocFields = {
     runnerKind: v.optional(v.literal("host")),
     runnerThreadAt: v.optional(v.number()),
     runnerThreadId: v.optional(v.string()),
+    // Written only by `projects/functions.ts:setProjectSubAgentRole`: the roles whose instructions a sign-in not the owner's own wrote.
+    subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
     updatedAt: v.optional(v.number()),
 };
 

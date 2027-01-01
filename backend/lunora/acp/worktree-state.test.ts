@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -79,7 +80,10 @@ interface Device {
 }
 
 const pairedDevice = async (owner = ownerId): Promise<Device> => {
-    const { deviceId, secret } = (await as(owner).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, owner).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({
         acpOffers: [OFFER],
         deviceId,
@@ -524,7 +528,10 @@ describe("POST /hosts/worktree-state", () => {
     });
 
     it("is a sign-in: the first signed question of a device that has sent no heartbeat sets its first-use time", async () => {
-        const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+        const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+            devices.registerDevice as never,
+            { name: "Laptop", platform: "linux" } as never,
+        )) as Device;
         const device = { deviceId, secret };
         const seenAt = async (): Promise<number | undefined> => {
             const [stored] = await rows("devices", { _id: deviceId });
@@ -545,6 +552,10 @@ describe("POST /hosts/worktree-state", () => {
         const chat = await worktreeChat(device, "aaaaaaaa");
 
         expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed" }] })).toEqual({ json: { recorded: true }, status: 200 });
+
+        const place = { branch: "feature/mine", commit: "0123456789abcdef0123456789abcdef01234567" };
+
+        expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed", ...place }] })).toEqual({ json: { recorded: true }, status: 200 });
         expect(await stateOf(chat.sessionId)).toBe("removed");
     });
 
@@ -573,6 +584,18 @@ describe("POST /hosts/worktree-state", () => {
         );
 
         expect(unsigned.status).toBe(401);
+    });
+
+    it.each([
+        ["a branch with no commit", { branch: "neore/x" }],
+        ["a path for a branch", { branch: "/Users/me/x", commit: "0123456789abcdef0123456789abcdef01234567" }],
+        ["words that are no text", { branch: 7, commit: null }],
+    ])("records a removal without its place when that is %s: the folder is gone all the same", async (_name, place) => {
+        const device = await pairedDevice();
+        const chat = await worktreeChat(device, "aaaaaaaa");
+
+        expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed", ...place }] })).toEqual({ json: { recorded: true }, status: 200 });
+        expect(await stateOf(chat.sessionId)).toBe("removed");
     });
 
     it.each([

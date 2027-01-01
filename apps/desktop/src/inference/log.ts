@@ -61,12 +61,13 @@ export const statsOf = (entries: ReadonlyArray<RequestEntry>): ServerStats => {
 
         return completionTokens > 1 && ttftMs !== undefined && durationMs > ttftMs;
     });
-    const cached = counted.filter((entry) => entry.cachedTokens !== undefined && (entry.promptTokens ?? 0) > 0);
+    // More cached than the whole prompt is a count that cannot be right: entries kept from before the prompt was counted whole have it.
+    const cached = counted.filter(({ cachedTokens, promptTokens = 0 }) => cachedTokens !== undefined && promptTokens > 0 && cachedTokens <= promptTokens);
     const ttftMs = median(counted.flatMap((entry) => entry.ttftMs ?? []));
 
     return {
         ...(cached.length > 0 && {
-            cacheRate: Math.min(1, sum(cached.map(({ cachedTokens = 0 }) => cachedTokens)) / sum(cached.map(({ promptTokens = 0 }) => promptTokens))),
+            cacheRate: sum(cached.map(({ cachedTokens = 0 }) => cachedTokens)) / sum(cached.map(({ promptTokens = 0 }) => promptTokens)),
         }),
         failed: failures.length,
         ...(last?.cause !== undefined && { lastFailure: { at: last.at, cause: last.cause, ...(last.status !== undefined && { status: last.status }) } }),

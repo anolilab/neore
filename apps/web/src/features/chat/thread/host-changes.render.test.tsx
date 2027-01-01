@@ -62,6 +62,25 @@ describe("a host turn's changes", () => {
         expect(screen.queryByRole("img")).toBeNull();
     });
 
+    it("spells out what a path hides wherever the file is named", async () => {
+        const path = "src/\u{202E}a.ts";
+        const user = userEvent.setup();
+
+        render(
+            <HostChanges
+                changes={{ files: [{ added: 1, path, removed: 1 }], patch: `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n` }}
+                messageId="m1"
+                threadId="t1"
+            />,
+        );
+
+        expect(screen.getByRole("button", { name: "Comment on src/⟨U+202E⟩a.ts" })).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Open diff" }));
+        expect(screen.getByRole("heading", { name: "src/⟨U+202E⟩a.ts" })).toBeTruthy();
+        expect(screen.getByRole("region", { name: "Changes to src/⟨U+202E⟩a.ts" })).toBeTruthy();
+        expect(screen.getByRole("listbox", { name: "Lines of src/⟨U+202E⟩a.ts" })).toBeTruthy();
+    });
+
     it("opens at the file a name in its own reply asks for", async () => {
         const patch =
             "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -1 +1 @@\n-a\n+b\n";

@@ -25,7 +25,7 @@ use super::provider::{
     Block, Completion, Delta, Message, ModelInfo, Provider, ProviderError, Request, Stop,
 };
 #[cfg(any(test, feature = "test-support"))]
-use super::provider::{ToolCall, Usage};
+use super::provider::{CachePrice, ToolCall, Usage};
 use super::secrets::Scrubber;
 
 fn messages_json(messages: &[Message]) -> Value {
@@ -248,6 +248,7 @@ impl Provider for Replay {
             name: "Replay".into(),
             context: None,
             price: None,
+            cache_price: CachePrice::default(),
         }])
     }
 }

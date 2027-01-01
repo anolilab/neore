@@ -15,6 +15,7 @@ export {
     withSecretLine,
 } from "./held-secrets";
 export { findHiddenText, hasHiddenText, showHidden, stripHiddenText } from "./hidden-text";
+export { beginsWithCommand, namesCodexSkill } from "./named-command";
 
 /**
  * Utility exports
@@ -28,5 +29,18 @@ export { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME }
 export { containsSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
 export type { SecretSpan } from "./secret-spans";
 export { removeSecretSpans, secretSpans } from "./secret-spans";
-export type { UnseenKind, UnseenPatterns, UnseenPiece, UnseenText } from "./unseen-text";
-export { buildUnseenPatterns, codePointLabel, inputTexts, isFileWrite, markUnseen, MAX_UNSEEN_PIECES, UNSEEN_WARNING, unseenName } from "./unseen-text";
+export type { InputText, UnseenKind, UnseenPatterns, UnseenPiece, UnseenText } from "./unseen-text";
+export {
+    buildUnseenPatterns,
+    codePointLabel,
+    concealsText,
+    inputHidesText,
+    inputTexts,
+    isFileWrite,
+    markUnseen,
+    MAX_INPUT_DEPTH,
+    MAX_UNSEEN_PIECES,
+    requestHidesText,
+    UNSEEN_WARNING,
+    unseenName,
+} from "./unseen-text";

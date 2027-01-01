@@ -27,10 +27,12 @@ import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { signDocsForDisplay } from "../agent/display-media";
 import { listThreadsByProject } from "../agent/projects";
 import { listThreadsByUserId } from "../agent/threads";
+import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
 import { ownedStorageKeys } from "../lib/storage-ownership";
 import schema from "../schema";
 import { getThreadListData, getThreadWithData } from "./composite";
 import { getThreadUIMessages } from "./functions";
+import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
 import { loadNsfwStatuses } from "./lib/public-thread";
 import { getActiveStreamForThread } from "./streaming";
 
@@ -226,9 +228,83 @@ describe("thread list and thread page cost", () => {
             expect(result.messages.page).toHaveLength(10);
 
             expect(cost.byTable.messages).toBe(1);
-            // 11 (the page + lookahead) + 1 (suggestions) + 1 (the thread) + 1 (the page reads its thread once to see whether it is locked).
-            expect(cost.rowsRead).toBe(14);
+            // 11 (the page + lookahead) + 1 (suggestions) + 1 (the thread): the page no
+            // longer re-reads the thread row to see whether it is locked.
+            expect(cost.rowsRead).toBe(13);
+            // One thread row read, by `resolveThreadReadAccess` (reported as the `systemDb` get probe).
+            expect(cost.byTable["(get probe)"], JSON.stringify(cost.byTable)).toBe(1);
         } finally {
+            harness.close();
+        }
+    });
+
+    it("a locked thread opened with its proof reads the thread and the passcode once", async () => {
+        const harness = lunoraTest(schema as never);
+        const previousSecret = process.env.STORAGE_SIGNING_SECRET;
+
+        try {
+            const secret = "c".repeat(40);
+
+            process.env.STORAGE_SIGNING_SECRET = secret;
+
+            const epoch = newPasscodeEpoch();
+            const hashed = await hashPasscode("passcode-1", 1000);
+            const threadId: string = await harness.run(async (context: any) => {
+                const id = await context.db.insert("threads", {
+                    lockedAt: Date.now() - 60_000,
+                    model: "m",
+                    status: "active",
+                    title: "locked",
+                    userId: OWNER,
+                });
+
+                await context.db.insert("threadPasscodes", {
+                    createdAt: 1,
+                    epoch,
+                    failedAttempts: 0,
+                    hash: hashed.hash,
+                    iterations: hashed.iterations,
+                    salt: hashed.salt,
+                    threadId: id,
+                    updatedAt: 1,
+                    userId: OWNER,
+                });
+                await context.db.insert("messages", {
+                    message: { content: "secret", role: "user" },
+                    order: 0,
+                    status: "success",
+                    stepOrder: 0,
+                    text: "secret",
+                    threadId: id,
+                    tool: false,
+                    userId: OWNER,
+                });
+
+                return id;
+            });
+            const { proof } = await mintUnlockProof({ epoch, threadId, userId: OWNER }, secret, Date.now());
+
+            await warmGlobalDb(harness);
+
+            const { cost, result } = await measureDb(
+                async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadWithData as never, { threadId, unlockProof: proof } as never)) as any,
+            );
+
+            expect(result.messages.page).toHaveLength(1);
+
+            // `resolveThreadReadAccess` reads the thread row and checks the lock's proof; the
+            // page handler must not read either again (was 2 thread + 2 passcode reads, 7 statements, 5 rows).
+            expect(cost.byTable["(get probe)"], JSON.stringify(cost)).toBe(1);
+            expect(cost.byTable.threadPasscodes, JSON.stringify(cost)).toBe(1);
+            expect(cost.rowsRead, JSON.stringify(cost)).toBe(3);
+            expect(cost.statements, JSON.stringify(cost)).toBe(5);
+        } finally {
+            if (previousSecret === undefined) {
+                delete process.env.STORAGE_SIGNING_SECRET;
+            } else {
+                process.env.STORAGE_SIGNING_SECRET = previousSecret;
+            }
+
             harness.close();
         }
     });
@@ -529,6 +605,69 @@ describe("thread list and thread page cost", () => {
             expect(first.cost.rowsRead, JSON.stringify(first.cost.byTable)).toBeLessThanOrEqual(1 + 21);
             // Someone else sees none of it.
             expect(((await harness.withIdentity({ userId: OTHER }).query(listThreadsByProject as never, { projectId } as never)) as any).page).toEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("withholdOwnerOnlyParts reads the page's thread once, and none for a reader with no person", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const rows = await harness.run(async (context: any) => {
+                const threadId = await context.db.insert("threads", { model: "m", status: "active", title: "t", userId: OWNER });
+                const page = [];
+
+                for (let index = 0; index < 10; index += 1) {
+                    const message = {
+                        content: [
+                            {
+                                output: {
+                                    type: "json",
+                                    value: {
+                                        chats: [{ id: `c${String(index)}`, lastActivityAt: 1, title: `Salary talks ${String(index)}` }],
+                                        collections: [],
+                                        truncated: false,
+                                    },
+                                },
+                                toolCallId: `call-${String(index)}`,
+                                toolName: "listChats",
+                                type: "tool-result",
+                            },
+                        ],
+                        role: "tool",
+                    };
+
+                    await context.db.insert("messages", {
+                        message,
+                        order: index,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: true,
+                        userId: OWNER,
+                    });
+                    page.push({ message, threadId });
+                }
+
+                return page;
+            });
+
+            await warmGlobalDb(harness);
+
+            const measured = async (readerId: string | null) =>
+                await measureDb(async () => await harness.run(async (context: any) => await withholdOwnerOnlyParts(context, readerId, rows)));
+            const other = await measured(OTHER);
+            const owner = await measured(OWNER);
+            const anonymous = await measured(null);
+
+            expect(JSON.stringify(other.result)).not.toContain("Salary talks");
+            expect(owner.result).toStrictEqual(rows);
+            expect(anonymous.result).toStrictEqual(other.result);
+            // Was one thread read per row: 10 statements and 10 rows.
+            expect(other.cost, JSON.stringify(other.cost.byTable)).toMatchObject({ rowsRead: 1, statements: 1 });
+            expect(owner.cost, JSON.stringify(owner.cost.byTable)).toMatchObject({ rowsRead: 1, statements: 1 });
+            expect(anonymous.cost, JSON.stringify(anonymous.cost.byTable)).toMatchObject({ rowsRead: 0, statements: 0 });
         } finally {
             harness.close();
         }

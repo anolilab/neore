@@ -10,6 +10,8 @@
  * to the job lives in the agent alone, and its stdin closing makes it exit). Third-party agents stay unsupported there:
  * their `.cmd` shims need a shell and nothing holds their tree.
  *
+ * On Linux an agent also gets a systemd scope of its own where one can be had, with limits on its memory (`agent-scope.ts`).
+ *
  * A crash or a kill of the app takes the agent with it: on Unix a lifeline ({@link LIFELINE}) ends its group, on Windows its own job does.
  *
  * An agent runs at a lower priority than the app, and on Linux is the first the kernel's out-of-memory killer takes:
@@ -24,6 +26,8 @@ import type { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { requireSupported } from "./agent-platform";
+import type { AgentScopes } from "./agent-scope";
+import { hasOomKill, scopedLaunch, sweepScope } from "./agent-scope";
 import type { GatewayGrant } from "./gateway-token";
 import type { SpawnPlan } from "./types";
 
@@ -44,11 +48,21 @@ const MIN_SCRUBBED_LENGTH = 4;
 /** Whether the platform runs coding agents in general (third-party ones included). False on Windows. */
 export const acpSupported = process.platform !== "win32";
 
+/** How an agent ended. */
+export interface AgentExit {
+    readonly code: number | null;
+    /** The kernel killed the agent for lack of memory, in its own scope or because the machine had none left. Never set for an end the app asked for. */
+    readonly outOfMemory?: boolean;
+    readonly signal: string | null;
+}
+
 export interface AgentProcess {
     /** Settles once the agent has exited and what it left running has ended too. */
-    readonly exited: Promise<{ code: number | null; signal: string | null }>;
+    readonly exited: Promise<AgentExit>;
     /** Settles once the agent itself has exited, before {@link exited}: what it left running may still be ending. */
-    readonly gone: Promise<{ code: number | null; signal: string | null }>;
+    readonly gone: Promise<AgentExit>;
+    /** Whether the kernel has killed any process of the agent's scope for lack of memory. Absent where an agent has no scope. */
+    readonly hadOomKill?: () => boolean;
     /** SIGKILL to the group, now and without waiting (the app is quitting). */
     killNow: () => void;
     readonly pid: number | undefined;
@@ -153,6 +167,11 @@ export const LIFELINE_FD = 3;
  * left the group (`setsid`), which only a running app finds (`AgentRuns`).
  */
 const LIFELINE = `( ( trap '' TERM; read -r _ <&${String(LIFELINE_FD)}; kill -s TERM 0; /bin/sleep 2 || sleep 2; kill -s KILL 0 ) </dev/null & ) >/dev/null 2>&1; exec ${String(LIFELINE_FD)}<&-`;
+
+/** `command` with the {@link LIFELINE}: the spawn must lead a group of its own and open {@link LIFELINE_FD} as a pipe the app holds. */
+export const withLifeline = (command: string, args: ReadonlyArray<string>): { args: string[]; command: string } => {
+    return { args: ["-c", `${LIFELINE}; exec "$@"`, "sh", command, ...args], command: SH_PATH };
+};
 
 /** Carries a plan's `PWD` past `sh`, which rewrites `PWD` at start; an argument would show it in the world-readable cmdline. */
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- the name of an environment variable, not a credential
@@ -309,7 +328,7 @@ export const taskkillPath = (env: NodeJS.ProcessEnv = process.env): string => pa
 export const taskkillArguments = (pid: number): string[] => ["/T", "/F", "/PID", String(pid)];
 
 /** Runs `taskkill` on `pid` and resolves when it is done; its failure (the process is already gone) is not an error. */
-const taskkill = async (pid: number): Promise<void> => {
+export const taskkill = async (pid: number): Promise<void> => {
     await new Promise<void>((resolve) => {
         const killer = spawn(taskkillPath(), taskkillArguments(pid), { stdio: "ignore", windowsHide: true });
 
@@ -322,7 +341,10 @@ const taskkill = async (pid: number): Promise<void> => {
     });
 };
 
-type Exited = Promise<{ code: number | null; signal: string | null }>;
+type Exited = Promise<AgentExit>;
+
+/** What a shell that stands before the agent exits with when its agent was killed. */
+const KILLED_EXIT_CODE = 128 + 9;
 
 /** Whether `promise` settled within `ms`, without leaving the timer running. */
 const settledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
@@ -471,13 +493,16 @@ export interface AgentRuns {
     watch: (pid: number, mark: string) => void;
 }
 
-/** A spawner that holds and ends its agents' trees with `tree`, and what left them with `runs`. */
-export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (plan) => {
+/** A spawner that holds and ends its agents' trees with `tree`, and what left them with `runs`. With `scopes`, each agent gets one. */
+export const createSpawner = (tree: TreeControl, runs?: AgentRuns, scopes?: () => AgentScopes | undefined): Spawner => (plan) => {
         requireSupported(plan);
 
         let child: ChildProcess;
         const host = hostPriority();
-        const launch = agentLaunch(plan, host);
+        const unscoped = agentLaunch(plan, host);
+        // A scope's environment is put right by a `sh`, so where there is none (and no lifeline) there is no scope either.
+        const scope = unscoped.lifeline ? scopes?.()?.() : undefined;
+        const launch = scope === undefined ? unscoped : scopedLaunch(unscoped, scope);
         const run = runs?.mark() ?? undefined;
 
         try {
@@ -506,6 +531,14 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
         }
 
         let stderr = "";
+        let endedHere = false;
+        let oomKilled = false;
+        // Kept once seen: the scope, and its counters, are gone soon after its last process.
+        const hadOomKill = (): boolean => {
+            oomKilled ||= scope !== undefined && hasOomKill(scope.eventsFile);
+
+            return oomKilled;
+        };
 
         child.stderr?.setEncoding("utf8");
         child.stderr?.on("data", (chunk: string) => {
@@ -520,13 +553,20 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
                 resolve({ code: null, signal: null });
             });
             child.once("exit", (code, signal) => {
+                // Read before `afterExit`: the lifeline is still in the scope, so its counters are still there.
+                const outOfMemory = hadOomKill() && !endedHere && (signal === "SIGKILL" || code === KILLED_EXIT_CODE);
+
                 // The leader is gone, and a crash leaves its shells and tools running in the group. They go with it.
                 tree.afterExit(child);
-                resolve({ code, signal });
+                resolve({ code, signal, ...(outOfMemory && { outOfMemory }) });
             });
         });
         const exited: Exited = (async () => {
             const end = await gone;
+
+            if (scope !== undefined) {
+                sweepScope(scope);
+            }
 
             if (run !== undefined) {
                 try {
@@ -554,11 +594,15 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
         return {
             exited,
             gone,
+            ...(scope !== undefined && { hadOomKill }),
             killNow: () => {
                 // Once it has exited its group was ended with it, and the number may be another group's by now.
-                if (child.exitCode === null && child.signalCode === null) {
-                    tree.killNow(child);
+                if (child.exitCode !== null || child.signalCode !== null) {
+                    return;
                 }
+
+                endedHere = true;
+                tree.killNow(child);
             },
             pid: child.pid,
             scrub: (text) => scrub(text, plan),
@@ -568,6 +612,7 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
             stdout: child.stdout as Readable,
             stop: async () => {
                 if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+                    endedHere = true;
                     await tree.stop(child, gone);
                 }
 
@@ -576,7 +621,7 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
         };
     };
 
-/** The spawner of this platform. */
-export const agentSpawner = (runs?: AgentRuns): Spawner => createSpawner(platformTree(), runs);
+/** The spawner of this platform. The app passes `scopes` (`agentScopes.current`); without it an agent gets none. */
+export const agentSpawner = (runs?: AgentRuns, scopes?: () => AgentScopes | undefined): Spawner => createSpawner(platformTree(), runs, scopes);
 
 export const spawnAgent: Spawner = (plan, agentKey) => agentSpawner()(plan, agentKey);

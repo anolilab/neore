@@ -7,11 +7,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
+import { saveImportedMemoryBatch } from "./functions";
 import { importMemoryFile, previewMemoryImport, saveImportedMemories } from "./import";
 import { MEMORY_FILE_INLINE_MAX_ENTRIES, MEMORY_FILE_MAX_BYTES } from "./import-file-logic";
 import { IMPORT_MAX_FACTS, IMPORT_MAX_INPUT_CHARS } from "./import-logic";
 
-const { generateText, registry, sessionFrom } = vi.hoisted(() => {
+const { generateText, registry, sessionFrom, signIn } = vi.hoisted(() => {
     return {
         generateText: vi.fn(),
         registry: new Map<string, unknown>(),
@@ -19,9 +20,14 @@ const { generateText, registry, sessionFrom } = vi.hoisted(() => {
             context.auth.userId
                 ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, plan: null, role: null, userId: context.auth.userId }
                 : null,
+        // What the request's sign-in is (`signInMarks`): the owner's own unless a test says otherwise.
+        signIn: { notOwn: false },
     };
 });
 
+vi.mock("../chat/lib/sign-in-marks", () => {
+    return { signInMarks: async () => (signIn.notOwn ? { impersonated: true } : {}) };
+});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("ai", async (importOriginal) => {
@@ -81,6 +87,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
+    signIn.notOwn = false;
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
     });
@@ -312,6 +319,74 @@ describe("memory import procedures", () => {
             }
 
             await expect(call(importMemoryFile, { content: "The user likes tea", format: "text" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+        });
+    });
+
+    describe("from a sign-in not the owner's own", () => {
+        const rows = async (): Promise<Record<string, unknown>[]> => await harness.run(async (ctx: any) => await ctx.db.query("memories").collect());
+        const marks = async (): Promise<Record<string, boolean>> => {
+            const stored = await rows();
+
+            return Object.fromEntries(stored.map((row) => [row["memory"] as string, row["othersWroteAt"] !== undefined]));
+        };
+
+        it("marks the memories a paste saves, and leaves the owner's own paste unmarked", async () => {
+            expect.assertions(1);
+
+            await call(saveImportedMemories, { app: "claude", facts: [FACT] });
+            signIn.notOwn = true;
+            await call(saveImportedMemories, { app: "claude", facts: [{ memory: "The user likes green tea", type: "preference" }] });
+
+            await expect(marks()).resolves.toStrictEqual({ [FACT.memory]: false, "The user likes green tea": true });
+        });
+
+        it("marks the memories a small file saves", async () => {
+            expect.assertions(1);
+
+            generateText.mockImplementation(async ({ prompt }: { prompt: string }) => {
+                return {
+                    output: {
+                        keep: [...prompt.matchAll(LABEL_LINE_RE)].map((match) => {
+                            return { line: Number(match[1]), sensitive: false, type: "context" };
+                        }),
+                    },
+                };
+            });
+            signIn.notOwn = true;
+            await call(importMemoryFile, { content: "The user likes green tea", format: "text" });
+
+            await expect(marks()).resolves.toStrictEqual({ "The user likes green tea": true });
+        });
+
+        it("marks a row whose wording a merge writes, but not one a confirmation only touches", async () => {
+            expect.assertions(1);
+
+            const insert = async (memory: string): Promise<string> =>
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.insert("memories", { lastConfirmedAt: 1, memory, source: "auto", type: "context", updatedAt: 1, userId: USER }),
+                );
+            const merged = await insert("The user likes tea");
+            const confirmed = await insert("The user lives in Hamburg");
+
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(saveImportedMemoryBatch, {
+                        app: "claude",
+                        confirms: [{ base: "The user lives in Hamburg", memory: "The user lives in Hamburg", memoryId: confirmed, type: "context" }],
+                        facts: [
+                            {
+                                memory: "The user likes green tea",
+                                merge: { base: "The user likes tea", confidence: 80, memory: "The user likes tea, green above all", memoryId: merged },
+                                type: "preference",
+                            },
+                        ],
+                        othersWrote: true,
+                        userId: USER,
+                    }),
+            );
+
+            await expect(marks()).resolves.toStrictEqual({ "The user likes tea, green above all": true, "The user lives in Hamburg": false });
         });
     });
 

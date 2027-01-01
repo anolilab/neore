@@ -9,8 +9,8 @@ import type { FieldDiff } from "../lib/skill-builder";
  * every line carries a +/− marker and screen-reader text.
  */
 const LINE_STYLES = {
-    added: "bg-emerald-500/10 px-3 whitespace-pre-wrap",
-    removed: "bg-red-500/10 px-3 whitespace-pre-wrap line-through decoration-red-500/40",
+    added: "bg-success/10 px-3 whitespace-pre-wrap",
+    removed: "bg-destructive/10 px-3 whitespace-pre-wrap line-through decoration-destructive/40",
     same: "text-muted-foreground px-3 whitespace-pre-wrap",
 } as const;
 

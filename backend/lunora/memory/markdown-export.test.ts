@@ -7,15 +7,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import type { BotLabel, ExportMemoryRow } from "./export-format";
-import { formatMemoryDigest, formatMemoryMarkdown, MEMORY_DIGEST_MAX_CHARS, MEMORY_EXPORT_MAX_ROWS, MEMORY_EXPORT_SCAN_ROWS } from "./export-format";
 import {
+    formatMemoryDigest,
+    formatMemoryMarkdown,
+    MEMORY_DIGEST_MAX_CHARS,
+    MEMORY_EXPORT_MAX_ROWS,
     MEMORY_EXPORT_PAGE_ROWS,
-    readBotLabels,
-    readExportMemories,
-    readHiddenSourceThreads,
-    readMemoryExportPage,
-    resolveMemoryBotLabels,
-} from "./markdown-export";
+    MEMORY_EXPORT_SCAN_ROWS,
+} from "./export-format";
+import { readBotLabels, readExportMemories, readHiddenSourceThreads, readMemoryExportPage, resolveMemoryBotLabels } from "./markdown-export";
+
+// A twentieth of the real numbers, each the same part of the others: the limits are the same with 250 rows as with 5,000. The texts of the
+// file keep the real ones.
+vi.mock("./export-format", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./export-format")>()),
+        MEMORY_EXPORT_MAX_ROWS: 100,
+        MEMORY_EXPORT_PAGE_ROWS: 50,
+        MEMORY_EXPORT_SCAN_ROWS: 250,
+    };
+});
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -113,7 +124,7 @@ describe("formatMemoryMarkdown", () => {
         expect(markdown).toContain("theirs — last confirmed 2026-03-01 · learned in chat · a shared chat's bot");
         expect(markdown).toContain("old — last confirmed 2026-03-01 · learned in chat · a bot");
         expect(markdown).toContain(
-            `This file is cut: it holds the pinned memories and the ${String(MEMORY_EXPORT_MAX_ROWS)} most recently saved others among your newest 5,000 memories (by when each was saved, not last confirmed).`,
+            `This file is cut: it holds the pinned memories and the 2000 most recently saved others among your newest 5,000 memories (by when each was saved, not last confirmed).`,
         );
         expect(markdown).toContain("the account data export in Privacy settings holds up to 5,000 memories");
     });

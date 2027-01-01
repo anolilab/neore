@@ -6,7 +6,7 @@
  */
 import type { Infer } from "lunorash/server";
 
-import type { vAcpOffer, vDeviceManifestTool } from "../validators";
+import type { UnattendedSwitch, vAcpOffer, vDeviceManifestTool } from "../validators";
 import { ACP_TOOLS, isSettingsTool, MAX_MANIFEST_DESCRIPTION_CHARS, MAX_MANIFEST_OFFERS, MAX_MANIFEST_SCHEMA_BYTES, MAX_MANIFEST_TOOLS } from "./constants";
 import { utf8Length } from "./signing";
 import { cutText } from "../../lib/cut-text";
@@ -18,6 +18,8 @@ export type AcpOffer = Infer<typeof vAcpOffer>;
 export const DEVICE_TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
 const KINDS: ReadonlySet<string> = new Set(["browser", "fs", "mcp", "shell", "simulator"]);
+
+const SWITCH_ID = /^[\da-f]{1,64}$/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -129,16 +131,17 @@ export const parseAcpOffers = (value: unknown): AcpOffer[] | null => {
 };
 
 /**
- * What a verified manifest says of the folders of its offers besides their labels: the keyed hash that stands for a folder's repository, and whether its
- * worktrees switch is on. Read only for the offers that were taken. A hash of another shape is dropped, never stored: whatever else it is could name something.
+ * What a verified manifest says of the folders of its offers besides their labels: the keyed hash that stands for a folder's repository, whether its
+ * worktrees switch is on, and how many more worktrees it takes (only for a folder whose switch is on). Read only for the offers that were taken. A hash of another shape is dropped, never stored: whatever else it is could name something.
  */
 export const parseFolderFacts = (
     value: unknown,
     offers: ReadonlyArray<AcpOffer>,
-): { folderRepoKeys: { folderId: string; key: string }[]; worktreeFolders: string[] } => {
+): { folderRepoKeys: { folderId: string; key: string }[]; worktreeFolders: string[]; worktreesLeft: { folderId: string; left: number }[] } => {
     const entries = Array.isArray(value) ? (value as unknown[]).filter((entry) => isRecord(entry)) : [];
     const folderRepoKeys: { folderId: string; key: string }[] = [];
     const worktreeFolders: string[] = [];
+    const worktreesLeft: { folderId: string; left: number }[] = [];
     const folderIds = new Set(offers.map((offer) => offer.folderId));
 
     for (const folderId of folderIds) {
@@ -151,10 +154,30 @@ export const parseFolderFacts = (
 
         if (reported.some((entry) => entry.worktrees === true)) {
             worktreeFolders.push(folderId);
+
+            const left = reported.find((entry) => Number.isSafeInteger(entry.worktreesLeft) && (entry.worktreesLeft as number) >= 0)?.worktreesLeft;
+
+            if (typeof left === "number") {
+                worktreesLeft.push({ folderId, left });
+            }
         }
     }
 
-    return { folderRepoKeys, worktreeFolders };
+    return { folderRepoKeys, worktreeFolders, worktreesLeft };
+};
+
+/** The id of a switch-on, as the computer makes one: anything but a short id is read as off. */
+export const parseSwitchId = (value: unknown): string | undefined => (typeof value === "string" && SWITCH_ID.test(value) ? value : undefined);
+
+/** The agents a verified manifest says may be started while nobody is there (`unattended`): only those it offers too, each once. Anything else is read as off. */
+export const parseUnattended = (value: unknown, offers: ReadonlyArray<AcpOffer>): UnattendedSwitch[] => {
+    const entries = Array.isArray(value) ? (value as unknown[]).filter((entry) => isRecord(entry)) : [];
+
+    return offers.flatMap(({ agentKey, folderId }) => {
+        const switchId = parseSwitchId(entries.find((entry) => entry.agentKey === agentKey && entry.folderId === folderId)?.switchId);
+
+        return switchId === undefined ? [] : [{ agentKey, folderId, switchId }];
+    });
 };
 
 /**

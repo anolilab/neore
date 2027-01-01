@@ -38,7 +38,7 @@ const ReferenceStrip: FC<ReferenceStripProps> = ({ className, numbered = true, o
                         {numbered && (
                             <span
                                 aria-hidden="true"
-                                className="bg-primary text-primary-foreground absolute bottom-0.5 left-0.5 flex size-4 items-center justify-center rounded-full text-[10px] leading-none font-semibold"
+                                className="bg-primary text-primary-foreground absolute bottom-0.5 left-0.5 flex size-4 items-center justify-center rounded-full text-xs leading-none font-semibold"
                             >
                                 {ordinal}
                             </span>

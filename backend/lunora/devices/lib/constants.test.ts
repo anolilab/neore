@@ -15,11 +15,18 @@ import {
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
+    MIN_KEY_START_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_RETIRE_PROTOCOL,
+    MIN_UNATTENDED_PROTOCOL,
+    MIN_USAGE_PROTOCOL,
+    MIN_START_MODEL_PROTOCOL,
+    MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
@@ -28,14 +35,21 @@ import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer
 import {
     isAuthCapable,
     isCheckpointCapable,
+    isRetireCapable,
+    isUnattendedCapable,
+    isUsageCapable,
+    isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
+    isKeyStartCapable,
     isStartBranchCapable,
+    isResumedAllowCapable,
     isSteerCapable,
     isSteerReporting,
     isMoveCapable,
     isWorktreeCapable,
     isWorktreeCommitCapable,
+    worktreeRefusalOf,
 } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
@@ -68,6 +82,35 @@ describe("device protocol floor", () => {
 
         expect(Number.isSafeInteger(reported)).toBe(true);
         expect(MIN_DEVICE_PROTOCOL).toBeLessThanOrEqual(reported);
+    });
+});
+
+describe("key start protocol floor", () => {
+    it("is the protocol the desktop reports now, on the desktop app itself, and above every one before the envelope was known", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+
+        expect(MIN_KEY_START_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_KEY_START_PROTOCOL).toBeGreaterThan(MIN_USAGE_PROTOCOL);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL })).toBe(true);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL - 1 })).toBe(false);
+        expect(isKeyStartCapable({})).toBe(false);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
+    });
+});
+
+describe("unattended protocol floor", () => {
+    it("is the protocol the desktop reports now, on the desktop app itself, and above every one before the kind was known", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+
+        expect(MIN_UNATTENDED_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_UNATTENDED_PROTOCOL).toBeGreaterThan(MIN_USAGE_PROTOCOL);
+        expect(MIN_UNATTENDED_PROTOCOL).toBeGreaterThan(MIN_KEY_START_PROTOCOL);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL })).toBe(true);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL - 1 })).toBe(false);
+        expect(isUnattendedCapable({})).toBe(false);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
     });
 });
 
@@ -273,5 +316,57 @@ describe("the report of what became of words added to a turn", () => {
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL - 1 })).toBe(false);
         expect(isSteerReporting({})).toBe(false);
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("the allow of a resumed chat's request from another device", () => {
+    it("is offered only for a computer whose core takes it, a server over SSH too, and that is the protocol the desktop reports", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeGreaterThan(MIN_STEER_EVENT_PROTOCOL);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL })).toBe(true);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL - 1 })).toBe(false);
+        expect(isResumedAllowCapable({})).toBe(false);
+    });
+});
+
+describe("several agents with one task", () => {
+    it("are started only where each has a worktree: the desktop app itself, at the protocol the desktop reports, with the folder's switch on", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+        const ready = { hostProtocol: MIN_WORKTREE_ONLY_PROTOCOL, worktreeFolders: ["f1"] };
+
+        expect(MIN_WORKTREE_ONLY_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(worktreeRefusalOf(ready, "f1")).toBeUndefined();
+        expect(worktreeRefusalOf(ready, "f2")).toBe("worktrees_off");
+        expect(worktreeRefusalOf({ ...ready, hostProtocol: MIN_WORKTREE_ONLY_PROTOCOL - 1 }, "f1")).toBe("outdated");
+        expect(worktreeRefusalOf({ worktreeFolders: ["f1"] }, "f1")).toBe("outdated");
+        expect(worktreeRefusalOf({ ...ready, transport: "ssh" }, "f1")).toBe("unsupported");
+        expect(worktreeRefusalOf({ ...ready, transport: "headless" }, "f1")).toBe("unsupported");
+    });
+});
+
+describe("a start on a chosen model", () => {
+    it("is for the protocol the desktop reports, never for a computer that reports an older one or none", () => {
+        expect(MIN_START_MODEL_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL })).toBe(true);
+        expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL - 1 })).toBe(false);
+        expect(isStartModelCapable({})).toBe(false);
+    });
+
+    it("asks only a computer that keeps the run of its worktrees to give one of them up", () => {
+        expect(MIN_RETIRE_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL })).toBe(true);
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL - 1 })).toBe(false);
+        expect(isRetireCapable({})).toBe(false);
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+
+    it("asks only the desktop app itself, at the protocol it reports, what its agents use", () => {
+        expect(MIN_USAGE_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL })).toBe(true);
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL - 1 })).toBe(false);
+        expect(isUsageCapable({})).toBe(false);
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL, transport: "headless" })).toBe(false);
     });
 });

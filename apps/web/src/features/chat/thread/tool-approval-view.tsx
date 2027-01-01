@@ -1,14 +1,16 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { inputHidesText as readInputHidesText, markPrintedInput } from "@neore/ai/utils/unseen-text";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { CheckIcon, ClockIcon, ShieldCheckIcon, ShieldWarningIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 
-import { hasUnseenAlarm, inputHasUnseenAlarm, UNSEEN_BLOCK, UnseenText, UnseenWarning } from "../host/unseen-text";
+import { CutBoxes, describedBy, RequestTextBox, useCutBoxes } from "../requests/request-box";
 import { RequestButton } from "../requests/request-control";
+import { spelled, UnseenPieces, UnseenText, UnseenWarning, wordsHideText } from "../requests/unseen-text";
 
 export type ToolApprovalDecision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -68,7 +70,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     server,
     size = "default",
     submitted,
-    tool,
+    tool: toolAsNamed,
 }) => {
     const { t } = useLingui();
     const headingId = useId();
@@ -96,24 +98,28 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
 
     // What the tool will be given, with every character nobody would see spelled out where it stands. The card says so once, the Approve
     // button carries that line as its description, and "Always allow" and the periods are not offered for a request read this way.
-    const hasHidden = useMemo(
-        () => hasHiddenText || (inputHidesText ?? inputHasUnseenAlarm(input, runtimeTool)) || hasUnseenAlarm([], [heading, server ?? undefined]),
-        [hasHiddenText, heading, input, inputHidesText, runtimeTool, server],
-    );
+    const doesInputHide = useMemo(() => inputHidesText ?? readInputHidesText(input, runtimeTool), [input, inputHidesText, runtimeTool]);
+    const hasHidden = hasHiddenText || doesInputHide || wordsHideText([heading, server, toolAsNamed]);
     const warningId = `${headingId}-hidden`;
-    const unseen = hasHidden ? { "aria-describedby": warningId } : {};
+    const { noteIds, report } = useCutBoxes();
+    const allowDescription = describedBy(hasHidden && warningId, ...noteIds);
     const mayRemember = !hasHidden;
+    const tool = spelled(toolAsNamed, "prose");
+    const { pieces } = useMemo(
+        () => markPrintedInput(inputPreview, { hidesText: doesInputHide, toolName: runtimeTool }),
+        [doesInputHide, inputPreview, runtimeTool],
+    );
 
     const content = (
-        <>
+        <CutBoxes report={report}>
             <div className="flex items-start gap-2">
                 <ShieldWarningIcon aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
-                    <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm", UNSEEN_BLOCK.className)} dir={UNSEEN_BLOCK.dir} id={headingId}>
+                    <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm")} id={headingId}>
                         <UnseenText kind="prose" text={heading} />
                     </p>
                     {server && (
-                        <p className={cn(quiet, UNSEEN_BLOCK.className)} dir={UNSEEN_BLOCK.dir}>
+                        <p className={quiet}>
                             <UnseenText kind="prose" text={server} />
                         </p>
                     )}
@@ -122,7 +128,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     </p>
                 </div>
             </div>
-            {hasHidden && <UnseenWarning id={warningId} />}
+            {isOwner && hasHidden && <UnseenWarning id={warningId} />}
 
             {details}
 
@@ -131,24 +137,17 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                 <details className="mt-2" open={inputOpen || (isOwner && renderCard !== undefined)}>
                     <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs">{t`Show what it will send`}</summary>
                     {/* Long arguments scroll: the keyboard reaches them, and the region is named by its card's heading. */}
-                    <pre
-                        aria-labelledby={headingId}
-                        className={cn("surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap", UNSEEN_BLOCK.className)}
-                        dir={UNSEEN_BLOCK.dir}
-                        role="region"
-                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
-                        tabIndex={0}
-                    >
-                        <UnseenText kind="prose" text={inputPreview} />
-                    </pre>
+                    <RequestTextBox aria-labelledby={headingId} className="surface-well max-h-48" text={inputPreview}>
+                        <UnseenPieces pieces={pieces} />
+                    </RequestTextBox>
                 </details>
             )}
 
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
                     <RequestButton
-                        {...unseen}
                         answer="primary"
+                        aria-describedby={allowDescription}
                         aria-label={t`Approve ${tool} once`}
                         className={touchSize}
                         disabled={disabled || approveBlocked}
@@ -172,6 +171,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     </RequestButton>
                     {canAlwaysAllow && !onceOnly && mayRemember && (
                         <Button
+                            aria-describedby={allowDescription}
                             aria-label={t`Always allow ${tool}`}
                             className={touchSize}
                             disabled={disabled}
@@ -185,13 +185,27 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     )}
                     {canAllowForAPeriod && !onceOnly && mayRemember && (
                         <>
-                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
+                            <Button
+                                aria-describedby={allowDescription}
+                                className={touchSize}
+                                disabled={disabled}
+                                onClick={() => onRespond("hour")}
+                                size={buttonSize}
+                                variant="ghost"
+                            >
                                 <ClockIcon aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
-                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
+                            <Button
+                                aria-describedby={allowDescription}
+                                className={touchSize}
+                                disabled={disabled}
+                                onClick={() => onRespond("today")}
+                                size={buttonSize}
+                                variant="ghost"
+                            >
                                 <ClockIcon aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
@@ -201,7 +215,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     )}
                 </div>
             )}
-        </>
+        </CutBoxes>
     );
 
     return renderCard === undefined ? (

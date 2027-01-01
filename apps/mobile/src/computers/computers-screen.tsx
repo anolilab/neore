@@ -16,6 +16,8 @@ import type { StartResult } from "./agent-starts";
 import { agentStarts } from "./agent-starts";
 import type { StartChoice } from "./api";
 import { startableComputers, startAgent } from "./api";
+import { measuredComputers } from "./diagnostics/api";
+import { diagnosticsText } from "./diagnostics/text";
 import { signInText } from "./sign-in/text";
 import { useSignInRelay } from "./sign-in/use-sign-in-relay";
 import type { ComputersText } from "./text";
@@ -106,6 +108,15 @@ export const ComputersScreen = () => {
                 <Link asChild href="/computer-sign-in">
                     <Pressable accessibilityRole="link" style={{ justifyContent: "center", minHeight: 44 }}>
                         <Text style={{ fontWeight: "600" }}>{signInText().entry}</Text>
+                    </Pressable>
+                </Link>
+                )
+                : null}
+            {measuredComputers(read?.computers ?? []).length > 0
+                ? (
+                <Link asChild href="/computer-diagnostics">
+                    <Pressable accessibilityRole="link" style={{ justifyContent: "center", minHeight: 44 }}>
+                        <Text style={{ fontWeight: "600" }}>{diagnosticsText().entry}</Text>
                     </Pressable>
                 </Link>
                 )

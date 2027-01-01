@@ -527,7 +527,7 @@ const ComposerInputArea = ({
                     )}
 
                     {/* Banned word error message */}
-                    {bannedWordError && <div className="px-3 pb-2 text-sm text-red-600 dark:text-red-400">{bannedWordError}</div>}
+                    {bannedWordError && <div className="text-destructive px-3 pb-2 text-sm">{bannedWordError}</div>}
 
                     {/* Always mounted so a screen reader announces the change when it appears */}
                     <div aria-live="polite" className="text-muted-foreground px-3 text-xs" role="status">

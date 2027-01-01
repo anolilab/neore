@@ -59,13 +59,13 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
     // Insertion order is the eviction order.
     const shownKeys = new Set<string>();
 
-    const present = (title: string, body: string | undefined, target: string | undefined): void => {
+    const present = (title: string, body: string | undefined, open: () => void): void => {
         const notification = dependencies.create({ body, title });
 
         live.add(notification);
         notification.onClick(() => {
             live.delete(notification);
-            dependencies.open(target);
+            open();
         });
         notification.onClose(() => {
             live.delete(notification);
@@ -120,11 +120,13 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
 
             const clampedBody = typeof body === "string" ? clampText(body, MAX_BODY) : "";
 
-            present(clampedTitle, clampedBody || undefined, notificationTarget(dependencies.origin, path));
+            const target = notificationTarget(dependencies.origin, path);
+
+            present(clampedTitle, clampedBody || undefined, () => dependencies.open(target));
         },
-        /** A notice of the shell's own (tray, updater): clicking it shows the main window. */
-        system: (title: string, body?: string): void => {
-            present(title, body, undefined);
+        /** A notice of the shell's own (tray, updater): clicking it shows the main window, or runs `open` when the notice is about another one. */
+        system: (title: string, body?: string, open: () => void = () => dependencies.open(undefined)): void => {
+            present(title, body, open);
         },
     };
 };

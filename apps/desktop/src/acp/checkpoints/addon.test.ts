@@ -3,7 +3,7 @@
  * then finished or undone. The other tests use a plain-`fs` stand-in for the writer, which cannot show a difference between the two. Skipped where the
  * addon is not built; on Linux in CI it is, so a missing one fails (`move/addon.test.ts` says how it gets there).
  */
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { DeviceCore } from "../../device/types";
 import { Checkpoints, coreWriter } from "./index";
+import type { Stopped } from "./types";
 import type { RootWriter } from "./writer";
 
 interface Addon {
@@ -150,13 +151,14 @@ describe("a restore through the built addon", () => {
 
     it.runIf(isBuiltForAPerson).each(
         (["finish", "undo"] as const).flatMap((action) => [
-            [action, "a.txt", "the whole folder cannot be listed", ".", 0o311],
-            [action, "sub/m.txt", "its folder cannot be listed", "sub", 0o311],
-            [action, "sub/m.txt", "its folder cannot be entered", "sub", 0o000],
-            [action, "sub/m.txt", "its folder cannot be written", "sub", 0o555],
-            [action, "sub/m.txt", "a link is in the way", "sub", undefined],
+            [action, "a.txt", "the whole folder cannot be listed", ".", 0o311, ["denied"]],
+            [action, "sub/m.txt", "its folder cannot be listed", "sub", 0o311, ["denied"]],
+            // Linux opens a folder it may not enter, and is refused at the file; macOS does not open it.
+            [action, "sub/m.txt", "its folder cannot be entered", "sub", 0o000, ["denied", "in_the_way"]],
+            [action, "sub/m.txt", "its folder cannot be written", "sub", 0o555, ["denied"]],
+            [action, "sub/m.txt", "a link is in the way", "sub", undefined, ["in_the_way"]],
         ] as const),
-    )("%s: stays open with %s aside while %s", async (action, file, _what, where, mode) => {
+    )("%s: stays open with %s aside while %s", async (action, file, _what, where, mode, reasons) => {
         const made = await makeRestore(addon as Addon);
         const at = path.join(made.folder, where);
 
@@ -176,7 +178,9 @@ describe("a restore through the built addon", () => {
         try {
             for (const click of ["finish", "undo"] as const) {
                 // eslint-disable-next-line no-await-in-loop -- one after the other
-                expect(await made.checkpoints[click](made.root, id), click).toBe("stopped");
+                const result = (await made.checkpoints[click](made.root, id)) as Stopped;
+
+                expect(reasons, click).toContain(result.stopped);
             }
         } finally {
             if (mode === undefined) {
@@ -189,6 +193,21 @@ describe("a restore through the built addon", () => {
 
         expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
         expect(made.read()).toEqual(all(action === "finish" ? "old" : "new and longer"));
+    });
+
+    it.runIf(addon !== undefined).each(["finish", "undo"] as const)("%s: gives a file that changed while it was aside its name back, and says that one was left", async (action) => {
+        const made = await makeRestore(addon as Addon);
+        const sub = path.join(made.folder, "sub");
+
+        made.stop.at = "sub/m.txt";
+        await expect(made.apply()).rejects.toThrow("the app stopped here");
+        appendFileSync(path.join(sub, ".neore-restore-7-1-1"), "more\n");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        expect(await made.checkpoints[action](made.root, journal?.id ?? "")).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+        expect(readFileSync(path.join(sub, "m.txt"), "utf8")).toBe("sub/m.txt new and longer\nmore\n");
+        expect(new Set(readdirSync(sub))).toEqual(new Set([".neore-restore-7-0-1", "m.txt"]));
     });
 
     it.runIf(isBuiltForAPerson)("is not held up by a link in the way of a file it had not begun", async () => {

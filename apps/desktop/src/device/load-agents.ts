@@ -1,24 +1,36 @@
 /**
  * Which running coding agent session uses the most memory, and which the most processor, while this computer raises
  * that warning. Per agent, its session id, its name and one number leave this module: no path, process name, command
- * line or argument is read.
+ * line or argument is read. The figures come from the core (`device-core/src/usage.rs`), which asks the system for our own
+ * processes only.
  *
  * A session is its agent's process, the shells of the commands the app runs for it in terminals (which are no children
- * of the agent) and everything below them.
+ * of the agent) and everything below them. Memory is asked of every live session, an idle one keeping what it holds;
+ * the processor only of a session that runs a turn.
+ *
+ * What an ended process used is partly gone from the table. When that could change who used the most processor (a
+ * command of the app's ended, or the figures do not add up), nobody is named for it.
  */
-import { readdir, readFile } from "node:fs/promises";
-import { availableParallelism } from "node:os";
+import { availableParallelism, totalmem } from "node:os";
 
 import { descendantsOf } from "../acp/ports/process-table";
-import { runPs } from "../acp/ports/system";
+import { loadProcessUsage } from "./addon";
 import type { LoadWarnings } from "./load";
 import { LOAD_MIN_INTERVAL_MS, LOAD_STALE_MS } from "./load";
+import { shareReadings } from "./usage/shared-reader";
+import type { ProcessIdentity, ProcessUsage } from "./usage/spent";
+import { identity, spentSince } from "./usage/spent";
 
 export interface AgentSessionProcess {
     agentName: string;
+    /** Whether it runs a turn. */
+    busy: boolean;
+    /** How many of the commands the app ran for it in terminals no longer run. */
+    commandsEnded: number;
     /** Where the session's process trees start. */
     pids: number[];
     sessionId: string;
+    turnId?: string;
 }
 
 export interface HeaviestAgent {
@@ -26,6 +38,8 @@ export interface HeaviestAgent {
     /** Memory in MiB, or the share of all processor cores in percent. */
     amount: number;
     sessionId: string;
+    /** The turn that ran when it was measured: the only one a Stop beside the warning may end. */
+    turnId?: string;
 }
 
 export interface HeaviestAgents {
@@ -33,191 +47,172 @@ export interface HeaviestAgents {
     memory?: HeaviestAgent;
 }
 
-export interface ProcessUsage {
-    /** Seconds of processor time used by it and the children it waited for (`total`), or the cores it uses now (`now`). */
-    cpu: number;
-    /** Set where the table already says it. */
-    memoryKb?: number;
-    pid: number;
-    ppid: number;
-}
-
 export interface ProcessReader {
     cores: number;
-    /** `total`: {@link ProcessUsage.cpu} only grows, so a share needs two readings. */
-    cpu: "now" | "total";
-    memoryKb: (row: ProcessUsage) => Promise<number>;
-    table: () => Promise<ProcessUsage[]>;
+
+    /**
+     * The processes in `roots`, everything below them, and those in `known` that still run, wherever they stand now. On macOS also
+     * the members of the process groups in `groups`. With `disk`, also what each read from and wrote to disks.
+     */
+    table: (roots: number[], known: ProcessIdentity[], groups: number[], disk?: boolean) => Promise<ProcessUsage[]>;
+    totalMemoryKb: number;
 }
 
 /** The page gives the whole report 2 seconds, and the disk may take one of them. */
 const DEADLINE_MS = 500;
-/** `USER_HZ`, the unit of the times in `/proc/<pid>/stat`. */
-const TICKS_PER_SECOND = 100;
-const READS_AT_ONCE = 64;
-const DIGITS = /^\d+$/u;
-const RESIDENT = /^VmRSS:\s+(\d+) kB$/mu;
-const SPACES = /\s+/u;
+/** Below these an agent is not what the computer is short of, and the warning stays general. */
+const MIN_CPU_PERCENT = 10;
 
-/** A process that ended between the listing and the read has no file. */
-const readOrEmpty = async (file: string): Promise<string> => {
+/**
+ * A session's share can be only the least it used: Windows does not tell what an ended process used, and no system what one of
+ * another user does. Beside others that ran, half of the computer is then the one share that nobody else can have beaten.
+ */
+const MIN_CPU_PERCENT_BESIDE_OTHERS = 50;
+const MIN_MEMORY_SHARE = 0.05;
+
+/** `undefined` without the core's addon: the warnings stay general then. */
+export const systemProcessReader = (load: typeof loadProcessUsage = loadProcessUsage): ProcessReader | undefined => {
     try {
-        return await readFile(file, "utf8");
+        return { cores: availableParallelism(), table: shareReadings(load()), totalMemoryKb: totalmem() / 1024 };
     } catch {
-        return "";
+        return undefined;
     }
 };
 
-export const linuxProcessReader = (root = "/proc"): ProcessReader => {
-    const row = async (name: string): Promise<ProcessUsage | undefined> => {
-        const stat = await readOrEmpty(`${root}/${name}/stat`);
-        // The name, in brackets, may itself hold spaces and brackets: the fields are those after the last one.
-        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-        const ppid = Number(fields[1]);
-        // utime, stime, cutime, cstime
-        const ticks = fields.slice(11, 15).reduce((sum, field) => sum + Number(field), 0);
+/** The session with the largest amount; none when that is below `floor`. */
+const heaviest = (amounts: { amount: number; session: AgentSessionProcess }[], floor: number): HeaviestAgent | undefined => {
+    const [first] = amounts.toSorted((left, right) => right.amount - left.amount);
 
-        return stat === "" || !Number.isSafeInteger(ppid) || !Number.isFinite(ticks) ? undefined : { cpu: ticks / TICKS_PER_SECOND, pid: Number(name), ppid };
-    };
+    if (first === undefined || first.amount < floor) {
+        return undefined;
+    }
 
-    return {
-        cores: availableParallelism(),
-        cpu: "total",
-        memoryKb: async ({ pid }) => {
-            const status = await readOrEmpty(`${root}/${String(pid)}/status`);
+    const { agentName, sessionId, turnId } = first.session;
 
-            return Number(RESIDENT.exec(status)?.[1] ?? 0);
-        },
-        table: async () => {
-            const entries = await readdir(root);
-            const names = entries.filter((name) => DIGITS.test(name));
-            const rows: ProcessUsage[] = [];
-
-            for (let from = 0; from < names.length; from += READS_AT_ONCE) {
-                // In batches: one open file per process at once would be thousands on a busy computer.
-                // eslint-disable-next-line no-await-in-loop -- the batches run one after another on purpose
-                const batch = await Promise.all(names.slice(from, from + READS_AT_ONCE).map(async (name) => await row(name)));
-
-                rows.push(...batch.filter((found) => found !== undefined));
-            }
-
-            return rows;
-        },
-    };
+    return { agent: agentName, amount: Math.round(first.amount), sessionId, ...(turnId !== undefined && { turnId }) };
 };
 
-/** `ps -axo pid=,ppid=,rss=,pcpu=`: resident memory in KiB, and the percent of one core. */
-export const parsePsUsage = (output: string): ProcessUsage[] =>
-    output.split("\n").flatMap((line) => {
-        const [pid, ppid, rss, percent] = line.trim().split(SPACES).map(Number);
+interface SessionTree {
+    rows: ProcessUsage[];
+    session: AgentSessionProcess;
+}
 
-        return Number.isSafeInteger(pid) && Number.isSafeInteger(ppid) && Number.isFinite(rss) && Number.isFinite(percent)
-            ? [{ cpu: (percent as number) / 100, memoryKb: rss as number, pid: pid as number, ppid: ppid as number }]
-            : [];
+/** Whether some of what the session used cannot be seen. A process without figures has no `reaped` either. */
+const isLeastOnly = ({ rows }: SessionTree): boolean => rows.some((row) => row.reaped === undefined);
+
+/** `used` cores out of the computer's `cores`, in percent. */
+const percentOf = (used: number, cores: number): number => Math.min(100, (used / cores) * 100);
+
+/**
+ * The session that used the most processor since the reading in `before`; nobody when one of them cannot be told, as it
+ * may be that one.
+ */
+const busiestSince = (
+    running: SessionTree[],
+    before: { table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> },
+    living: ReadonlySet<string>,
+    { cores, elapsed }: { cores: number; elapsed: number },
+): HeaviestAgent | undefined => {
+    const spent = running.map(({ rows, session }) => {
+        // A session opened since the last reading has no processes there: each counts from its start.
+        const { isCertain, seconds } = spentSince(rows, before.trees.get(session.sessionId) ?? [], before.table, living, elapsed * cores);
+
+        return { amount: percentOf(seconds / elapsed, cores), isCertain, session };
     });
 
-const macProcessReader = (): ProcessReader => {
-    return {
-        cores: availableParallelism(),
-        cpu: "now",
-        memoryKb: async (row) => row.memoryKb ?? 0,
-        table: async () => parsePsUsage(await runPs(["-axo", "pid=,ppid=,rss=,pcpu="])),
-    };
-};
-
-/** `undefined` on Windows: the warnings stay general there. */
-export const systemProcessReader = (): ProcessReader | undefined => {
-    if (process.platform === "linux") {
-        return linuxProcessReader();
+    if (spent.some(({ isCertain }) => !isCertain)) {
+        return undefined;
     }
 
-    return process.platform === "darwin" ? macProcessReader() : undefined;
-};
-
-/** The session with the largest amount; none when every amount rounds to nothing. */
-const heaviest = (amounts: { amount: number; session: AgentSessionProcess }[]): HeaviestAgent | undefined => {
-    const [first] = amounts.toSorted((left, right) => right.amount - left.amount);
-    const amount = Math.round(first?.amount ?? 0);
-
-    return first === undefined || amount <= 0 ? undefined : { agent: first.session.agentName, amount, sessionId: first.session.sessionId };
+    return heaviest(spent, running.length > 1 && running.some((tree) => isLeastOnly(tree)) ? MIN_CPU_PERCENT_BESIDE_OTHERS : MIN_CPU_PERCENT);
 };
 
 export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: () => number = Date.now) => {
-    /** The processor time of each session at the last reading it is judged against, and what was answered then. */
-    let baseline: { at: number; busiest?: HeaviestAgent; seconds: Map<string, number> } | undefined;
+    /** The reading the next processor share is judged against, and what was answered then. */
+    let baseline: { at: number; busiest?: HeaviestAgent; table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> } | undefined;
+    /** How many commands of each session had ended at the last processor reading, or the last report without that warning. */
+    let endedAtLast = new Map<string, number>();
 
-    const busiestOf = (trees: { rows: ProcessUsage[]; session: AgentSessionProcess }[], source: ProcessReader): HeaviestAgent | undefined => {
-        const totals = trees.map(({ rows, session }) => {
-            return { session, total: rows.reduce((sum, row) => sum + row.cpu, 0) };
-        });
-        const percentOf = (cores: number): number => Math.min(100, (cores / source.cores) * 100);
+    const countsOf = (sessions: AgentSessionProcess[]): Map<string, number> => new Map(sessions.map(({ commandsEnded, sessionId }) => [sessionId, commandsEnded]));
 
-        if (source.cpu === "now") {
-            return heaviest(
-                totals.map(({ session, total }) => {
-                    return { amount: percentOf(total), session };
-                }),
-            );
-        }
+    const hasCommandEnded = (sessions: AgentSessionProcess[]): boolean =>
+        sessions.some(({ commandsEnded, sessionId }) => commandsEnded !== (endedAtLast.get(sessionId) ?? 0));
 
+    const busiestOf = (trees: SessionTree[], table: ProcessUsage[], sessions: AgentSessionProcess[], source: ProcessReader): HeaviestAgent | undefined => {
+        const running = trees.filter(({ session }) => session.busy);
+        // A root that ended since the sessions were asked is as lost as a command that ended before.
+        const living = new Set(table.map((row) => identity(row)));
+        const pids = new Set(table.map((row) => row.pid));
+        const isLost = hasCommandEnded(sessions) || sessions.some((session) => session.pids.some((pid) => !pids.has(pid)));
         const at = now();
         const age = baseline === undefined ? undefined : at - baseline.at;
 
-        // Too soon after the last reading for a fair share: answer as then, if that session still runs.
+        // Too soon after the last reading for a fair share: answer as then, if the same turn still runs.
         if (age !== undefined && age >= 0 && age < LOAD_MIN_INTERVAL_MS) {
             const last = baseline?.busiest;
+            const isSameTurn = running.some(({ session }) => session.sessionId === last?.sessionId && session.turnId === last?.turnId);
 
-            return trees.some(({ session }) => session.sessionId === last?.sessionId) ? last : undefined;
+            return !isLost && isSameTurn ? last : undefined;
         }
+
+        endedAtLast = countsOf(sessions);
 
         const before = age !== undefined && age > 0 && age <= LOAD_STALE_MS ? baseline : undefined;
         const busiest =
-            before === undefined
+            before === undefined || isLost
                 ? undefined
-                : heaviest(
-                    totals.flatMap(({ session, total }) => {
-                        const earlier = before.seconds.get(session.sessionId);
+                : busiestSince(running, before, living, { cores: source.cores, elapsed: (at - before.at) / 1000 });
 
-                        return earlier === undefined ? [] : [{ amount: percentOf((total - earlier) / ((at - before.at) / 1000)), session }];
-                    }),
-                );
-
-        baseline = { at, ...(busiest !== undefined && { busiest }), seconds: new Map(totals.map(({ session, total }) => [session.sessionId, total])) };
+        baseline = {
+            at,
+            ...(busiest !== undefined && { busiest }),
+            table: new Map(table.map((row) => [identity(row), row])),
+            trees: new Map(trees.map(({ rows, session }) => [session.sessionId, rows])),
+        };
 
         return busiest;
     };
 
+    const largestOf = (trees: SessionTree[], source: ProcessReader): HeaviestAgent | undefined =>
+        heaviest(
+            trees.map(({ rows, session }) => {
+                return { amount: rows.reduce((sum, row) => sum + (row.memoryKb ?? 0), 0) / 1024, session };
+            }),
+            (source.totalMemoryKb * MIN_MEMORY_SHARE) / 1024,
+        );
+
     const measure = async (sessions: AgentSessionProcess[], warnings: LoadWarnings, source: ProcessReader): Promise<HeaviestAgents> => {
-        const table = await source.table();
+        const known = Array.from(baseline?.table.values() ?? [], ({ pid, started }) => {
+            return { pid, started };
+        });
+        const rows = await source.table(
+            sessions.flatMap(({ pids }) => pids),
+            known,
+            [],
+        );
+        // What is within a scope is in the figures of the scope's root.
+        const table = rows.filter(({ within }) => within === undefined);
         const byPid = new Map(table.map((row) => [row.pid, row]));
         const trees = sessions.flatMap((session) => {
             const roots = session.pids.flatMap((pid) => byPid.get(pid) ?? []);
             const found = roots.flatMap((root) => [root, ...descendantsOf(table, root.pid)]);
             // One root may stand below another (a terminal's shell under the agent): each process counts once.
-            const rows = Object.values(Object.fromEntries(found.map((row) => [row.pid, row])));
+            const tree = Object.values(Object.fromEntries(found.map((row) => [row.pid, row])));
 
-            return rows.length === 0 ? [] : [{ rows, session }];
+            return tree.length === 0 ? [] : [{ rows: tree, session }];
         });
-        const cpu = warnings.highCpu ? busiestOf(trees, source) : undefined;
-        const memory = warnings.lowMemory
-            ? heaviest(
-                  await Promise.all(
-                      trees.map(async ({ rows, session }) => {
-                          const sizes = await Promise.all(rows.map(async (row) => await source.memoryKb(row)));
-
-                          return { amount: sizes.reduce((sum, size) => sum + size, 0) / 1024, session };
-                      }),
-                  ),
-              )
-            : undefined;
+        const cpu = warnings.highCpu ? busiestOf(trees, table, sessions, source) : undefined;
+        const memory = warnings.lowMemory ? largestOf(trees, source) : undefined;
 
         return { ...(cpu !== undefined && { cpu }), ...(memory !== undefined && { memory }) };
     };
 
     /** Never fails and never holds the report up: a reading that cannot be had leaves the warning general. */
     return async (sessions: AgentSessionProcess[], warnings: LoadWarnings): Promise<HeaviestAgents> => {
+        // No reading to keep. The counts are taken all the same, so that what ended before the warning does not count against it.
         if (!warnings.highCpu) {
             baseline = undefined;
+            endedAtLast = countsOf(sessions);
         }
 
         if (reader === undefined || sessions.length === 0 || !(warnings.highCpu || warnings.lowMemory)) {

@@ -443,9 +443,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                             </DropdownMenu>
                         )}
 
-                        <Badge className="text-xs" variant="outline">
-                            {labels?.pageInfo ? labels.pageInfo(currentPage, totalPages) : t`Page ${currentPage} of ${totalPages}`}
-                        </Badge>
+                        <Badge variant="outline">{labels?.pageInfo ? labels.pageInfo(currentPage, totalPages) : t`Page ${currentPage} of ${totalPages}`}</Badge>
 
                         {/* Column visibility */}
                         <DropdownMenu>

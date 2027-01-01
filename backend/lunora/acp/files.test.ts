@@ -10,6 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FILES_TICKET_LIFETIME_MS, MIN_FILES_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -105,7 +106,10 @@ const reportManifest = async (userId: string, device: Device, protocol: number |
 };
 
 const pairedDevice = async (userId: string, protocol: number | null = MIN_FILES_PROTOCOL, filesFolders: string[] | null = ["f1"]): Promise<Device> => {
-    const device = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop-of-the-owner", platform: "linux" } as never)) as Device;
+    const device = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop-of-the-owner", platform: "linux" } as never,
+    )) as Device;
 
     await reportManifest(userId, device, protocol, filesFolders);
 

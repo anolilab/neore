@@ -19,10 +19,11 @@ import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
 /**
- * Convert a markdown string to HTML.
+ * Convert a markdown string to HTML. One tilde is text, as in the chat: struck text is saved with two, so reading `5~10 or 15~20`
+ * as struck would change the document.
  */
 const htmlFromMarkdown = (markdown: string): string =>
-    unified().use(remarkParse).use(remarkGfm).use(remarkHtml, { sanitize: false }).processSync(markdown).toString();
+    unified().use(remarkParse).use(remarkGfm, { singleTilde: false }).use(remarkHtml, { sanitize: false }).processSync(markdown).toString();
 
 /**
  * Convert an HTML string to markdown.

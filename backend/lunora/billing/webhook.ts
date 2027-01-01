@@ -16,7 +16,7 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { CREEM_WEBHOOK_SECRET } from "../env";
 import { logger } from "../lib/logger";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import { jobSubject } from "./authorize";
 import { continueErasure, deleteAllBillingRows, endLiveSubscriptions } from "./gdpr";
 import { subscriptionUpdateOf } from "./plans";

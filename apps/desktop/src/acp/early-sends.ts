@@ -18,6 +18,7 @@
 import type { AppliedCall, Held } from "./commands";
 import { ACCEPTED, HELD } from "./commands";
 import type { SessionObserver } from "./host-events";
+import type { OriginCall, OriginKind, OriginRefusal } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
@@ -43,6 +44,24 @@ export const HANDOFF_OPEN_WAIT_MS = 6 * 60_000;
 const FAILURE_KEEP_MS = 5 * 60_000;
 const MAX_FAILURES = 64;
 
+/** What a start that failed is to a prompt nobody typed. */
+export interface FailedForOrigin {
+    /** The one kind of origin it is so for; every kind where this is left out. */
+    kind?: OriginKind;
+    refusal: OriginRefusal;
+    /** What such a message fails with, in place of the reason for all others. */
+    words?: string;
+}
+
+interface StartFailure {
+    forOrigin: FailedForOrigin | undefined;
+    reason: string;
+}
+
+/** What the failure of its start is to a message from `origin`, where it has a reason of its own for that. */
+const ownFailureOf = ({ forOrigin }: StartFailure, origin: OriginCall | undefined): FailedForOrigin | undefined =>
+    (origin !== undefined && (forOrigin?.kind === undefined || forOrigin.kind === origin.kind) ? forOrigin : undefined);
+
 interface HeldSend {
     callId: string;
     /** The account guidance that came with the message, kept in memory beside it for the hold and handed over with it. */
@@ -50,6 +69,8 @@ interface HeldSend {
     expiresAt: number;
     /** The consent epoch of its target the call was accepted under (`AppliedCall.guidanceEpoch`). */
     guidanceEpoch?: number;
+    /** What sent it, when nobody typed it. */
+    origin: OriginCall | undefined;
     sessionId: string;
     text: string;
     timer: ReturnType<typeof setTimeout>;
@@ -69,7 +90,7 @@ export interface EarlySendsOptions {
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
     /** Hands the message to an open session, with its account guidance when it came with some. Throws when it cannot take it. */
-    send: (sessionId: string, text: string, turnId: string, context?: string) => void;
+    send: (sessionId: string, text: string, options: { context?: string; origin: OriginCall | undefined; turnId: string }) => void;
     /** What the manager knows of the session. `undefined`: it has not heard of it (yet). */
     statusOf: (sessionId: string) => SessionStatus | undefined;
 }
@@ -81,7 +102,7 @@ export class EarlySends {
     private readonly expected = new Map<string, number>();
 
     /** sessionId → why its start failed, for the messages that arrive after it. */
-    private readonly failures = new Map<string, { reason: string; until: number }>();
+    private readonly failures = new Map<string, StartFailure & { until: number }>();
 
     public constructor(private readonly options: EarlySendsOptions) {}
 
@@ -91,7 +112,7 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
+    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
         const { context, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
@@ -100,7 +121,7 @@ export class EarlySends {
         }
 
         if (status === "idle" || status === "busy") {
-            this.options.send(sessionId, text, turnId, context);
+            this.options.send(sessionId, text, { context, origin: call.origin, turnId });
 
             return ACCEPTED;
         }
@@ -116,7 +137,7 @@ export class EarlySends {
         const failure = status === undefined ? this.failureOf(sessionId) : undefined;
 
         if (failure !== undefined) {
-            throw new Error(`the agent did not start: ${failure}`);
+            throw new Error(ownFailureOf(failure, call.origin)?.refusal ?? `the agent did not start: ${failure.reason}`);
         }
 
         const until = this.expected.get(sessionId);
@@ -127,6 +148,7 @@ export class EarlySends {
             ...context !== undefined && { context },
             expiresAt,
             ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
+            origin: call.origin,
             sessionId,
             text,
             // A session nobody has heard of is waited for briefly; one that is starting, until the envelope expires.
@@ -188,7 +210,7 @@ export class EarlySends {
             }
 
             try {
-                this.options.send(entry.sessionId, entry.text, entry.turnId, entry.context);
+                this.options.send(entry.sessionId, entry.text, { context: entry.context, origin: entry.origin, turnId: entry.turnId });
                 void this.options.finished(entry.callId);
             } catch (error) {
                 void this.end(entry, `the agent could not take the message: ${(error as Error).message}`);
@@ -196,18 +218,45 @@ export class EarlySends {
         }
     }
 
-    /** The session did not open: every message waiting for it fails with the reason. */
-    public failed(sessionId: string, reason: string): void {
+    /** The session did not open: every message waiting for it fails with the reason, or with what it is to one nobody typed. */
+    public failed(sessionId: string, reason: string, forOrigin?: FailedForOrigin): void {
         const waiting = this.held.get(sessionId) ?? [];
 
         this.held.delete(sessionId);
         this.expected.delete(sessionId);
-        this.remember(sessionId, reason);
+        this.remember(sessionId, { forOrigin, reason });
 
         for (const entry of waiting) {
             clearTimeout(entry.timer);
-            void this.end(entry, `the agent did not start, so the message was not sent: ${reason}`);
+
+            const own = ownFailureOf({ forOrigin, reason }, entry.origin);
+
+            void this.end(entry, `the agent did not start, so the message was not sent: ${own?.words ?? reason}`, { originRefusal: own?.refusal });
         }
+    }
+
+    /** The turns of this kind of origin that wait for their session, as the manager counts those that run or are queued. */
+    public originTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        const turns = [...this.held].flatMap(([, waiting]) => waiting).filter(({ origin }) => origin?.kind === kind);
+
+        return turns.map(({ sessionId, turnId }) => {
+            return { sessionId, turnId };
+        });
+    }
+
+    /** Whether a message waits for this session that another than this kind of origin sent: the person, or another kind. */
+    public holdsOther(sessionId: string, kind: OriginKind): boolean {
+        return this.held.get(sessionId)?.some(({ origin }) => origin?.kind !== kind) === true;
+    }
+
+    /** Whether a message the person typed waits for this session. */
+    public holdsTyped(sessionId: string): boolean {
+        return this.held.get(sessionId)?.some(({ origin }) => origin === undefined) === true;
+    }
+
+    /** Whether a message waits for this session. */
+    public holds(sessionId: string): boolean {
+        return this.held.has(sessionId);
     }
 
     /** Stop for a turn still held: it is withdrawn and its stream told it was cancelled. */
@@ -222,7 +271,7 @@ export class EarlySends {
 
         this.forgetIfEmpty(sessionId, waiting);
         clearTimeout(entry.timer);
-        this.options.observer.turnEnded(sessionId, turnId, "cancelled");
+        this.options.observer.turnEnded(sessionId, turnId, "cancelled", undefined, { neverSent: true });
         void this.options.finished(entry.callId);
 
         return true;
@@ -242,7 +291,7 @@ export class EarlySends {
             for (const entry of withContext) {
                 clearTimeout(entry.timer);
                 waiting.splice(waiting.indexOf(entry), 1);
-                revoked.push(this.end(entry, reason, true));
+                revoked.push(this.end(entry, reason, { strict: true }));
             }
 
             this.forgetIfEmpty(sessionId, waiting);
@@ -253,14 +302,14 @@ export class EarlySends {
     }
 
     /** Ends a turn that was held and never ran; the one place that tells its stream and clears its receipt. */
-    private end(entry: HeldSend, reason: string, strict = false): Promise<void> | void {
+    private end(entry: HeldSend, reason: string, { originRefusal, strict = false }: { originRefusal?: OriginRefusal; strict?: boolean } = {}): Promise<void> | void {
         this.options.log?.(`[acp-host] a held message was not sent: ${reason}`);
-        this.options.observer.turnEnded(entry.sessionId, entry.turnId, "failed", reason.slice(0, 1000));
+        this.options.observer.turnEnded(entry.sessionId, entry.turnId, "failed", reason.slice(0, 1000), { ...entry.origin !== undefined && { originRefusal }, neverSent: true });
 
         return this.options.finished(entry.callId, strict);
     }
 
-    private remember(sessionId: string, reason: string): void {
+    private remember(sessionId: string, failure: StartFailure): void {
         const now = this.now();
 
         for (const [id, { until }] of this.failures) {
@@ -270,17 +319,17 @@ export class EarlySends {
         }
 
         this.failures.delete(sessionId);
-        this.failures.set(sessionId, { reason, until: now + FAILURE_KEEP_MS });
+        this.failures.set(sessionId, { ...failure, until: now + FAILURE_KEEP_MS });
 
         while (this.failures.size > MAX_FAILURES) {
             this.failures.delete(this.failures.keys().next().value as string);
         }
     }
 
-    private failureOf(sessionId: string): string | undefined {
+    private failureOf(sessionId: string): StartFailure | undefined {
         const known = this.failures.get(sessionId);
 
-        return known !== undefined && known.until > this.now() ? known.reason : undefined;
+        return known !== undefined && known.until > this.now() ? known : undefined;
     }
 
     /** The wait is over: a session that appeared meanwhile is waited for until the envelope expires, any other is not open here. */

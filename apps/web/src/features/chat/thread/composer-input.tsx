@@ -78,10 +78,12 @@ import type { ComposerRestoreFile } from "@/features/chat/core/utils/composer-re
 import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
-import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
+import useFanOutSend from "@/features/chat/fan-out/use-fan-out-send";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -295,8 +297,11 @@ interface ComposerInputProps {
     /** A control beside the text, see `ComposerInputArea`. */
     leading?: ReactNode;
     maxRows?: number;
+    /** Whether a new chat's message can go to coding agents on a computer from here: only where they are chosen, not on a page of the public site. */
+    offersAgents?: boolean;
     /** Called when the draw button is clicked — caller controls the draw panel visibility */
     onOpenDraw?: () => void;
+
     onSubmit?: () => void;
 
     /**
@@ -321,6 +326,7 @@ export interface ComposerInputRef {
 /**
  * Attachment preview component - inner component with translations.
  */
+const FanOutBar = lazy(() => import("@/features/chat/fan-out/fan-out-bar"));
 const ComposerImageDrawDialog = lazy(() => import("./composer-image-draw-dialog"));
 
 const VoiceNoteBar = lazy(() => import("./voice-note/voice-note-bar"));
@@ -390,13 +396,9 @@ const AttachmentPreviewInner: FC<{
                 <div
                     className={cn(
                         "relative w-full max-w-md rounded-lg border p-3 transition-colors",
-                        isError
-                            ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
-                            : "border-blue-200 bg-blue-50 dark:border-blue-900/30 dark:bg-blue-950/20",
+                        isError ? "border-destructive/30 bg-destructive/10" : "border-border bg-muted/50",
                         isUploading && "animate-pulse",
-                        canEdit &&
-                            !isUploading &&
-                            "cursor-pointer hover:border-blue-300 hover:bg-blue-100 dark:hover:border-blue-800 dark:hover:bg-blue-950/30",
+                        canEdit && !isUploading && "hover:border-input hover:bg-muted cursor-pointer",
                     )}
                     onClick={() => {
                         if (canEdit && !isUploading && onEdit) {
@@ -415,12 +417,12 @@ const AttachmentPreviewInner: FC<{
                     tabIndex={canEdit && !isUploading ? 0 : -1}
                 >
                     <div className="flex items-start gap-2">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
+                        <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-md">
                             <span className="text-xl">📝</span>
                         </div>
                         <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium text-blue-900 dark:text-blue-100">{attachment.name}</div>
-                            <div className="mt-0.5 text-xs text-blue-700 dark:text-blue-300">{canEdit ? t`Click to edit` : t`Text document`}</div>
+                            <div className="text-foreground truncate text-sm font-medium">{attachment.name}</div>
+                            <div className="text-muted-foreground mt-0.5 text-xs">{canEdit ? t`Click to edit` : t`Text document`}</div>
                         </div>
                         {canEdit && !isUploading && (
                             <Tooltip>
@@ -428,7 +430,7 @@ const AttachmentPreviewInner: FC<{
                                     render={
                                         <button
                                             aria-label={t`Edit content`}
-                                            className="shrink-0 rounded-md p-1.5 text-blue-600 hover:bg-blue-200 dark:text-blue-400 dark:hover:bg-blue-900/50"
+                                            className="text-muted-foreground hover:bg-accent hover:text-foreground shrink-0 rounded-md p-1.5"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onEdit?.();
@@ -447,7 +449,7 @@ const AttachmentPreviewInner: FC<{
                                 render={
                                     <button
                                         aria-label={t`Remove`}
-                                        className="shrink-0 rounded-full p-1 text-blue-600 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30"
+                                        className="text-muted-foreground hover:bg-accent hover:text-foreground shrink-0 rounded-full p-1"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             onRemove();
@@ -476,7 +478,7 @@ const AttachmentPreviewInner: FC<{
                 <div
                     className={cn(
                         "relative size-14 overflow-hidden rounded-lg border",
-                        isError ? "border-red-300 bg-red-50" : "border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800",
+                        isError ? "border-destructive/30 bg-destructive/10" : "border-border bg-muted",
                         isUploading && "animate-pulse",
                     )}
                 >
@@ -497,7 +499,7 @@ const AttachmentPreviewInner: FC<{
                                         onClick={onEdit}
                                         type="button"
                                     >
-                                        <span className="rounded bg-white/90 p-0.5 text-gray-800 shadow-sm group-hover:bg-white">
+                                        <span className="bg-background/90 text-foreground group-hover:bg-background rounded p-0.5 shadow-sm">
                                             <PencilSimpleIcon aria-hidden="true" className="size-3" />
                                         </span>
                                     </button>
@@ -521,7 +523,7 @@ const AttachmentPreviewInner: FC<{
                             render={
                                 <button
                                     aria-label={t`Remove`}
-                                    className="absolute -top-1 -right-1 rounded-full bg-white p-0.5 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700"
+                                    className="bg-card hover:bg-muted absolute -top-1 -right-1 rounded-full p-0.5 shadow-sm"
                                     onClick={onRemove}
                                     ref={removeButtonRef}
                                     type="button"
@@ -566,12 +568,12 @@ const AttachmentPreviewInner: FC<{
                 </div>
             )}
             {isError && (
-                <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-red-700 dark:text-red-300">
+                <div className="text-destructive mt-1 flex max-w-md items-center gap-1.5 text-xs">
                     <span>{t`Upload failed`}</span>
                     {onRetry && canRetry && (
                         <button
                             aria-label={t`Retry upload of ${attachmentName}`}
-                            className="rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none"
+                            className="focus-visible:ring-ring rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:outline-none"
                             onClick={onRetry}
                             type="button"
                         >
@@ -911,6 +913,7 @@ const ComposerInput = ({
     autoFocus = true,
     className,
     compact = false,
+    offersAgents = false,
     suggestPrompt = true,
     disabled = false,
     improvePrompt = true,
@@ -992,7 +995,11 @@ const ComposerInput = ({
     const isSSEStreaming = !!sseStreamState;
 
     // Composer state from store
-    const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+    const { addAttachment, attachments, clear, editText, removeAttachment, setText, text, updateAttachment } = useComposerState();
+
+    // Several coding agents on the person's computer take the new chat's message instead, while some are chosen (`fan-out/`).
+    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
+    const fanOut = useFanOutSend({ isNewThread: isNewThread && offersAgents, isTextMode, text });
 
     const hasVoiceNote = attachments.some((attachment) => attachment.voiceNote !== undefined);
     const [noteTarget, setNoteTarget] = useState(UNKNOWN_NOTE_TARGET);
@@ -1038,7 +1045,7 @@ const ComposerInput = ({
         holdsSend: guardHoldsSend,
         notePaste: noteSecretPaste,
         remove: removeSecret,
-    } = useComposerSecretGuard({ setText, text });
+    } = useComposerSecretGuard({ setText: editText, text });
     const {
         attached: secretAttached,
         closeAttach: closeAttachSecret,
@@ -1053,7 +1060,7 @@ const ComposerInput = ({
         reopenReview: reopenSecretReview,
         review: secretReview,
         settle: settleSecret,
-    } = useComposerSecretReview({ getChatKey, setText, threadId });
+    } = useComposerSecretReview({ getChatKey, setText: editText, threadId });
     // Whether the press being handled is "send and open the next chat", so a held one goes on as that (`sendAndNextThread`).
     const isNextPressRef = useRef(false);
     // A secret held out of the draft is decided first; then the draft itself is checked for one that was typed into it.
@@ -1161,6 +1168,8 @@ const ComposerInput = ({
                 if (!appendedInEditor) {
                     setText(`${draft}${addition}`);
                 }
+
+                noteComposerFilled();
 
                 // A prompt saved as not typed by the person goes out marked again, as an ArrowUp recall does. An admin's writing
                 // (`impersonated`) replaces a weaker mark the draft already has; the person's own prompt keeps the draft's mark.
@@ -1476,7 +1485,7 @@ const ComposerInput = ({
         void moveDraftToFile({
             attach: attachTextAsFile,
             // The chips of the text's secrets stay: the file holds their tokens, and a send has to ask about them.
-            clearDraft: () => setText(secretChipsOf(useChatUIStore.getState().composerText)),
+            clearDraft: () => editText(secretChipsOf(useChatUIStore.getState().composerText)),
             discard: removeAttachment,
             getAttachmentIds: () => useChatUIStore.getState().composerAttachments.map((attachment) => attachment.id),
             getDraft: () => useChatUIStore.getState().composerText,
@@ -1489,7 +1498,7 @@ const ComposerInput = ({
         }).finally(() => {
             attachingDraftRef.current = false;
         });
-    }, [attachTextAsFile, holdDraftSecrets, removeAttachment, setText]);
+    }, [attachTextAsFile, editText, holdDraftSecrets, removeAttachment]);
 
     // The paste position as offsets into the plain draft text (the editor joins blocks with "\n"); the end when unknown.
     // `textBefore` and `textAfter`: whether the caret's line has text on that side of it.
@@ -1548,7 +1557,7 @@ const ComposerInput = ({
                             getDraft: () => useChatUIStore.getState().composerText.replace(chips, ""),
                             pastedText,
                             removeAttachment,
-                            setDraft: setText,
+                            setDraft: editText,
                         });
                     },
                 },
@@ -1557,7 +1566,7 @@ const ComposerInput = ({
 
             trackToast(toastId);
         },
-        [isMounted, removeAttachment, setText, t, trackToast],
+        [editText, isMounted, removeAttachment, t, trackToast],
     );
 
     // Handle paste - auto-convert long text to attachment
@@ -1689,7 +1698,7 @@ const ComposerInput = ({
 
                 // No editor, or one the store's draft has not reached yet (it is rebuilt from that text next): the store takes
                 // it. A draft changed since the paste would otherwise be written over by the stale document's next change.
-                setText(draft === draftAtPaste ? insertPastedText(draft, inserted, selection.start, selection.end) : appended);
+                editText(draft === draftAtPaste ? insertPastedText(draft, inserted, selection.start, selection.end) : appended);
 
                 return;
             }
@@ -1700,7 +1709,7 @@ const ComposerInput = ({
             const chips = secretTokens.length === 0 ? "" : appendPastedText(before, secretTokens.join(" ")).slice(before.length);
 
             if (chips !== "" && inputAreaRef.current?.getEditor()?.appendText(chips) !== true) {
-                setText(before + chips);
+                editText(before + chips);
             }
 
             // Not read, so it stays a file: neither a failed upload nor Undo puts it in the draft.
@@ -1736,7 +1745,7 @@ const ComposerInput = ({
                 },
                 pastedText,
                 selection,
-                setDraft: setText,
+                setDraft: editText,
             });
         },
         [
@@ -1750,7 +1759,7 @@ const ComposerInput = ({
             pasteSelection,
             noteSecretPaste,
             removeAttachment,
-            setText,
+            editText,
             t,
         ],
     );
@@ -1760,14 +1769,14 @@ const ComposerInput = ({
     // to store changes and doesn't need to be recreated when bannedContent changes.
     const handleTextChange = useCallback(
         (value: string) => {
-            setText(value);
+            editText(value);
             promptHistory.onTextChange(value);
 
             if (useChatUIStore.getState().composerBannedContent) {
                 useChatUIStore.getState().setComposerBannedContent(null);
             }
         },
-        [setText, promptHistory],
+        [editText, promptHistory],
     );
 
     // Steer: while a reply streams, send the text INTO it; the run takes it at its
@@ -1956,6 +1965,15 @@ const ComposerInput = ({
                 return true;
             }
 
+            // Before the wait for an upload: a file goes to none of the agents, so there is nothing to wait for. A command is handled below.
+            if (
+                fanOut.pick !== undefined &&
+                intent === "send" &&
+                fanOut.refuses({ hasFiles: draftAttachments.length > 0 || useChatUIStore.getState().attachedReferences.length > 0, text: draftText })
+            ) {
+                return true;
+            }
+
             // A queued message can go to another model by the time it is sent, so its note may never count on being heard.
             const noteReach = intent === "queue" && noteTarget.reach === "heard" ? "varies" : noteTarget.reach;
             const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteReach);
@@ -2111,6 +2129,30 @@ const ComposerInput = ({
                 return true;
             }
 
+            // Not under the submitting flag, which every chat's composer reads: the starts take a while, and other chats send meanwhile. This one waits
+            // for the starting send (`composerSubmitIntent`).
+            if (fanOut.pick !== undefined) {
+                markSendStarting(threadId);
+                void fanOut
+                    .send(
+                        draftText,
+                        { draftFrom, isTyped: isComposerTyped() },
+                        {
+                            isStillHere: () => composerStateRef.current.mounted && composerStateRef.current.threadId === undefined,
+                            // Words typed meanwhile are another message.
+                            onAllSent: () => {
+                                if (getComposerText() === draftText) {
+                                    clear();
+                                }
+                            },
+                        },
+                    )
+                    .finally(() => clearSendStarting(threadId));
+                onSubmitProp?.();
+
+                return true;
+            }
+
             // Set submitting flag briefly (guards against double-send, cleared inside sendMessage)
             useChatUIStore.getState().setIsSubmitting(true);
 
@@ -2139,7 +2181,7 @@ const ComposerInput = ({
                         if (now === draftText) {
                             clear();
                         } else if (now.startsWith(sentText)) {
-                            setText(now.slice(sentText.length).trimStart());
+                            editText(now.slice(sentText.length).trimStart());
 
                             for (const attachment of draftAttachments) {
                                 useChatUIStore.getState().removeAttachment(attachment.id);
@@ -2214,6 +2256,7 @@ const ComposerInput = ({
             isSSEStreaming,
             t,
             disabled,
+            fanOut,
             getComposerText,
             mustSignIn,
             sendMessage,
@@ -2231,6 +2274,7 @@ const ComposerInput = ({
             threadId,
             compactThread,
             clearThreadContext,
+            editText,
             setText,
             notifyFailedUpload,
             accountId,
@@ -2387,6 +2431,7 @@ const ComposerInput = ({
             // draft, which comes back once the send ends (`stored-drafts.ts`).
             draftOwnership.prefill = requested;
             autoSubmitTextRef.current = requested;
+            useFanOutStore.setState({ cloudText: requested });
             setText(requested);
             // The shell hands over text from outside the page (a share, the Quick Composer): none of it counts as typed here.
             markComposerDraft("shellLink");
@@ -2399,6 +2444,7 @@ const ComposerInput = ({
     usePendingSend(!onSubmitOverride && !compact, ({ draftFrom, text: pending }) => {
         draftOwnership.prefill = pending;
         autoSubmitTextRef.current = pending;
+        useFanOutStore.setState({ cloudText: pending });
         setText(pending);
 
         if (draftFrom !== undefined) {
@@ -2818,9 +2864,6 @@ const ComposerInput = ({
         },
     });
     const canRecord = useSyncExternalStore(noopSubscribe, canCaptureRealtime, getServerSupport);
-    // An image or video request takes no recording (`NoteTargetSource`).
-    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
-
     // Convert long text to attachment
     const handleConvertToAttachment = useCallback(async () => {
         if (!text.trim()) {
@@ -2848,7 +2891,7 @@ const ComposerInput = ({
             if (useChatUIStore.getState().composerText === converted) {
                 // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them. So does what took the
                 // place of one that was decided during the upload.
-                setText(rest);
+                editText(rest);
             } else {
                 // The draft was edited during the upload: what was typed stays, and a waiting send compares it with the text
                 // it was pressed on, so it ends with the edit notice instead of sending the file without it.
@@ -2858,7 +2901,7 @@ const ComposerInput = ({
 
         conversions.current.delete(conversion);
         setConversionsRunning((running) => running - 1);
-    }, [text, attachGeneratedFile, holdDraftSecrets, setText, t]);
+    }, [text, attachGeneratedFile, editText, holdDraftSecrets, t]);
 
     // "@" a chat: read it through the thread view's own query (so the usual access and lock checks apply), then attach its text.
     // The attachment is added and pending before the read, so a message sent meanwhile waits for it instead of leaving the chat out.
@@ -2997,7 +3040,14 @@ const ComposerInput = ({
                     compact ? undefined : (
                         <>
                             {/* Talking back and forth is a text chat's: a picture or a clip has nothing to say. */}
-                            {!onSubmitOverride && isTextMode && <VoiceModeButton disabled={disabled} />}
+                            {!onSubmitOverride && isTextMode && (
+                                <VoiceModeButton
+                                    disabled={disabled}
+                                    unavailable={
+                                        fanOut.pick && t`Hands-free mode sends to the cloud, so it is off while your message goes to agents on your computer.`
+                                    }
+                                />
+                            )}
                             <ComposerPromptImprovementButton enabled={improvePrompt} styleOverride={improveStyle} threadId={threadId} />
                         </>
                     )
@@ -3024,6 +3074,11 @@ const ComposerInput = ({
                 beforeInput={
                     <>
                         {isThreadComposer && <ConnectorSignInNotice />}
+                        {fanOut.hasBar && (
+                            <Suspense fallback={null}>
+                                <FanOutBar onClosed={() => inputAreaRef.current?.focus()} pick={fanOut.pick} projectId={fanOut.projectId} />
+                            </Suspense>
+                        )}
                         {!compact && <LocalModelGoneNotice threadId={threadId} />}
                         {!compact && (contextWarning || hasAttachments || hasAttachedReferences) && (
                             <div className="space-y-2">
@@ -3032,20 +3087,18 @@ const ComposerInput = ({
                                     <div
                                         className={cn(
                                             "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
-                                            contextWarning.level === "error"
-                                                ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
-                                                : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
+                                            contextWarning.level === "error" ? "border-destructive/30 bg-destructive/10" : "border-warning/30 bg-warning/10",
                                         )}
                                     >
                                         {contextWarning.level === "error" ? (
-                                            <WarningIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                                            <WarningIcon className="text-destructive mt-0.5 size-4 shrink-0" />
                                         ) : (
-                                            <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                            <InfoIcon className="text-warning-foreground mt-0.5 size-4 shrink-0" />
                                         )}
                                         <p
                                             className={cn(
                                                 "text-xs leading-relaxed",
-                                                contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                                contextWarning.level === "error" ? "text-destructive" : "text-warning-foreground",
                                             )}
                                         >
                                             {contextWarning.message}
@@ -3107,7 +3160,7 @@ const ComposerInput = ({
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}
                 onQueue={queueMessage}
-                onRecordVoiceNote={compact || !canRecord || !isTextMode || hasVoiceNote ? undefined : voiceNote.start}
+                onRecordVoiceNote={compact || !canRecord || !isTextMode || hasVoiceNote || fanOut.pick !== undefined ? undefined : voiceNote.start}
                 onReviewSecrets={canAttachSecret ? openSecretReview : undefined}
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
@@ -3171,8 +3224,8 @@ const ComposerInput = ({
 
             {/* Drag overlay */}
             {isDragging && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-lg border-2 border-dashed border-blue-400 bg-blue-50/80 dark:bg-blue-900/30">
-                    <span className="text-blue-600 dark:text-blue-400">{t`Drop files here`}</span>
+                <div className="border-ring bg-muted/80 absolute inset-0 flex items-center justify-center rounded-lg border-2 border-dashed">
+                    <span className="text-foreground">{t`Drop files here`}</span>
                 </div>
             )}
         </div>

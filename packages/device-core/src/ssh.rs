@@ -1090,12 +1090,7 @@ impl Askpass {
 
         write_script(paths)?;
 
-        let mut random = [0u8; 12];
-
-        fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
-
-        let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        let dir = paths.askpass_dir.join(name);
+        let dir = paths.askpass_dir.join(crate::random::hex::<12>()?);
 
         private_dir(&dir)?;
 

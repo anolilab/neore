@@ -70,7 +70,7 @@ vi.mock("../lib/http-scheduler", () => {
 
 const OWNER = "owner-user";
 const A = "openai/gpt-4.1-mini";
-const B = "google/gemini-2.0-flash-001";
+const B = "google/gemini-2.5-flash-lite";
 
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;

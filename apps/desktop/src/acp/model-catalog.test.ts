@@ -1,5 +1,5 @@
 /**
- * The catalog snapshot (`model-catalog.ts`) against a saved gateway answer: no network, no live endpoint. And the file as checked in: its
+ * The catalog snapshot (`model-catalog.ts`) against saved answers: no network, no live endpoint. And the file as checked in: its
  * shape, and that a seed says so and sets no price. That the agent's own models are in it is pinned on the Rust side (`agent/catalog.rs`),
  * which is what reads the file.
  */
@@ -35,7 +35,7 @@ const answering = (body: unknown, status = 200): typeof fetch => async () => Res
 
 describe("catalogFrom", () => {
     it("keeps the enabled text models that state a window, sorted by id, with a price only when it is whole", () => {
-        const catalog = catalogFrom(fixture, now);
+        const catalog = catalogFrom(fixture, {}, now);
 
         expect(catalog.schema).toBe(1);
         expect(catalog.generatedAt).toBe("2026-12-22");
@@ -45,7 +45,7 @@ describe("catalogFrom", () => {
             id: "anthropic/claude-sonnet-4",
             modelApiId: "anthropic/claude-sonnet-4",
             name: "Claude Sonnet 4",
-            pricing: { input_per_million: 3, output_per_million: 15 },
+            pricing: { cache_write_per_million: 3.75, cached_input_per_million: 0.3, input_per_million: 3, output_per_million: 15 },
             provider: "openrouter",
         });
         expect(catalog.models[1].pricing).toEqual({ cached_input_per_million: 0.5, input_per_million: 2, output_per_million: 8 });
@@ -60,24 +60,59 @@ describe("catalogFrom", () => {
         expect(problemsOf(catalog)).toEqual([]);
     });
 
+    it("keeps a cache price of zero, which is a price", () => {
+        const pricing = { cache_write_per_million: 0, cached_input_per_million: 0, input_per_million: 1, output_per_million: 2 };
+        const catalog = catalogFrom({ data: [{ context_window: 4000, id: "a", modelApiId: "a", pricing, provider: "p" }] }, {}, now);
+
+        expect(catalog.models[0].pricing).toEqual(pricing);
+        expect(problemsOf(catalog)).toEqual([]);
+    });
+
+    it("keeps a retired model its own maker still lists, a deprecated one too, and none that only a reseller has", () => {
+        const makerLists = {
+            google: {
+                models: {
+                    "gemini-2.5-flash": { cost: { cache_read: 0.03, input: 0.3, output: 2.5 }, limit: { context: 1_048_576 }, status: "deprecated" },
+                    "gemini-3-flash-preview": { limit: { context: 1_048_576 } },
+                },
+            },
+            openai: { models: {} },
+            reseller: { models: { o3: { limit: { context: 200_000 } }, "openai/o3": { limit: { context: 200_000 } } } },
+        };
+        const catalog = catalogFrom(fixture, makerLists, now);
+        const added = catalog.models.filter(({ id }) => !id.startsWith("vendor/") && !["anthropic/claude-sonnet-4", "openai/gpt-4.1"].includes(id));
+
+        expect(added).toEqual([
+            {
+                context_window: 1_048_576,
+                id: "google/gemini-2.5-flash",
+                modelApiId: "google/gemini-2.5-flash",
+                name: "Gemini 2.5 Flash",
+                pricing: { cached_input_per_million: 0.03, input_per_million: 0.3, output_per_million: 2.5 },
+                provider: "google",
+            },
+        ]);
+        expect(problemsOf(catalog)).toEqual([]);
+    });
+
     it("refuses an answer that is not a model list or lists nothing usable", () => {
-        expect(() => catalogFrom({ error: "nope" }, now)).toThrow("not a GET /v1/models response");
-        expect(() => catalogFrom({ data: [{ context_window: 4000, id: "a", mode: "image" }] }, now)).toThrow("no enabled text model");
+        expect(() => catalogFrom({ error: "nope" }, {}, now)).toThrow("not a GET /v1/models response");
+        expect(() => catalogFrom({ data: [{ context_window: 4000, id: "a", mode: "image" }] }, {}, now)).toThrow("no enabled text model");
     });
 });
 
 describe("snapshot", () => {
     it("writes the catalog from the gateway's answer, asking for text models only", async () => {
         const out = outFile();
-        let asked = "";
+        const asked: string[] = [];
         const fetchImpl: typeof fetch = async (input) => {
-            asked = String(input);
+            asked.push(String(input));
 
-            return Response.json(fixture);
+            return Response.json(asked.length === 1 ? fixture : {});
         };
         const catalog = await snapshot({ fetchImpl, now, out, url: "https://gateway.example/" });
 
-        expect(asked).toBe("https://gateway.example/v1/models?mode=text&enabled=true");
+        expect(asked).toEqual(["https://gateway.example/v1/models?mode=text&enabled=true", "https://models.dev/api.json"]);
         expect(JSON.parse(readFileSync(out, "utf8"))).toEqual(catalog);
         expect(readFileSync(out, "utf8").endsWith("}\n")).toBe(true);
     });
@@ -116,5 +151,14 @@ describe("the catalog as checked in", () => {
         expect(problemsOf({ generatedAt: "2026-12-22", models: [{ context_window: 2000, id: "a", pricing: { input_per_million: 1 } }], schema: 1 })).toEqual([
             expect.stringContaining("pricing needs both"),
         ]);
+
+        const withCacheWrite = (price: number): unknown => {
+            const pricing = { cache_write_per_million: price, input_per_million: 1, output_per_million: 2 };
+
+            return { generatedAt: "2026-12-22", models: [{ context_window: 2000, id: "a", pricing }], schema: 1 };
+        };
+
+        expect(problemsOf(withCacheWrite(-1))).toEqual([expect.stringContaining("cache_write_per_million")]);
+        expect(problemsOf(withCacheWrite(0))).toEqual([]);
     });
 });

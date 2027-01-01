@@ -14,8 +14,8 @@ apps/web/src/features/chat/
 │   ├── utils/          # composer-submit, prompt-queue, mcp, readiness-gate, ...
 │   ├── stores/         # chat-ui-store.ts (activeRightSidebarTab), thread-store.ts, ...
 │   └── adapters/       # lunora-attachment-adapter.ts (upload + size limits)
-├── thread/             # Composer and message UI (message-item.tsx has the pin button)
-├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/)
+├── thread/             # Composer and message UI (message-item.tsx; what a message's menu holds: message-more-menu.tsx)
+├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/); the list never shows a search: `search/` does, over the chat or on a phone's own screen
 ├── sidebar/            # thread-sidebar.tsx: right panel tabs summary, prompts, variables, pins
 ├── pins/               # pins-sidebar-tab.tsx, pin-item.tsx
 ├── tags/               # Thread tagging system
@@ -40,7 +40,7 @@ apps/web/src/features/chat/
 | Thread tagging          | tags/                                   | Thread categorization                                         |
 | Chat context            | core/context/chat-context.tsx           | React context for chat state                                  |
 | Pinned goal             | goal/pinned-goal.tsx                    | Owner pin; `send-message.ts` applies it when no goal is armed |
-| **Pin messages**        | **pins/**                               | **Pin button in message-item.tsx action bar**                 |
+| **Pin messages**        | **pins/**                               | **"Pin message" in message-more-menu.tsx**                    |
 | **Right sidebar tabs**  | **core/stores/chat-ui-store.ts**        | **`activeRightSidebarTab` state + setter**                    |
 | **Right sidebar panel** | **sidebar/thread-sidebar.tsx**          | **Tabs: summary, prompts, variables, pins**                   |
 
@@ -65,10 +65,12 @@ quotes into a message ([rules](../../../../../docs/agents/files-viewer-quote.md)
 component state only: never a query or mutation, `history`, storage, a URL or analytics (`files-tab.render.test.tsx` checks it). The open
 file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a `blob:` URL revoked on cleanup. "Save a copy" (`file-save-button.tsx`) reads the whole file again (`op: "save"`) into one download. Both are `lazy()`: keep them out of the entry chunk.
 
-**Text an agent wrote on an approval card** (a command, a tool's arguments, a plan, instructions) is drawn through `host/unseen-text.tsx` (a string in a sentence goes through `spelled`, and says whether it is a command or path, a file or prose): each hidden character is a mark of its own in place, one `UnseenWarning` is the Allow button's description, `dir="ltr"` isolates the block, and such a card offers no "Always allow". A card that draws a field of the call without it fails `thread/tool-approval.fields.render.test.tsx`, which puts a character at the end of each string of a sample call: add a new tool's call there. **Requests** (`requests/`): a card that waits for the person draws itself in `RequestCard`: in the tray above the message box while open, else in the
+**Text an agent wrote on an approval card** (a command, a tool's arguments, a plan, instructions) is drawn through `requests/unseen-text.tsx` with its `kind` (a command or path, a file, prose); a string in a sentence goes through `spelled`. Each hidden character is a mark of its own in place, one `UnseenWarning` is the Allow button's description, and such a card offers no "Always allow". A card that draws a field of the call without it fails `thread/tool-approval.fields.render.test.tsx`, which puts a character at the end of each string of a sample call: add a new tool's call there. **A box that scrolls on an approval card** is a `RequestBox`, or `RequestTextBox` for text as written (`requests/request-box.tsx`), inside the card's `CutBoxes`: it measures itself and says under the box when text is out of view, and the Allow button carries that line (`describedBy`). Never a bare `max-h-*` with `overflow-auto`. The desktop window's twin is `scrollBox` (`apps/desktop/src/device/window/scroll-box.ts`).
+
+**Requests** (`requests/`): a card that waits for the person draws itself in `RequestCard`: in the tray above the message box while open, else in the
 transcript. It remounts between the two, so keep its state above it. Its buttons are `RequestButton` / `RequestChoiceButton`, which carry the keys.
 
-**Scrolling panes** (`split/scrolling-panes.tsx`, Labs, off by default): past three panes only the chats in view, the last few seen and those with queued messages are mounted (`use-live-panes.ts`): each holds live subscriptions.
+**Scrolling panes** (`split/scrolling-panes.tsx`, Labs, off by default): past three panes only the chats in view, the last few seen and those with queued messages are mounted (`use-live-panes.ts`): each holds live subscriptions. **Several agents** (`fan-out/`): the choice is state of the new chat's composer, in memory only; `handleSubmit` sends to them after every guard of a send, and what the line above the box says is where the message goes, so `pick` is undefined wherever that line is hidden. The ids of a try are kept until each agent has the message (`attemptFor`), so a second press starts nobody twice. A new way for a message to leave this composer goes where that line says or is not offered while agents are chosen, as hands-free mode; a text that sends itself (`cloudText`) hides the line and goes to the cloud. Show a chat in the split layout before the route names it (`open-side-by-side.ts`).
 
 ## ANTI-PATTERNS
 
@@ -77,7 +79,8 @@ transcript. It remounts between the two, so keep its state above it. Its buttons
 - Don't mix message formats without converters
 - Don't create chat components without proper TypeScript types
 - A link to a chat spreads `useOpenChatLinkProps` (`split/use-open-chat-link-props.ts`); another click that opens one calls `useOpenChatClick` (`split/use-open-chat.ts`).
-  Both honour the "where a sub-agent or side chat opens" setting (old stored key `subAgentOpenPlace`) and Ctrl, Cmd and middle-click. A plain `Link` skips both.
+  Both honour the "where a sub-agent or side chat opens" setting (old stored key `subAgentOpenPlace`) and Ctrl, Cmd and middle-click. A plain `Link` skips both:
+  only the chat list's own rows and the search's results (`search/`) are plain on purpose, as they always open in the main view or a browser tab.
 - Don't import `@tiptap/extension-emoji` statically in the composer: its data is ~64 KB gzipped. Load it through `thread/composer-tiptap/emoji-shortcode/emoji-index.ts`, which the composer starts once the list can open.
 - A composer text-input rule must be a plugin registered after `VimMode`, not an editor prop: editor props are asked
   before plugins, so a props handler runs ahead of vim's normal mode (`composer-tiptap/wrap-selection.ts`).

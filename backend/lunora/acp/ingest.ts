@@ -22,7 +22,8 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
-import { insertThread, patchThread } from "../agent/table-writes";
+import { insertThread, patchThread, threadHostFields } from "../agent/table-writes";
+import { isWorkerThread } from "../sub-agents/worker-thread";
 import {
     appendHostChunk,
     bumpedExpiry,
@@ -34,6 +35,7 @@ import {
     updateHostStream,
 } from "../chat/streaming/persistent/host";
 import { logger } from "../lib/logger";
+import { COMPUTER_MARKS, userTextContent } from "../lib/not-typed-text";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -43,13 +45,14 @@ import { patchDeviceCall } from "../devices/lib/call-writes";
 import type { SteerOutcome } from "./lib/host-steers";
 import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
-import { MAX_EVENTS_PER_POST } from "./lib/constants";
-import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
+import { ANSWER_MINUTES, MAX_EVENTS_PER_POST } from "./lib/constants";
+import { endLiveHostTurns, finishHostTurn, noteLateReceipt } from "./lib/finish";
 import { activeMove } from "./lib/move-marker";
 import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
 import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
+import { originRefusalOf, saysUnreached } from "./lib/origin";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
@@ -64,15 +67,17 @@ import { markHandoffFetched } from "./lib/handoff-work";
 import { reportedStopOf } from "./lib/host-stop";
 import { settleFailedMove } from "./lib/move-end";
 import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
+import { taintOfHandedOver } from "./lib/session-taint";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
-import { recordFirstSignedUse } from "../devices/lib/state";
+import { isDesktopApp, recordFirstSignedUse } from "../devices/lib/state";
+import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import { isWorktreeBranch, markWorktreeFailed, WORKTREE_NOT_USED_REASON } from "./lib/worktree";
-import type { StoppedBy, vAgentUsage } from "./validators";
-import { vHostEvent, vStoppedBy } from "./validators";
+import type { CloseReason, vAgentUsage } from "./validators";
+import { vCloseReason, vHostEvent } from "./validators";
 
 type Event = Infer<typeof vHostEvent>;
 type Usage = Infer<typeof vAgentUsage>;
@@ -88,8 +93,16 @@ export const verifyHostPost = internalQuery
     });
 
 const vApplyResult = v.union(
-    // `existing`: an import found the agent session already here (imported before, or run here).
-    v.object({ ended: v.boolean(), existing: v.optional(v.boolean()), next: v.number(), outcome: v.literal("applied"), threadId: v.optional(v.string()) }),
+    // `existing`: an import found the agent session already here (imported before, or run here). `stopped`: a turn's post found it ended by a Stop
+    // (not the reaper's, and not in a worker's thread), so the computer also ends what it runs beside the turn (the repository's setup script).
+    v.object({
+        ended: v.boolean(),
+        existing: v.optional(v.boolean()),
+        next: v.number(),
+        outcome: v.literal("applied"),
+        stopped: v.optional(v.boolean()),
+        threadId: v.optional(v.string()),
+    }),
     v.object({ next: v.number(), outcome: v.literal("gap") }),
     v.object({ outcome: v.literal("refused") }),
     v.object({ outcome: v.literal("limited") }),
@@ -184,6 +197,11 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         if (reattachFailure !== undefined) {
             await markReattachFailed(ctx, existing.threadId, reattachFailure);
 
+            // A resumed session was opened without the taint of a handoff, since loading its own session hands nothing over. Now the conversation is handed over.
+            if (existing.resumed === true) {
+                await ctx.db.patch("acpSessions", existing._id, { taintedBy: taintOfHandedOver(existing) });
+            }
+
             // An agent that reported no id of its own leaves the asked-for one on the row, which would send a later switch
             // back to the same session that just failed to load.
             if (open.nativeSessionId === undefined) {
@@ -211,6 +229,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
                 ...worktreeFields,
                 ...(newerReport && open.capabilities && { capabilities: { ...open.capabilities, reportedAt } }),
                 ...(learnedNativeId !== undefined && { nativeSessionId: learnedNativeId }),
+                ...(opened && open.withoutProject === true && { withoutProject: true }),
                 ...(opened && { lastEventAt: now, status: opening ? ("busy" as const) : ("idle" as const) }),
             });
         }
@@ -220,7 +239,8 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         // The catch sees only a refusal inside the transaction; the job is handed to the scheduler after the commit, and a failed
         // handoff there is kept in Lunora's outbox and retried, without failing this post.
         // The job is named onto the device owner's shard, where the session lives.
-        if (opened && thread?.projectId) {
+        // One of several agents with the same task was not picked over the others, so none of them becomes the project's runner.
+        if (opened && thread?.projectId && existing.fanOutId === undefined) {
             try {
                 await runAfterOnShard(
                     ctx.scheduler,
@@ -250,6 +270,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
 
     const threadId = await insertThread(ctx.db, {
         createdBy: device.userId,
+        ...threadHostFields({ agentKey: open.agentKey, agentLabel: open.agentLabel, deviceId: device._id }),
         mode: "text",
         model: open.agentKey,
         runner: "host",
@@ -270,6 +291,8 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         hostSessionId,
         lastEventAt: now,
         status: "idle",
+        // Started on the computer and new: nothing it could have been given is unnamed.
+        taintVersion: TAINT_VERSION,
         threadId,
         updatedAt: now,
         userId: device.userId,
@@ -280,16 +303,24 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
     return { ended: false, next: 0, outcome: "applied", threadId: threadId as string };
 };
 
-/** A usage report with the cost it kept from before, when it did not restate one (never an `undefined` value: the store refuses it). */
+/**
+ * A usage report as it is stored: with the cost it kept from before, when it did not restate one (never an `undefined` value: the store refuses it).
+ * An estimate it takes back is not kept; a cost the agent named is.
+ */
 const withKeptCost = (usage: Usage, stored: Usage | undefined): Usage => {
-    const cost = usage.cost ?? stored?.cost;
+    const isTakenBack = usage.noEstimate === true && stored?.cost?.estimated === true;
+    const cost = usage.cost ?? (isTakenBack ? undefined : stored?.cost);
 
     return { size: usage.size, used: usage.used, ...(cost !== undefined && { cost }) };
 };
 
 /** The same reported usage, field by field: stored values come back in whatever order the store keeps them. */
 const sameUsage = (a: Usage | undefined, b: Usage | undefined): boolean =>
-    a?.used === b?.used && a?.size === b?.size && a?.cost?.amount === b?.cost?.amount && a?.cost?.currency === b?.cost?.currency;
+    a?.used === b?.used &&
+    a?.size === b?.size &&
+    a?.cost?.amount === b?.cost?.amount &&
+    a?.cost?.currency === b?.cost?.currency &&
+    a?.cost?.estimated === b?.cost?.estimated;
 
 /**
  * A `session_state` report: each field present replaces the stored one, an absent field keeps it. A report older than the
@@ -377,7 +408,7 @@ const applyWorktreeFailure = async (
     }
 
     await markWorktreeFailed(ctx, session, event.reason);
-    await endStartingSession(ctx, device._id, hostSessionId, now);
+    await endStartingSession(ctx, device._id, hostSessionId, now, { neverOpened: true });
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -410,7 +441,10 @@ const applyStartFailure = async (
     }
 
     await ctx.db.patch("acpSessions", session._id, { startFailure: event.code });
-    await endStartingSession(ctx, device._id, hostSessionId, now);
+    await endStartingSession(ctx, device._id, hostSessionId, now, {
+        ...(event.code === "project_untrusted" && { refusal: event.code }),
+        neverOpened: true,
+    });
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -456,7 +490,7 @@ const applySteerOutcome = async (ctx: MutationCtx, device: Doc<"devices">, event
  * lost its host's end (the desktop sends the close only after delivering its turns), so it ends as interrupted.
  * Answers success for a session it does not know or has already ended: the desktop has nothing more to try.
  */
-const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessionId: string, now: number, reason?: StoppedBy): Promise<ApplyResult> => {
+const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessionId: string, now: number, reason?: CloseReason): Promise<ApplyResult> => {
     const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
 
     if (!session || session.status === "ended") {
@@ -484,7 +518,7 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
         await dropBranchLinks(ctx, session.threadId);
     }
 
-    await endLiveHostTurns(ctx, session.threadId, { reason: "interrupted" }, now);
+    await endLiveHostTurns(ctx, session.threadId, { neverSent: session.status === "starting", reason: "interrupted" }, now);
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -576,12 +610,13 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
     return { closed, pending: after };
 };
 
-/** The prompt of a turn typed on the computer, as the person's message. */
-const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; userId: string }): Promise<string | undefined> => {
+/** The prompt of a turn that began on the computer, as the person's message. Not `typed`, it is saved with the `computer` not-typed mark. */
+const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; typed: boolean; userId: string }): Promise<string | undefined> => {
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: prompt.text, role: "user" }, status: "success" }],
+        messages: [{ message: { content: userTextContent(prompt.text, prompt.typed ? {} : COMPUTER_MARKS), role: "user" }, status: "success" }],
         threadId: prompt.threadId,
+        ...(prompt.typed && { typedHere: true as const }),
         userId: prompt.userId,
     });
 
@@ -599,6 +634,7 @@ const applyTurnPost = async (
         ownTurn: boolean;
         threadId: string;
         turnId: string | undefined;
+        typed: boolean;
     },
     now: number,
 ): Promise<ApplyResult> => {
@@ -663,7 +699,7 @@ const applyTurnPost = async (
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, userId: device.userId });
+            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed && isDesktopApp(device), userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -704,12 +740,19 @@ const applyTurnPost = async (
             await markHostStreamInterrupted(ctx, stream._id);
         }
 
+        if (events.some((event) => event.kind === "turn_end" && saysUnreached(event.stop))) {
+            await noteLateReceipt(ctx, stream);
+        }
+
         // A computer that slept past the window posts the same turn again, from where the backend stopped (`lib/revive.ts`): the agent
         // never stopped, so the reply goes on. A post that starts beyond what is stored (a restart's probe) is not that.
         const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
 
         if (revived === undefined) {
-            return { ended: true, next, outcome: "applied" };
+            // Not in a worker's thread: a Stop there keeps what is queued on the computer, so nothing beside the turn is to end.
+            const stopped = stream.hostEndReason === "stopped" && !(await isWorkerThread(ctx, threadId));
+
+            return { ended: true, next, outcome: "applied", ...(stopped && { stopped }) };
         }
 
         stream = revived;
@@ -815,9 +858,13 @@ const applyTurnPost = async (
                 ctx,
                 live,
                 {
+                    askingMode: end.askingMode,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
+                    neverSent: saysUnreached(end.stop),
                     reason: end.reason,
+                    refusal: originRefusalOf(end.stop),
+                    run: end.run,
                     stop: reportedStopOf(end.stop),
                     usageLimit: end.usageLimit,
                 },
@@ -840,7 +887,7 @@ const applyTurnPost = async (
         await updateHostStream(ctx, stream, {
             expiresAt,
             hostState: stateChanged ? hostState : undefined,
-            pending: pendingChanged ? pending : undefined,
+            pending: pendingChanged ? { ids: pending, now } : undefined,
             planSeq,
             questionSlots: slotsChanged ? questionSlots : undefined,
             streaming: startsStreaming,
@@ -906,10 +953,13 @@ export const applyHostEvents = internalMutation
         // The post starts a turn the agent began itself (`lib/own-turn.ts`): a post-level field for the same reason as `carriesHandoff`.
         ownTurn: v.optional(v.boolean()),
         // A `close` only: the app stopped, or the agent did not answer a Stop, so the chat can go on in a new session (`closeSession`).
-        reason: v.optional(vStoppedBy),
+        reason: v.optional(vCloseReason),
         sessionId: v.string().max(MAX_LENGTH.id),
         threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         turnId: v.optional(v.string().max(MAX_LENGTH.id)),
+        // The post starts a turn whose prompt the owner typed in the agent's window. Absent (a hook's prompt, an older desktop): not typed. Believed
+        // of the desktop app's own computer alone: a server, a machine paired by code and a browser have no such window.
+        typed: v.optional(v.boolean()),
     })
     .output(vApplyResult)
     .mutation(async ({ args, ctx }) => {
@@ -1014,6 +1064,7 @@ export const applyHostEvents = internalMutation
                 ownTurn: args.ownTurn === true,
                 threadId: args.threadId,
                 turnId: args.turnId,
+                typed: args.typed === true,
             },
             now,
         );
@@ -1124,7 +1175,11 @@ export const raiseHostPermissionAlert = internalMutation
             return null;
         }
 
+        const session = stream.hostOrigin?.kind === "unattended" ? await sessionOfThread(ctx, thread._id) : undefined;
+        const device = session && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }));
         const alert = await notifyQuietly(ctx, {
+            // Without it the alert would lead to a card that offers no way to allow anything.
+            ...(device && { body: runWaitsText(device.name, isQuestionPauseId(oldest)) }),
             dedupeKey: hostPermissionKey(stream._id, args.pauseSeq),
             link: `/chat/${thread._id}`,
             title: thread.title ?? "Chat",
@@ -1141,6 +1196,15 @@ export const raiseHostPermissionAlert = internalMutation
 
         return null;
     });
+
+/** What the alert of a run that waits says. A request of it can be allowed from no other device; a question is answered from anywhere. */
+export const runWaitsText = (deviceName: string, isQuestion: boolean): string => {
+    const where = isQuestion
+        ? `The agent has a question. Answer it in the chat, or in the Neore window on ${deviceName}.`
+        : `You can allow it only in the Neore window on ${deviceName}.`;
+
+    return `Started without you. ${where} The run is stopped when nobody answers within ${String(ANSWER_MINUTES)} minutes.`;
+};
 
 /**
  * Spends one post's share of a device's budget before the ingest does anything costly for it (finalizing the files

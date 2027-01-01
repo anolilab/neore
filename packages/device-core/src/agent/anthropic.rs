@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 
 use super::provider::{
     check_base_url, fetch_models, http_agent, incomplete, normal_end, send, stream_events, Block,
-    Completion, Delta, Effort, Limits, Message, ModelInfo, Provider, ProviderError, Request, Role,
-    Stop, ToolCall, Usage,
+    CachePrice, Completion, Delta, Effort, Limits, Message, ModelInfo, Provider, ProviderError,
+    Request, Role, Stop, ToolCall, Usage,
 };
 
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
@@ -311,6 +311,7 @@ impl Provider for Anthropic {
                         .into(),
                     context: model.get("max_input_tokens").and_then(Value::as_u64),
                     price: None,
+                    cache_price: CachePrice::default(),
                 })
             },
         )

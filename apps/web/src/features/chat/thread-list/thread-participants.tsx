@@ -82,6 +82,7 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
                     </Avatar>
                 ))}
                 {(rest > 0 || isFloor) && (
+                    // repo-rule-disable-next-line pixel-text-size -- a count inside a 16px avatar
                     <AvatarGroupCount className="size-4 text-[9px] tabular-nums" dir="ltr">
                         {remainder}
                     </AvatarGroupCount>

@@ -1,0 +1,191 @@
+import type { RawOptions } from "./agent-options";
+import { AskingMode } from "./asking-mode";
+import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
+import { ORIGINS, refusalWords } from "./origin-prompts";
+import type { Turn } from "./turn";
+import type { UnacceptedStanding } from "./untrusted-project";
+import { unaccepted, wordsAfter } from "./untrusted-project";
+
+/** What the guard uses of the session it is for. */
+export interface GuardedSession {
+    agentKey: string;
+    agentLabel: string;
+    /** What the agent called itself in its handshake. */
+    agentName: () => string;
+    /** The agent's own id of its session. */
+    agentSessionId: () => string;
+    changeOption: (optionId: string | undefined, valueId: string) => Promise<void>;
+    current: () => Turn | undefined;
+    /** Ends a turn whose prompt the agent never got. */
+    failTurn: (turn: Turn, reason: string) => void;
+    /** Where the agent works. */
+    folder: string;
+    /** Whether the prompt of this turn is the first thing the agent hears, in a session opened for it (`run-turn.ts`). */
+    isFirst: (turn: Turn) => boolean;
+    /** Whether the running turn is being stopped already. */
+    isStopping: () => boolean;
+    /** The agent took none of the project's own settings (`without-project.ts`), so nothing the project says matters. */
+    isWithoutProject: () => boolean;
+    /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
+    lastAtWork: () => Turn | undefined;
+    log: (message: string) => void;
+    /** What the agent offers to choose from now. */
+    offered: () => RawOptions;
+    /** Tells the agent to stop what it does, while the running turn, which it has not heard of yet, goes on. */
+    stopAgent: () => void;
+    /** Stops the running turn. What waits behind it is judged by itself when its turn comes. */
+    stopTurn: () => void;
+}
+
+/**
+ * Holds one session to what is asked of a prompt nobody typed (`origin-prompts.ts`): the agent gets it only in a mode in which it asks the person, and is stopped when
+ * it leaves that mode while it works on it. Rules and reasoning: `docs/agents/acp-key-chats.md`.
+ */
+export class OriginGuard {
+    public readonly mode: AskingMode;
+
+    public constructor(
+        private readonly session: GuardedSession,
+        options: { firstParty: boolean },
+    ) {
+        this.mode = new AskingMode(options);
+    }
+
+    /** What the project is found to be before such a prompt, when that keeps it here. Reads files, so it comes before {@link takesPrompt}. */
+    public async lookAtProject(prompt: OriginPrompt): Promise<UnacceptedStanding | undefined> {
+        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project(this.place));
+    }
+
+    /** Says behind the reply to such a prompt that the project is no longer known to be what it was before it. */
+    public async lookAfter(turn: Turn, prompt: OriginPrompt): Promise<void> {
+        const standing = await this.lookAtProject(prompt);
+
+        if (standing !== undefined) {
+            turn.appendWhole(`\n\n${wordsAfter(standing, ORIGINS[prompt.kind].words.message)}\n`);
+        }
+    }
+
+    /**
+     * Whether the agent gets the prompt: the person's switch is still the one the call was signed under, the agent asks the person in the mode it is in now, and the
+     * core noted the prompt. `given` is all the agent would get, `project` what {@link lookAtProject} found. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
+     */
+    public takesPrompt(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        const refusal = this.refusalOf(turn, prompt, { given, project });
+
+        if (refusal === undefined) {
+            this.mode.promptLeaves();
+            turn.holdToAsking(prompt.kind);
+
+            return true;
+        }
+
+        turn.refuse(refusal, refusal === "agent_mode" ? this.mode.label : undefined);
+        this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
+
+        return false;
+    }
+
+    /** What the agent goes on with by itself is still the doing of what it worked on last. */
+    public beginOwnTurn(turn: Turn): void {
+        const kind = this.session.lastAtWork()?.heldTo;
+
+        if (kind !== undefined) {
+            turn.holdToAsking(kind);
+        }
+    }
+
+    /**
+     * Puts a chat that such a prompt began in the mode in which its agent asks, each time its session opens, for this session alone; one whose word on it is not
+     * enough (`AskingMode.needsChoice`) also when it says it is in it. An agent that refuses, or does not answer, is found in the mode it still says, and gets no
+     * such prompt.
+     */
+    public async takeMode(): Promise<void> {
+        const change = this.mode.asks ? undefined : this.mode.changeTo(this.session.offered());
+
+        if (change === undefined) {
+            return;
+        }
+
+        try {
+            await this.session.changeOption(change.optionId, change.valueId);
+        } catch (error) {
+            this.session.log(`the agent did not change to the mode in which it asks: ${(error as Error).message}`);
+        }
+    }
+
+    /** What the agent says of its mode by itself. */
+    public hearMode(update: Record<string, unknown>): void {
+        this.mode.hear(this.session.agentSessionId(), update);
+        this.stopIfModeLeft();
+    }
+
+    /** Stops the agent when it no longer asks while it works on what nobody typed, unless the person chose that mode for it in the device window. */
+    public stopIfModeLeft(): void {
+        const turn = this.session.current();
+
+        if (turn === undefined || this.session.isStopping() || this.mode.isPermitted) {
+            return;
+        }
+
+        // The prompt of this turn has not left yet: what the agent does meanwhile, it does for the turn before. The prompt itself is judged as it leaves.
+        if (!turn.isAtWork) {
+            if (this.session.lastAtWork()?.heldTo !== undefined) {
+                this.session.stopAgent();
+            }
+
+            return;
+        }
+
+        if (turn.heldTo !== undefined && turn.originRefusal === undefined) {
+            turn.refuse("agent_mode_left");
+            this.session.stopTurn();
+        }
+    }
+
+    /** Stops a run whose agent asked something that nobody answered in time: there is nobody it could go on for. The chat stays open. */
+    public stopUnanswered(turn: Turn): void {
+        if (turn.heldTo !== "unattended" || turn.originRefusal !== undefined || turn !== this.session.current() || this.session.isStopping()) {
+            return;
+        }
+
+        turn.refuse("unattended_unanswered");
+        this.session.stopTurn();
+    }
+
+    /** Why a turn was cut here (its agent left the mode, or nobody answered), which is a failure and no Stop of the person's; undefined for any other. */
+    public cutReasonOf(turn: Turn): string | undefined {
+        const { originRefusal } = turn;
+
+        return originRefusal === "agent_mode_left" || originRefusal === "unattended_unanswered" ? this.wordsOf(turn, originRefusal) : undefined;
+    }
+
+    private get place(): OriginPlace {
+        return { agentKey: this.session.agentKey, folder: this.session.folder };
+    }
+
+    private refusalOf(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): OriginRefusal | undefined {
+        try {
+            // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
+            const isCommand = this.mode.namesCommand(turn.user, given);
+            const found = isCommand ? "names_command" : project && "project_untrusted";
+
+            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName(), isFirst: this.session.isFirst(turn) });
+        } catch (error) {
+            // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
+            this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);
+
+            return "not_recorded";
+        }
+    }
+
+    private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {
+        const kind = turn.origin?.kind ?? turn.heldTo;
+
+        return refusalWords(refusal, {
+            agentLabel: this.session.agentLabel,
+            ...(this.mode.label !== undefined && { askingMode: this.mode.label }),
+            ...(kind !== undefined && { kind }),
+            ...(standing !== undefined && { standing }),
+        });
+    }
+}

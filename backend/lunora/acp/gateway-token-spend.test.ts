@@ -124,7 +124,7 @@ describe("what one token holds", () => {
         expect(holdOf(row({ reportedCredits: 25_000 }), spend(40 * M), now, now)).toBe(35 * M);
         // The open holds are inside what it can still cost: they are not counted twice.
         expect(holdOf(row({ reportedCredits: 10_000 }), spend(10 * M, 30 * M), now, now)).toBe(50 * M);
-        // A report rounds each call up to a credit, so what was reported can pass what was settled: the cost left to spend is still `budget - settled`.
+        // Reports of the time when each call was rounded up to a credit can add up to more than what was settled: the cost left to spend is still `budget - settled`.
         expect(holdOf(row({ reportedCredits: 40_001 }), spend(40 * M), now, now)).toBe(20 * M);
     });
 
@@ -497,11 +497,11 @@ describe("what each token has been deducted", () => {
         await deduct({ requestId: "r-1", tokenRef: tokenId });
         await deduct({ costMicrodollars: 1000, requestId: "r-2", tokenRef: tokenId });
 
-        // 2,500 microdollars cost 3 credits, 1,000 cost 1: and the member's own balance fell by the same.
-        expect((await ledger())[0]?.reportedCredits).toBe(4);
+        // 2,500 microdollars cost 2.5 credits, 1,000 cost 1: and the member's own balance fell by the same.
+        expect((await ledger())[0]?.reportedCredits).toBe(3.5);
         expect(
             (await run(async (ctx) => await ctx.db.memberCredits.findFirst({ where: { organizationId: state.orgId, userId: state.owner } }))).usedCredits,
-        ).toBe(4);
+        ).toBe(3.5);
     });
 
     it("is not tallied for a call that names no token, another member's token, or one in another organization", async () => {
@@ -542,13 +542,13 @@ describe("a usage report that names its token", () => {
 
         const { tokenId } = await mintedWith(device, "reported", {});
 
-        // 2,500 microdollars are 3 credits.
+        // 2,500 microdollars are 2.5 credits.
         expect((await gatewayUsageReportHttpAction(httpContext(), report({ tokenRef: tokenId }))).status).toBe(200);
-        expect((await ledger())[0]?.reportedCredits).toBe(3);
+        expect((await ledger())[0]?.reportedCredits).toBe(2.5);
 
         // A reference that is not a string is dropped, never forwarded.
         expect((await gatewayUsageReportHttpAction(httpContext(), report({ requestId: "r-bad", tokenRef: { id: tokenId } }))).status).toBe(200);
-        expect((await ledger())[0]?.reportedCredits).toBe(3);
+        expect((await ledger())[0]?.reportedCredits).toBe(2.5);
     });
 });
 

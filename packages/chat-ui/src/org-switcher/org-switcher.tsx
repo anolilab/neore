@@ -73,7 +73,7 @@ const OrgAvatar: FC<{
 }> = ({ className, logo, name }) => (
     <Avatar className={cn("size-5 rounded-md", className)}>
         {logo ? <AvatarImage alt={name} src={logo} /> : null}
-        <AvatarFallback className="bg-primary/10 text-foreground rounded-md text-[10px] font-semibold">{getInitials(name)}</AvatarFallback>
+        <AvatarFallback className="bg-primary/10 text-foreground rounded-md text-xs font-semibold">{getInitials(name)}</AvatarFallback>
     </Avatar>
 );
 
@@ -195,8 +195,8 @@ const OrgSwitcher: FC<OrgSwitcherProps> = ({
                         <div className="flex items-center gap-2.5 px-2 py-2">
                             <UserAvatar user={currentUser} />
                             <div className="min-w-0 flex-1">
-                                {currentUser.name ? <p className="truncate text-[12px] leading-tight font-medium">{currentUser.name}</p> : null}
-                                <p className="text-muted-foreground truncate text-[11px]">{currentUser.email}</p>
+                                {currentUser.name ? <p className="truncate text-xs leading-tight font-medium">{currentUser.name}</p> : null}
+                                <p className="text-muted-foreground truncate text-xs">{currentUser.email}</p>
                             </div>
                             {onOpenSettings ? (
                                 <button

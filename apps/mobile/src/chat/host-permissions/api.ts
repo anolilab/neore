@@ -16,7 +16,7 @@ export type PermissionClient = Pick<LunoraClient, "mutation" | "subscribe">;
 export type HostPermission = ReturnOf<typeof api.acp.remote.getHostPendingPermissions>[number];
 
 /** One of the agent's own options, or a decline that names none: the computer says no for the agent. */
-export type PermissionChoice = { decline: true } | { optionId: string; planShown?: true };
+export type PermissionChoice = { decline: true } | { optionId: string; planShown?: true; resumedShown?: true };
 
 /** Live: the requests the turn waits on, oldest first. Empty when the chat is refused; a reload gap (no value) leaves the last answer. */
 export const watchHostPermissions = (client: PermissionClient, threadId: string, onRequests: (requests: HostPermission[]) => void): Unsubscribe =>
@@ -49,8 +49,12 @@ export const allowChoice = (request: HostPermission): PermissionChoice | undefin
     const option
         = isCommandMissing(request) || isPlanMissing(request) || request.incomplete === true ? undefined : request.options.find(({ kind }) => kind === "allow_once");
 
-    // The card shows the plan whole, which the server asks of whoever allows it.
-    return option && { optionId: option.optionId, ...request.plan !== undefined && { planShown: true as const } };
+    // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
+    return option && {
+        optionId: option.optionId,
+        ...request.plan !== undefined && { planShown: true as const },
+        ...request.resumed === true && { resumedShown: true as const },
+    };
 };
 
 export const declineChoice = (request: HostPermission): PermissionChoice => {

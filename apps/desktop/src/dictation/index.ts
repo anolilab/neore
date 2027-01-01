@@ -10,36 +10,32 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
-import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, session, systemPreferences } from "electron";
+import type { IpcMainEvent } from "electron";
+import { app, clipboard, globalShortcut, ipcMain, net, powerMonitor, systemPreferences } from "electron";
 
-import { reportLoadFailure } from "../load-failure.js";
+import { showNative } from "../ask-native.js";
+import { guarded } from "../guarded.js";
+import { createCaptureWindows } from "./capture-window.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
-import { CAPTURE_FAILURES, DICTATION_CHANNEL, DICTATION_EVENT } from "./channels.js";
-import type { CaptureWindow, DictationController } from "./controller.js";
+import { CAPTURE_FAILURES, DICTATION_CHANNEL } from "./channels.js";
+import type { DictationActivity, DictationController, InsertHow } from "./controller.js";
 import { createDictationController } from "./controller.js";
-import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordRelease } from "./hold.js";
+import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, shortestRepeatDelay } from "./hold.js";
 import { insertDictation } from "./insert.js";
 import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
-import { createPermissionPolicy, isDictationAsset, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
+import { createPermissionPolicy, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
 import type { HelperCommand, Recognizer } from "./recognizer.js";
 import { startRecognizer, sweepLeftoverFiles } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
 
-const WINDOW_DIR = path.join(__dirname, "dictation-window");
-const PAGE = path.join(WINDOW_DIR, "dictation.html");
-const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
-/** An in-memory session (no `persist:` prefix): the page keeps nothing between dictations, and its rules are its own. */
-const PARTITION = "dictation";
-/** How long to wait for the page to hand over its last chunk after a stop. */
-const STOP_TIMEOUT_MS = 1500;
+/** Chromium on Linux knows a locked screen (the desktop's screen saver service, else X11's) but Electron sends no event for it, so it is asked. */
+const SCREEN_LOCK_CHECK_MS = 5000;
 const MAX_CHUNK_BYTES = 65_536;
 /** After a cancel, how long a delete waits for the helper to let go of its model file. */
 const HELPER_EXIT_WAIT_MS = 3000;
@@ -61,17 +57,31 @@ export interface DictationProbe {
 }
 
 export interface DictationOptions {
+    /** Something that is another value once another account is signed in on the site; `undefined` when nobody is. */
+    account: () => Promise<string | undefined>;
     /** Can the main window put text in its composer right now? */
     canTakeDraft: () => boolean;
-    handOffDraft: (text: string) => void;
+    handOffDraft: (text: string, focus: boolean) => void;
     /** Is this a page of the site, on its trusted origin? */
     isSiteUrl: (url: string | undefined) => boolean;
+    /** Is the person in the main window, and have they typed in it since then? */
+    isTypingInNeore: (since: number) => boolean;
     log: (message: string) => void;
+    /** Shows a system notice; clicking it brings Neore forward. */
+    notify: (title: string, body: string) => void;
+    /** A locked recording began, went on to its text, or ended: a sign for when its window is out of sight. */
+    onActivity: (activity: DictationActivity | undefined) => void;
     /** What a site page may be granted. */
     sitePermissions: ReadonlySet<string>;
 }
 
 export interface Dictation {
+    cancel: () => void;
+    finish: () => void;
+    /** Ends a recording and resolves once its microphone is off. Its text still comes. */
+    interrupt: () => Promise<void>;
+    /** A recording runs, held or locked, or its text is being made. */
+    isRecording: () => boolean;
     /** Is this the live capture window's own contents, asking from its own page? Feeds the permission policy. */
     isWindow: (webContents: unknown, url: string | undefined) => boolean;
     /** Opens the local settings window (the tray's item): the only way in, the site has none. */
@@ -111,13 +121,7 @@ const toBuffer = (payload: unknown): Buffer | undefined => {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 };
 
-const notify = (title: string, body: string): void => {
-    new Notification({ body, title }).show();
-};
-
 export const createDictation = (options: DictationOptions): Dictation => {
-    const pageUrl = pathToFileURL(PAGE).href;
-    const assetFolder = `${pathToFileURL(WINDOW_DIR).href}/`;
     const offered = offeredModels(process.platform, process.arch);
     const dictationFolder = path.join(app.getPath("userData"), "dictation");
     const settings = createSettingsStore(path.join(dictationFolder, "settings.json"), new Set(offered.map(({ spec }) => spec.id)));
@@ -126,12 +130,12 @@ export const createDictation = (options: DictationOptions): Dictation => {
     let shortcutHeld = false;
     /** The OS refused the shortcut (another app holds it): settings says so instead of leaving the switch looking healthy. */
     let shortcutRefused = false;
-    let capture: BrowserWindowInstance | undefined;
-    let ended: (() => void) | undefined;
+    let screenLockCheck: ReturnType<typeof setInterval> | undefined;
+    /** Who was signed in when the current dictation opened its window. */
+    let accountAtStart: Promise<string | undefined> = Promise.resolve(undefined);
     let recognizer: Recognizer | undefined;
     let testEngine: { args: string[]; command: string; modelPath: string } | undefined;
     let controller: DictationController | undefined;
-    let secured: Session | undefined;
     const probe: DictationProbe = {
         audioBytes: 0,
         helperPid: () => recognizer?.pid,
@@ -149,127 +153,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
     };
 
     const policy = createPermissionPolicy({
-        isDictationWindow: (webContents, url) => isWindow(webContents, url),
+        isDictationWindow: (webContents, url) => windows.isWindow(webContents, url),
         isSiteUrl: options.isSiteUrl,
         sitePermissions: options.sitePermissions,
     });
-    const liveWindow = (): BrowserWindowInstance | undefined => capture !== undefined && !capture.isDestroyed() ? capture : undefined;
-
-    const isWindow = (webContents: unknown, url: string | undefined): boolean => {
-        const win = liveWindow();
-
-        return win !== undefined && webContents === win.webContents && url === pageUrl;
-    };
-
-    /** The frame behind an IPC call is the capture window's own top frame, on its own page. */
-    const isFromWindow = (event: IpcMainEvent): boolean => {
-        const win = liveWindow();
-
-        return win !== undefined && event.sender === win.webContents && event.senderFrame != null && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === pageUrl;
-    };
-
-    /** Locks the window's session: nothing loads but its own files, and the policy decides every permission. */
-    const secureSession = (): Session => {
-        if (secured !== undefined) {
-            return secured;
-        }
-
-        const ses = session.fromPartition(PARTITION);
-
-        ses.webRequest.onBeforeRequest((details, callback) => {
-            callback({ cancel: !isDictationAsset(assetFolder, details.url) });
-        });
-        ses.setPermissionRequestHandler(policy.request);
-        ses.setPermissionCheckHandler(policy.check);
-        secured = ses;
-
-        return ses;
-    };
-
-    const openWindow = (): CaptureWindow => {
-        secureSession();
-        probe.audioBytes = 0;
-
-        const win = new BrowserWindow({
-            alwaysOnTop: true,
-            center: true,
-            frame: false,
-            fullscreenable: false,
-            height: 96,
-            maximizable: false,
-            minimizable: false,
-            resizable: false,
-            skipTaskbar: true,
-            title: "Neore dictation",
-            webPreferences: {
-                autoplayPolicy: "no-user-gesture-required",
-                contextIsolation: true,
-                nodeIntegration: false,
-                partition: PARTITION,
-                preload: PRELOAD,
-                sandbox: true,
-                spellcheck: false,
-                webSecurity: true,
-                webviewTag: false,
-            },
-            width: 300,
-        });
-        const { webContents } = win;
-
-        webContents.setWindowOpenHandler(() => {
-            return { action: "deny" };
-        });
-        webContents.on("will-navigate", (event) => event.preventDefault());
-        webContents.on("will-redirect", (event) => event.preventDefault());
-        webContents.on("will-attach-webview", (event) => event.preventDefault());
-        // The window has the keyboard focus, so it sees the key come up: that is the release (`globalShortcut` reports presses only).
-        webContents.on("before-input-event", (event, input) => {
-            if (isChordRelease(input)) {
-                controller?.release();
-            } else if (isCancel(input)) {
-                event.preventDefault();
-                controller?.cancel();
-            }
-        });
-        // Focus moving elsewhere means the key cannot be seen any more: that ends it too.
-        win.on("blur", () => controller?.release());
-        win.on("closed", () => {
-            if (capture === win) {
-                capture = undefined;
-            }
-
-            controller?.windowClosed();
-        });
-        reportLoadFailure(win.loadFile(PAGE), "the dictation window");
-
-        if (process.platform === "darwin") {
-            app.focus({ steal: true });
-        }
-
-        win.focus();
-        capture = win;
-
-        return {
-            close: () => {
-                if (!win.isDestroyed()) {
-                    win.destroy();
-                }
-            },
-            stop: () =>
-                new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, STOP_TIMEOUT_MS);
-
-                    ended = () => {
-                        clearTimeout(timer);
-                        resolve();
-                    };
-
-                    if (!win.isDestroyed()) {
-                        webContents.send(DICTATION_EVENT.stop);
-                    }
-                }),
-        };
-    };
+    const windows = createCaptureWindows({ controller: () => controller, log: options.log, policy });
 
     const helper = (): HelperCommand => testEngine === undefined ? { args: [], command: helperPath() } : { args: testEngine.args, command: testEngine.command };
 
@@ -288,7 +176,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
     const confirmDownload = async (spec: ModelSpec): Promise<boolean> => {
         const megabytes = Math.round(spec.bytes / 1_000_000);
-        const { response } = await dialog.showMessageBox({
+        const { response } = await showNative(undefined, {
             buttons: ["Download", "Cancel"],
             cancelId: 1,
             defaultId: 0,
@@ -324,14 +212,12 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
     };
 
-    /** Cancels a dictation and waits (briefly) for its helper to exit: Windows will not delete a model file the helper still has open. */
-    const cancelDictation = async (): Promise<void> => {
+    /** Waits (briefly) for the helper to exit: Windows will not delete a model file the helper still has open. */
+    const helperExit = async (): Promise<void> => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise((resolve) => {
             timer = setTimeout(resolve, HELPER_EXIT_WAIT_MS);
         });
-
-        controller?.cancel();
 
         try {
             await Promise.race([recognizer?.exited(), timeout]);
@@ -340,14 +226,46 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
     };
 
+    const releaseModel = async (id: string): Promise<boolean> => {
+        if (controller?.releaseModel(id) === false) {
+            return false;
+        }
+
+        // While another model's dictation runs there is no helper to wait for.
+        if (controller?.state() === "idle") {
+            await helperExit();
+        }
+
+        return true;
+    };
+
+    const interrupt = async (): Promise<void> => {
+        await controller?.interrupt();
+    };
+
+    const showActivity = (activity: DictationActivity | undefined): void => {
+        clearInterval(screenLockCheck);
+
+        if (activity === "recording" && process.platform === "linux") {
+            screenLockCheck = setInterval(() => {
+                if (powerMonitor.getSystemIdleState(1) === "locked") {
+                    void interrupt();
+                }
+            }, SCREEN_LOCK_CHECK_MS);
+        }
+
+        options.onActivity(activity);
+    };
+
     const settingsWindow = createSettingsWindow({
         api: createSettingsApi({
-            cancelDictation,
             hasHelper,
+            interruptDictation: interrupt,
             models,
             offered,
             onEnabledChange: syncShortcut,
             onNotice: (message) => settingsWindow.changed(message),
+            releaseModel,
             resolveModel: () => chosenModel().id,
             settings,
             shortcut: DICTATION_SHORTCUT_LABEL,
@@ -362,16 +280,22 @@ export const createDictation = (options: DictationOptions): Dictation => {
             confirmDownload,
             enabled: () => settings.get().enabled,
             hasHelper,
-            insert: (text) =>
-                insertDictation(
+            insert: guarded(async (text: string, how: InsertHow) => {
+                const before = accountAtStart;
+
+                await insertDictation(
                     {
                         canTakeDraft: options.canTakeDraft,
                         handOffDraft: options.handOffDraft,
-                        notify,
+                        isSameAccount: async () => await before === await options.account(),
+                        isTypingInNeore: options.isTypingInNeore,
+                        notify: options.notify,
                         writeClipboard: (value) => clipboard.writeText(value),
                     },
                     text,
-                ),
+                    how,
+                );
+            }),
             log: options.log,
             microphoneAllowed,
             microphoneSettings: microphoneSettingsPath(process.platform),
@@ -393,9 +317,16 @@ export const createDictation = (options: DictationOptions): Dictation => {
                 isDownloading: (spec) => models.isDownloading(spec),
                 status: async (spec) => testEngine === undefined ? models.status(spec) : { bytes: 0, file: spec.file, state: "present", version: spec.version },
             },
-            notify,
+            notify: options.notify,
             now: () => Date.now(),
-            openWindow,
+            openWindow: () => {
+                probe.audioBytes = 0;
+                accountAtStart = options.account();
+
+                return windows.open();
+            },
+            repeatDelayMs: shortestRepeatDelay(process.platform),
+            showActivity,
             startRecognizer: (modelPath) => {
                 // The folder is ours (settings, models and, while words are in use, one argument file): if the helper ever wrote a file, this is where it would land.
                 // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
@@ -409,7 +340,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         });
 
         const fromWindow = (handler: (event: IpcMainEvent, payload: unknown) => void) => (event: IpcMainEvent, payload: unknown) => {
-            if (isFromWindow(event)) {
+            if (windows.isFrom(event)) {
                 handler(event, payload);
             } else {
                 options.log("dictation: ignored a message from a sender that is not the capture window");
@@ -428,7 +359,15 @@ export const createDictation = (options: DictationOptions): Dictation => {
         );
         ipcMain.on(
             DICTATION_CHANNEL.ended,
-            fromWindow(() => ended?.()),
+            fromWindow(windows.ended),
+        );
+        ipcMain.on(
+            DICTATION_CHANNEL.finish,
+            fromWindow(() => controller?.finish()),
+        );
+        ipcMain.on(
+            DICTATION_CHANNEL.cancel,
+            fromWindow(() => controller?.cancel()),
         );
         ipcMain.on(
             DICTATION_CHANNEL.failed,
@@ -472,6 +411,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
         syncShortcut();
 
+        // `lock-screen` exists on macOS and Windows; `user-did-resign-active` is macOS switching to another account.
+        powerMonitor.on("suspend", guarded(interrupt));
+        powerMonitor.on("lock-screen", guarded(interrupt));
+        powerMonitor.on("user-did-resign-active", guarded(interrupt));
+
         app.on("will-quit", () => {
             controller?.cancel();
             recognizer?.kill({ removeNow: true });
@@ -479,5 +423,15 @@ export const createDictation = (options: DictationOptions): Dictation => {
         });
     };
 
-    return { isWindow, openSettings: settingsWindow.open, policy, probe: app.isPackaged ? undefined : probe, register };
+    return {
+        cancel: () => controller?.cancel(),
+        finish: () => controller?.finish(),
+        interrupt,
+        isRecording: () => controller?.state() === "recording" || controller?.state() === "transcribing",
+        isWindow: windows.isWindow,
+        openSettings: settingsWindow.open,
+        policy,
+        probe: app.isPackaged ? undefined : probe,
+        register,
+    };
 };

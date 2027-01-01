@@ -18,6 +18,7 @@ import {
     LockIcon,
     PlugIcon,
     PlugsIcon,
+    PulseIcon,
     RobotIcon,
     ShareNetworkIcon,
     ShieldCheckIcon,
@@ -46,6 +47,7 @@ export const SETTINGS_TABS = [
     "chat-bots",
     "chat-triggers",
     "chat-devices",
+    "chat-diagnostics",
     "chat-usage",
     "connectors",
     "connectors-messenger",
@@ -66,13 +68,19 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const isSettingsTab = (value: unknown): value is SettingsTab => (SETTINGS_TABS as ReadonlyArray<unknown>).includes(value);
 
 /** What the signed-in session must offer for a tab to be listed. */
-export type SettingsNavCondition = "activeOrganization" | "apiKey" | "organization";
+export type SettingsNavCondition = "activeOrganization" | "apiKey" | "diagnostics" | "organization";
 
 export type SettingsNavFlags = Record<SettingsNavCondition, boolean>;
 
 interface SettingsNavItemDefinition {
     icon: Icon;
     label: MessageDescriptor;
+
+    /**
+     * Set on every tab of a page that has parts, the page's own tab included. The menu lists the page once, and the page shows a switch between
+     * its parts, each under its short label.
+     */
+    part?: { label: MessageDescriptor; page: SettingsTab };
     requiresAuth?: boolean;
     tab: SettingsTab;
     when?: SettingsNavCondition;
@@ -86,6 +94,8 @@ interface SettingsNavGroupDefinition {
 export interface SettingsNavItem {
     icon: Icon;
     label: string;
+    /** The page the tab is on: the tab itself, unless it is a part of another page. The menu lists only pages. */
+    page: SettingsTab;
     requiresAuth?: boolean;
     tab: SettingsTab;
 }
@@ -109,9 +119,15 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
             { icon: SparkleIcon, label: msg`System Prompts`, requiresAuth: true, tab: "chat-system-prompts" },
             { icon: BookOpenIcon, label: msg`Knowledge Base`, requiresAuth: true, tab: "chat-knowledge" },
             { icon: ArchiveIcon, label: msg`Archived chats`, requiresAuth: true, tab: "chat-archived" },
-            { icon: BrainIcon, label: msg`Default Models`, tab: "chat-default-models" },
-            { icon: BrainIcon, label: msg`Models`, tab: "chat-models" },
-            { icon: FunnelIcon, label: msg`Model Restrictions`, requiresAuth: true, tab: "chat-model-filters" },
+            { icon: BrainIcon, label: msg`Models`, part: { label: msg`Your models`, page: "chat-models" }, tab: "chat-models" },
+            { icon: BrainIcon, label: msg`Default models`, part: { label: msg`Defaults`, page: "chat-models" }, tab: "chat-default-models" },
+            {
+                icon: FunnelIcon,
+                label: msg`Model restrictions`,
+                part: { label: msg`Restrictions`, page: "chat-models" },
+                requiresAuth: true,
+                tab: "chat-model-filters",
+            },
             { icon: RobotIcon, label: msg`Agent`, requiresAuth: true, tab: "chat-agent" },
             { icon: SparkleIcon, label: msg`Bots`, requiresAuth: true, tab: "chat-bots" },
             { icon: LightningIcon, label: msg`Triggers`, requiresAuth: true, tab: "chat-triggers" },
@@ -120,6 +136,7 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
             { icon: UsersIcon, label: msg`Sub-agent roles`, requiresAuth: true, tab: "chat-sub-agent-roles" },
             { icon: KeyIcon, label: msg`API Keys`, requiresAuth: true, tab: "chat-api-keys" },
             { icon: LaptopIcon, label: msg`Devices`, requiresAuth: true, tab: "chat-devices" },
+            { icon: PulseIcon, label: msg`Diagnostics`, requiresAuth: true, tab: "chat-diagnostics", when: "diagnostics" },
             { icon: ChartBarIcon, label: msg`Usage`, requiresAuth: true, tab: "chat-usage" },
         ],
         label: msg`Chat`,
@@ -160,9 +177,21 @@ export const resolveSettingsNavigation = (flags: SettingsNavFlags, translate: (d
         return {
             items: group.items
                 .filter((item) => !item.when || flags[item.when])
-                .map(({ icon, label, requiresAuth, tab }) => {
-                    return { icon, label: translate(label), requiresAuth, tab };
+                .map(({ icon, label, part, requiresAuth, tab }) => {
+                    return { icon, label: translate(label), page: part?.page ?? tab, requiresAuth, tab };
                 }),
             label: translate(group.label),
         };
     });
+
+const NAVIGATION_ITEMS = SETTINGS_NAVIGATION.flatMap((group) => group.items);
+
+/** A tab's label, also for a tab the navigation hides from this user. */
+export const labelOfTab = (tab: SettingsTab): MessageDescriptor | undefined => NAVIGATION_ITEMS.find((item) => item.tab === tab)?.label;
+
+/** The page a tab is on: itself, or the page it is a part of. */
+export const pageOfTab = (tab: SettingsTab): SettingsTab => NAVIGATION_ITEMS.find((item) => item.tab === tab)?.part?.page ?? tab;
+
+/** The parts of a page, in menu order; empty for a page that has none. */
+export const partsOfPage = (page: SettingsTab): { label: MessageDescriptor; tab: SettingsTab }[] =>
+    NAVIGATION_ITEMS.flatMap(({ part, tab }) => (part?.page === page ? [{ label: part.label, tab }] : []));

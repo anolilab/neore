@@ -3,14 +3,13 @@
  * `bash` processes started the way agents are), and what ends it (with a stub process).
  */
 import { createHash } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Spawner } from "../process";
 import { agentSpawner } from "../process";
 import { stubProcess } from "../testing/stub-process";
 import { SetupApprovals } from "./approvals";
@@ -49,7 +48,7 @@ const runs = () => {
     const running = new Map<string, AbortController>();
 
     return {
-        begin: vi.fn((id: string, _folder: string) => {
+        begin: vi.fn((id: string, _folder?: string) => {
             const controller = new AbortController();
 
             running.set(id, controller);
@@ -70,6 +69,7 @@ const setupWith = (overrides: Partial<WorktreeSetupOptions> = {}) => {
     const spawn = vi.fn(agentSpawner());
     const setup = new WorktreeSetup({
         approvals,
+        awaited: () => false,
         environment: async () => { return { NEORE: "1", NEORE_SETUP: "fresh", PATH: "/usr/bin:/bin" }; },
         logDirectory: path.join(root, "logs"),
         runs: registry,
@@ -91,6 +91,8 @@ const approved = async (script: string, overrides: Partial<WorktreeSetupOptions>
     return made;
 };
 
+const paired = (): boolean => true;
+
 const endOf = async (start: SetupStart | undefined): Promise<string | undefined> => {
     if (start === undefined || !("ended" in start)) {
         throw new Error(`expected a run, got ${JSON.stringify(start)}`);
@@ -103,7 +105,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     it("does nothing for a checkout without one", async () => {
         const { setup, spawn } = setupWith();
 
-        expect(await setup.begin("s1", folder, worktree)).toBeUndefined();
+        expect(await setup.begin("s1", folder, worktree, paired)).toBeUndefined();
         expect(spawn).not.toHaveBeenCalled();
     });
 
@@ -112,7 +114,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         await writeSetup(worktree, "touch ran\n");
 
-        expect(await setup.begin("s1", folder, worktree)).toEqual({ note: SETUP_NOTES.notApproved });
+        expect(await setup.begin("s1", folder, worktree, paired)).toEqual({ note: SETUP_NOTES.notApproved });
         expect(spawn).not.toHaveBeenCalled();
         expect(existsSync(path.join(worktree, "ran"))).toBe(false);
     });
@@ -120,9 +122,11 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     it("runs the approved script in the worktree with only the environment it is given, and keeps its output outside the worktree", async () => {
         vi.stubEnv("SETUP_TEST_SECRET", "not for scripts");
 
-        const script = 'echo "cwd=$(pwd) zero=$0"\ncd "$(dirname "$0")/.." && echo "root=$(pwd)"\necho "env=$NEORE$NEORE_SETUP secret=$SETUP_TEST_SECRET" >&2\ntouch ran\n';
+        // A shell's variables, not this file's.
+        // eslint-disable-next-line no-template-curly-in-string -- `${BASH_SOURCE[0]}` is read by bash
+        const script = 'echo "cwd=$(pwd) zero=$0 source=${BASH_SOURCE[0]}"\necho "env=$NEORE$NEORE_SETUP secret=$SETUP_TEST_SECRET" >&2\ntouch ran\n';
         const { registry, setup } = await approved(script);
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         expect(start).toMatchObject({ hold: true });
         // Registered with the worktree as its folder: a quit asks first and no removal takes the folder away.
@@ -139,7 +143,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         const view = await setup.view(folder);
 
-        expect(view.last?.output).toContain(`cwd=${worktree} zero=./.neore/setup\nroot=${worktree}`);
+        expect(view.last?.output).toContain(`cwd=${worktree} zero=./.neore/setup source=./.neore/setup`);
         expect(view.last?.output).toContain("env=1fresh secret=\n");
         expect(view.last?.result).toContain("ran to the end");
 
@@ -151,7 +155,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         await writeSetup(worktree, "touch ran\n");
 
-        expect(await setup.begin("s1", folder, worktree)).toEqual({ note: SETUP_NOTES.changed });
+        expect(await setup.begin("s1", folder, worktree, paired)).toEqual({ note: SETUP_NOTES.changed });
         expect(spawn).not.toHaveBeenCalled();
 
         const view = await setup.view(folder);
@@ -160,7 +164,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         await setup.approve(folder, hashOf("touch ran\n"));
 
-        expect(await endOf(await setup.begin("s2", folder, worktree))).toBeUndefined();
+        expect(await endOf(await setup.begin("s2", folder, worktree, paired))).toBeUndefined();
         expect(existsSync(path.join(worktree, "ran"))).toBe(true);
     });
 
@@ -176,7 +180,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
     it("gives a failure's exit code and nothing else", async () => {
         const { setup } = await approved("echo /private/path\nexit 3\n");
-        const note = await endOf(await setup.begin("s1", folder, worktree));
+        const note = await endOf(await setup.begin("s1", folder, worktree, paired));
 
         expect(note).toContain("failed with exit code 3");
         expect(note).not.toContain("/private/path");
@@ -189,7 +193,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     ])("is killed at once by %s", async (_name, end) => {
         const { child, spawn } = stubProcess();
         const { registry, setup } = await approved("sleep 30\n", { spawn });
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
         await end(setup);
@@ -210,33 +214,112 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
             runs: registry,
         });
 
-        expect(await endOf(await setup.begin("s1", folder, worktree))).toBe(SETUP_NOTES.stopped);
+        expect(await endOf(await setup.begin("s1", folder, worktree, paired))).toBe(SETUP_NOTES.stopped);
         expect(spawn).not.toHaveBeenCalled();
     });
 
-    it("runs what was approved even when the file is rewritten while it runs", async () => {
-        // The script appends to itself: `bash file` would read and run the new line.
-        const { setup } = await approved("echo 'touch added' >> .neore/setup\nsleep 0.1\ntouch ran\n");
+    it("runs a script that only calls itself when it is run as a file, as with bash in the cloud", async () => {
+        // eslint-disable-next-line no-template-curly-in-string -- `${BASH_SOURCE[0]}` is read by bash
+        const { setup } = await approved('main() { touch ran; }\nif [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main; fi\n');
 
-        expect(await endOf(await setup.begin("s1", folder, worktree))).toBeUndefined();
+        expect(await endOf(await setup.begin("s1", folder, worktree, paired))).toBeUndefined();
         expect(existsSync(path.join(worktree, "ran"))).toBe(true);
-        expect(existsSync(path.join(worktree, "added"))).toBe(false);
     });
 
-    it("runs the text that was checked, not a file put in its place as bash starts", async () => {
-        const real = agentSpawner();
-        const spawn: Spawner = (plan, agentKey) => {
-            const child = real(plan, agentKey);
+    it("has started the script by the time the start goes on, also when the agent is not held", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { spawn });
 
-            writeFileSync(path.join(worktree, ".neore", "setup"), "touch swapped\n");
+        setup.setHold(folder, false);
 
-            return child;
-        };
-        const { setup } = await approved("touch ran\n", { spawn });
+        const start = await setup.begin("s1", folder, worktree, paired);
 
-        expect(await endOf(await setup.begin("s1", folder, worktree))).toBeUndefined();
-        expect(existsSync(path.join(worktree, "ran"))).toBe(true);
-        expect(existsSync(path.join(worktree, "swapped"))).toBe(false);
+        expect(spawn).toHaveBeenCalledOnce();
+        child.killNow();
+        await endOf(start);
+    });
+
+    it("keeps a Stop that came before its start was known, for ten minutes", async () => {
+        const { setup, spawn } = await approved("touch ran\n");
+
+        setup.stop("s1");
+        setup.stop("late");
+        setup.starting("s1", "t1");
+
+        expect(await endOf(await setup.begin("s1", folder, worktree, paired))).toBe(SETUP_NOTES.stopped);
+        expect(spawn).not.toHaveBeenCalled();
+        expect(setup.wasStopped("s1")).toBe(true);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 11 * 60_000);
+        setup.starting("late", "t2");
+        vi.useRealTimers();
+
+        expect(setup.wasStopped("late")).toBe(false);
+    });
+
+    it("takes the Stop mark off the one session a later message was sent to", () => {
+        const { setup } = setupWith();
+
+        setup.starting("s1", "t1");
+        setup.starting("s2", "t1");
+        setup.stop("s2", "turn-1");
+        setup.stop("early", "turn-1");
+        setup.wanted("s2", "turn-2");
+        setup.wanted("early", "turn-2");
+        setup.starting("early", "t2");
+
+        expect(setup.wasStopped("s2")).toBe(false);
+        expect(setup.wasStopped("early")).toBe(false);
+        expect(setup.wasStopped("s1")).toBe(true);
+    });
+
+    it.each([
+        ["after its start", (setup: WorktreeSetup) => {
+            setup.starting("s1", "t1");
+            setup.stop("s1", "turn-1");
+            setup.stop("s1", "turn-2");
+            setup.wanted("s1", "turn-1");
+        }],
+        ["before its start", (setup: WorktreeSetup) => {
+            setup.stop("s1", "turn-1");
+            setup.stop("s1", "turn-2");
+            setup.wanted("s1", "turn-1");
+            setup.starting("s1", "t1");
+        }],
+        ["before its start, its message after it", (setup: WorktreeSetup) => {
+            setup.stop("s1", "turn-1");
+            setup.starting("s1", "t1");
+            setup.wanted("s1", "turn-1");
+        }],
+    ])("keeps the mark of a Stop that came %s when the message it named arrives late", (_name, deliver) => {
+        const { setup } = setupWith();
+
+        deliver(setup);
+        expect(setup.wasStopped("s1")).toBe(true);
+
+        setup.wanted("s1", "turn-3");
+        expect(setup.wasStopped("s1")).toBe(false);
+    });
+
+    it("leaves another session of the thread, and its script, alone while a message waits for it", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { awaited: (sessionId) => sessionId === "s2", spawn });
+
+        setup.starting("s1", "t1");
+        setup.starting("s2", "t1");
+
+        const start = await setup.begin("s2", folder, worktree, paired);
+
+        setup.stop("s1", "turn-1");
+        expect(setup.wasStopped("s1")).toBe(true);
+        expect(setup.wasStopped("s2")).toBe(false);
+        expect(child.killNow).not.toHaveBeenCalled();
+
+        // A Stop that names it holds, whatever waits.
+        setup.stop("s2", "turn-2");
+        expect(setup.wasStopped("s2")).toBe(true);
+        expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
     });
 
     it("is stopped by a Stop of any session of the thread, not only the one whose start runs it", async () => {
@@ -246,7 +329,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         setup.starting("s1", "t1");
         setup.setHold(folder, false);
 
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
         // A switch or `/clear`: the thread's next session, whose start makes nothing.
@@ -260,13 +343,41 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
     });
 
+    it("takes a Stop that overtook a start as a Stop of its thread", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { spawn });
+
+        setup.starting("s1", "t1");
+        setup.setHold(folder, false);
+
+        const start = await setup.begin("s1", folder, worktree, paired);
+
+        await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+        setup.stop("s2");
+        expect(child.killNow).not.toHaveBeenCalled();
+
+        setup.starting("s2", "t1");
+
+        expect(child.killNow).toHaveBeenCalled();
+        expect(setup.wasStopped("s1")).toBe(true);
+        expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
+    });
+
+    it("registers no run for a pairing that went while the script was read", async () => {
+        const { registry, setup, spawn } = await approved("touch ran\n");
+
+        expect(await setup.begin("s1", folder, worktree, () => false)).toEqual({ note: SETUP_NOTES.notStarted });
+        expect(registry.begin).not.toHaveBeenCalled();
+        expect(spawn).not.toHaveBeenCalled();
+    });
+
     it("does not run for a start that was stopped while its worktree was being made", async () => {
         const { setup, spawn } = await approved("touch ran\n");
 
         setup.starting("s1", "t1");
         setup.stop("s1");
 
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         expect(setup.wasStopped("s1")).toBe(true);
         expect(start).toMatchObject({ hold: true });
@@ -277,7 +388,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     it("leaves no log behind once the approval is taken back, also for a run that was under way", async () => {
         const { child, spawn } = stubProcess();
         const { setup } = await approved("sleep 30\n", { spawn });
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
         child.stdout.write("half done\n");
@@ -310,7 +421,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
             },
         });
 
-        expect(await endOf(await setup.begin("s1", folder, worktree))).toBe(SETUP_NOTES.changed);
+        expect(await endOf(await setup.begin("s1", folder, worktree, paired))).toBe(SETUP_NOTES.changed);
         expect(spawn).not.toHaveBeenCalled();
     });
 
@@ -319,7 +430,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         setup.setHold(folder, false);
 
-        const start = await setup.begin("s1", folder, worktree);
+        const start = await setup.begin("s1", folder, worktree, paired);
 
         expect(start).toMatchObject({ hold: false });
         await endOf(start);
@@ -328,9 +439,9 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     it("is not run on Windows, and says so only for a checkout that has one", async () => {
         const { setup, spawn } = await approved("touch ran\n", { platform: "win32" });
 
-        expect(await setup.begin("s1", folder, worktree)).toEqual({ note: SETUP_NOTES.windows });
+        expect(await setup.begin("s1", folder, worktree, paired)).toEqual({ note: SETUP_NOTES.windows });
         await rm(path.join(worktree, ".neore"), { recursive: true });
-        expect(await setup.begin("s1", folder, worktree)).toBeUndefined();
+        expect(await setup.begin("s1", folder, worktree, paired)).toBeUndefined();
         expect(spawn).not.toHaveBeenCalled();
     });
 
@@ -344,7 +455,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         const { setup } = setupWith({ approvals });
 
-        expect(await setup.begin("s1", folder, worktree)).toEqual({ note: SETUP_NOTES.notStarted });
+        expect(await setup.begin("s1", folder, worktree, paired)).toEqual({ note: SETUP_NOTES.notStarted });
     });
 });
 
@@ -441,7 +552,7 @@ describe("the time limit of a setup script", () => {
         vi.useFakeTimers();
 
         const { child, spawn } = stubProcess();
-        const running = runSetupScript({ cwd: "/code/worktree", env: {}, script: "true\n", signal: new AbortController().signal, spawn });
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
 
         await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS - 1);
         expect(child.stop).not.toHaveBeenCalled();
@@ -456,7 +567,7 @@ describe("the time limit of a setup script", () => {
 
     it("keeps the last of a long output", async () => {
         const { child, exit, spawn } = stubProcess();
-        const running = runSetupScript({ cwd: "/code/worktree", env: {}, script: "true\n", signal: new AbortController().signal, spawn });
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
 
         child.stdout.write(Buffer.alloc(SETUP_OUTPUT_KEEP_BYTES, "a"));
         child.stdout.write("the end");

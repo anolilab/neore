@@ -20,7 +20,7 @@
  * the number of new rows that triggers the next summary.
  */
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
-import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
+import { messageCarriesGuestText, promptCannotNameChat } from "../chat/lib/attached-text";
 import { DEFAULT_RECENT_MESSAGES } from "./shared";
 import { cutText } from "../lib/cut-text";
 
@@ -141,16 +141,31 @@ export interface TranscriptRow {
  * collaborator in a shared chat). The refusals `chat/execute.ts` and `memory/functions.ts` apply before they quote a prompt
  * as the user's own words.
  */
-export const quotableTypedText = (row: { agentName?: string; message?: unknown; typedText?: string; userId?: string }, ownerId: string): string | undefined => {
-    const message = row.message as Parameters<typeof promptCannotBeQuoted>[0];
+export const quotableTypedText = (row: { agentName?: string; message?: unknown; typedText?: string; userId?: string }, ownerId: string): string | undefined =>
+    isOwnersWriting(row, ownerId, { onComputer: false }) ? row.typedText : undefined;
 
-    return promptCannotBeQuoted(message) ||
+/** Whether no refusal of {@link quotableTypedText} applies to the row: whose words they are, not whether any were typed. */
+const isOwnersWriting = (row: { agentName?: string; message?: unknown; userId?: string }, ownerId: string, options: { onComputer: boolean }): boolean => {
+    const message = row.message as Parameters<typeof promptCannotNameChat>[0];
+
+    return !(
+        promptCannotNameChat(message, options) ||
         messageCarriesGuestText(message) ||
         row.agentName === GOAL_CONTINUATION_AGENT ||
         (row.userId !== undefined && row.userId !== ownerId)
-        ? undefined
-        : row.typedText;
+    );
 };
+
+/**
+ * Whether a user row is the owner's own writing, for a reader that sends it on (a generated title): all of {@link quotableTypedText}'s
+ * refusals, and no mask of another person's terms. A row with no `typedText` (a file sent without a question) can pass, and so can one of a
+ * chat on a computer (`onComputer`) that nobody said they typed (`promptCannotNameChat`).
+ */
+export const isOwnersOwnWriting = (
+    row: { agentName?: string; maskOwner?: string; message?: unknown; userId?: string },
+    ownerId: string,
+    options: { onComputer: boolean },
+): boolean => isOwnersWriting(row, ownerId, options) && (row.maskOwner === undefined || row.maskOwner === ownerId);
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 

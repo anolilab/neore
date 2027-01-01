@@ -11,6 +11,8 @@ export interface PermissionRequest {
     agentLabel: string;
     /** The session's folder, as the user approved it. */
     folder: string;
+    /** Allowed in this computer's window alone, a `terminal` too: the session was handed a conversation, since its own could not be loaded. */
+    isHandedOver?: boolean;
     /** Answered one at a time: never in a batch, and never allowed from another device unless it is a `terminal`. */
     localOnly?: boolean;
     /** The request as the agent sent it: `sessionId`, `toolCall`, `options`. */
@@ -27,8 +29,11 @@ export interface PermissionRequest {
 
 export type PermissionOutcome = { optionId: string; outcome: "selected" } | { outcome: "cancelled" };
 
+/** What the core says of a request: also that nobody answered in time, which is a cancel to the agent. */
+type GateOutcome = PermissionOutcome | { outcome: "expired" };
+
 export interface PermissionGate {
-    ask: (request: PermissionRequest) => Promise<PermissionOutcome>;
+    ask: (request: PermissionRequest) => Promise<GateOutcome>;
     /** Answers one request as cancelled, by our id for it: the agent withdrew it, so nobody can allow it any more. `false` when it is gone. */
     cancelRequest: (sessionId: string, requestId: string) => boolean;
     /** Answers every request still waiting for this session as cancelled. */
@@ -179,7 +184,7 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
         details: request.scrub(full).slice(0, MAX_DETAILS_SENT),
         detailsComplete: (rawInput !== undefined || hasContent) && full.length <= MAX_DETAILS_SENT,
         folder: request.folder,
-        localOnly: request.localOnly === true,
+        localOnly: request.localOnly === true || request.isHandedOver === true,
         // Ids are the agent's to match and stay as sent; only the names the user reads are scrubbed. All of them: the core judges what the agent
         // sent, and could not see an id that is used twice in a list already cut down here.
         options: offeredOptions(request.params).map((option) => { return { ...option, name: request.scrub(option.name) }; }),
@@ -187,7 +192,8 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
         requestId: request.requestId ?? "",
         sessionId: request.sessionId,
         target: shown(request.terminal === true ? cwd : targetOf(toolCall)),
-        terminal: request.terminal === true,
+        // To the core: another device may allow it. The words above stay a terminal's.
+        terminal: request.terminal === true && request.isHandedOver !== true,
         tool: request.scrub(stringOf(toolCall.title) ?? "A tool call"),
         toolKind: stringOf(toolCall.kind) ?? "other",
     };
@@ -227,6 +233,10 @@ export const coreGate = (core: PermissionCore): PermissionGate => {
 
                 if (isRecord(outcome) && outcome.outcome === "selected" && answerableTo(described).some((option) => option.optionId === outcome.optionId)) {
                     return { optionId: outcome.optionId as string, outcome: "selected" };
+                }
+
+                if (isRecord(outcome) && outcome.outcome === "expired") {
+                    return { outcome: "expired" };
                 }
             } catch {
                 // Falls through: an agent is never left waiting on a request nobody can answer.

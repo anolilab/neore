@@ -9,20 +9,5 @@ export const isScrolledToEnd = ({ contentHeight, layoutHeight, offsetY }: { cont
 export const shouldShowScrollToLatest = ({ isScrolledToEnd: isAtEnd, isStreaming }: { isScrolledToEnd: boolean; isStreaming: boolean }): boolean =>
     isStreaming || !isAtEnd;
 
-/** The visible text of the button: "Working" while a reply streams, otherwise where the button leads. */
-export const scrollToLatestText = (isStreaming: boolean): string => {
-    if (isStreaming) {
-        return "Working…";
-    }
-
-    return "Jump to latest";
-};
-
-/** The button's accessible name, which says both the state and what the tap does. */
-export const scrollToLatestLabel = (isStreaming: boolean): string => {
-    if (isStreaming) {
-        return "Working. Jump to the latest message";
-    }
-
-    return "Jump to the latest message";
-};
+/** The least height of the list, in points, that has room for the controls over it: below it they would reach the header. */
+export const JUMP_CONTROLS_ROOM = 80;

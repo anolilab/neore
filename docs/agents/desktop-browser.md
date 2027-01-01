@@ -55,6 +55,29 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 - **Logins** come through the `login` event, which says whether the main page asks. A picture from another server that asks is refused: a
   page could otherwise borrow the site's name for its own password box. Chromium keeps every accepted login until the app quits, so one
   the person did not want remembered is cleared (`clearAuthCache`, which takes the profile's others along; kept ones are supplied again).
+- **Certificates the system does not trust.** Measured in Electron 45.8.2 (macOS, 2026-12-29) with servers on this computer.
+    - `certificate-error` on the tab's contents gives the address, the certificate and whether it is the tab's page. `setCertificateVerifyProc` gives a host
+      without its port, for everything in the session, and its answer is kept by the network service, so an exception could be neither for one address nor taken back.
+    - **An answer inside the event crashes the app** (a segmentation fault) for a fetch, a frame, a worker, a socket, a beacon and a preconnect, whether
+      it is yes or no. One given a moment later, or none, is safe, also when the tab is gone by then.
+    - Electron keeps no decision, but an open connection goes on serving, also to another tab's page and after a "no" (a script and a frame of another site's
+      page got through). So the request hook judges each request, and `closeAllConnections` ends the connections when an exception is taken back. An HTTP/2 connection was not
+      shared with another name of the same certificate.
+    - Only the worst fault is named. A 1024-bit key and a SHA-1 signature came as an unknown authority, so key, signature, name and dates are read from the certificate.
+    - **HSTS** is not reported, and a "yes" opens the page of such a host. Chromium turns an `http:` request to it into `https:` before the headers are made, so a request with a
+      random path, stopped at its headers, tells the two apart and is never sent.
+    - A host that is only pinned (`google.com`) cannot be told apart when its certificate comes from an unknown authority: it is warned about like any other.
+    - **Refused first, then asked.** The page that led there is gone while the person reads, no connection waits, and a form is not sent again: the page is opened anew.
+    - **A no holds against pages.** A page can open such an address in a window and send it there again after each "Don't open", without a click, or go through ports and windows. So a no
+      silences every tab that page can reach (those opened from it, and from those), and is kept for the certificate against all pages. Closing the tab and sending it on count as a no; the person's own
+      next address does not. `initiator` is empty for the panel's own navigations and also for some of a page's (`about:blank`), so the panel announces its own.
+    - **A window without an address** (`about:blank`) runs as the page that filled it, also when that is not the page that opened it (a named window). `mainFrame.origin` says so; `blob:` carries it in its address, and a page
+      cannot open `data:` in a tab. It throws for a crashed page.
+    - **A name or a date alone** means a trusted authority signed it. On this computer or its network that is a developer's own; on the internet it stays refused.
+    - `wss:` counts as the `https:` of the same host and port: it is the same server and certificate, and live reload needs it.
+    - **Not for agents.** An exception is the person's profile's, and an agent's tab offers none: over such a connection somebody else could write what the agent reads and get what it types.
+    - Until the quit, like the camera and kept logins: the panel writes no permission down. Cookies the page set stay, as those of any page.
+    - A preview of an agent's server (`acp/preview`) is `http:` in a window of its own and is not touched.
 - **Camera.** macOS ends an app that asks for the camera without `NSCameraUsageDescription`, and refuses one without the entitlement: both are in
   the packaging files. The system's own question comes after the panel's.
 - **Logins from other browsers.** Chromium's store (`Cookies`, SQLite) holds values encrypted with AES-128-CBC under a key derived from a
@@ -137,6 +160,9 @@ still work under a page that keeps changing its title.
 `e2e/agent-browser.spec.ts`: an agent reads a page and a frame of another site in it, fills in both, and the person's own field keeps the
 keyboard; it works under the person's tab, its link opens in its own profile, steps after a page change are not done, and it gets nothing
 while the person holds the tab. The core's side of it (signature, prompt, switch) is stood in for there and tested in Rust.
+
+`e2e/certificate.spec.ts`: the warning, its safe default and the mark in the address row; the page with its script, socket and worker; none of them for another untrusted server, for the
+site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question; a page that keeps sending a tab there; a blank window filled by such a page.
 
 `e2e/agent-recording.spec.ts`: the colours of a recording's pictures where secrets were, in a frame of another site as well; the player; the saved video, read back by
 Chromium with its length and a jump in it.

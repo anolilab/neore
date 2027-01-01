@@ -57,14 +57,22 @@ export const getSession = async (context: ReadContext, sessionIdOverride?: strin
 /** The caller's user id, or `null` when anonymous. */
 export const getAuthUserId = (context: ReadContext): Id<"user"> | null => (context.auth.userId as Id<"user"> | null) ?? null;
 
+/** The caller's identity and the `user` row it was built from, from one user read. */
+export interface AuthUserWithIdentity {
+    identity: AuthUserIdentity;
+    user: Doc<"user">;
+}
+
 /**
- * The caller's identity, or `null` when anonymous.
+ * The caller's identity and `user` row, or `null` when anonymous or the row is gone.
  *
  * Reads the `user` row rather than trusting the token's claims for the profile
  * fields: a token minted before a profile edit still carries the old name and
- * avatar, and these values are rendered.
+ * avatar, and these values are rendered. The row is returned alongside the
+ * identity so callers that also need ban status, role or plan do not read it a
+ * second time.
  */
-export const getAuthUserIdentity = async (context: ReadContext): Promise<AuthUserIdentity | null> => {
+export const getAuthUserWithIdentity = async (context: ReadContext): Promise<AuthUserWithIdentity | null> => {
     const userId = getAuthUserId(context);
 
     if (!userId) {
@@ -83,13 +91,29 @@ export const getAuthUserIdentity = async (context: ReadContext): Promise<AuthUse
     const sessionId = identity?.sessionId;
 
     return {
-        email: user.email,
-        name: user.name ?? undefined,
-        pictureUrl: user.image ?? undefined,
-        sessionId: sessionId as Id<"session">,
-        subject: userId,
-        userId,
+        identity: {
+            email: user.email,
+            name: user.name ?? undefined,
+            pictureUrl: user.image ?? undefined,
+            sessionId: sessionId as Id<"session">,
+            subject: userId,
+            userId,
+        },
+        user,
     };
+};
+
+/**
+ * The caller's identity, or `null` when anonymous.
+ *
+ * Reads the `user` row rather than trusting the token's claims for the profile
+ * fields: a token minted before a profile edit still carries the old name and
+ * avatar, and these values are rendered.
+ */
+export const getAuthUserIdentity = async (context: ReadContext): Promise<AuthUserIdentity | null> => {
+    const resolved = await getAuthUserWithIdentity(context);
+
+    return resolved?.identity ?? null;
 };
 
 /**

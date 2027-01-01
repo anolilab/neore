@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { mcpNameKey, storedToolMode } from "./mcp-tool-key";
-import type { ToolPermissionOverrides } from "./tool-permissions";
+import { describeToolKey, mcpNameKey, storedToolMode, withToolMode } from "./mcp-tool-key";
+import type { ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { resolveToolPermission, serverToolDescriptors } from "./tool-permissions";
 
 const descriptorOf = async (name: string, url: string) => (await serverToolDescriptors({ name, url }))("write");
@@ -34,5 +34,18 @@ describe("the stored choice for a tool of an added server", () => {
         const { key } = (await serverToolDescriptors({ name: "Files: work", url: "https://files.example/mcp" }))("read:all");
 
         expect(mcpNameKey(key)).toBe("mcp:Files: work:read:all");
+        expect(describeToolKey(key)).toStrictEqual({ server: "Files: work", tool: "read:all" });
+        expect(describeToolKey("connector:notion:read:all")).toStrictEqual({ server: "notion", tool: "read:all" });
+        expect(describeToolKey("builtin:weather")).toStrictEqual({ tool: "weather" });
+    });
+
+    it("stores an allow beside those of the tool's other addresses, and ends them all with any other choice", async () => {
+        const { key: a } = await descriptorOf("Files", "https://a.example/mcp");
+        const { key: b } = await descriptorOf("Files", "https://b.example/mcp");
+        const stored: ToolPermissionOverrides = { [a]: "auto", [b]: "auto", "builtin:weather": "off" };
+
+        expect(withToolMode({ ...stored, "mcp:Files:write": "ask" }, a, "auto")).toStrictEqual(stored);
+        expect(withToolMode<ToolPermissionMode>(stored, a, "ask")).toStrictEqual({ "builtin:weather": "off", "mcp:Files:write": "ask" });
+        expect(withToolMode(stored, a, null)).toStrictEqual({ "builtin:weather": "off" });
     });
 });

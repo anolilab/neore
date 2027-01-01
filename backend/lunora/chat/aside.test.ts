@@ -14,8 +14,12 @@ import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import { MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
 
-const { generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sessionFrom, users } = vi.hoisted(() => {
+const { acting, generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sessionFrom, users } = vi.hoisted(() => {
+    // The admin a session is acting for, when a test makes it an impersonation.
+    const actingFor: { by: string | undefined } = { by: undefined };
+
     return {
+        acting: actingFor,
         generateText: vi.fn(),
         getAgent: vi.fn(),
         getUtilityModel: vi.fn(),
@@ -23,10 +27,27 @@ const { generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sess
         runAfterOnShard: vi.fn(),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
-                ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, plan: null, role: null, userId: context.auth.userId }
+                ? {
+                      activeOrganization: null,
+                      id: context.auth.userId,
+                      impersonatedBy: actingFor.by,
+                      isAdmin: false,
+                      plan: null,
+                      role: null,
+                      userId: context.auth.userId,
+                  }
                 : null,
         users: new Map<string, { isAnonymous?: boolean }>(),
     };
+});
+
+/** Whether the caller's sign-in is someone else's words (an admin acting as the owner, a browser extension's grant). */
+const session = vi.hoisted(() => {
+    return { notOwn: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => session.notOwn };
 });
 
 // The test identity has no sign-in session to place: its space is the personal one.
@@ -245,6 +266,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    acting.by = undefined;
     harness.close();
     users.clear();
     generateText.mockReset();
@@ -759,6 +781,57 @@ describe("addAsideToThread", () => {
         );
 
         await expect(addToThread()).rejects.toThrow("Wait for the reply");
+    });
+
+    it("marks the chat as holding others' words when the session is not the owner's own, and only then", async () => {
+        await finishReply();
+        const mark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await addToThread();
+        expect(await mark()).toBeUndefined();
+
+        session.notOwn = true;
+
+        try {
+            await addToThread();
+        } finally {
+            session.notOwn = false;
+        }
+
+        expect(await mark()).toEqual(expect.any(Number));
+    });
+
+    it("marks the chat when the owner's own question quotes someone else", async () => {
+        await finishReply();
+        const question = "> What a colleague wrote\n\nWhat do they mean?";
+        const asked = await ask(question);
+
+        await as(OWNER).mutation(addAsideToThread as never, { answer: asked.answer, entryId: lastEntryId(), question, threadId, token: asked.token } as never);
+
+        const thread = (await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number };
+
+        expect(thread.othersWordsAt).toEqual(expect.any(Number));
+    });
+
+    it("is refused for an admin acting as the owner, writes nothing and claims nothing", async () => {
+        await finishReply();
+
+        const asked = await ask();
+        const before = await threadState();
+        const claims = await rows("idempotencyClaims");
+
+        acting.by = "an-admin";
+
+        expect(await errorCode(addAsked(asked))).toBe("FORBIDDEN");
+
+        const after = await threadState();
+
+        expect(after.messages).toStrictEqual(before.messages);
+        expect(await rows("idempotencyClaims")).toStrictEqual(claims);
+
+        // The refusal took no claim: the owner's own session adds the same question.
+        acting.by = undefined;
+        await expect(addAsked(asked)).resolves.toHaveProperty("messageId");
     });
 
     it("writes exactly one assistant message once the reply has finished", async () => {

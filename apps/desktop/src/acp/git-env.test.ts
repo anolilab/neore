@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
-import { withoutConfigHooks } from "./git-env";
+import { settingsArePlain, withoutConfigHooks } from "./git-env";
 
 const listing = (...names: string[]): string => names.map((name) => `${name}\0`).join("");
 
@@ -35,5 +37,15 @@ describe(withoutConfigHooks, () => {
         const list = vi.fn<() => Promise<string>>().mockRejectedValue(new Error("no list"));
 
         await expect(withoutConfigHooks({}, list)).rejects.toThrow("no list");
+    });
+});
+
+describe(settingsArePlain, () => {
+    const table = JSON.parse(readFileSync(new URL("../../../../packages/device-core/tests/common/git_settings.json", import.meta.url), "utf8")) as {
+        settings: { commit: boolean; key: string; value: string }[];
+    };
+
+    it.each(table.settings)("takes $key = $value as the table the core reads too says", ({ commit, key, value }) => {
+        expect(settingsArePlain(`${key}\n${value}\0`)).toBe(commit);
     });
 });

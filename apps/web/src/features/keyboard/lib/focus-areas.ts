@@ -60,6 +60,11 @@ const isShown = (area: HTMLElement): boolean => {
         return false;
     }
 
+    // The chat under the search results is still there, but nothing in it takes focus.
+    if (focusTargetOf(area).closest("[inert]") !== null) {
+        return false;
+    }
+
     // A disabled composer keeps its place on the screen but cannot take focus.
     if (area.matches(":disabled") || area.getAttribute("aria-disabled") === "true" || area.getAttribute("contenteditable") === "false") {
         return false;

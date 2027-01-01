@@ -16,6 +16,7 @@ import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkil
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
+import { readSkillsByIds } from "./read-by-ids";
 import { queuedSkillSettings } from "./slash-command";
 import { getToolRegistry } from "./jit-tool-loader";
 import type { ListedSkill } from "./listing";
@@ -26,6 +27,7 @@ import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators"
 import { insertSkill, skillCreateFields } from "./create-skill";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 
 /**
  * Throws NOT_FOUND — not FORBIDDEN — for a skill the caller may not read, so a
@@ -95,7 +97,7 @@ export const getSkillsByIdsInternal = internalQuery
         skillIds: v.array(v.id("skills")),
     })
     .query(async ({ args: { skillIds }, ctx: context }) => {
-        const skills = await Promise.all(skillIds.map((skillId) => context.db.skills.findFirst({ where: { _id: skillId } })));
+        const skills = await readSkillsByIds(context, skillIds);
 
         return skills.filter((skill): skill is Doc<"skills"> => skill !== null);
     });
@@ -370,7 +372,17 @@ export const createSkill = authMutation
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
         const activeOrganizationId = ctx.user.activeOrganization?.id;
-        const skillId = await insertSkill(ctx, { activeOrganizationId, isPremium: ctx.user.plan === "premium" || ctx.user.isAdmin === true, userId }, args);
+        const skillId = await insertSkill(
+            ctx,
+            {
+                activeOrganizationId,
+                isPremium: ctx.user.plan === "premium" || ctx.user.isAdmin === true,
+                // An admin acting as the owner, or a browser extension's grant: the text is not the owner's own.
+                othersWrote: await callerSessionNotOwn(ctx),
+                userId,
+            },
+            args,
+        );
         // `insertSkill` refused any other organization than the active one.
         const organizationId = args.organizationId || activeOrganizationId;
 
@@ -493,6 +505,7 @@ export const updateSkill = authMutation
             const isConfigChanged = config !== undefined && JSON.stringify(config) !== JSON.stringify(existing.config);
             const shouldSaveHistory = isInstructionsChanged || isVariablesChanged || isConfigChanged;
             const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
+            const writtenByOthersSession = await callerSessionNotOwn(ctx);
 
             const changes = {
                 ...(category !== undefined && { category }),
@@ -512,6 +525,10 @@ export const updateSkill = authMutation
                 ...(visibility !== undefined &&
                     visibility !== "organization" &&
                     (existing.visibility === "organization" || existing.orgAccess !== undefined) && { orgAccess: "none" as const }),
+                // Someone other than the owner writes it (an organization admin, a member at `edit`, an admin acting as the owner, a browser
+                // extension's grant): its text holds their words from now on, shared or not, and runs read it as another's
+                // (`executor.ts#skillsHoldOthersText`).
+                ...((existing.userId !== userId || writtenByOthersSession) && existing.othersWroteAt === undefined && { othersWroteAt: now }),
                 updatedAt: now,
             };
 

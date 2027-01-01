@@ -195,6 +195,27 @@ export const createDiskReader = (free: () => Promise<number>): (() => Promise<nu
     };
 };
 
+/** The counters of the computer that cost next to nothing to read. */
+export const readComputer = (): Pick<LoadReading, "cpu" | "memory"> => {
+    let busy = 0;
+    let total = 0;
+
+    for (const { times } of cpus()) {
+        const active = times.user + times.nice + times.sys + times.irq;
+
+        busy += active;
+        total += active + times.idle;
+    }
+
+    // Electron's own call; plain Node (the unit tests) has none, which reads as "not measured".
+    const memory: SystemMemory | undefined = typeof process.getSystemMemoryInfo === "function" ? process.getSystemMemoryInfo() : undefined;
+
+    return {
+        cpu: { busy, total },
+        memory: memory === undefined ? undefined : { availableKb: availableMemoryKb(memory, process.platform), totalKb: memory.total },
+    };
+};
+
 export const systemLoad = (): LoadSystem => {
     const diskFreeBytes = createDiskReader(async () => {
         const disk = await statfs(homedir());
@@ -205,25 +226,9 @@ export const systemLoad = (): LoadSystem => {
     return {
         now: () => Date.now(),
         read: async () => {
-            let busy = 0;
-            let total = 0;
+            const computer = readComputer();
 
-            for (const { times } of cpus()) {
-                const active = times.user + times.nice + times.sys + times.irq;
-
-                busy += active;
-                total += active + times.idle;
-            }
-
-            const free = await diskFreeBytes();
-            // Electron's own call; plain Node (the unit tests) has none, which reads as "not measured".
-            const memory: SystemMemory | undefined = typeof process.getSystemMemoryInfo === "function" ? process.getSystemMemoryInfo() : undefined;
-
-            return {
-                cpu: { busy, total },
-                diskFreeBytes: free,
-                memory: memory === undefined ? undefined : { availableKb: availableMemoryKb(memory, process.platform), totalKb: memory.total },
-            };
+            return { ...computer, diskFreeBytes: await diskFreeBytes() };
         },
     };
 };

@@ -1,5 +1,5 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
-import { resolveRetiredModelId } from "@neore/ai/models";
+import { effortForRun, resolveRetiredModelId } from "@neore/ai/models";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -25,13 +25,15 @@ const useSavedDefaultModel = (): void => {
     const isOffered = [...hostedModels, ...customModels].some((model) => model.id === wanted);
     // An empty custom list may only be a list still loading: the default waits for it, and a new chat starts on ours meanwhile.
     const isKnown = preferences !== undefined && (isOffered || isCustom || isHostedSettled);
-    const model = isKnown && isOffered && wanted !== undefined ? wanted : DEFAULT_CHAT_MODEL;
+    const isUsed = isKnown && isOffered && wanted !== undefined;
+    const model = isUsed ? wanted : DEFAULT_CHAT_MODEL;
+    const effort = isUsed && saved !== undefined ? effortForRun(saved, undefined) : undefined;
 
     useEffect(() => {
         if (isKnown) {
-            useModelStore.getState().setActualDefaultModel(model);
+            useModelStore.getState().setActualDefaultModel(model, effort);
         }
-    }, [isKnown, model]);
+    }, [effort, isKnown, model]);
 };
 
 export default useSavedDefaultModel;

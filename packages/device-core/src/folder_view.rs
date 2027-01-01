@@ -185,7 +185,7 @@ pub fn check_relative(rel: &str) -> Result<Vec<&str>, Reason> {
 }
 
 /// Whether a segment has the `~<digit>` of an 8.3 short name.
-fn is_short_name(segment: &str) -> bool {
+pub(crate) fn is_short_name(segment: &str) -> bool {
     segment
         .as_bytes()
         .windows(2)

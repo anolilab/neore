@@ -75,7 +75,7 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
     };
 
     it("an open list leaves Ctrl+Enter to the editor and takes plain Enter", () => {
-        const onReplace = vi.fn();
+        const onInsert = vi.fn();
         const { keyboardShortcuts, preferences } = useUIStateStore.getState();
 
         // The command must be bound, and Ctrl+Enter its chord: otherwise "the editor never sees it" would hold with no command at all.
@@ -87,93 +87,93 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
                 editorRect={new DOMRect()}
                 match={{ from: 1, query: "", to: 3 }}
                 onDismiss={() => undefined}
-                onReplace={onReplace}
+                onInsert={onInsert}
                 sendAndNextOffered
             />,
         );
 
         const event = press();
 
-        expect(onReplace).not.toHaveBeenCalled();
+        expect(onInsert).not.toHaveBeenCalled();
         expect(event.defaultPrevented).toBe(false);
         expect(reachedEditor).toHaveBeenCalledOnce();
 
         const plain = press({ ctrlKey: false });
 
-        expect(onReplace).toHaveBeenCalledOnce();
+        expect(onInsert).toHaveBeenCalledOnce();
         expect(plain.defaultPrevented).toBe(true);
     });
 
-    const renderOpen = (onReplace: () => void, offered: boolean) =>
+    const renderOpen = (onInsert: () => void, offered: boolean) =>
         render(
             <VariableAutocompletePopup
                 editorRect={new DOMRect()}
                 match={{ from: 1, query: "", to: 3 }}
                 onDismiss={() => undefined}
-                onReplace={onReplace}
+                onInsert={onInsert}
                 sendAndNextOffered={offered}
             />,
         );
 
     it("with the command unbound, or rebound to another chord, Ctrl+Enter commits the highlighted variable", () => {
-        const onReplace = vi.fn();
+        const onInsert = vi.fn();
 
         globalThis.addEventListener("keydown", reachedEditor);
-        renderOpen(onReplace, true);
+        renderOpen(onInsert, true);
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "" });
         press();
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+enter" });
         press();
 
-        expect(onReplace).toHaveBeenCalledTimes(2);
+        expect(onInsert).toHaveBeenCalledTimes(2);
         expect(reachedEditor).not.toHaveBeenCalled();
     });
 
     it("a Tab chord is never the command's (the window manager takes Alt+Tab), so the list commits on it as on a plain Tab", () => {
-        const onReplace = vi.fn();
+        const onInsert = vi.fn();
 
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+tab" });
         expect(activeSendAndNextChord("alt+tab", "enter")).toBeUndefined();
 
         globalThis.addEventListener("keydown", reachedEditor);
-        renderOpen(onReplace, true);
+        renderOpen(onInsert, true);
         press({ altKey: true, ctrlKey: false, key: "Tab" });
         press({ ctrlKey: false, key: "Tab" });
 
-        expect(onReplace).toHaveBeenCalledTimes(2);
+        expect(onInsert).toHaveBeenCalledTimes(2);
         expect(reachedEditor).not.toHaveBeenCalled();
     });
 
     it("leaves the repeat of the held trigger key to the editor, even after Ctrl was released or where the command is not offered", () => {
-        const onReplace = vi.fn();
+        const onInsert = vi.fn();
 
         globalThis.addEventListener("keydown", reachedEditor);
-        renderOpen(onReplace, false);
+        renderOpen(onInsert, false);
         holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
 
         const repeat = press({ code: "Enter", ctrlKey: false, repeat: true });
 
-        expect(onReplace).not.toHaveBeenCalled();
+        expect(onInsert).not.toHaveBeenCalled();
         expect(repeat.defaultPrevented).toBe(false);
         expect(reachedEditor).toHaveBeenCalledOnce();
 
         // A fresh press of the key selects as usual.
         const fresh = press({ code: "Enter", ctrlKey: false });
 
-        expect(onReplace).toHaveBeenCalledOnce();
+        expect(onInsert).toHaveBeenCalledOnce();
         expect(fresh.defaultPrevented).toBe(true);
     });
 
     it("keeps Ctrl+Enter for the list when it comes from the list's own search field, which the editor never sees", () => {
-        const onReplace = vi.fn();
+        const onInsert = vi.fn();
 
         globalThis.addEventListener("keydown", reachedEditor);
-        renderOpen(onReplace, true);
+        renderOpen(onInsert, true);
 
         const search = screen.getByPlaceholderText("Search variables...");
         const event = press({}, search);
 
-        expect(onReplace).toHaveBeenCalledOnce();
+        expect(onInsert).toHaveBeenCalledOnce();
         expect(event.defaultPrevented).toBe(true);
         expect(reachedEditor).not.toHaveBeenCalled();
     });

@@ -1,8 +1,6 @@
 /** One turn's output on its way to the backend, in order, one batch at a time (`ingest.ts` has the rules). */
-import type { HostEvent, PostResult, TurnSummary } from "./host-events";
-import { jitteredBackoff, reportedStopOf, turnEndEvent, wireBytes } from "./host-events";
-import type { StopReason } from "./types";
-import type { UsageLimit } from "./usage-limit";
+import type { HostEvent, PostResult, TurnEndEvent } from "./host-events";
+import { jitteredBackoff, turnEndEvent, wireBytes } from "./host-events";
 
 /** At most one post per turn in this interval. */
 export const POST_INTERVAL_MS = 250;
@@ -70,9 +68,10 @@ interface Inflight {
 export interface ChannelHost {
     /**
      * The backend closed a turn this host has not ended (Stop, the reaper, a revoke), so the agent may still be
-     * running it. A cancel that never arrived (the page was throttled or closed, the call expired) is made good here.
+     * running it. A cancel that never arrived (the page was throttled or closed, the call expired) is made good here. `isStop`: a Stop, as
+     * the backend says it.
      */
-    readonly endedByBackend: (channel: TurnChannel) => void;
+    readonly endedByBackend: (channel: TurnChannel, isStop: boolean) => void;
     readonly finished: (channel: TurnChannel) => void;
     readonly log: (message: string) => void;
     readonly now: () => number;
@@ -201,15 +200,15 @@ export class TurnChannel {
         }
     }
 
-    /** Queues the end of the turn, with the agent's own stop reason when it says why there is no whole answer. The channel takes nothing after it. */
-    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary, usageLimit?: UsageLimit, stopReason?: StopReason | "failed"): void {
+    /** Queues the end of the turn. The channel takes nothing after it. */
+    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "run" | "stop" | "summary" | "usageLimit">): void {
         if (this.sealed) {
             return;
         }
 
         const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
 
-        this.enqueue(turnEndEvent(reason, error ?? lost, summary, usageLimit, stopReason && reportedStopOf(stopReason)));
+        this.enqueue(turnEndEvent(reason, error ?? lost, details));
         this.sealed = true;
     }
 
@@ -422,7 +421,7 @@ export class TurnChannel {
                 }
 
                 if (result.ended && !this.sealed) {
-                    this.host.endedByBackend(this);
+                    this.host.endedByBackend(this, result.stopped === true);
                 }
 
                 if (result.ended || inflight.events.some((event) => event.kind === "turn_end")) {

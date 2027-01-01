@@ -35,7 +35,7 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                         aria-label={labelled ? undefined : t`New chat`}
                         className={cn(
                             "text-foreground",
-                            labelled ? "h-[34px] flex-1 justify-start gap-2 px-2.5 text-[13.5px] font-medium" : cn("p-0", RAIL_CONTROL),
+                            labelled ? "h-[34px] flex-1 justify-start gap-2 px-2.5 text-sm font-medium" : cn("p-0", RAIL_CONTROL),
                             className,
                         )}
                         onClick={() => {

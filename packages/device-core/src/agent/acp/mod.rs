@@ -5,6 +5,7 @@
 //! The main thread is the only writer of the output, so once a prompt is answered nothing more of that turn can be sent.
 
 mod compact;
+mod cost;
 mod exec;
 mod fold;
 mod model;
@@ -29,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use self::cost::Tally;
 pub use self::exec::{read_outcome, Outcome};
 pub use self::fold::ContextPolicy;
 use self::fold::FoldState;
@@ -40,8 +42,8 @@ use super::catalog::Catalog;
 use super::connected;
 use super::loop_guard::{self, LoopGuard};
 use super::provider::{
-    Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
-    Stop, ToolSpec,
+    Block, CachePrice, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError,
+    Request, Role, Stop, ToolSpec,
 };
 use super::secrets::Scrubber;
 use super::tools::{
@@ -106,8 +108,9 @@ pub struct Config {
     /// Mark the stable prefix of every request for the provider's prompt cache (arm `s3a`): a provider with no markers
     /// ignores it.
     pub cache: bool,
-    /// US dollars per token a provider charges for tokens read from its prompt cache and for tokens written to it. Where
-    /// it is not known, cached tokens are priced at the input rate and the usage update says so.
+    /// US dollars per token a provider charges for tokens read from its prompt cache and for tokens written to it; it goes
+    /// before the prices of the model's list. Where neither has one, those tokens are priced at the input rate and the usage
+    /// update says so.
     pub cache_price: Option<(f64, f64)>,
     /// What the arm `s3a` takes a model's window and prices from when the provider's list and the starter name none.
     pub catalog: Arc<Catalog>,

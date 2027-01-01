@@ -13,10 +13,12 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { getUtilityModelForUser, loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { signInMarks } from "../chat/lib/sign-in-marks";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
 import { authAction, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
+import { hasNotTypedMarks } from "../lib/not-typed-text";
 import { gatewayFetch } from "../lib/services";
 import {
     decideFact,
@@ -105,6 +107,13 @@ interface PlannedFact {
 }
 
 /**
+ * Whether the request's sign-in is not the owner's own (an admin acting as them, a browser extension's grant, one that cannot be
+ * confirmed, `signInMarks`): the text it imports is not the owner's words, so the rows it writes are marked (`memories.othersWroteAt`).
+ */
+const importedByOthers = async (ctx: Parameters<typeof signInMarks>[0] & { user: { userId: string } }): Promise<boolean> =>
+    hasNotTypedMarks(await signInMarks(ctx, ctx.user.userId));
+
+/**
  * Saves the facts through the same dedup and belief revision as extraction: a fact
  * already remembered is confirmed, not repeated, so importing the same list twice adds nothing.
  * Every count is taken from what the one write applied, never from what the planning expected.
@@ -116,6 +125,8 @@ export const importFacts = async (
         facts: ReadonlyArray<ImportedFact>;
         /** One id for every batch of one import, so a file split into batches is one source (`importSourceKey`); unset, each save is one. */
         importId?: string;
+        /** The import came from a sign-in not the owner's own (`signInMarks`): the rows it writes text into are marked (`memories.othersWroteAt`). */
+        othersWrote?: boolean;
         refuseDuringDeletion?: boolean;
         userId: string;
     },
@@ -317,6 +328,7 @@ export const importFacts = async (
             return { memory: fact.memory, merge, supersede, type: fact.type };
         }),
         ...(args.importId !== undefined && { importId: args.importId }),
+        ...(args.othersWrote === true && { othersWrote: true }),
         ...(args.refuseDuringDeletion === true && { refuseDuringDeletion: true }),
         userId: args.userId,
     });
@@ -480,6 +492,7 @@ export const importMemoryFile = authAction
 
         await requireMemoryEnabled(ctx, userId);
 
+        const othersWrote = await importedByOthers(ctx);
         let parsed: ParsedMemoryFile;
 
         try {
@@ -497,6 +510,8 @@ export const importMemoryFile = authAction
                 batchCount: parsed.batches.length,
                 duplicates: parsed.duplicates,
                 invalid: parsed.invalid,
+                // Read once here: the queued batches run with no sign-in of their own, so the job row carries it to each of them.
+                ...(othersWrote && { othersWrote: true }),
                 tooLong: parsed.tooLong,
                 total: parsed.total,
                 userId,
@@ -548,7 +563,7 @@ export const importMemoryFile = authAction
                 continue;
             }
 
-            const saved = await importFacts(ctx, { app: "other", facts, importId, userId });
+            const saved = await importFacts(ctx, { app: "other", facts, importId, othersWrote, userId });
 
             result.duplicates += saved.alreadyKnown;
             result.imported += saved.added;
@@ -570,7 +585,13 @@ export const saveImportedMemories = authAction
     .use(rateLimit("memory/import"))
     .output(v.object({ added: v.number(), alreadyKnown: v.number(), updated: v.number() }))
     .action(async ({ args, ctx }) => {
-        const result = await importFacts(ctx, { app: args.app, facts: args.facts, importId: crypto.randomUUID(), userId: ctx.user.userId });
+        const result = await importFacts(ctx, {
+            app: args.app,
+            facts: args.facts,
+            importId: crypto.randomUUID(),
+            othersWrote: await importedByOthers(ctx),
+            userId: ctx.user.userId,
+        });
 
         ctx.log.event("memory.import_save", { app: args.app, ...result, userId: ctx.user.userId });
 

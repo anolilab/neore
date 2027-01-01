@@ -137,6 +137,8 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_id: "f1".into(),
                 folder_label: "repo".into(),
                 folder_path: "/code/repo".into(),
+                starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             });
         }
 
@@ -160,7 +162,10 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 id: "0a1b2c3d".into(),
                 path: "/code/repo.neore-worktrees/0a1b2c3d".into(),
                 removing: row["removing"] == true,
+                run_id: None,
                 thread_id: "t".into(),
+                unattended: None,
+                work: None,
             });
         }
 
@@ -408,6 +413,130 @@ fn another_thread_cannot_take_a_registered_worktree_and_the_same_one_can_registe
 }
 
 #[test]
+fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
+    const RUN: &str = "11111111-2222-4333-8444-555555555555";
+    let world = registered("run");
+    let state = &world.state;
+    let with = |run: Option<&str>| {
+        let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+
+        if let Some(run) = run {
+            request["runId"] = json!(run);
+        }
+
+        request.to_string()
+    };
+
+    assert_eq!(
+        state.acp_worktree_register(&with(None)).unwrap().run_id,
+        None
+    );
+    assert!(state
+        .acp_worktree_register(&with(Some("not a run")))
+        .is_err());
+    // The chat started again on an app that keeps it: from now on it is known.
+    state.acp_worktree_register(&with(Some(RUN))).unwrap();
+    assert_eq!(
+        state.settings().acp_worktrees[0].run_id.as_deref(),
+        Some(RUN)
+    );
+
+    for later in [None, Some("99999999-2222-4333-8444-555555555555")] {
+        state.acp_worktree_register(&with(later)).unwrap();
+        assert_eq!(
+            state.settings().acp_worktrees[0].run_id.as_deref(),
+            Some(RUN)
+        );
+    }
+}
+
+#[test]
+fn a_worktree_of_a_run_knows_its_last_sign_of_life_until_somebody_writes_in_its_chat() {
+    let world = registered("unattended");
+    let state = &world.state;
+    let run = || state.settings().acp_worktrees[0].unattended;
+    let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+
+    // One of the person's own chats stays that.
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Begins),
+        Ok(false)
+    );
+    assert_eq!(run(), None);
+
+    request["unattended"] = json!(true);
+    state.acp_worktree_register(&request.to_string()).unwrap();
+
+    // An app that stops before it says more leaves a time that is late enough.
+    let made = run().unwrap();
+
+    assert!(made.alive_at >= now_ms() + RUN_MAX_MS - 60_000);
+    assert_eq!(made.began_at, None);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Begins),
+        Ok(true)
+    );
+    assert!(run().unwrap().began_at.is_some());
+    assert!(run().unwrap().alive_at > now_ms() + RUN_MAX_MS - 60_000);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Rests),
+        Ok(true)
+    );
+    assert!(run().unwrap().alive_at <= now_ms());
+    assert!(run().unwrap().began_at.is_some());
+    // A later start of the chat comes without it, and another chat has no say.
+    state.acp_worktree_register(&registration(&world)).unwrap();
+    assert_eq!(
+        state.acp_worktree_run("thread-2", RunEvent::Taken),
+        Ok(false)
+    );
+    assert!(run().is_some());
+
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Taken),
+        Ok(true)
+    );
+    assert_eq!(run(), None);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Rests),
+        Ok(false)
+    );
+}
+
+#[test]
+fn where_the_work_is_comes_and_goes_with_the_mark_of_a_removal() {
+    let world = registered("work");
+    let work = WorktreeWork {
+        branch: "feature/mine".into(),
+        commit: "0123456789abcdef0123456789abcdef01234567".into(),
+    };
+    let mark = |removing: bool, work: Option<WorktreeWork>| {
+        world
+            .state
+            .acp_worktree_removing(&world.folder_id, ID, removing, work)
+    };
+    let kept = || world.state.settings().acp_worktrees[0].work.clone();
+
+    assert_eq!(mark(true, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), Some(work.clone()));
+    // Whole again, the worktree is the person's, and what was on its branch then says nothing any more.
+    assert_eq!(mark(false, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), None);
+
+    for bad in [("", work.commit.as_str()), ("feature/mine", "HEAD")] {
+        assert!(mark(
+            true,
+            Some(WorktreeWork {
+                branch: bad.0.into(),
+                commit: bad.1.into(),
+            })
+        )
+        .is_err());
+        assert!(!world.state.settings().acp_worktrees[0].removing);
+    }
+}
+
+#[test]
 fn unregistering_forgets_the_entry_and_nothing_else() {
     let world = registered("unregister");
 
@@ -432,17 +561,17 @@ fn a_worktree_that_is_being_removed_covers_no_session_until_the_mark_is_taken_ba
     assert!(root(&world.state).is_ok());
     assert!(!world
         .state
-        .acp_worktree_removing(&world.folder_id, "ffffffff", true)
+        .acp_worktree_removing(&world.folder_id, "ffffffff", true, None)
         .unwrap());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(root(&world.state).is_err());
     assert!(root(&DeviceState::new(&world.dir.join("data"), Box::new(|_| {}))).is_err());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, false)
+        .acp_worktree_removing(&world.folder_id, ID, false, None)
         .unwrap());
     assert!(root(&world.state).is_ok());
 }
@@ -495,7 +624,7 @@ fn a_folder_holds_at_most_ten_worktrees() {
     // One whose removal stopped halfway takes no place.
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(world
         .state
@@ -708,6 +837,8 @@ fn every_place_that_turns_a_folder_into_an_approval_goes_through_one_function() 
         // a server's grant, revoke, and its session's approval; the trust in one of its projects, which needs an approval of the folder and goes
         // with the last one; and the path of an approved folder, to look at its project
         ("engine/host_agents.rs", 6),
+        // the switch of one approval, which manages the list as a grant does
+        ("unattended.rs", 1),
     ];
     let compare = [
         "folder_path ==",
@@ -816,6 +947,48 @@ fn the_checkpoints_switch_is_its_own_and_follows_the_epoch_and_revoke_rules() {
         &world.state.settings(),
         &folder
     ));
+}
+
+#[test]
+fn the_fetch_before_a_worktree_is_on_until_it_is_turned_off() {
+    let world = registered("start-from-local");
+    let folder = world.folder_id.clone();
+    let update = |epoch: Option<u64>, local: bool| {
+        world.state.settings_update(
+            serde_json::from_value(json!({
+                "expectPairingEpoch": epoch,
+                "folderFeatures": { "folderId": folder, "startFromLocal": local }
+            }))
+            .unwrap(),
+        )
+    };
+    let is_off = || world.state.acp_view().start_from_local.contains(&folder);
+
+    assert!(!is_off());
+    // Turning it off needs nothing; turning it on again lets the computer reach the remote, so it names the epoch the window read.
+    update(None, true).unwrap();
+    assert!(is_off());
+    assert!(worktrees_on(&world.state.settings(), &folder));
+    assert!(update(None, false).is_err());
+    assert!(is_off());
+    update(Some(world.state.settings_view().pairing_epoch), false).unwrap();
+    assert!(!is_off());
+
+    // It is no consent: neither the end of the pairing nor of the folder's last approval turns the fetch on again.
+    update(None, true).unwrap();
+    world
+        .state
+        .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+        .unwrap();
+    assert!(is_off());
+    world
+        .state
+        .acp_update(crate::acp::AcpUpdate::RemoveAgent {
+            key: "agent".into(),
+        })
+        .unwrap();
+    assert!(world.state.acp_view().consents.is_empty());
+    assert!(is_off());
 }
 
 #[test]
@@ -1000,7 +1173,10 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 id: format!("{n:08x}"),
                 path: format!("/code/repo{}.neore-worktrees/{n:08x}", n % 20),
                 removing: n < marked,
+                run_id: None,
                 thread_id: "t".into(),
+                unattended: None,
+                work: None,
             });
         }
 

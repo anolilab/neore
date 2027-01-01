@@ -31,11 +31,18 @@ pub mod acp_install_uv;
 pub mod acp_move;
 mod acp_options;
 pub mod acp_permission;
+#[cfg(feature = "keychain")]
+pub mod acp_project;
+#[cfg(feature = "keychain")]
 pub mod acp_question;
+#[cfg(feature = "keychain")]
+pub mod acp_retire;
 #[cfg(feature = "keychain")]
 pub mod acp_sessions;
 #[cfg(feature = "keychain")]
 pub mod acp_terminal;
+#[cfg(feature = "keychain")]
+pub mod acp_usage;
 #[cfg(feature = "keychain")]
 pub mod acp_worktree;
 pub mod actions;
@@ -62,6 +69,9 @@ pub mod envelope;
 pub mod folder_view;
 pub mod frame;
 pub mod fs;
+// The globs of a model are the agent's alone.
+#[cfg_attr(not(feature = "agent"), allow(dead_code))]
+mod gitignore;
 pub mod global_instructions;
 #[cfg(feature = "headless")]
 pub mod headless;
@@ -75,6 +85,7 @@ pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
 pub mod login_path;
+pub mod low_power;
 pub mod mcp;
 #[cfg(feature = "mcp-bridge")]
 pub mod mcp_bridge;
@@ -83,12 +94,16 @@ pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
 pub mod origin;
+#[cfg(feature = "keychain")]
+pub mod origin_sessions;
 pub mod outbox;
 pub mod panel_call;
 pub mod powershell;
 pub mod project_settings;
 pub mod protect;
+pub(crate) mod random;
 pub mod reads;
+pub mod request_rules;
 pub mod sandbox;
 pub(crate) mod seccomp;
 pub mod secret_names;
@@ -98,6 +113,8 @@ pub mod simulator_call;
 pub mod ssh;
 #[cfg(feature = "keychain")]
 pub mod ssh_route;
+#[cfg(feature = "keychain")]
+mod state_file;
 #[cfg(feature = "keychain")]
 pub mod store;
 #[cfg(all(unix, feature = "keychain"))]
@@ -114,9 +131,14 @@ pub mod sudo_wire;
 #[doc(hidden)]
 pub mod test_dir;
 pub(crate) mod thread_hardening;
+#[cfg(feature = "keychain")]
+pub mod token_usage;
 #[cfg(all(unix, feature = "keychain"))]
 pub mod touch_id;
+#[cfg(feature = "keychain")]
+pub mod unattended;
 pub mod unseen;
+pub mod usage;
 pub mod winconfine;
 pub mod winpath;
 #[cfg(windows)]

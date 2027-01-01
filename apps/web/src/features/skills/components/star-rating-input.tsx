@@ -54,7 +54,7 @@ const StarRatingInput = ({ disabled, legend, onChange, value }: StarRatingInputP
                             >
                                 <StarIcon
                                     aria-hidden="true"
-                                    className={cn("size-5", star <= shown ? "text-warning" : "text-muted-foreground")}
+                                    className={cn("size-5", star <= shown ? "text-foreground" : "text-muted-foreground")}
                                     weight={star <= shown ? "fill" : "regular"}
                                 />
                                 <span className="sr-only">{t`${plural(star, { one: "# star", other: "# stars" })}`}</span>

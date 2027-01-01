@@ -5,6 +5,7 @@ import { patchRow } from "../../lib/patch";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
+import { settleRun } from "./run-origin";
 import { endSessionRow, sessionOfThread } from "./sessions";
 import { clearMovePlansOf } from "./move-plan";
 import { forkStartLapsed, startWasTaken } from "./undecided-fork";
@@ -58,6 +59,8 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
                 await sendHostCancel(ctx, stream, now);
                 // A worker run waiting on this turn ends with the thread.
                 await settleWorkerRun(ctx, stream, { kind: "cancelled" });
+                // So does what a schedule started: nobody can see any more what it did.
+                await settleRun(ctx, stream, { kind: "stopped", text: "" });
                 ended += 1;
             }
         }

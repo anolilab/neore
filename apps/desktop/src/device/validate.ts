@@ -13,6 +13,8 @@ import { QUESTION_LIMITS } from "../acp/question";
 import { isWorktreeId } from "../acp/worktree";
 import type { ResumeRequest } from "./checkpoint-resume";
 import type { HostSpec } from "./types";
+import type { Period } from "./usage/view";
+import { PERIODS } from "./usage/view";
 
 /** Matches the backend's per-call input cap with room for the envelope. */
 const MAX_ENVELOPE_BYTES = 256 * 1024;
@@ -303,6 +305,9 @@ export const readCleanupClock = (value: unknown): number => {
 
 export const readSessionId = (value: unknown): string => text(value, "session", 64);
 
+/** One of the modes a session's agent offers, by the agent's own id for it: whether it is one is the session's to say. */
+export const readModeId = (value: unknown): string => text(value, "mode", 128);
+
 /** A background process of Neore's own agent, as the agent named it in its list (`p1`): the window sends back only what it was given. */
 export const readProcessHandle = (value: unknown): string => {
     if (!isProcessId(value)) {
@@ -499,4 +504,26 @@ export const readHostFilesRequest = (value: unknown): HostFilesInput => {
         ...(rel !== undefined && { rel: rel === "" ? "" : text(rel, "files path", MAX_FILE_PATH_BYTES) }),
         ticket: { payload: text(ticket.payload, "files ticket", MAX_TICKET_BYTES), signature: text(ticket.signature, "files ticket", MAX_SIGNATURE_LENGTH) },
     };
+};
+
+/** What the Diagnostics page asks for: the figures of now, or a period of the past. */
+export const readUsageView = (value: unknown): Period | "now" => {
+    const view = value === "now" ? value : PERIODS.find((period) => period === value);
+
+    if (view === undefined) {
+        throw new Error("device: that view of the figures does not exist");
+    }
+
+    return view;
+};
+
+/** A Stop on the Diagnostics page: of one session, or without one of all that ended ones left running. */
+export const readUsageStop = (value: unknown): { force: boolean; sessionId?: string } => {
+    const { force, sessionId } = (value ?? {}) as { force?: unknown; sessionId?: unknown };
+
+    if (typeof force !== "boolean") {
+        throw new TypeError("device: a stop says whether it is forced");
+    }
+
+    return { force, ...(sessionId !== undefined && { sessionId: readSessionId(sessionId) }) };
 };

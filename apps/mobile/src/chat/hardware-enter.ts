@@ -93,7 +93,7 @@ export const createHardwareEnter = ({ canNewlineComeFirst = false, now = Date.no
             pending = undefined;
             sent = undefined;
             inserted = canNewlineComeFirst && isNewlineInsertion(next, draft.get()) ? { at: now(), next, previous: draft.get() } : undefined;
-            draft.set(next);
+            draft.edit(next);
         },
         submit: (text, context) => {
             const { draft } = context;

@@ -5,22 +5,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { linkVariables, programOf } from "./agent-launch";
+import { linkVariables } from "./agent-launch";
 
 const URL = "http://127.0.0.1:4000/session/v1";
-
-describe(programOf, () => {
-    it.each([
-        ["codex", "npx", ["-y", "@agentclientprotocol/codex-acp@2.18.0"]],
-        ["codex", "/usr/local/bin/codex-acp", []],
-        ["pi", "/opt/node", ["/data/agents/pi-acp/node_modules/pi-acp/dist/index.js"]],
-        ["opencode", "/data/agents/opencode/opencode", ["acp"]],
-        [undefined, "opencode", ["run"]],
-        [undefined, "npx", ["-y", "@agentclientprotocol/claude-agent-acp@1.0.0"]],
-    ])("reads %s from %s %j", (program, command, args) => {
-        expect(programOf({ args, command })).toBe(program);
-    });
-});
 
 describe(linkVariables, () => {
     let folder: string;

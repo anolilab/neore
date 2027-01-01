@@ -732,6 +732,11 @@ const runSendMessageBody = async (
                 requestBody.statelessMode = pendingSettings.statelessMode;
             }
 
+            // A new chat on the saved default, which nobody picked here, starts with the effort that default asks for.
+            if (requestBody.autoModel !== true && !modelAtStart.userChangedModel && model === modelAtStart.actualDefaultModel) {
+                requestBody.reasoningEffort ??= modelAtStart.actualDefaultEffort;
+            }
+
             Object.assign(requestBody, newChatTemporaryFields(pendingSettings, newChatsTemporary));
 
             // The chip's project is filed with the thread by the backend, so the first run already sees it. Text mode only: the

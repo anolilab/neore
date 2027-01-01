@@ -25,7 +25,7 @@ const SourceBadge = ({ source }: { source: string }) => {
     const label = SOURCE_LABELS[source] ?? source;
 
     return (
-        <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium">
+        <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-xs leading-none font-medium">
             <HashIcon aria-hidden="true" className="size-2.5" />
             {label}
         </span>

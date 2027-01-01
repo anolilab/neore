@@ -4,6 +4,7 @@
  * which holds it to what an apply is held to. What comes back is a fixed sentence with counts, never a path or the text of a git or file error.
  */
 import type { CheckpointRoot, Checkpoints } from "../acp/checkpoints";
+import type { StopReason } from "../acp/checkpoints/types";
 import type { AcpView } from "../acp/types";
 
 /** `remove` deletes a restore record that cannot be read: nothing can be finished or undone for it. */
@@ -45,6 +46,17 @@ const REFUSED_WORDS: Record<string, string> = {
 };
 
 const OTHER_REFUSAL = "The restore could not be carried on. It is still listed here.";
+
+const STILL_LISTED = "The restore is still listed here.";
+
+/** What a person can do about a restore that had to stop. No file is named: nothing here is a path. */
+const STOPPED_WORDS: Readonly<Record<StopReason, string>> = {
+    closed: `The folder cannot be opened now. Connect its drive, or allow this app to open it, and try again. ${STILL_LISTED}`,
+    denied: `The folder of a file may not be read or changed. Allow it, and try again. ${STILL_LISTED}`,
+    fault: OTHER_REFUSAL,
+    in_the_way: `A link is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. ${STILL_LISTED}`,
+    not_enabled: `Checkpoints were turned off for this folder. Turn them on, and try again. ${STILL_LISTED}`,
+};
 
 const files = (count: number): string => `${String(count)} ${count === 1 ? "file" : "files"}`;
 
@@ -176,7 +188,7 @@ export const resumeRestore = async (dependencies: ResumeDependencies, request: R
         }
 
         if (outcome.status === "stopped") {
-            return { message: OTHER_REFUSAL, status: "refused" };
+            return { message: STOPPED_WORDS[outcome.why], status: "refused" };
         }
 
         const { phrase, restored, skipped } = outcome.result;

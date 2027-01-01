@@ -543,6 +543,8 @@ export const applyReflectionOps = internalMutation
                         importance: op.importance,
                         lastConfirmedAt: now,
                         memory,
+                        // Worded from every source: one a sign-in not the owner's own wrote marks the habit (`memories.othersWroteAt`).
+                        ...(sources.some((row) => row.othersWroteAt !== undefined) && { othersWroteAt: now }),
                         source: "reflection",
                         // A habit is backed by every activity it was promoted from.
                         sourceKeys: mergedSourceKeys(sources),
@@ -605,9 +607,15 @@ export const applyReflectionOps = internalMutation
                     const evidence = newest === by.evidence ? undefined : newest;
                     // A contradiction and a retirement by itself hand no sources on (`HANDS_ON_SOURCES`).
                     const sourceKeys = by._id !== row._id && HANDS_ON_SOURCES.has(reason) ? mergedSourceKeys([by, row]) : undefined;
+                    // A merge's or an update's survivor is worded from the absorbed row too: a mark of a sign-in not the owner's own goes
+                    // with those words (`memories.othersWroteAt`). A duplicate's or a contradiction's survivor keeps its own text.
+                    const othersWroteAt =
+                        by._id !== row._id && (reason === "merged" || reason === "revised") && row.othersWroteAt !== undefined && by.othersWroteAt === undefined
+                            ? now
+                            : undefined;
 
-                    if (evidence !== undefined || sourceKeys !== undefined) {
-                        await ctx.db.patch("memories", by._id, withoutUndefined({ evidence, sourceKeys }));
+                    if (evidence !== undefined || sourceKeys !== undefined || othersWroteAt !== undefined) {
+                        await ctx.db.patch("memories", by._id, withoutUndefined({ evidence, othersWroteAt, sourceKeys }));
                     }
 
                     supersededIds.push(row._id);

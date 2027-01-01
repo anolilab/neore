@@ -547,7 +547,7 @@ describe("SharedThreadList", () => {
 
         const search = async (text: string) => {
             act(() => {
-                useThreadListUIStore.getState().setSearchQuery(text);
+                useThreadListUIStore.getState().setSharedQuery(text);
             });
             await settle();
 
@@ -631,11 +631,11 @@ describe("SharedThreadList", () => {
 
             screen.getByRole("button", { name: "Outside" }).focus();
             act(() => {
-                useThreadListUIStore.getState().setSearchQuery("no match at all");
+                useThreadListUIStore.getState().setSharedQuery("no match at all");
             });
             await settle();
             act(() => {
-                useThreadListUIStore.getState().setSearchQuery("");
+                useThreadListUIStore.getState().setSharedQuery("");
             });
             await settle();
 
@@ -930,13 +930,13 @@ describe("SharedThreadList", () => {
         await settle();
         screen.getByRole("button", { name: "Outside" }).focus();
         act(() => {
-            useThreadListUIStore.getState().setSearchQuery("no match at all");
+            useThreadListUIStore.getState().setSharedQuery("no match at all");
         });
         await settle();
         access.reject(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         await settle();
         act(() => {
-            useThreadListUIStore.getState().setSearchQuery("");
+            useThreadListUIStore.getState().setSharedQuery("");
         });
         await settle();
 

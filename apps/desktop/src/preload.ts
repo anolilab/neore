@@ -62,7 +62,7 @@ const deviceRelay = {
 
 /**
  * The page's own questions to THIS computer, apart from the signed device relay: no result of one is stored on the backend.
- * Each member is exposed only with its own capability (`mcp-import`, `host-files`, `inference-servers`), which only the main
+ * Each member is exposed only with its own capability (`mcp-import`, `host-files`, `inference-servers`, `usage`), which only the main
  * window has; the main process checks the sender again, the person's switch in the local window, and asks them before anything is read.
  */
 const hostLocal = {
@@ -72,6 +72,10 @@ const hostLocal = {
     inferenceServers: capabilities.includes("inference-servers") ? () => ipcRenderer.invoke(CHAT_SERVERS_CHANNEL) : undefined,
     mcpImport: capabilities.includes("mcp-import")
         ? (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request)
+        : undefined,
+    usage: capabilities.includes("usage") ? (view: string) => ipcRenderer.invoke(DEVICE_CHANNEL.usage, view) : undefined,
+    usageStop: capabilities.includes("usage")
+        ? (request: { force: boolean; sessionId?: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.usageStop, request)
         : undefined,
 };
 
@@ -103,6 +107,10 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
         /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
         agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
+        /** How many resets the plans of this computer's Codex agents have left. Exposed only with the `agent-resets` capability. */
+        agentResets: capabilities.includes("agent-resets") ? () => ipcRenderer.invoke(CHANNEL.agentResets) : undefined,
+        /** What Claude Code and Codex used on this computer in the five-hour window that goes on now. Exposed only with the `agent-usage-window` capability. */
+        agentUsageWindow: capabilities.includes("agent-usage-window") ? () => ipcRenderer.invoke(CHANNEL.agentUsageWindow) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 
@@ -185,5 +193,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         takePendingNavigate: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingNavigate),
         takePendingSignIn: (): Promise<{ code: string; codeVerifier: string; redirectUri: string } | undefined> =>
             ipcRenderer.invoke(CHANNEL.takePendingSignIn),
+        /** Uses one reset of an agent's plan. The shell asks the person first; the answer says how it went. Exposed only with the `agent-resets` capability. */
+        useAgentReset: capabilities.includes("agent-resets") ? (id: string) => ipcRenderer.invoke(CHANNEL.useAgentReset, id) : undefined,
     });
 }

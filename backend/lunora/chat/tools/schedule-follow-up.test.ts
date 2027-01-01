@@ -68,6 +68,8 @@ describe("scheduleFollowUp", () => {
     it.each([
         ["knowledge-base excerpts, which a collection shared by another member can fill", ["instructions", "knowledge"]],
         ["the notes the assistant wrote from earlier chats", ["instructions", "learned-procedures"]],
+        ["those notes with one edited from a sign-in not the owner's own", ["instructions", "learned-procedures-by-others"]],
+        ["a memory written from a sign-in not the owner's own", ["instructions", "memories-by-others"]],
         ["the thread's stored instructions, which a former editor of the chat may have written", ["instructions", "thread-instructions"]],
         ["the thread's response language, free text for anyone who could write in it", ["instructions", "thread-language"]],
         ["text an admin wrote while acting as the owner", ["instructions", "personalization-impersonated"]],

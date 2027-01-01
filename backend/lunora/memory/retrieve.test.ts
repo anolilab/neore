@@ -87,6 +87,7 @@ interface Seed {
     eventStart?: string;
     lastConfirmedAt?: number;
     memory: string;
+    othersWroteAt?: number;
     pinned?: boolean;
     type?: "activity" | "context" | "identity" | "preference";
     validUntil?: string;
@@ -371,6 +372,43 @@ describe("candidates", () => {
         hits(["emb-old", 0.95]);
 
         expect(await retrieve()).toEqual([]);
+    });
+});
+
+describe("others' words", () => {
+    /** What each returned row says of who wrote it, by its text. */
+    const flags = async (searchText: string): Promise<Record<string, unknown>> => {
+        const rows = (await harness.action(async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText, userId: USER }))) as {
+            memory: string;
+            othersWrote?: true;
+        }[];
+
+        return Object.fromEntries(rows.map((row) => [row.memory, row.othersWrote]));
+    };
+
+    it("says which window row a sign-in not the owner's own wrote", async () => {
+        await seed([
+            { embeddingId: "emb-tea", memory: "likes green tea" },
+            { embeddingId: "emb-matcha", memory: "likes matcha tea", othersWroteAt: 1 },
+        ]);
+        hits(["emb-tea", 0.9], ["emb-matcha", 0.9]);
+
+        expect(await flags("what tea do I like")).toStrictEqual({ "likes green tea": undefined, "likes matcha tea": true });
+    });
+
+    it("says so of a vector hit outside the window", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", othersWroteAt: 1, type: "activity" }, ...filler(CANDIDATE_WINDOW_SIZE + 5)]);
+        hits(["emb-trip", 0.9]);
+
+        expect(await flags("what did I do on my trip")).toStrictEqual({ "went to the coast in May": true });
+    });
+
+    it("says so of a keyword hit outside the window", async () => {
+        const part = "ordered replacement part KX-2291 for the dishwasher";
+
+        await seed([{ lastConfirmedAt: 0, memory: part, othersWroteAt: 1 }, ...filler(CANDIDATE_WINDOW_SIZE + 5)]);
+
+        expect(await flags("did I already order KX-2291")).toStrictEqual({ [part]: true });
     });
 });
 

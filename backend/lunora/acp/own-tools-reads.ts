@@ -9,8 +9,6 @@
  *   organization, not public, not a group chat, not a messenger conversation);
  * - it is a chat a person types into (`isTypedChatKind`: no sub-agent, worker, task, trigger, eval, pull request or messenger chat,
  *   and no untagged chat: a copy, an import, a branch or a side chat);
- * - it does not run on a computer: a prompt saved there may have been fired by a repository's hook or replayed from an imported
- *   transcript, and is stored like a typed one;
  * - its first row is a prompt the owner typed. A chat is named by the start of that prompt, never by its stored title, which a
  *   grantee may have renamed or a model may have written from someone else's words;
  * - it is not locked, trashed, temporary, or being deleted;
@@ -18,8 +16,10 @@
  * - the computer's project scope admits it, as it would a device tool in that chat.
  *
  * A chat that fails any of them reads exactly as one that does not exist. A read returns only the words `quotableTypedText` gives
- * for the owner's own saved rows. The agent's own chat must be the owner's alone and not a sub-agent's or worker's: such a chat
- * reports to a lead chat, which may be shared after the worker started.
+ * for the owner's own saved rows. A chat that runs on a computer, the agent's or another of the owner's, gives less: only the prompts
+ * marked as typed by the owner (`messages.typedHere`; a repository's hook or an imported transcript can write a prompt there, and rows
+ * from before the mark have none), and never a reply, which can repeat whatever its run read on that computer. The agent's own chat must be
+ * the owner's alone and not a sub-agent's or worker's: such a chat reports to a lead chat, which may be shared after the worker started.
  */
 import { v } from "lunorash/server";
 
@@ -27,13 +27,16 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { readActivePathBounded } from "../agent/active-path";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import { quotableTypedText } from "../agent/thread-summary-logic";
 import { MAX_SENSITIVE_TERM_LENGTH } from "../chat/lib/sensitive-terms";
 import { isChildRunThread, isTypedChatKind } from "../chat/lib/typed-chat-kind";
 import { loadEligibleThread } from "../devices/internal";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { isThreadLocked } from "../lib/thread-lock";
+import { isLeadAgentName } from "../vault/site-login-turn";
 import { MAX_LENGTH } from "../lib/validators";
+import { isHostRunThread } from "./lib/host-thread";
 
 /** Chats one list call may name. */
 export const MAX_LISTED_CHATS = 50;
@@ -70,11 +73,51 @@ export const finishCut = (masked: string, cut: boolean, max: number): string => 
 };
 
 /**
+ * The text parts of a finished reply of the chat's own model, joined; never its reasoning, tool calls or files. `undefined` for any other
+ * row: a sub-agent's or worker's report, a coding agent's result, a side answer or a group speaker's row names another writer
+ * (`isLeadAgentName`).
+ */
+const replyText = (row: Doc<"messages">, ownerId: string): string | undefined => {
+    const message = row.message as { content?: unknown; role?: string } | undefined;
+
+    if (message?.role !== "assistant" || row.status !== "success" || row.tool || row.userId !== ownerId || !isLeadAgentName(row.agentName)) {
+        return undefined;
+    }
+
+    if (row.maskOwner !== undefined && row.maskOwner !== ownerId) {
+        return undefined;
+    }
+
+    if (typeof message.content === "string") {
+        return message.content.trim() || undefined;
+    }
+
+    const parts: unknown[] = Array.isArray(message.content) ? message.content : [];
+
+    return (
+        parts
+            .flatMap((part) => textOfPart(part))
+            .join("\n\n")
+            .trim() || undefined
+    );
+};
+
+const textOfPart = (part: unknown): string[] => {
+    const { text, type } = (part ?? {}) as { text?: unknown; type?: unknown };
+
+    return type === "text" && typeof text === "string" ? [text] : [];
+};
+
+/**
  * The words of a saved row the owner provably typed, else `undefined`: a successful user row of theirs, masked with no one else's
  * terms, whose `typedText` `quotableTypedText` lets be quoted as theirs (no guest's note, no not-typed mark, no app-written or
- * outside agent's text, no goal round, no other author).
+ * outside agent's text, no goal round, no other author). In a chat on a computer the row must also be marked as typed.
  */
-const ownerTypedText = (row: Doc<"messages">, ownerId: string): string | undefined => {
+const ownerTypedText = (row: Doc<"messages">, thread: Doc<"threads">, ownerId: string): string | undefined => {
+    if (isHostRunThread(thread) && row.typedHere !== true) {
+        return undefined;
+    }
+
     if ((row.message as { role?: string } | undefined)?.role !== "user" || row.status !== "success" || row.tool) {
         return undefined;
     }
@@ -124,7 +167,6 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
     if (
         thread === null ||
         !isTypedChatKind(thread) ||
-        thread.runner === "host" ||
         isThreadLocked(thread) ||
         thread.deleted === true ||
         thread.isTemporary === true ||
@@ -146,7 +188,7 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
 
     // Anything but the owner's typed words in the first row, and the chat is not read at all.
     const first = await ctx.db.messages.findFirst({ orderBy: [{ order: "asc" }, { stepOrder: "asc" }], where: { threadId: thread._id } });
-    const opening = first === null ? undefined : ownerTypedText(first, userId);
+    const opening = first === null ? undefined : ownerTypedText(first, thread, userId);
 
     return opening === undefined ? null : { opening, thread };
 };
@@ -206,9 +248,13 @@ export const listChatsForAgent = internalQuery
         };
     });
 
-const vReadPrompt = v.object({ at: v.number(), cut: v.boolean(), text: v.string() });
+const vReadMessage = v.object({ at: v.number(), cut: v.boolean(), role: v.union(v.literal("assistant"), v.literal("user")), text: v.string() });
 
-/** The owner's last typed prompts of one readable chat, oldest first, on the path they are looking at. `null` when it is not readable. */
+/**
+ * The last messages of one readable chat, oldest first, on the path the owner is looking at: what the owner typed, and the replies only
+ * when the chat runs in the cloud and holds its owner's words alone (`holdsOnlyOwnersWords`: stamped when the owner started it and never
+ * marked since). `null` when it is not readable.
+ */
 export const readChatForAgent = internalQuery
     .input({ ...vScopeArgs, chatId: v.string().max(MAX_LENGTH.id), limit: v.number().int().min(1).max(MAX_READ_MESSAGES) })
     .output(
@@ -216,8 +262,10 @@ export const readChatForAgent = internalQuery
             v.null(),
             v.object({
                 id: v.string(),
+                messages: v.array(vReadMessage),
                 more: v.boolean(),
-                prompts: v.array(vReadPrompt),
+                /** Whether replies were read too; `false` for a chat on a computer, one that ever took in someone else's words, or one never stamped. */
+                replies: v.boolean(),
                 title: v.string(),
                 titleCut: v.boolean(),
             }),
@@ -232,36 +280,40 @@ export const readChatForAgent = internalQuery
         }
 
         const { opening, thread } = chat;
+        const replies = !isHostRunThread(thread) && holdsOnlyOwnersWords(thread);
 
-        // Replies, tool steps and dividers are skipped, so more rows are read than prompts are returned.
+        // Tool steps, dividers and (without replies) the replies are skipped, so more rows are read than messages are returned.
         const window = args.limit * 4;
         const { complete, rows } = await readActivePathBounded(ctx, thread._id as Id<"threads">, thread.activeLeafMessageId, window);
-        const prompts: { at: number; cut: boolean; text: string }[] = [];
+        const messages: { at: number; cut: boolean; role: "assistant" | "user"; text: string }[] = [];
         let used = 0;
         let more = !complete || rows.length > window;
 
         for (const row of rows) {
-            const typed = ownerTypedText(row, args.userId);
+            const typed = ownerTypedText(row, thread, args.userId);
+            const reply = typed === undefined && replies ? replyText(row, args.userId) : undefined;
+            const words = typed ?? reply;
 
-            if (typed === undefined) {
+            if (words === undefined) {
                 continue;
             }
 
-            const shown = forMasking(typed, MESSAGE_MAX_CHARS);
+            const shown = forMasking(words, MESSAGE_MAX_CHARS);
 
-            if (prompts.length >= args.limit || (prompts.length > 0 && used + shown.text.length > READ_BUDGET_CHARS)) {
+            if (messages.length >= args.limit || (messages.length > 0 && used + shown.text.length > READ_BUDGET_CHARS)) {
                 more = true;
                 break;
             }
 
-            prompts.push({ at: row._creationTime, cut: shown.cut, text: shown.text });
+            messages.push({ at: row._creationTime, cut: shown.cut, role: typed === undefined ? "assistant" : "user", text: shown.text });
             used += shown.text.length;
         }
 
         return {
             id: thread._id as string,
+            messages: messages.toReversed(),
             more,
-            prompts: prompts.toReversed(),
+            replies,
             ...titleOf(opening),
         };
     });

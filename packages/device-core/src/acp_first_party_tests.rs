@@ -117,6 +117,7 @@ fn another_agent_starts_in_a_project_with_settings_of_its_own_only_once_it_is_tr
     let (state, _dir, data, work) = with_agent("project-settings", "neore");
     let trust = |folder_id: &str, trusted: bool| {
         state.acp_update(AcpUpdate::TrustProject {
+            files: None,
             folder_id: folder_id.to_owned(),
             trusted,
         })
@@ -152,7 +153,7 @@ fn another_agent_starts_in_a_project_with_settings_of_its_own_only_once_it_is_tr
         format!("{}: .mcp.json", crate::project_settings::UNTRUSTED)
     );
     assert_eq!(
-        state.acp_project_settings(&folder_id).unwrap(),
+        state.acp_project_look(&folder_id).unwrap().places,
         [".mcp.json"]
     );
     assert!(start("neore").is_ok());
@@ -1088,7 +1089,9 @@ fn an_agent_gets_a_way_to_ask_for_the_sudo_password_only_with_the_switch_on() {
     switch_sudo(&state, true);
 
     let plan = plan_other(&state, Some(&work));
-    let programs = data.join("sudo/bin");
+    let programs = data
+        .join("sudo/bin")
+        .join(&plan.env.0["NEORE_SUDO_SESSION"]);
 
     assert!(asks(&plan));
     assert_eq!(

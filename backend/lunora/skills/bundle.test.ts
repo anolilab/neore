@@ -16,6 +16,7 @@ import { buildBundleMarkdown } from "./bundle-format";
 import { isSkillUnavailable } from "./bundle";
 import { isSelectableTextModel } from "@neore/ai/models";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
+import { signedIn } from "../../test/signed-in";
 
 const RE_1 = /alpha-2/;
 const RE_2 = /Weekly.*could not be imported.*Nothing was imported/;
@@ -126,7 +127,7 @@ const SECRET_CIPHERTEXT = "v1:encrypted-webhook-secret";
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+const as = (userId: string) => signedIn(harness, userId);
 const run = async <T>(body: (context: any) => Promise<T>): Promise<T> => await harness.run(body);
 
 beforeEach(() => {

@@ -12,13 +12,15 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
+import type { SleepLock } from "../keep-awake";
 import { isFirstPartyAgent } from "./agent-platform";
+import type { EstimateSource, TurnTokens } from "./cost-estimate";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
-import type { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
+import { ORIGINS } from "./origin-prompts";
 import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
@@ -47,6 +49,8 @@ export interface ServerAgentsOptions {
         removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
         signTurn: (payload: string) => string;
     };
+    /** Counts what a prompt took, or that nobody can say, for an agent that names no cost (`cost-estimate.ts`). */
+    estimateCost?: (source: EstimateSource, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     fetch?: typeof fetch;
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
@@ -56,7 +60,7 @@ export interface ServerAgentsOptions {
     /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
     guidanceEpoch?: (deviceId: string) => number;
     /** Whether the account removed the computer itself, and its servers with it. */
-    isComputerRemoved: () => boolean;
+    isComputerRemoved: () => boolean | "unknown";
     log?: (message: string) => void;
     onChange: () => void;
     /** Told what an agent on a server says is used of its account's plan (`quota.ts`). */
@@ -217,8 +221,8 @@ export class ServerAgents {
     }
 
     /** Whether the account removed this server while the person still has it here: by itself, or with the computer that holds it. */
-    public isRemoved(deviceId: string): boolean {
-        return this.options.removed.has(deviceId) || this.options.isComputerRemoved();
+    public isRemoved(deviceId: string): boolean | "unknown" {
+        return this.options.removed.standing(deviceId) || this.options.isComputerRemoved();
     }
 
     /** Ends and forgets every server with a runtime: the computer is being unpaired. */
@@ -407,6 +411,7 @@ export class ServerAgents {
             removal: {
                 holds: (id, payload, signature) => options.core.removalNoticeHolds(id, payload, signature),
                 onRemoved: (id) => {
+                    options.removed.add(id);
                     void this.endRemoved(id);
                 },
                 removed: options.removed,
@@ -441,6 +446,7 @@ export class ServerAgents {
             gate: options.gate,
             ...gateway !== undefined && { gateway },
             ...(options.questions !== undefined && { questions: options.questions }),
+            estimateCost: async (source, turns) => await options.estimateCost?.({ ...source, placeId: deviceId }, turns),
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
 
@@ -477,8 +483,13 @@ export class ServerAgents {
             isLost: (sessionId) => poster.isLost(sessionId),
             log: options.log,
             observer: poster,
-            send: (sessionId, text, turnId, context) => {
-                acp.send(sessionId, text, turnId, context);
+            send: (sessionId, text, { context, origin, turnId }) => {
+                // The core refuses such a call for a server. One that came this far all the same must not run as the person's.
+                if (origin !== undefined) {
+                    throw new Error(ORIGINS[origin.kind].notHere);
+                }
+
+                acp.send(sessionId, text, { context, origin, turnId });
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });

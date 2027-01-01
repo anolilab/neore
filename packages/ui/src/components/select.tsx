@@ -2,6 +2,7 @@
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
@@ -67,7 +68,7 @@ const SelectContent = ({
     sideOffset = 4,
     ...props
 }: Pick<SelectPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"> & SelectPrimitive.Popup.Props) => (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={usePopupContainer()}>
         <SelectPrimitive.Positioner
             align={align}
             alignItemWithTrigger={alignItemWithTrigger}

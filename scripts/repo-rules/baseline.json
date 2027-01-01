@@ -310,7 +310,7 @@
         "apps/web/src/features/chat/copy-file/copy-file-action.render.test.tsx": 3,
         "apps/web/src/features/chat/files/files-tab.render.test.tsx": 4,
         "apps/web/src/features/chat/header/chat-header.render.test.tsx": 4,
-        "apps/web/src/features/chat/header/direct-commit.render.test.tsx": 2,
+        "apps/web/src/features/chat/header/direct-commit.render.test.tsx": 1,
         "apps/web/src/features/chat/host/diff-comments.render.test.tsx": 8,
         "apps/web/src/features/chat/host/host-composer.render.test.tsx": 34,
         "apps/web/src/features/chat/host/host-questions.render.test.tsx": 4,
@@ -357,7 +357,6 @@
         "apps/web/src/features/chat/thread/queue-chip-options.render.test.tsx": 8,
         "apps/web/src/features/chat/thread/rate-limit-pause-notice.render.test.tsx": 10,
         "apps/web/src/features/chat/thread/request-secret-prompt.render.test.tsx": 10,
-        "apps/web/src/features/chat/thread/restore-to-input-action.render.test.tsx": 6,
         "apps/web/src/features/chat/thread/sent-secret-card.render.test.tsx": 12,
         "apps/web/src/features/chat/thread/teammate-steer-panel.render.test.tsx": 2,
         "apps/web/src/features/chat/thread/thread-shortcuts-listener.test.tsx": 4,
@@ -396,7 +395,6 @@
         "apps/web/src/features/keyboard/components/keyboard-shortcuts-manager.test.tsx": 23,
         "apps/web/src/features/keyboard/components/keyboard-shortcuts-sheet.test.tsx": 1,
         "apps/web/src/features/keyboard/hooks/thread-search-shortcut.test.tsx": 1,
-        "apps/web/src/features/layout/components/mobile-section-nav.render.test.tsx": 1,
         "apps/web/src/features/layout/components/nav-user.test.tsx": 7,
         "apps/web/src/features/layout/components/shell-rail-top.render.test.tsx": 6,
         "apps/web/src/features/layout/components/shell-top-bar.render.test.tsx": 5,
@@ -553,6 +551,9 @@
     "loose-timestamp-bound": {
         "backend/lunora/acp/ingest.test.ts": 1
     },
+    "pixel-text-size": {
+        "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5
+    },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,
         "apps/desktop/src/acp/commands.test.ts": 1,
@@ -568,7 +569,6 @@
         "apps/desktop/src/terminal/host.test.ts": 1,
         "apps/web/src/features/auth/components/auth/forms/sign-in-form.render.test.tsx": 2,
         "apps/web/src/features/billing/hooks/use-billing-options.test.tsx": 1,
-        "apps/web/src/features/chat/checkpoints/restore-files-action.render.test.tsx": 1,
         "apps/web/src/features/chat/compaction/compaction-chip.render.test.tsx": 1,
         "apps/web/src/features/chat/core/context/chat-context.media-refusal.test.tsx": 1,
         "apps/web/src/features/chat/model-settings/use-model-combobox.test.tsx": 1,
@@ -631,10 +631,7 @@
         "apps/web/src/features/chat/tags/thread-tags-menu.tsx": 1,
         "apps/web/src/features/chat/thread-list/thread-node.tsx": 4,
         "apps/web/src/features/chat/thread-list/thread-options-menu.tsx": 1,
-        "apps/web/src/features/chat/thread/generation-model-menu.tsx": 1,
         "apps/web/src/features/chat/thread/host-changes.tsx": 1,
-        "apps/web/src/features/chat/thread/memory-usage-action.tsx": 1,
-        "apps/web/src/features/chat/thread/message-item.tsx": 1,
         "apps/web/src/features/chat/thread/queue-chip-options.tsx": 1,
         "apps/web/src/features/chat/thread/secret-destination.tsx": 1,
         "apps/web/src/features/chat/translation/message-translation.tsx": 1,

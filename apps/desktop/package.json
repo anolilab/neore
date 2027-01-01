@@ -20,6 +20,7 @@
         "pack": "NEORE_RELEASE=1 node scripts/build.mjs && electron-builder --dir --config electron-builder.yml",
         "smoke": "node scripts/smoke.mjs",
         "smoke:artifacts": "node scripts/smoke-artifacts.mjs",
+        "smoke:packaged": "node scripts/smoke-packaged.mjs",
         "start": "pnpm run build && electron .",
         "test": "vitest run",
         "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary",

@@ -67,13 +67,13 @@ export const AttachmentExtractionNotice: FC<{
     const canRetry = Boolean(onRetry) && isRetryableExtractionReason(reason);
 
     return (
-        <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300">
+        <div className="text-warning-foreground mt-1 flex max-w-md items-center gap-1.5 text-xs">
             <span id={id}>{text}</span>
             {canRetry && (
                 <button
                     aria-disabled={isRetrying || undefined}
                     aria-label={t`Try again to read ${name}`}
-                    className="rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none aria-disabled:opacity-60"
+                    className="focus-visible:ring-ring rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:outline-none aria-disabled:opacity-60"
                     onClick={isRetrying ? undefined : onRetry}
                     ref={retryButtonRef}
                     type="button"

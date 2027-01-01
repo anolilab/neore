@@ -1164,7 +1164,7 @@ describe("useFeatureFlagReader", () => {
         client.setAnalyticsIdentity({ user: { id: "user-1" } });
         client.markPostHogUnavailable();
 
-        // As `useNavLinks`: a memo over the reader, rendered only by what the hooks subscribe to.
+        // As `useNavPlaces`: a memo over the reader, rendered only by what the hooks subscribe to.
         const { result } = renderHook(() => {
             const read = client.useFeatureFlagReader();
             const links = useMemo(() => ["chat", ...(read("code-mode") ? ["code"] : [])], [read]);

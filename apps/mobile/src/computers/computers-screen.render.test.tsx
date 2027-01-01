@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { agentStarts } from "./agent-starts";
 import { ComputersScreen } from "./computers-screen";
+import { diagnosticsText } from "./diagnostics/text";
 import { signInText } from "./sign-in/text";
 import { computersText } from "./text";
 
@@ -233,6 +234,9 @@ describe(ComputersScreen, () => {
         await open(...computers);
 
         expect(content()).toContain(words);
-        expect([...mounted.container.querySelectorAll("button")].every((entry) => entry.disabled)).toBe(true);
+
+        const starts = [...mounted.container.querySelectorAll("button")].filter((entry) => entry.textContent !== diagnosticsText().entry);
+
+        expect(starts.every((entry) => entry.disabled)).toBe(true);
     });
 });

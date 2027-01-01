@@ -145,6 +145,7 @@ export const startHostTurn = async (
         deviceId: target.deviceId,
         folderId: target.folderId,
         organizationId: target.organizationId,
+        origin: undefined,
         ...(turn.project && { projectId: turn.project._id }),
         worktree: turn.worktree,
     }).catch((error: unknown) => {
@@ -173,6 +174,7 @@ export const startHostTurn = async (
         hostContext: target.impersonated !== true,
         impersonated: target.impersonated,
         organizationId: target.organizationId,
+        origin: undefined,
         plan: turn.plan,
         requestId: ctx.newId(),
         taintedBy: HOST_TEXT_TAINT,

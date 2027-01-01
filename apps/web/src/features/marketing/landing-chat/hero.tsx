@@ -6,6 +6,7 @@ import { useState } from "react";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import Composer from "@/features/chat/thread/composer";
 
 import LandingChatProvider from "../components/landing-chat-provider";
@@ -117,6 +118,7 @@ const Hero: FC<{ skyRef: Ref<HTMLDivElement> }> = ({ skyRef }) => {
                                                 // The visitor's own words stay.
                                                 if (composerText.trim() === "" || examples.some((other) => other.request === composerText)) {
                                                     setComposerText(request);
+                                                    markComposerDraft("suggestion");
                                                 }
                                             }}
                                             type="button"

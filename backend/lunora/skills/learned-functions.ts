@@ -1,11 +1,12 @@
 /**
  * The owner's view of their learned procedures (`learned.ts`): list, edit, archive, bring back and delete. Every procedure is
- * the caller's own; an edit is the owner's word on it, so it locks the procedure against capture.
+ * the caller's own; an edit from their own sign-in is their word on it, so it locks the procedure against capture.
  */
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -79,7 +80,8 @@ export const listLearnedSkills = authQuery
 
 /**
  * The owner's edit of a procedure's text, scrubbed as every write is. It locks the procedure: capture never rewrites it and the
- * cap never archives it. An admin acting as the owner changes the text but does not lock it, and the row says who wrote it.
+ * cap never archives it. A sign-in not the owner's own (an admin acting as them, a browser extension's grant) changes the text but
+ * does not lock it, and the row says it was not the owner (`editedByImpersonator`).
  */
 export const updateLearnedSkill = authMutation
     .use(rateLimit("skills/update"))
@@ -98,11 +100,12 @@ export const updateLearnedSkill = authMutation
             throw new LunoraError("CONFLICT", "Bring this procedure back before you edit it");
         }
 
-        const impersonated = Boolean(ctx.user.impersonatedBy);
+        // A sign-in not the owner's own: an admin acting as them, a browser extension's grant, or one that cannot be verified.
+        const byOthers = await callerSessionNotOwn(ctx);
 
-        // A lock is the owner's word on the text: an admin acting as the owner may not replace it.
-        if (impersonated && row.lockedAt !== undefined) {
-            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be changed while impersonating");
+        // A lock is the owner's word on the text: a sign-in not theirs may not replace it.
+        if (byOthers && row.lockedAt !== undefined) {
+            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be changed while impersonating or from a browser extension");
         }
 
         const fields = scrubLearnedDraft(args);
@@ -115,10 +118,10 @@ export const updateLearnedSkill = authMutation
             ...fields,
             updatedAt: ctx.now,
             version: row.version + 1,
-            ...(impersonated ? { editedByImpersonator: true as const } : { editedByImpersonator: undefined, lockedAt: ctx.now }),
+            ...(byOthers ? { editedByImpersonator: true as const } : { editedByImpersonator: undefined, lockedAt: ctx.now }),
         });
 
-        ctx.log.event("skills.learned_edited", { impersonated, locked: !impersonated });
+        ctx.log.event("skills.learned_edited", { byOthers, locked: !byOthers });
 
         return null;
     });
@@ -196,7 +199,7 @@ export const bringBackLearnedSkill = authMutation
         return null;
     });
 
-/** The owner deletes a procedure for good. An admin acting as the owner may not delete one the owner locked, as with an edit. */
+/** The owner deletes a procedure for good. A sign-in not the owner's own may not delete one the owner locked, as with an edit. */
 export const deleteLearnedSkill = authMutation
     .use(rateLimit("skills/delete"))
     .input({ id: v.string().max(MAX_LENGTH.id) })
@@ -204,8 +207,8 @@ export const deleteLearnedSkill = authMutation
     .mutation(async ({ args, ctx }) => {
         const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
 
-        if (ctx.user.impersonatedBy && row.lockedAt !== undefined) {
-            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be deleted while impersonating");
+        if (row.lockedAt !== undefined && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be deleted while impersonating or from a browser extension");
         }
 
         await ctx.db.delete("learnedSkills", row._id);

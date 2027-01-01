@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { Editor } from "@tiptap/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ const harness = vi.hoisted(() => {
         calls: { files: 0, search: 0, threads: 0 },
         files: [] as unknown[],
         filesFail: false,
+        groupChat: undefined as undefined | { participants: unknown[] },
         painted: true,
         threads: [] as unknown[],
         token: "token" as null | string,
@@ -42,7 +44,7 @@ vi.mock("@/hooks/use-after-first-paint", () => {
 });
 
 vi.mock("@/features/chat/group/use-group-chat", () => {
-    return { useGroupChat: () => undefined };
+    return { useGroupChat: () => harness.groupChat };
 });
 
 vi.mock("@/features/chat/group/speaker-label", () => {
@@ -192,6 +194,7 @@ const openPopup = (wrapper: (props: { children: ReactNode }) => ReactNode) =>
             editorRect={new DOMRect(0, 0, 100, 20)}
             match={{ from: 0, query: "", to: 1 }}
             onDismiss={() => {}}
+            onInsert={() => {}}
             onReplace={() => {}}
             onSelectChat={() => {}}
         />,
@@ -434,6 +437,7 @@ describe("FileMentionPopup project ranking", () => {
                 editorRect={new DOMRect(0, 0, 100, 20)}
                 match={{ from: 0, query: "", to: 1 }}
                 onDismiss={() => {}}
+                onInsert={() => {}}
                 onReplace={() => {}}
                 onSelectChat={() => {}}
             />,
@@ -442,6 +446,32 @@ describe("FileMentionPopup project ranking", () => {
 
         await screen.findByText("sibling.txt");
         expect(screen.queryByText("In this project")).toBeNull();
+    });
+});
+
+describe("FileMentionPopup participants", () => {
+    it("hands a handle to the editor as the app's text, not the person's", async () => {
+        const { wrapper } = setup();
+        const onInsert = vi.fn();
+        const onReplace = vi.fn();
+
+        harness.groupChat = { participants: [{ available: true, name: "Anna", slug: "anna" }] };
+        render(
+            <FileMentionPopup
+                currentThreadId="current"
+                editorRect={new DOMRect(0, 0, 100, 20)}
+                match={{ from: 0, query: "an", to: 3 }}
+                onDismiss={() => {}}
+                onInsert={onInsert}
+                onReplace={onReplace}
+            />,
+            { wrapper },
+        );
+        await userEvent.click(await screen.findByText("Anna"));
+        harness.groupChat = undefined;
+
+        expect(onInsert.mock.calls).toEqual([[0, 3, "@anna "]]);
+        expect(onReplace).not.toHaveBeenCalled();
     });
 });
 

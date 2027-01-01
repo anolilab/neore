@@ -22,12 +22,12 @@ use crate::acp_permission::AcpPermissions;
 use crate::acp_worktree::{self, FolderFeaturesUpdate};
 use crate::actions::{
     self, canonical_home, plan_builtin, plan_mcp_launch, platform, refused_root, shareable_roots,
-    Action, McpLaunch, ShellSettings, MAX_ROOTS,
+    Action, McpLaunch, ShellSettings, Worded, MAX_ROOTS,
 };
 use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
 use crate::computer_skills;
-use crate::envelope::{self, Domain, NonceSet, Signed};
+use crate::envelope::{self, CallOrigin, Domain, NonceSet, OriginKind, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
@@ -37,9 +37,14 @@ use crate::panel_call::Surface;
 use crate::sandbox::{self, NetworkTier};
 use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
+use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
+use crate::token_usage::Source;
+use crate::unattended::clock::Clock;
+use crate::unattended::{OriginPlace, UnattendedUpdate};
 use crate::unseen::{self, TextKind};
 
+mod agent_usage;
 mod folder_files;
 mod host_agents;
 mod hosts;
@@ -138,6 +143,12 @@ pub struct DeviceState {
     pub(crate) acp_repo_keys: Mutex<BTreeMap<String, String>>,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
+    agent_usage_reading: agent_usage::Reading,
+    /// The agents' saved sessions that a prompt nobody typed began or reached, kept on disk.
+    pub(crate) origin_sessions: crate::origin_sessions::OriginSessions,
+    pub(crate) unattended_deadlines: crate::unattended::Deadlines,
+    pub(crate) unattended_grants: crate::unattended::grants::Grants,
+    pub(crate) unattended_runs: crate::unattended::runs::Runs,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
     files_limiter: folder_files::FilesLimiter,
@@ -152,7 +163,7 @@ pub struct DeviceState {
     /// Manifest tool name → the MCP tool it names.
     mcp_tools: Mutex<HashMap<String, McpToolRef>>,
     /// Held across every read-change-save of the settings, so two writers cannot each save the other's stale copy.
-    save_lock: Mutex<()>,
+    pub(crate) save_lock: Mutex<()>,
     /// Bumped by every `settings_update` that is saved, under the save lock. A call remembers the value it was planned under, so
     /// anything the owner changed since (folders, shell policy, servers, rules) is seen as one number.
     generation: AtomicU64,
@@ -169,10 +180,7 @@ pub struct DeviceState {
     prompts: Arc<Prompts>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
-    /// The settings file was there and could not be read as the app started: it may hold a pairing and all the rest, so nothing is saved over it.
-    settings_unread: bool,
-    /// What the person has to know of the settings file: that it could not be read, or that a change did not reach it.
-    storage_note: Arc<Mutex<Option<String>>>,
+    storage: Arc<Mutex<Storage>>,
     sink: SharedSink,
     ssh: SshState,
     /// The person's `sudo` password for coding agents, asked and kept for a chat (`engine/sudo_prompts.rs`).
@@ -233,8 +241,39 @@ struct SshState {
     upgrading: Mutex<Vec<(String, Target)>>,
 }
 
-const SETTINGS_UNREAD: &str = "The settings of this computer could not be read, so Neore runs without them and saves nothing over them. Your pairing, folders and servers are still in the file. Quit Neore and start it again; if this stays, check that no other program holds device.json in Neore's data folder and that you may read it.";
-const SETTINGS_NOT_SAVED: &str = "Your last change was not saved, because another program holds the settings file. It works until Neore quits. Change it again to save it.";
+/// How the settings file and the settings in memory stand to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Storage {
+    Ok,
+    /// It was damaged and set aside.
+    Damaged,
+    /// It is there and could not be read as the app started: it may hold a pairing and all the rest, so nothing is saved over it.
+    Unread,
+    /// It is damaged and could not be set aside, so it is still there: nothing is saved over it either.
+    InTheWay,
+    /// The last change did not reach it.
+    NotSaved,
+}
+
+impl Storage {
+    /// Why nothing is saved in this run, if so.
+    fn refusal(self) -> Option<&'static str> {
+        matches!(self, Storage::Unread | Storage::InTheWay)
+            .then(|| self.note())
+            .flatten()
+    }
+
+    /// What the person has to know of it.
+    fn note(self) -> Option<&'static str> {
+        match self {
+            Storage::Ok => None,
+            Storage::Damaged => Some("The settings of this computer were damaged, so Neore started without them. What is left of them is in device.json.damaged in Neore's data folder. Pair this computer again."),
+            Storage::Unread => Some("The settings of this computer could not be read, so Neore runs without them and saves nothing over them. Your pairing, folders and servers are still in the file. Quit Neore and start it again; if this stays, check that no other program holds device.json in Neore's data folder and that you may read it."),
+            Storage::InTheWay => Some("The settings of this computer are damaged, so Neore runs without them, and it saves nothing because it could not move them aside. Quit Neore, remove or rename device.json.damaged in its data folder if there is one, and check that no other program holds device.json. Then start Neore again."),
+            Storage::NotSaved => Some("Your last change was not saved, because another program holds the settings file. It works until Neore quits. Change it again to save it."),
+        }
+    }
+}
 
 impl DeviceState {
     pub fn new(data_dir: &Path, sink: Sink) -> Self {
@@ -247,12 +286,18 @@ impl DeviceState {
         let settings_path = data_dir.join("device.json");
         // The stored roots are kept as they are: a folder that is unplugged now must survive a save. The
         // planner and the tools canonicalise and filter them at the point of use (`shareable_roots`).
-        let (settings, storage_note) = match store::open(&settings_path) {
-            Ok(settings) => (settings, None),
+        let (settings, storage) = match store::open(&settings_path) {
+            Ok(State::Damaged) => (Settings::default(), Storage::Damaged),
+            Ok(state) => (state.value().unwrap_or_default(), Storage::Ok),
             Err(error) => {
                 eprintln!("[device-core] device.json could not be read ({error}); nothing is saved in this run");
 
-                (Settings::default(), Some(SETTINGS_UNREAD.to_owned()))
+                let storage = match error {
+                    Kept::Unread(_) => Storage::Unread,
+                    Kept::NotSetAside(..) => Storage::InTheWay,
+                };
+
+                (Settings::default(), storage)
             }
         };
 
@@ -265,12 +310,32 @@ impl DeviceState {
                 .join(crate::acp_install::INSTALLING_DIR),
         );
 
+        let unattended_runs = crate::unattended::runs::Runs::open(
+            &data_dir.join("acp-unattended-runs.json"),
+            Clock::read(),
+        );
+
+        // Settings that could not be read say nothing of the pairing.
+        if storage == Storage::Ok {
+            let device_id = settings.pairing.as_ref().map(|pairing| &*pairing.device_id);
+
+            unattended_runs.keep_for(device_id, Clock::read());
+        }
+
         DeviceState {
             panels: panel::PanelLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
+            agent_usage_reading: agent_usage::Reading::default(),
+            origin_sessions: crate::origin_sessions::OriginSessions::open(
+                &data_dir.join("acp-origin-sessions.json"),
+                now_ms(),
+            ),
+            unattended_deadlines: crate::unattended::Deadlines::default(),
+            unattended_grants: crate::unattended::grants::Grants::default(),
+            unattended_runs,
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
             jobs: Jobs::default(),
@@ -292,8 +357,7 @@ impl DeviceState {
             prompts: Arc::default(),
             settings: Mutex::new(settings),
             settings_path,
-            settings_unread: storage_note.is_some(),
-            storage_note: Arc::new(Mutex::new(storage_note)),
+            storage: Arc::new(Mutex::new(storage)),
             sink: Arc::from(sink),
             sudo: sudo_prompts::SudoPrompts::default(),
             ssh: SshState {
@@ -407,22 +471,36 @@ impl DeviceState {
         }
 
         committed(&value);
+        self.unattended_grants_hold();
 
         Ok(value)
     }
 
+    fn storage(&self) -> Storage {
+        *self.storage.lock().unwrap()
+    }
+
     fn save(&self, settings: Settings) -> Result<(), String> {
-        if self.settings_unread {
-            return Err(SETTINGS_UNREAD.into());
+        if let Some(refusal) = self.storage().refusal() {
+            return Err(refusal.into());
         }
 
         let previous = self.settings();
-        let (note, sink) = (Arc::clone(&self.storage_note), Arc::clone(&self.sink));
+        let (storage, sink) = (Arc::clone(&self.storage), Arc::clone(&self.sink));
 
-        *note.lock().unwrap() = None;
-        store::save_over(&self.settings_path, &previous, &settings, move |_| {
-            *note.lock().unwrap() = Some(SETTINGS_NOT_SAVED.to_owned());
-            sink(Event::Changed);
+        store::save_over(&self.settings_path, &previous, &settings, move |saved| {
+            let mut storage = storage.lock().unwrap();
+            let next = match (saved, *storage) {
+                (Err(_), _) => Storage::NotSaved,
+                // Said until the app quits, whatever is saved first.
+                (Ok(()), Storage::Damaged) => Storage::Damaged,
+                (Ok(()), _) => Storage::Ok,
+            };
+
+            if std::mem::replace(&mut *storage, next) != next {
+                drop(storage);
+                sink(Event::Changed);
+            }
         })?;
         *self.settings.lock().unwrap() = settings;
 
@@ -527,8 +605,8 @@ impl DeviceState {
         }
 
         // Nothing could be saved after a yes, so the person is not asked.
-        if self.settings_unread {
-            return Err(SETTINGS_UNREAD.into());
+        if let Some(refusal) = self.storage().refusal() {
+            return Err(refusal.into());
         }
 
         if self
@@ -569,11 +647,13 @@ impl DeviceState {
                     settings.hosts.clear();
                 }
 
+                agent_usage::end(settings);
                 settings.pairing = Some(Pairing {
                     account_label,
                     device_id: device_id.to_owned(),
                     secret: secret.to_owned(),
                 });
+                agent_usage::repaired(settings);
                 settings.allow_rules.clear();
                 // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
                 // this computer and for the servers it keeps (a re-pair of the same device keeps them).
@@ -585,9 +665,12 @@ impl DeviceState {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                 self.acp_repo_keys.lock().unwrap().clear();
                 self.acp_sessions.clear();
+                self.unattended_grants.clear();
+                self.unattended_runs.clear();
                 self.jobs.revoke();
             },
         )?;
+        self.agent_usage_changed();
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
         self.end_saved_sudo(sudo_prompts::SudoEnd::Pairing);
@@ -609,6 +692,22 @@ impl DeviceState {
                 .hosts
                 .iter()
                 .any(|host| host.device_id == device_id && host.acp_context),
+        }
+    }
+
+    /// Why a call that nobody typed may not run now, or `None` when it may: the switch for its kind of origin is off, or was switched off since the call was signed.
+    pub fn origin_refusal(
+        &self,
+        call_id: &str,
+        origin: &CallOrigin,
+        at: &OriginPlace,
+    ) -> Option<&'static str> {
+        let settings = self.settings();
+
+        match origin.kind {
+            OriginKind::ApiKey => (settings.key_starts.as_deref() != Some(&origin.switch_id))
+                .then_some(crate::acp_call::KEY_STARTS_OFF),
+            OriginKind::Unattended => self.unattended_refusal(&settings, call_id, origin, at),
         }
     }
 
@@ -775,6 +874,21 @@ impl DeviceState {
 
         let hosts = self.host_views(&settings, &host_epochs);
 
+        let storage = self.storage();
+        // Not waited for: a call that is being written down holds the list, and none is while the wait lasts.
+        let wait = self
+            .nonces
+            .try_lock()
+            .ok()
+            .and_then(|mut nonces| nonces.wait_left(now_ms()))
+            .map(|left| format!("No tool runs here yet: {}.", envelope::wait_words(left)));
+        let notes: Vec<String> = storage
+            .note()
+            .map(str::to_owned)
+            .into_iter()
+            .chain(wait)
+            .collect();
+
         SettingsView {
             account_label: settings
                 .pairing
@@ -784,6 +898,9 @@ impl DeviceState {
             acp_remote_sign_in: settings.acp_remote_sign_in,
             acp_ssh_agent: settings.acp_ssh_agent,
             agent_steering: settings.agent_steering,
+            agent_usage: settings.agent_usage_since.is_some(),
+            agent_usage_sources: agent_usage::ticked(&settings).into_keys().collect(),
+            key_starts: settings.key_starts.is_some(),
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -803,9 +920,9 @@ impl DeviceState {
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
             root_notes: root_notes(&settings.roots),
             roots: settings.roots.clone(),
-            settings_unread: self.settings_unread,
+            settings_unread: storage.refusal().is_some(),
             shell_network: settings.shell_network_tier(),
-            storage_note: self.storage_note.lock().unwrap().clone(),
+            storage_note: (!notes.is_empty()).then(|| notes.join(" ")),
             sandbox_unavailable: match sandbox::support() {
                 sandbox::Support::Available(_) => None,
                 sandbox::Support::Unavailable(reason) => Some(reason),
@@ -908,25 +1025,11 @@ impl DeviceState {
             )
         };
         let policy_before = shell_policy(&self.settings());
+        let turned_on = turned_on(&update);
 
         self.change_settings_committed(
             true,
             |settings| {
-            // Guidance confirmed in the window while one pairing was in force is not switched on under another: the update
-            // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
-            let enabling = update.acp_context == Some(true)
-                || update.mcp_import == Some(true)
-                || update.acp_remote_sign_in == Some(true)
-                || update.agent_steering == Some(true)
-                || update.acp_ssh_agent == Some(true)
-                || update.sudo_prompts == Some(true)
-                || update.sudo_touch_id == Some(true)
-                || update.browser_tools == Some(true)
-                || update.simulator_tools == Some(true)
-                || update
-                    .host
-                    .as_ref()
-                    .is_some_and(|host| host.acp_context == Some(true));
             let enabling_folder = update
                 .folder_features
                 .as_ref()
@@ -936,27 +1039,9 @@ impl DeviceState {
                 .expect_pairing_epoch
                 .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst));
 
-            if enabling && pairing_moved {
-                let stays = if update.mcp_import == Some(true) {
-                    "importing MCP servers"
-                } else if update.acp_remote_sign_in == Some(true) {
-                    "signing in from other devices"
-                } else if update.agent_steering == Some(true) {
-                    "sending a message into a running turn"
-                } else if update.acp_ssh_agent == Some(true) {
-                    "the use of your SSH keys"
-                } else if update.sudo_prompts == Some(true) {
-                    "asking for your password"
-                } else if update.sudo_touch_id == Some(true) {
-                    "Touch ID for sudo"
-                } else if update.browser_tools == Some(true) {
-                    "the agents' browser"
-                } else if update.simulator_tools == Some(true) {
-                    "the simulators"
-                } else {
-                    "guidance"
-                };
-
+            // A switch confirmed in the window while one pairing was in force is not switched on under another: the update
+            // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
+            if let Some(stays) = turned_on.filter(|_| pairing_moved) {
                 return Err(format!(
                     "the pairing changed while you were confirming, so {stays} stays off; confirm again"
                 ));
@@ -1015,6 +1100,21 @@ impl DeviceState {
                 settings.agent_steering = allowed;
             }
 
+            if let Some(allowed) = update.key_starts {
+                if !allowed {
+                    settings.key_starts = None;
+                } else if update.expect_pairing_epoch.is_none() {
+                    // It lets text the person did not type reach an agent: never without the pairing the person said yes under.
+                    return Err("starts from API keys are turned on from the device window, which names the pairing it read".into());
+                } else if settings.key_starts.is_none() {
+                    settings.key_starts = Some(envelope::new_switch_id()?);
+                }
+            }
+
+            if let Some(unattended) = &update.unattended {
+                unattended.apply(settings, update.expect_pairing_epoch.is_some())?;
+            }
+
             if let Some(allowed) = update.acp_ssh_agent {
                 settings.acp_ssh_agent = allowed;
             }
@@ -1051,6 +1151,14 @@ impl DeviceState {
                 settings.simulator_tools = allowed;
             }
 
+            if let Some(on) = update.agent_usage {
+                agent_usage::switch(settings, on, update.expect_pairing_epoch.is_some())?;
+            }
+
+            for (source, on) in update.agent_usage_sources.iter().flatten() {
+                agent_usage::tick(settings, *source, *on, update.expect_pairing_epoch.is_some())?;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -1080,6 +1188,7 @@ impl DeviceState {
 
             if update.unpair {
                 self.prompts.deny_all();
+                agent_usage::end(settings);
                 settings.pairing = None;
                 settings.hosts.clear();
                 settings.allow_rules.clear();
@@ -1093,11 +1202,14 @@ impl DeviceState {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                     self.acp_repo_keys.lock().unwrap().clear();
                     self.acp_sessions.clear();
+                    self.unattended_grants.clear();
+                    self.unattended_runs.clear();
                 }
 
                 self.consent_changed(changed);
             },
         )?;
+        self.agent_usage_changed();
         self.mcp.forget(&wipe);
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
@@ -1204,22 +1316,23 @@ impl DeviceState {
                     _ => None,
                 };
 
-                let mut hidden_characters = action.hides_text();
-
-                detail = panel.as_ref().map_or_else(
+                let worded = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
                     |described| {
                         // The panel's words come from the page on screen: spelled like any other text an agent or a site wrote.
                         let spelled = unseen::spell(&described.detail, TextKind::Prose);
 
-                        hidden_characters |= spelled.alarm;
-
-                        spelled.text
+                        Worded {
+                            text: spelled.text,
+                            hidden: spelled.alarm,
+                        }
                     },
                 );
                 let input = unseen::spell_input(&call.tool, &call.input);
 
-                hidden_characters |= input.alarm;
+                let hidden_characters = worded.hidden || input.alarm;
+
+                detail = worded.text;
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
@@ -1423,9 +1536,18 @@ impl DeviceState {
             signature: signature.to_owned(),
         };
 
-        self.signer_for(&signed).is_ok_and(|signer| {
+        if self.signer_for(&signed).is_ok_and(|signer| {
             signer.device_id == device_id
                 && envelope::removal_notice_holds(&signer.secret, device_id, &signed)
+        }) {
+            return true;
+        }
+
+        // A pairing that is gone here and still owes the backend a deletion: its removal there ends that.
+        self.settings().agent_usage_owed.iter().any(|owed| {
+            owed.device_id == device_id
+                && !owed.secret.is_empty()
+                && envelope::removal_notice_holds(&owed.secret, device_id, &signed)
         })
     }
 
@@ -1687,6 +1809,10 @@ impl DeviceState {
                 "acpContext": self.settings().acp_context,
                 // Whether the person lets their other devices check and start a coding agent's sign-in here.
                 "acpSignIn": self.settings().acp_remote_sign_in,
+                // The id of the person's switch for starts from API keys, or null while it is off: a call made with a key names it.
+                "keyStarts": self.settings().key_starts,
+                // The approved pairs that may be started while nobody is there, each with the id of its switch: a run names it.
+                "unattended": crate::unattended::reported(&self.settings()),
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
@@ -2206,7 +2332,8 @@ fn worktree_ids_ok(value: &Value) -> bool {
         })
 }
 
-/// One to fifty `{ id, state }` entries, the id as above and the state `kept` or `removed`, nothing else in an entry.
+/// One to fifty `{ id, state }` entries, the id as above and the state `kept` or `removed`; a removed one may say the `branch` and the `commit` its work is on, both or
+/// neither. Nothing else in an entry.
 fn worktree_outcomes_ok(value: &Value) -> bool {
     let Some(entries) = value.as_array() else {
         return false;
@@ -2217,11 +2344,20 @@ fn worktree_outcomes_ok(value: &Value) -> bool {
         && entries.len() <= WORKTREE_STATE_MAX_IDS
         && entries.iter().all(|entry| {
             entry.as_object().is_some_and(|fields| {
-                fields.len() == 2
-                    && matches!(
-                        fields.get("state").and_then(Value::as_str),
-                        Some("kept" | "removed")
-                    )
+                let state = fields.get("state").and_then(Value::as_str);
+                let place_ok = match (fields.get("branch"), fields.get("commit")) {
+                    (None, None) => fields.len() == 2,
+                    (Some(Value::String(branch)), Some(Value::String(commit))) => {
+                        fields.len() == 4
+                            && state == Some("removed")
+                            && acp_worktree::valid_branch(branch)
+                            && acp_worktree::valid_commit(commit)
+                    }
+                    _ => false,
+                };
+
+                place_ok
+                    && matches!(state, Some("kept" | "removed"))
                     && fields
                         .get("id")
                         .and_then(Value::as_str)
@@ -2269,6 +2405,11 @@ pub struct SettingsView {
     pub acp_ssh_agent: bool,
     /// Whether Neore's own agent on this computer starts with steering (the `s11` arm).
     pub agent_steering: bool,
+    /// Whether this computer tells the person's account what the coding agents of `agent_usage_sources` used here.
+    pub agent_usage: bool,
+    pub agent_usage_sources: Vec<Source>,
+    /// Whether an API key of the person's may start a coding agent here and send it messages.
+    pub key_starts: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2363,6 +2504,16 @@ pub struct SettingsUpdate {
     /// Lets Neore's own agent on this computer take a message while a turn runs (the `s11` arm). Local window only; turning it on names
     /// `expect_pairing_epoch`.
     pub agent_steering: Option<bool>,
+    /// Lets this computer tell the person's account what coding agents used here (`engine/agent_usage.rs`), Claude Code and Codex unless told otherwise. Only
+    /// the local window sends a settings update; turning it on names `expect_pairing_epoch`.
+    pub agent_usage: Option<bool>,
+    /// The agents to add to that or to take off it. Adding one names `expect_pairing_epoch`.
+    pub agent_usage_sources: Option<BTreeMap<Source, bool>>,
+    /// Lets an API key of the person's start a coding agent on this computer and send it messages. Local window only; turning it on names
+    /// `expect_pairing_epoch`.
+    pub key_starts: Option<bool>,
+    /// Lets one approved agent be started in its folder while the person is away. Local window only; turning it on names `expect_pairing_epoch`.
+    pub unattended: Option<UnattendedUpdate>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2424,12 +2575,48 @@ fn are_places(value: &Value) -> bool {
         .is_some_and(|places| places.len() <= 8 && places.iter().all(is_place))
 }
 
+/// The words for a switch `update` turns on that was agreed to under one pairing, if it turns on any. A new switch of an account goes here and into
+/// [`revoke_account_consents`].
+fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
+    let on_server = update.host.as_ref().and_then(|host| host.acp_context);
+    let more_agents = update
+        .agent_usage_sources
+        .as_ref()
+        .map(|sources| sources.values().any(|on| *on));
+
+    [
+        (update.mcp_import, "importing MCP servers"),
+        (update.acp_remote_sign_in, "signing in from other devices"),
+        (
+            update.agent_steering,
+            "sending a message into a running turn",
+        ),
+        (update.key_starts, "starting agents with an API key"),
+        (
+            update.unattended.as_ref().map(|update| update.allowed),
+            "starting an agent without you",
+        ),
+        (update.acp_ssh_agent, "the use of your SSH keys"),
+        (update.sudo_prompts, "asking for your password"),
+        (update.sudo_touch_id, "Touch ID for sudo"),
+        (update.browser_tools, "the agents' browser"),
+        (update.simulator_tools, "the simulators"),
+        (update.agent_usage, "showing what coding agents used"),
+        (more_agents, "showing what this agent used"),
+        (update.acp_context, "guidance"),
+        (on_server, "guidance"),
+    ]
+    .into_iter()
+    .find_map(|(on, words)| (on == Some(true)).then_some(words))
+}
+
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
 /// servers, the review of other tools' MCP config files, and `sudo` asking for the password.
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
     settings.agent_steering = false;
+    settings.key_starts = None;
     settings.acp_ssh_agent = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
@@ -2438,6 +2625,11 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.simulator_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
+    settings.acp_project_files.clear();
+
+    for consent in &mut settings.acp_consents {
+        consent.end_unattended();
+    }
 
     for host in &mut settings.hosts {
         host.acp_context = false;
@@ -2872,7 +3064,7 @@ mod tests {
     fn only_a_worktree_request_for_this_computer_is_signed_as_one() {
         let (state, _dir, _events) = paired_state("sign-worktree-state");
         let ask = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d","ffffffff"]}"#;
-        let report = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept"},{"id":"ffffffff","state":"removed"}]}"#;
+        let report = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept"},{"id":"ffffffff","state":"removed","branch":"neore/x","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#;
 
         assert_eq!(
             state.sign_worktree_state(ask).unwrap(),
@@ -2905,6 +3097,9 @@ mod tests {
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"outcomes":[{"id":"0a1b2c3d","state":"kept"}]}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"path":"/home"}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"active"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"removed","branch":"neore/x"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"removed","branch":"/Users/me","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept","branch":"neore/x","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept","path":"/home"}]}"#.to_string(),
             "not json".to_string(),
         ];
@@ -3337,7 +3532,8 @@ mod tests {
                 server: server.clone(),
                 tool: "status".into(),
             }
-            .hides_text()
+            .detail()
+            .hidden
         };
 
         // Written as JSON these are `\r` and `\u001b`, which hide nothing; the server is given the raw characters.
@@ -3462,7 +3658,7 @@ mod tests {
             ),
         ) {
             (sandbox::Support::Available(_), Ok(action)) => {
-                assert!(action.detail().starts_with("Sandboxed ("));
+                assert!(action.detail().text.starts_with("Sandboxed ("));
                 assert!(matches!(
                     action,
                     Action::Shell {
@@ -3475,7 +3671,10 @@ mod tests {
             (sandbox::Support::Unavailable(_), Err(error)) => {
                 assert!(error.contains("Require sandbox for shell commands"));
             }
-            (_, other) => panic!("unexpected plan: {:?}", other.map(|action| action.detail())),
+            (_, other) => panic!(
+                "unexpected plan: {:?}",
+                other.map(|action| action.detail().text)
+            ),
         }
     }
 
@@ -3510,8 +3709,12 @@ mod tests {
                 let off = planned(NetworkTier::Off).unwrap();
                 let on = planned(NetworkTier::On).unwrap();
 
-                assert!(off.detail().starts_with("Sandboxed ("), "{}", off.detail());
-                assert!(off.detail().contains("private folder"));
+                assert!(
+                    off.detail().text.starts_with("Sandboxed ("),
+                    "{}",
+                    off.detail().text
+                );
+                assert!(off.detail().text.contains("private folder"));
                 assert!(
                     matches!(&off, Action::Mcp { sandbox: Some(policy), .. } if policy.network == NetworkTier::Off)
                 );
@@ -3523,14 +3726,19 @@ mod tests {
 
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 {
-                    assert!(off.detail().contains("blocked"), "{}", off.detail());
-                    assert!(on.detail().contains("Network access is allowed"));
+                    assert!(
+                        off.detail().text.contains("blocked"),
+                        "{}",
+                        off.detail().text
+                    );
+                    assert!(on.detail().text.contains("Network access is allowed"));
                 }
 
                 #[cfg(target_os = "macos")]
                 assert!(planned(NetworkTier::Dependencies)
                     .unwrap()
                     .detail()
+                    .text
                     .contains("common package registries and source hosts"));
                 #[cfg(target_os = "linux")]
                 assert!(planned(NetworkTier::Dependencies)
@@ -3542,7 +3750,7 @@ mod tests {
                 // Allowed unsandboxed in this test: it runs, and the prompt says it is not confined.
                 let action = planned(NetworkTier::Off).unwrap();
 
-                assert!(action.detail().starts_with("NOT sandboxed"));
+                assert!(action.detail().text.starts_with("NOT sandboxed"));
                 assert!(sandbox_state(&action).is_some_and(|state| !state.confined));
             }
         }
@@ -4584,6 +4792,7 @@ mod tests {
                 acp_context: true,
                 acp_remote_sign_in: true,
                 agent_steering: true,
+                key_starts: Some("k".into()),
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
@@ -4665,6 +4874,7 @@ mod tests {
         assert!(!state.settings().acp_context);
         assert!(!state.settings().acp_remote_sign_in);
         assert!(!state.settings().agent_steering);
+        assert!(state.settings().key_starts.is_none());
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
@@ -4829,6 +5039,62 @@ mod tests {
         assert!(!state.settings().agent_steering);
     }
 
+    /// The origin of a key's call that was signed while the switch had this id.
+    fn signed_under(switch_id: &Value) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            leave_by: None,
+            name: "CI".into(),
+            source: None,
+            starts_chat: false,
+            switch_id: switch_id.as_str().unwrap().into(),
+        }
+    }
+
+    #[test]
+    fn starts_from_keys_are_off_until_switched_on_names_its_pairing_and_get_a_new_id_each_time() {
+        let (state, _dir, _) = paired_state_as("key-starts", "dev-key-starts");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+        let reported = || {
+            serde_json::from_str::<Value>(&state.manifest().unwrap().payload).unwrap()["keyStarts"]
+                .clone()
+        };
+
+        assert!(!state.settings_view().key_starts);
+        assert_eq!(reported(), Value::Null);
+
+        // A confirmation given under another pairing, or one that names none, turns nothing on.
+        assert!(update(json!({ "keyStarts": true, "expectPairingEpoch": epoch + 1 })).is_err());
+        assert!(update(json!({ "keyStarts": true })).is_err());
+        assert!(!state.settings_view().key_starts);
+
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        let first = reported();
+        assert!(first.as_str().is_some_and(|id| id.len() == 32));
+        assert_eq!(
+            state.origin_refusal("c1", &signed_under(&first), &OriginPlace::Any),
+            None
+        );
+
+        // Saying yes again changes nothing; off and on again is another switch-on.
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        assert_eq!(reported(), first);
+        update(json!({ "keyStarts": false })).unwrap();
+        assert!(state
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
+            .is_some());
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        assert_ne!(reported(), first);
+        assert!(state
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
+            .is_some());
+
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings_view().key_starts);
+    }
+
     #[test]
     fn switching_the_import_review_on_names_the_pairing_it_was_confirmed_under() {
         let (state, _dir, _) = paired_state_as("import-epoch", "dev-import-epoch");
@@ -4985,6 +5251,89 @@ mod tests {
         assert!(state.acp_context_allowed(None));
     }
 
+    /// A change that did not reach the file is said until one does: a later one that fails too must not take the word back.
+    #[test]
+    fn a_change_that_was_not_saved_is_said_until_one_is() {
+        let dir = TestDir::new("settings-not-saved");
+        let state = DeviceState::new(&dir, Box::new(|_| {}));
+        let update = |on: bool| {
+            state
+                .settings_update(serde_json::from_value(json!({ "browserTools": on })).unwrap())
+                .is_ok()
+        };
+        let file = dir.join("device.json");
+
+        *state.storage.lock().unwrap() = Storage::NotSaved;
+        std::fs::create_dir(&file).unwrap();
+        update(false);
+
+        assert_eq!(
+            state.settings_view().storage_note.as_deref(),
+            Storage::NotSaved.note()
+        );
+
+        std::fs::remove_dir(&file).unwrap();
+
+        assert!(update(false));
+        assert_eq!(state.settings_view().storage_note, None);
+    }
+
+    /// It was the only copy of the pairing: the person is told where it is, over restarts, until something new is saved.
+    #[test]
+    fn a_damaged_settings_file_is_kept_and_said() {
+        let dir = TestDir::new("settings-damaged");
+        let copy = dir.join("device.json.damaged");
+
+        std::fs::write(dir.join("device.json"), "{ torn").unwrap();
+
+        for _ in 0..2 {
+            let view = DeviceState::new(&dir, Box::new(|_| {})).settings_view();
+
+            assert_eq!(view.storage_note.as_deref(), Storage::Damaged.note());
+            assert!(!view.settings_unread);
+            assert_eq!(std::fs::read_to_string(&copy).unwrap(), "{ torn");
+        }
+    }
+
+    #[test]
+    fn damaged_settings_that_cannot_be_set_aside_are_left_alone_and_said_so() {
+        let dir = TestDir::new("settings-in-the-way");
+        let file = dir.join("device.json");
+
+        // A folder with something in it: no system moves a file onto that.
+        std::fs::create_dir_all(dir.join("device.json.damaged/x")).unwrap();
+        std::fs::write(&file, "{ torn").unwrap();
+
+        let state = DeviceState::new(&dir, Box::new(|_| {}));
+        let view = state.settings_view();
+        let refused = state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .err()
+            .unwrap();
+
+        for said in [view.storage_note.unwrap(), refused] {
+            assert!(said.contains("are damaged"), "{said}");
+            assert!(said.contains("device.json.damaged"), "{said}");
+        }
+
+        assert!(view.settings_unread);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ torn");
+    }
+
+    #[test]
+    fn the_window_says_how_long_no_call_is_accepted_after_a_damaged_list_of_them() {
+        let dir = TestDir::new("nonces-damaged");
+
+        std::fs::write(dir.join("device-nonces.json"), "{ torn").unwrap();
+
+        let note = DeviceState::new(&dir, Box::new(|_| {}))
+            .settings_view()
+            .storage_note
+            .unwrap();
+
+        assert!(note.contains("accepts none for about 15 minutes"), "{note}");
+    }
+
     /// One failed read must not cost the person their pairing: nothing is saved over the file, and the window is told.
     #[test]
     fn a_settings_file_that_cannot_be_read_is_left_alone_and_said_so() {
@@ -5004,7 +5353,7 @@ mod tests {
         let view = state.settings_view();
 
         assert!(view.settings_unread);
-        assert_eq!(view.storage_note.as_deref(), Some(SETTINGS_UNREAD));
+        assert_eq!(view.storage_note.as_deref(), Storage::Unread.note());
 
         // A pairing is refused before the confirmation is shown, not after it was approved.
         let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));

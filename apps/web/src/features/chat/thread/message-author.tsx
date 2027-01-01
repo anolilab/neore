@@ -2,14 +2,14 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
+import type { ChatPeople } from "@neore/chat-ui/utils/message-author";
+import { isOwnersPrompt, isViewersOwnMessage, otherPersonOf } from "@neore/chat-ui/utils/message-author";
 import { useUnlockProof } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
-import type { ChatPeople } from "@/features/chat/core/utils/message-author";
-import { isOwnersPrompt, isViewersOwnMessage, otherPersonOf } from "@/features/chat/core/utils/message-author";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
 

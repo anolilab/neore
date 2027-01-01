@@ -11,7 +11,7 @@ import { Card } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Heading } from "@neore/ui/components/heading";
 import { Input } from "@neore/ui/components/input";
-import { Label } from "@neore/ui/components/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
 import { ArrowCounterClockwiseIcon, FunnelIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -60,6 +60,29 @@ const byCodeUnit = (a: string, b: string): number => {
 
     return a < b ? -1 : 1;
 };
+
+/** One filter of the list. "Every …" is the first choice, and what it shows while nothing is picked. */
+const FilterSelect: FC<{
+    every: string;
+    label: string;
+    onChange: (value: string | null) => void;
+    options: { label: string; value: string }[];
+    value: string | null;
+}> = ({ every, label, onChange, options, value }) => (
+    <Select<string> onValueChange={onChange} value={value}>
+        <SelectTrigger aria-label={label} className="w-40">
+            <SelectValue>{options.find((option) => option.value === value)?.label ?? every}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+            <SelectItem value={null}>{every}</SelectItem>
+            {options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                </SelectItem>
+            ))}
+        </SelectContent>
+    </Select>
+);
 
 const ModelsSettings: FC = () => {
     const { i18n, t } = useLingui();
@@ -365,23 +388,19 @@ const ModelsSettings: FC = () => {
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <SettingsCardHeader
                         className="min-w-0 flex-1 basis-64 px-1"
-                        description={
-                            <>
-                                {t`Enable or disable models to control which ones appear in the model selector.`} {enabledCount} / {models.length}
-                            </>
-                        }
-                        title={t`Models`}
+                        description={<>{t`A model that is on shows in the model picker. ${enabledCount} of ${models.length} are on.`}</>}
+                        title={t`All models`}
                     />
                     <div className="flex flex-wrap gap-2">
                         <Button onClick={enableAll} size="sm" variant="outline">
-                            {t`Enable All`}
+                            {t`Turn all on`}
                         </Button>
                         <Button onClick={disableAll} size="sm" variant="outline">
-                            {t`Disable All`}
+                            {t`Turn all off`}
                         </Button>
                         <Button onClick={() => setConfirmResetOpen(true)} size="sm" variant="outline">
                             <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-2 size-4" />
-                            {t`Reset to Defaults`}
+                            {t`Reset`}
                         </Button>
                     </div>
                 </div>
@@ -393,83 +412,56 @@ const ModelsSettings: FC = () => {
                         <Input
                             className="pl-9"
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={t`Search models by name, ID, or provider...`}
+                            placeholder={t`Search by name, ID or provider`}
                             value={searchQuery}
                         />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button className="h-8 text-xs" onClick={() => setShowFilters(!showFilters)} size="sm" variant={showFilters ? "default" : "outline"}>
+                        <Button onClick={() => setShowFilters(!showFilters)} variant={showFilters ? "default" : "outline"}>
                             <FunnelIcon aria-hidden="true" className="mr-1.5 size-3" />
-                            {t`Filters`}
-                            {activeFilters.size > 0 && <Badge className="ml-1.5 h-4 px-1 text-[10px]">{activeFilters.size}</Badge>}
+                            {t`What it can do`}
+                            {activeFilters.size > 0 && <Badge className="ml-1.5 h-4 px-1">{activeFilters.size}</Badge>}
                         </Button>
 
                         {providers.length > 0 && (
-                            <div className="flex items-center gap-1.5">
-                                <Label className="text-muted-foreground text-xs" htmlFor="models-provider-filter">
-                                    {t`Provider:`}
-                                </Label>
-                                <select
-                                    className="border-input bg-background h-8 max-w-40 rounded-md border px-2 text-xs"
-                                    id="models-provider-filter"
-                                    onChange={(e) => setSelectedProvider(e.target.value || null)}
-                                    value={selectedProvider || ""}
-                                >
-                                    <option value="">{t`All`}</option>
-                                    {providers.map((provider) => (
-                                        <option key={provider} value={provider}>
-                                            {provider}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <FilterSelect
+                                every={t`Every provider`}
+                                label={t`Provider`}
+                                onChange={setSelectedProvider}
+                                options={providers.map((provider) => {
+                                    return { label: provider, value: provider };
+                                })}
+                                value={selectedProvider}
+                            />
                         )}
 
                         {modes.length > 0 && (
-                            <div className="flex items-center gap-1.5">
-                                <Label className="text-muted-foreground text-xs" htmlFor="models-mode-filter">
-                                    {t`Mode:`}
-                                </Label>
-                                <select
-                                    className="border-input bg-background h-8 max-w-40 rounded-md border px-2 text-xs"
-                                    id="models-mode-filter"
-                                    onChange={(e) => setSelectedMode(e.target.value || null)}
-                                    value={selectedMode || ""}
-                                >
-                                    <option value="">{t`All`}</option>
-                                    {modes.map((mode) => (
-                                        <option key={mode} value={mode}>
-                                            {filterValueLabel(mode)}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <FilterSelect
+                                every={t`Every kind`}
+                                label={t`Kind`}
+                                onChange={setSelectedMode}
+                                options={modes.map((mode) => {
+                                    return { label: filterValueLabel(mode), value: mode };
+                                })}
+                                value={selectedMode}
+                            />
                         )}
 
                         {states.length > 0 && (
-                            <div className="flex items-center gap-1.5">
-                                <Label className="text-muted-foreground text-xs" htmlFor="models-state-filter">
-                                    {t`State:`}
-                                </Label>
-                                <select
-                                    className="border-input bg-background h-8 max-w-40 rounded-md border px-2 text-xs"
-                                    id="models-state-filter"
-                                    onChange={(e) => setSelectedState(e.target.value || null)}
-                                    value={selectedState || ""}
-                                >
-                                    <option value="">{t`All`}</option>
-                                    {states.map((state) => (
-                                        <option key={state} value={state}>
-                                            {filterValueLabel(state)}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <FilterSelect
+                                every={t`Every status`}
+                                label={t`Status`}
+                                onChange={setSelectedState}
+                                options={states.map((state) => {
+                                    return { label: filterValueLabel(state), value: state };
+                                })}
+                                value={selectedState}
+                            />
                         )}
 
                         {hasActiveFilters && (
-                            <Button className="h-8 text-xs" onClick={clearFilters} size="sm" variant="ghost">
+                            <Button onClick={clearFilters} variant="ghost">
                                 <XIcon aria-hidden="true" className="mr-1.5 size-3" />
                                 {t`Clear`}
                             </Button>
@@ -485,10 +477,7 @@ const ModelsSettings: FC = () => {
 
                                 return (
                                     <Button
-                                        className={clsx(
-                                            "h-6 px-2 text-[11px]",
-                                            isActive ? "bg-primary text-primary-foreground" : "bg-background hover:bg-accent",
-                                        )}
+                                        className={clsx("h-7 px-2 text-xs", isActive ? "bg-primary text-primary-foreground" : "bg-background hover:bg-accent")}
                                         key={filter.key}
                                         onClick={() => toggleFilter(filter.key)}
                                         size="sm"
@@ -506,7 +495,7 @@ const ModelsSettings: FC = () => {
                     <div className="px-4 py-1">
                         {/* Models List */}
                         {filteredModels.length === 0 ? (
-                            <div className="text-muted-foreground py-6 text-center text-sm">{t`No models found matching your filters.`}</div>
+                            <div className="text-muted-foreground py-6 text-center text-sm">{t`No model fits these filters.`}</div>
                         ) : (
                             Array.from(groupedModels.entries(), ([provider, providerModels]) => (
                                 <div className="border-border/50 not-first:border-t" key={provider}>
@@ -515,7 +504,7 @@ const ModelsSettings: FC = () => {
                                             {provider === OTHER_PROVIDER ? t`Other` : provider}
                                         </Heading>
                                         <Button className="h-7 text-xs" onClick={() => enableByProvider(provider)} size="sm" variant="ghost">
-                                            {t`Enable All`}
+                                            {t`Turn all on`}
                                         </Button>
                                     </div>
                                     {providerModels.map((model) => {
@@ -534,7 +523,7 @@ const ModelsSettings: FC = () => {
                                                         {model.filterCapabilities && model.filterCapabilities.length > 0 && (
                                                             <span className="mt-1 flex flex-wrap gap-1">
                                                                 {model.filterCapabilities.map((cap) => (
-                                                                    <Badge className="px-1 py-0 text-[10px]" key={cap} variant="outline">
+                                                                    <Badge className="px-1 py-0" key={cap} variant="outline">
                                                                         {capabilityLabel(cap)}
                                                                     </Badge>
                                                                 ))}
@@ -554,23 +543,9 @@ const ModelsSettings: FC = () => {
                                                             />
                                                         )}
                                                         <span>{model.name ?? model.id}</span>
-                                                        {model.isPremium && (
-                                                            <Badge className="bg-purple-500/10 px-1.5 py-0.5 text-[10px] text-purple-600 dark:text-purple-400">{t`Pro`}</Badge>
-                                                        )}
-                                                        {model.isNew && (
-                                                            <Badge className="bg-green-500/10 px-1.5 py-0.5 text-[10px] text-green-600 dark:text-green-400">{t`New`}</Badge>
-                                                        )}
-                                                        {!model.isPremium && (
-                                                            <Badge className="bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-600 dark:text-blue-400">{t`Free`}</Badge>
-                                                        )}
-                                                        {isOverridden && (
-                                                            <Badge
-                                                                className="bg-orange-500/10 px-1.5 py-0.5 text-[10px] text-orange-600 dark:text-orange-400"
-                                                                title={isEnabled ? t`Overridden: Enabled` : t`Overridden: Disabled`}
-                                                            >
-                                                                {t`Overridden`}
-                                                            </Badge>
-                                                        )}
+                                                        {model.isPremium && <Badge variant="outline">{t`Pro`}</Badge>}
+                                                        {model.isNew && <Badge variant="outline">{t`New`}</Badge>}
+                                                        {isOverridden && <span className="text-muted-foreground text-xs font-normal">{t`Changed by you`}</span>}
                                                     </span>
                                                 }
                                             />

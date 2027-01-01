@@ -10,7 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, getTaskBoard, resumeTaskSchedule, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
+import {
+    cancelTask,
+    createGoal,
+    createTask,
+    getTaskBoard,
+    resumeTaskSchedule,
+    reviewTask,
+    runTask,
+    TASK_SPACE_UNKNOWN_MESSAGE,
+    updateGoal,
+    updateTask,
+} from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -595,6 +606,13 @@ describe("cancelling a failed task", () => {
     });
 });
 
+/** The version of the only task, as its form reads it. */
+const revisionNow = async (): Promise<string> => {
+    const board: any = await as(USER).query(getTaskBoard as never, {} as never);
+
+    return board.tasks[0].revision;
+};
+
 describe("a schedule that was paused because its runs could not start", () => {
     const pausedTask = async (): Promise<string> =>
         await harness.run(
@@ -606,8 +624,8 @@ describe("a schedule that was paused because its runs could not start", () => {
                     cronExpression: "0 9 * * *",
                     maxRepairRounds: 2,
                     recurring: true,
+                    runStreak: { count: 3, told: "model" },
                     schedulePaused: { at: 1, reason: "The model is gone." },
-                    startRefusals: { count: 3, told: "model" },
                     status: "failed",
                     updatedAt: 1,
                     userId: USER,
@@ -628,7 +646,8 @@ describe("a schedule that was paused because its runs could not start", () => {
 
         expect(task.nextRunAt).toBeGreaterThan(Date.now());
         expect(task).not.toHaveProperty("schedulePaused");
-        expect(task).not.toHaveProperty("startRefusals");
+        expect(task).not.toHaveProperty("runStreak");
+        expect(task.stuckCheckAt).toBeGreaterThan(Date.now());
     });
 
     it("starts again with an edit", async () => {
@@ -640,5 +659,116 @@ describe("a schedule that was paused because its runs could not start", () => {
 
         expect(task.nextRunAt).toBeGreaterThan(Date.now());
         expect(task).not.toHaveProperty("schedulePaused");
+    });
+
+    it("stays paused when it was paused after the form was opened, and starts again with an edit made on the paused task", async () => {
+        const taskId = await pausedTask();
+        const { schedulePaused: paused } = await read(taskId);
+        const pause = async (schedulePaused: unknown) =>
+            await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId as never, { schedulePaused }));
+        const save = async (revision: string) =>
+            await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never);
+
+        await pause(null);
+
+        const opened = await revisionNow();
+
+        await pause(paused);
+
+        await expect(save(opened)).rejects.toMatchObject({ data: { code: "TASK_CHANGED" } });
+        expect(await read(taskId)).toMatchObject({ schedulePaused: paused, title: definition().title });
+
+        await save(await revisionNow());
+
+        expect(await read(taskId)).not.toHaveProperty("schedulePaused");
+    });
+});
+
+describe("an edit made on an older version of a task", () => {
+    it("is refused once the task was changed elsewhere, and leaves that change", async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition() as never)) as { taskId: string };
+        const revision = await revisionNow();
+
+        // Without a version, as a client from before it sends it.
+        await as(USER).mutation(updateTask as never, definition({ instructions: "Newer words", taskId }) as never);
+
+        await expect(as(USER).mutation(updateTask as never, definition({ revision, taskId, title: "Mine" }) as never)).rejects.toMatchObject({
+            data: { code: "TASK_CHANGED" },
+        });
+
+        const row: any = await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never));
+
+        expect(row).toMatchObject({ instructions: "Newer words", title: definition().title });
+    });
+
+    it("is saved when only runs, the delivery or a followed zone moved on", async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition({ cronExpression: "0 9 * * *" }) as never)) as { taskId: string };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId as never, { timezone: "Europe/Berlin", timezoneMode: "follow" }));
+
+        const revision = await revisionNow();
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.patch("tasks", taskId as never, {
+                    attemptCount: 3,
+                    lastError: "No.",
+                    status: "failed",
+                    timezone: "Asia/Tokyo",
+                    updatedAt: Date.now(),
+                }),
+        );
+
+        await expect(
+            as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never),
+        ).resolves.toBeNull();
+    });
+});
+
+describe("an edit made on an older version of a goal", () => {
+    const words = { description: "Before June", successCriteria: "It is live", title: "Launch" };
+    const createOne = async (): Promise<string> => {
+        const { goalId } = (await as(USER).mutation(createGoal as never, words as never)) as { goalId: string };
+
+        return goalId;
+    };
+    const boardGoal = async (): Promise<{ revision: string }> => {
+        const board: any = await as(USER).query(getTaskBoard as never, {} as never);
+
+        return board.goals[0];
+    };
+    const save = async (goalId: string, overrides: Record<string, unknown>) =>
+        await as(USER).mutation(updateGoal as never, { ...words, goalId, status: "active", ...overrides } as never);
+    const read = async (goalId: string) => await harness.run(async (ctx: any) => await ctx.db.get("goals", goalId as never));
+
+    it.each([{ description: "Before July" }, { status: "completed" }, { successCriteria: "It is sold" }, { title: "Relaunch" }])(
+        "is refused once %o was saved elsewhere, and leaves that change",
+        async (change) => {
+            const goalId = await createOne();
+            const { revision } = await boardGoal();
+
+            // Without a version, as a client from before it sends it.
+            await save(goalId, change);
+
+            await expect(save(goalId, { revision, title: "Mine" })).rejects.toMatchObject({ data: { code: "GOAL_CHANGED" } });
+            expect(await read(goalId)).toMatchObject({ ...words, status: "active", ...change });
+
+            const latest = await boardGoal();
+
+            await save(goalId, { revision: latest.revision, title: "Mine" });
+
+            expect(await read(goalId)).toMatchObject({ title: "Mine" });
+        },
+    );
+
+    it("is saved when only its tasks moved on", async () => {
+        const goalId = await createOne();
+        const { revision } = await boardGoal();
+
+        await as(USER).mutation(createTask as never, definition({ goalId }) as never);
+        await harness.run(async (ctx: any) => await ctx.db.patch("goals", goalId as never, { updatedAt: Date.now() + 1 }));
+
+        await expect(boardGoal()).resolves.toMatchObject({ progress: { total: 1 } });
+        await expect(save(goalId, { revision, title: "Mine" })).resolves.toBeNull();
     });
 });

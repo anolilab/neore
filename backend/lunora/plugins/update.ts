@@ -22,7 +22,7 @@ import { assertSelectionImportable, BundleImportError, runBundleImport } from ".
 import type { PlanEntry } from "../skills/bundle-plan";
 import { MAX_LENGTH } from "../lib/validators";
 import { planFor } from "../skills/bundle";
-import { assertNoToolConfig, checkPluginFile } from "./install-action";
+import { assertMayMakeWebhooks, assertNoToolConfig, checkPluginFile } from "./install-action";
 import { entryHash, incomingEntryHash, skillContent, skillRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
 import { indexedGroupNames } from "../chat/group/skill-index";
@@ -463,6 +463,10 @@ export const updatePlugin = authAction
         assertUpdateApplicable(entries, plan, installed.skillIds, unchangedKeys(installed.children, incoming));
 
         const createKeys = new Set(plan.filter((step) => step.action === "create").map((step) => step.entryKey));
+
+        const { plan: steps } = describeUpdate(plan, entries, installed.children, false);
+
+        await assertMayMakeWebhooks(ctx, entries, new Set(steps.filter((step) => step.newWebhook === true).map((step) => step.entryKey)));
 
         // Walks the owner's group-chat index a few steps, so the removals this update makes can answer from it. Before the lease is taken:
         // a failed scheduler hand-off then leaves the install as it was.

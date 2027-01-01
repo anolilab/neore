@@ -1022,15 +1022,11 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
     const inControlView = framed?.mode === "control";
 
     return (
-        <section
-            aria-labelledby={headingId}
-            className="mb-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900/50"
-            ref={section}
-        >
+        <section aria-labelledby={headingId} className="border-border bg-muted/50 mb-2 rounded-lg border p-2" ref={section}>
             <div className="flex flex-wrap items-center gap-2">
                 <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                    <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300" id={headingId}>{t`Browser`}</h3>
+                    <h3 className="text-foreground text-xs font-medium" id={headingId}>{t`Browser`}</h3>
                     <p className="text-muted-foreground truncate text-xs">{openedUrl ?? currentUrl ?? t`The agent is using a browser`}</p>
                     {controlledByOther && (
                         <p className="text-muted-foreground text-xs" role="status">
@@ -1155,7 +1151,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                 {framed !== undefined && (
                     // Read-only unless the person took control: then their input reaches the page and the agent waits.
                     <iframe
-                        className="ph-no-capture mt-2 aspect-video w-full rounded-md border border-gray-200 bg-white dark:border-gray-700"
+                        className="ph-no-capture border-border mt-2 aspect-video w-full rounded-md border bg-white"
                         key={framed.attempt}
                         onLoad={() => setView(loadedFor(framed.attempt, Date.now()))}
                         onPointerDown={() => renew()}
@@ -1255,11 +1251,11 @@ const BrowserLiveView: FC<{ threadId: Id<"threads"> | undefined }> = ({ threadId
 
     if (threadId !== undefined && newest.failed && liveFailed) {
         return (
-            <section aria-labelledby={headingId} className="mb-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900/50">
+            <section aria-labelledby={headingId} className="border-border bg-muted/50 mb-2 rounded-lg border p-2">
                 <div className="flex items-center gap-2">
                     <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                     <div className="min-w-0 flex-1">
-                        <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300" id={headingId}>{t`Browser`}</h3>
+                        <h3 className="text-foreground text-xs font-medium" id={headingId}>{t`Browser`}</h3>
                         <p className="text-destructive text-xs" role="alert">
                             {t`Whether the agent is using a browser could not be checked.`}
                         </p>

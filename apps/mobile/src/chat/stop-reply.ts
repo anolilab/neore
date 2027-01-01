@@ -12,6 +12,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { isRateLimited } from "@/browser/browser-view-state";
 import { isThreadRefusal } from "@/offline/message-read";
 
+import { stopHostChat } from "./host-run/stop-host-chat";
 import type { StopText } from "./stop-text";
 
 export type StopClient = Pick<LunoraClient, "mutation" | "subscribe">;
@@ -81,6 +82,7 @@ const failureText = (error: unknown, isHost: boolean, text: StopText): string =>
     return isRateLimited(error) ? text.rateLimited : text.failed;
 };
 
+/** `onlineOnly`: a stop held for later could end a reply started long after the press. */
 const stopCloudReply = async (client: StopClient, { reply, text, threadId }: { reply: ActiveReply; text: StopText; threadId: Id<"threads"> }) => {
     try {
         const answer = await client.mutation(api.chat.functions.stopRun, { streamId: reply.streamId, threadId }, { onlineOnly: true });
@@ -108,19 +110,12 @@ export const stopReply = async (
     client: StopClient,
     { reply, text, threadId }: { reply: ActiveReply; text: StopText; threadId: string },
 ): Promise<string | undefined> => {
-    const thread = threadId as Id<"threads">;
-
     try {
-        // `onlineOnly`: a stop held for later could end a reply started long after the press.
         if (!reply.isHost) {
-            return await stopCloudReply(client, { reply, text, threadId: thread });
+            return await stopCloudReply(client, { reply, text, threadId: threadId as Id<"threads"> });
         }
 
-        const answer = await client.mutation(
-            api.acp.remote.cancelHostTurn,
-            { streamId: reply.streamId as Id<"persistentStreams">, threadId: thread },
-            { onlineOnly: true },
-        );
+        const answer = await stopHostChat(client, { streamId: reply.streamId, threadId });
 
         if (answer.reason === "other_turn") {
             return text.otherTurn;

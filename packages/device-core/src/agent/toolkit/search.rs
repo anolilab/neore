@@ -2,7 +2,7 @@
 //!
 //! One walk serves both. It goes through [`fs::dir_entries`] (every folder opened below the approved root without
 //! following a link), skips links, names and paths [`closed_to_search`] (secret-looking names, so `.git` too), and what a
-//! `.gitignore` of the folders it passes through lists (the subset of [`super::gitignore`], read through the confined open,
+//! `.gitignore` of the folders it passes through lists (the subset of [`crate::gitignore`], read through the confined open,
 //! so no library ever opens a path). `search` opens each candidate through [`fs::open_regular`], the gate the files view
 //! uses too: the OPEN handle is a regular file with one name, and on Windows its real path is not a closed one. Nothing
 //! here records a read: a file found by a search is not one the model may overwrite.
@@ -19,11 +19,11 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::confined::{read_text, shown_path, Skip, Target};
-use super::gitignore::{Rules, Work};
 use super::{number_arg, text_arg, Toolkit};
 use crate::agent::secrets::closed_to_search;
 use crate::agent::tools::Ctx;
 use crate::fs::{self, FOLDS_CASE};
+use crate::gitignore::{Rules, Work};
 
 /// Matches (or paths) one call reports at most: the default and the largest the model may ask for.
 const DEFAULT_HITS: usize = 50;

@@ -14,6 +14,7 @@ import { requireOwnedThread } from "../agent/thread-read-access";
 import { isLockedWithoutProof } from "../agent/thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
 import { ERROR_CODES, getErrorMessage } from "../lib/error-codes";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import getAgent from "../chat/lib/get-agent";
 import { spaceOfSession } from "../chat/lib/policy-space";
@@ -272,7 +273,8 @@ export const createPrompt = authMutation
 
         await assertPromptQuota(ctx);
 
-        const author = contentAuthorOfSession(ctx.user);
+        // An admin acting as the user, or a browser extension's grant, writes words the user did not (`content-author.ts`).
+        const author = contentAuthorOfSession({ signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId });
         const promptId = await ctx.db.insert("prompts", {
             content,
             ...author,
@@ -326,112 +328,111 @@ export const updatePrompt = authMutation
     .input({
         changeType: v.optional(v.union(v.literal("manual"), v.literal("optimized"), v.literal("restored"))),
         content: v.optional(v.string().max(MAX_LENGTH.document)),
-        description: v.optional(v.string().max(MAX_LENGTH.long)),
-        enabledFeatures: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+        // Absent leaves a field as it is; `null` is one the person emptied.
+        description: v.optional(v.union(v.string().max(MAX_LENGTH.long), v.null())),
+        enabledFeatures: v.optional(v.union(v.array(v.string().max(MAX_LENGTH.short)), v.null())),
         isFavorite: v.optional(v.boolean()),
-        model: v.optional(v.string().max(MAX_LENGTH.short)),
+        model: v.optional(v.union(v.string().max(MAX_LENGTH.short), v.null())),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
         note: v.optional(v.string().max(MAX_LENGTH.long)),
         promptId: v.id("prompts"),
-        reasoningEffort: v.optional(v.number()),
-        tags: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+        reasoningEffort: v.optional(v.union(v.number(), v.null())),
+        tags: v.optional(v.union(v.array(v.string().max(MAX_LENGTH.short)), v.null())),
         variables: v.optional(
-            v.array(
-                v.object({
-                    defaultValue: v.optional(v.string().max(MAX_LENGTH.document)),
-                    description: v.optional(v.string().max(MAX_LENGTH.long)),
-                    name: v.string().check((s) => s.length > 0, { message: "Variable name is required", schema: { minLength: 1 } }),
-                    required: v.optional(v.boolean()),
-                }),
+            v.union(
+                v.array(
+                    v.object({
+                        defaultValue: v.optional(v.string().max(MAX_LENGTH.document)),
+                        description: v.optional(v.string().max(MAX_LENGTH.long)),
+                        name: v.string().check((s) => s.length > 0, { message: "Variable name is required", schema: { minLength: 1 } }),
+                        required: v.optional(v.boolean()),
+                    }),
+                ),
+                v.null(),
             ),
         ),
     })
     .output(v.id("prompts"))
-    .mutation(
-        async ({
-            args: { changeType, content, description, enabledFeatures, isFavorite, model, name, note, promptId, reasoningEffort, tags, variables },
-            ctx,
-        }) => {
-            const { userId } = ctx.user;
-            const organizationId = ctx.user.activeOrganization?.id;
-            const { now } = ctx;
+    .mutation(async ({ args: { changeType, note, promptId, ...edited }, ctx }) => {
+        const { userId } = ctx.user;
+        const organizationId = ctx.user.activeOrganization?.id;
+        const { now } = ctx;
 
-            const existing = await ctx.db.prompts.findFirst({ where: { _id: promptId as Id<"prompts"> } });
+        const existing = await ctx.db.prompts.findFirst({ where: { _id: promptId as Id<"prompts"> } });
 
-            if (!existing) {
-                throw new LunoraError("NOT_FOUND", "Prompt not found");
-            }
+        if (!existing) {
+            throw new LunoraError("NOT_FOUND", "Prompt not found");
+        }
 
-            // Check ownership - user owns it or it belongs to their organization
-            const hasAccess = existing.userId === userId || (organizationId && existing.organizationId === organizationId);
+        // Check ownership - user owns it or it belongs to their organization
+        const hasAccess = existing.userId === userId || (organizationId && existing.organizationId === organizationId);
 
-            if (!hasAccess) {
-                throw new LunoraError("FORBIDDEN", "Not authorized to update this prompt");
-            }
+        if (!hasAccess) {
+            throw new LunoraError("FORBIDDEN", "Not authorized to update this prompt");
+        }
 
-            // Only save history if content, variables, or settings are changing
-            const isContentChanged = content !== undefined && content !== existing.content;
-            const isVariablesChanged = variables !== undefined && JSON.stringify(variables) !== JSON.stringify(existing.variables);
-            const isModelChanged = model !== undefined && model !== existing.model;
-            const isReasoningEffortChanged = reasoningEffort !== undefined && reasoningEffort !== existing.reasoningEffort;
-            const isEnabledFeaturesChanged = enabledFeatures !== undefined && JSON.stringify(enabledFeatures) !== JSON.stringify(existing.enabledFeatures);
-            const shouldSaveHistory = isContentChanged || isVariablesChanged || isModelChanged || isReasoningEffortChanged || isEnabledFeaturesChanged;
-            const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
-            // New words add the editor to their writers, whoever owns the prompt (`content-author.ts`). A variable's
-            // default is words too, put into the composer with the content; its name, description or requirement is not.
-            const isDefaultsChanged =
-                variables !== undefined && JSON.stringify(variableDefaults(variables)) !== JSON.stringify(variableDefaults(existing.variables));
-            const isWordsChanged = isContentChanged || isDefaultsChanged;
-            const author = isWordsChanged ? contentAuthorAfterEdit(existing, ctx.user) : copiedContentAuthor(existing);
+        // Only what was sent, so an edit of another field at the same time stays; an emptied field is removed.
+        const changes: Partial<Doc<"prompts">> = Object.fromEntries(
+            Object.entries(edited).flatMap(([field, value]) => (value === undefined ? [] : [[field, value ?? undefined]])),
+        );
+        const next = { ...existing, ...changes };
 
-            // Save history entry if content, variables, or settings changed
-            if (shouldSaveHistory) {
-                await ctx.db.insert("promptHistory", {
-                    changeType: changeType || "manual",
-                    content: content === undefined ? existing.content : content,
-                    ...author,
-                    createdAt: now,
-                    description: description === undefined ? existing.description : description,
-                    enabledFeatures: enabledFeatures === undefined ? existing.enabledFeatures : enabledFeatures,
-                    model: model === undefined ? existing.model : model,
-                    note,
-                    promptId,
-                    reasoningEffort: reasoningEffort === undefined ? existing.reasoningEffort : reasoningEffort,
-                    tags: tags === undefined ? existing.tags : tags,
-                    userId,
-                    variables: variables === undefined ? existing.variables : variables,
-                    version: newVersion,
-                });
-            }
+        // Only save history if content, variables, or settings are changing
+        const isContentChanged = next.content !== existing.content;
+        const shouldSaveHistory =
+            isContentChanged ||
+            next.model !== existing.model ||
+            next.reasoningEffort !== existing.reasoningEffort ||
+            JSON.stringify(next.variables) !== JSON.stringify(existing.variables) ||
+            JSON.stringify(next.enabledFeatures) !== JSON.stringify(existing.enabledFeatures);
+        const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
+        // New words add the editor to their writers, whoever owns the prompt (`content-author.ts`). A variable's
+        // default is words too, put into the composer with the content; its name, description or requirement is not.
+        const isDefaultsChanged = JSON.stringify(variableDefaults(next.variables)) !== JSON.stringify(variableDefaults(existing.variables));
+        const isWordsChanged = isContentChanged || isDefaultsChanged;
+        const author = isWordsChanged
+            ? contentAuthorAfterEdit(existing, { signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId })
+            : copiedContentAuthor(existing);
 
-            await ctx.db.patch("prompts", promptId, {
-                ...(content !== undefined && { content }),
-                ...(isWordsChanged && withoutUndefined(author)),
-                ...(shouldSaveHistory && { currentVersion: newVersion }),
-                ...(description !== undefined && { description }),
-                ...(enabledFeatures !== undefined && { enabledFeatures }),
-                ...(isFavorite !== undefined && { isFavorite }),
-                ...(model !== undefined && { model }),
-                ...(name !== undefined && { name }),
-                ...(reasoningEffort !== undefined && { reasoningEffort }),
-                ...(tags !== undefined && { tags }),
-                ...(variables !== undefined && { variables }),
-                updatedAt: now,
+        // Save history entry if content, variables, or settings changed
+        if (shouldSaveHistory) {
+            await ctx.db.insert("promptHistory", {
+                changeType: changeType || "manual",
+                content: next.content,
+                ...author,
+                createdAt: now,
+                description: next.description,
+                enabledFeatures: next.enabledFeatures,
+                model: next.model,
+                note,
+                promptId,
+                reasoningEffort: next.reasoningEffort,
+                tags: next.tags,
+                userId,
+                variables: next.variables,
+                version: newVersion,
             });
+        }
 
-            // Invalidate tags cache if tags changed
-            if (tags !== undefined) {
-                await invalidatePromptTagsCache(ctx, userId, organizationId);
-            }
+        await patchRow(ctx.db, "prompts", existing, {
+            ...changes,
+            ...(isWordsChanged && withoutUndefined(author)),
+            ...(shouldSaveHistory && { currentVersion: newVersion }),
+            updatedAt: now,
+        });
 
-            // Invalidate prompts list cache (prompt was updated)
-            await invalidatePromptsCache(ctx, userId, organizationId);
+        // Invalidate tags cache if tags changed
+        if (edited.tags !== undefined) {
+            await invalidatePromptTagsCache(ctx, userId, organizationId);
+        }
 
-            ctx.log.event("prompts.update", { changeType: changeType ?? null, promptId, tagsChanged: tags !== undefined });
+        // Invalidate prompts list cache (prompt was updated)
+        await invalidatePromptsCache(ctx, userId, organizationId);
 
-            return promptId;
-        },
-    );
+        ctx.log.event("prompts.update", { changeType: changeType ?? null, promptId, tagsChanged: edited.tags !== undefined });
+
+        return promptId;
+    });
 
 /**
  * Delete a prompt
@@ -990,19 +991,16 @@ export const duplicatePrompt = authMutation
  */
 
 /**
- * The names an admin acting as the user wrote, for a variables row about to hold `next`: the stored marks, plus each value
- * the admin changed or added over `stored` (one sent unchanged is still the user's). A mark is never cleared, so an owner's
- * rewrite of a value keeps it. Returns `{}` when nothing changes, so a patch leaves the stored marks alone.
+ * The names written from a sign-in not the user's own (an admin acting as them, a browser extension's grant:
+ * `callerSessionNotOwn`), for a variables row about to hold `next`: the stored marks, plus each value such a sign-in changed
+ * or added over `stored` (one sent unchanged is still the user's). A mark is never cleared, so an owner's rewrite of a value
+ * keeps it. Returns `{}` when nothing changes, so a patch leaves the stored marks alone; the sign-in is read only then.
  */
-const markedNames = (
-    user: { impersonatedBy?: string | null },
+const markedNames = async (
+    ctx: Parameters<typeof callerSessionNotOwn>[0],
     stored: { variables: { name: string; value: string }[]; variablesByImpersonator?: string[] } | null | undefined,
     next: { name: string; value: string }[],
-): { variablesByImpersonator?: string[] } => {
-    if (!user.impersonatedBy) {
-        return {};
-    }
-
+): Promise<{ variablesByImpersonator?: string[] }> => {
     const before = new Map((stored?.variables ?? []).map((variable) => [variable.name, variable.value]));
     const marks = new Set(stored?.variablesByImpersonator);
     const { size } = marks;
@@ -1013,10 +1011,10 @@ const markedNames = (
         }
     }
 
-    return marks.size === size ? {} : { variablesByImpersonator: [...marks] };
+    return marks.size === size || !(await callerSessionNotOwn(ctx)) ? {} : { variablesByImpersonator: [...marks] };
 };
 
-/** Whether the value named `name` on a variables row was written by an admin acting as the user (`markedNames`). */
+/** Whether the value named `name` on a variables row was written from a sign-in not the user's own (`markedNames`). */
 const isMarked = (row: { variablesByImpersonator?: string[] }, name: string): boolean => row.variablesByImpersonator?.includes(name) === true;
 
 /**
@@ -1084,7 +1082,7 @@ export const setThreadVariables = authMutation
 
             // Update existing
             await ctx.db.patch("threadVariables", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1098,7 +1096,7 @@ export const setThreadVariables = authMutation
 
         // Create new
         const id = await ctx.db.insert("threadVariables", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             threadId,
             updatedAt: now,
             userId,
@@ -1153,7 +1151,7 @@ export const updateThreadVariable = authMutation
             }
 
             await ctx.db.patch("threadVariables", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1167,7 +1165,7 @@ export const updateThreadVariable = authMutation
 
         // Create new with single variable
         const id = await ctx.db.insert("threadVariables", {
-            ...markedNames(ctx.user, null, [{ name, value }]),
+            ...(await markedNames(ctx, null, [{ name, value }])),
             threadId,
             updatedAt: now,
             userId,
@@ -1408,7 +1406,7 @@ export const setUserVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),
@@ -1421,7 +1419,7 @@ export const setUserVariableDefaults = authMutation
 
         // Create new
         const id = await ctx.db.insert("userVariableDefaults", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             updatedAt: now,
             userId,
             variables,
@@ -1467,7 +1465,7 @@ export const setOrganizationVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),
@@ -1480,7 +1478,7 @@ export const setOrganizationVariableDefaults = authMutation
 
         // Create new
         const id = await ctx.db.insert("userVariableDefaults", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             organizationId,
             updatedAt: now,
             userId,
@@ -1569,7 +1567,7 @@ const keepThreadValue = async (
  * The owner's review of one variable value an admin wrote while acting as them: "Keep as mine" drops that one name from
  * the row's `variablesByImpersonator` (`markedNames`), so `getResolvedVariables` reports it as the row's own again. A
  * user's own defaults, an organization's (whoever may set them: its owners and admins) or a chat's (the row's owner,
- * past the chat's lock). An own edit never clears a mark; only this does, and never from an impersonated session.
+ * past the chat's lock). An own edit never clears a mark; only this does, and only from the user's own sign-in (`callerSessionNotOwn`).
  */
 export const keepVariableValue = authMutation
     .use(rateLimit("prompts/update"))
@@ -1583,8 +1581,9 @@ export const keepVariableValue = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { name, scope, threadId, unlockProof, value }, ctx }) => {
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A variable value cannot be kept as the user's while impersonating");
+        // Only the user's own sign-in: an admin acting as them or a browser extension's grant would clear a mark they may have set.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A variable value cannot be kept as the user's while impersonating or from a browser extension");
         }
 
         const { userId } = ctx.user;
@@ -1681,7 +1680,7 @@ export const getResolvedVariables = authQuery
         if (userDefaults?.variables) {
             // An organization's row carries the `userId` of the admin who created it: its values are the organization's,
             // which the composer marks as not the person's own words (`organizationValueNames`).
-            // A value an admin wrote while acting as a user is `impersonated`, whoever the row belongs to: the composer marks it so.
+            // A value written from a sign-in not the user's own is `impersonated`, whoever the row belongs to: the composer marks it so.
             const owned = userDefaults.organizationId === undefined ? "user" : "organization";
 
             for (const innerV of userDefaults.variables) {

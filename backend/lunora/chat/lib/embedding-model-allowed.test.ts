@@ -11,7 +11,7 @@ describe(embeddingModelAllowed, () => {
     it("allows the embedding model without rules, or with rules it passes", () => {
         expect(embeddingModelAllowed(undefined)).toBe(true);
         expect(embeddingModelAllowed({})).toBe(true);
-        expect(embeddingModelAllowed({ blockedModels: ["openai/o3"] })).toBe(true);
+        expect(embeddingModelAllowed({ blockedModels: ["openai/gpt-5.1"] })).toBe(true);
     });
 
     it("allows it under a chat model allow-list, which names chat models, not the embedding model", () => {

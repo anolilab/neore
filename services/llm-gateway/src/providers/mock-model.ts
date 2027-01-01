@@ -38,7 +38,7 @@ import type {
 
 import type { AppEnv } from "../env.js";
 import { isProductionEnv } from "../env.js";
-import type { ModelPricing } from "./pricing.js";
+import type { ModelPricing, ModelsDevelopmentData } from "./pricing.js";
 
 /** The explicit model id — `provider/modelApiId` in gateway terms. */
 export const MOCK_MODEL_ID = "mock/echo";
@@ -49,6 +49,9 @@ export const MOCK_PROVIDER = "mock";
  * land every reply in the tens of microdollars — visible, never alarming.
  */
 export const MOCK_PRICING: ModelPricing = { contextWindow: 128_000, inputPerMillion: 1, outputPerMillion: 2 };
+
+/** A price document of one model, so a list of prices is built offline too. */
+export const MOCK_PRICE_DOCUMENT: ModelsDevelopmentData = { openai: { models: { "mock-model": { cost: { input: 1, output: 2 } } } } };
 
 const TRUTHY = new Set(["1", "on", "true", "yes"]);
 

@@ -17,6 +17,10 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ["git did not finish in time", msg`Git did not finish in time.`],
     ["git is not installed on this computer", msg`Git is not installed on this computer.`],
     ["no free branch name was left for this worktree", msg`No free branch name was left for this worktree.`],
+    [
+        "that folder is not a git repository with a commit",
+        msg`That folder is not a git repository with a commit, so there is no worktree to work in. The agent was not started.`,
+    ],
     ["that folder is not a worktree of this repository", msg`That folder is not a worktree of this repository.`],
     ["that folder is not the repository the work was saved from", msg`The folder on that computer is not the repository this chat's work was saved from.`],
     ["that folder is not the top of a plain git repository", msg`That folder is not the top of a plain git repository.`],

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SessionStatePatch } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
+import type { PermissionGate, PermissionRequest } from "./permission";
 import { spawnAgent } from "./process";
 import { ModelUnavailableError } from "./saved-model";
 import { Scratch } from "./testing/harness";
@@ -17,6 +18,17 @@ let scratch: Scratch;
 let manager: AcpManager;
 let opened: HostSessionInfo[];
 let states: SessionStatePatch[];
+let asked: PermissionRequest[];
+
+const gate: PermissionGate = {
+    ask: async (request) => {
+        asked.push(request);
+
+        return { outcome: "cancelled" };
+    },
+    cancelRequest: () => false,
+    cancelSession: () => {},
+};
 
 const observer: SessionObserver = {
     permissionRequested: () => {},
@@ -38,6 +50,7 @@ const observer: SessionObserver = {
 const startWith = async (env: Record<string, string>, nativeSessionId?: string, forkSessionId?: string): Promise<string> => {
     manager = new AcpManager({
         appVersion: "9.9.9",
+        gate,
         hostInfo: () => {
             return { folderId: "f1", folderLabel: "neore" };
         },
@@ -63,6 +76,7 @@ beforeEach(() => {
     scratch = new Scratch();
     opened = [];
     states = [];
+    asked = [];
 });
 
 afterEach(() => {
@@ -105,6 +119,18 @@ describe("a start with a saved session id", () => {
         expect(methods()).toContain("session/new");
         expect(opened[0]).toMatchObject({ nativeSessionId: "fake-session-1", reattach: { loaded: false } });
         expect(opened[0]?.reattach?.reason).toBe("load_failed");
+    });
+
+    it.each([
+        ["did not load, which is handed the conversation instead", "s-gone", true],
+        ["loaded", "s-new", false],
+    ])("says to the core of each request whether its session %s", async (_case, saved, isHandedOver) => {
+        const id = await startWith({ FAKE_AGENT_SESSIONS: "list,load" }, saved);
+
+        manager.send(id, "perm");
+        await expect.poll(() => asked.length, { timeout: 8000 }).toBe(1);
+
+        expect(asked[0]?.isHandedOver).toBe(isHandedOver);
     });
 
     it("reports nothing about a reattach on an ordinary start", async () => {
@@ -309,5 +335,34 @@ describe("a resumed session with a long history", () => {
         const commands = states.flatMap((patch) => patch.availableCommands?.map((command) => command.name) ?? []);
 
         expect(commands).toContain("review");
+    });
+
+    it("says of a start by a key that it began the chat only when it asks for no saved session", async () => {
+        const noted: unknown[][] = [];
+
+        for (const saved of [{}, { nativeSessionId: "s-new" }, { forkSessionId: "s-new" }]) {
+            manager = new AcpManager({
+                appVersion: "9.9.9",
+                gate,
+                onChange: () => {},
+                originSessionOpened: (...args) => {
+                    noted.push(args);
+
+                    return false;
+                },
+                plan: (_key, folder) => scratch.plan({ FAKE_AGENT_SESSIONS: "list,load,fork" }, folder),
+                spawn: spawnAgent,
+            });
+            // eslint-disable-next-line no-await-in-loop -- one agent after the other
+            await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", ...saved, sessionId: "web-1", startedByOrigin: true, threadId: "t-1" });
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await manager.closeAll();
+        }
+
+        expect(noted).toMatchObject([
+            [expect.any(String), { byOrigin: true, isFork: false }],
+            ["s-new", { byOrigin: false, from: "s-new", isFork: false }],
+            [expect.any(String), { byOrigin: false, from: "s-new", isFork: true }],
+        ]);
     });
 });

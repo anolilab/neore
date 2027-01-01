@@ -23,6 +23,7 @@ import type {
 } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
+import type { AgentUsageView } from "../../agent-usage/sender";
 import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
 import type { ProfileView } from "../../browser/profiles";
 import type { RecordingInfo } from "../../browser/recording/store";
@@ -35,7 +36,7 @@ import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { OverlayResult } from "../overlay-peers";
 import type { ServerRemoval } from "../saved-sessions";
-import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView, TouchIdAnswer } from "../types";
+import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView, TouchIdAnswer, UnavailableRules } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
 export type CleanupWindow = CleanupView & { dev: boolean };
@@ -91,8 +92,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpRegistrySearch: (query: string) => Promise<RegistryListing[]>;
     /** What each agent reported at its last start, by agent key. An agent not started since this app began has none. */
     acpReports: () => Promise<Record<string, CapabilityReport>>;
-    acpSend: (sessionId: string, prompt: string) => Promise<{ position?: number; status: "queued" | "started" }>;
+    /** `typed`: the person typed all of it in this window. */
+    acpSend: (sessionId: string, prompt: string, typed: boolean) => Promise<{ position?: number; status: "queued" | "started" }>;
     acpSession: (sessionId: string) => Promise<SessionSnapshot>;
+    /** Puts the session's agent in another of the modes it offers. */
+    acpSessionMode: (sessionId: string, mode: string) => Promise<void>;
     acpSessions: () => Promise<SessionSummary[]>;
     /** The setup script of an approved folder, run in its new worktrees once approved here (`acp/setup/`). */
     acpSetup: (folderId: string) => Promise<SetupView>;
@@ -115,7 +119,7 @@ export interface DeviceWindowApi extends InferenceWindowApi {
 
     /**
      * Trusts what an approved folder's project tells coding agents to run by itself, after a native question the main process words, or takes it
-     * back at once. `deviceId` for a folder of a server. Resolves to whether it is trusted now.
+     * back at once. For one that is trusted already it asks about what is new since. `deviceId` for a folder of a server. Resolves to whether it is trusted now.
      */
     acpTrustProject: (folderId: string, trusted: boolean, deviceId?: string) => Promise<boolean>;
     acpUpdate: (update: AcpUpdate) => Promise<AcpView>;
@@ -132,6 +136,10 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpWorktreeRemove: (folderId: string, id: string) => Promise<RemovalOutcome>;
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
+    /** How the telling of what coding agents used goes. Reads no log. */
+    agentUsageGet: () => Promise<AgentUsageView>;
+    /** Counts and sends now, while the switch is on. */
+    agentUsageSend: () => Promise<void>;
     auditTail: () => Promise<string[]>;
     /** Signs a browser profile out everywhere, after a native question; `false` when the person says no. */
     browserClearProfile: (profile: string) => Promise<boolean>;
@@ -159,6 +167,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */
     copyDiagnostics: (deviceId?: string) => Promise<void>;
+    /** The person goes on without what the files of this app held that were damaged or cannot be read. Answers what became of them. */
+    filesGoOnWithout: () => Promise<string>;
     hostAcpUpdate: (deviceId: string, update: AcpUpdate) => Promise<Pick<AcpView, "agents" | "consents">>;
     hostConnect: (deviceId: string) => Promise<HostProbe>;
     hostDisconnect: (deviceId: string) => Promise<void>;
@@ -191,6 +201,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Hands the app the ticked rows of that review, and only those. */
     mcpImportSend: (reviewId: string, ids: string[]) => Promise<void>;
     onAcpChanged: (handler: () => void) => () => void;
+    /** What `agentUsageGet` answers changed. */
+    onAgentUsage: (handler: () => void) => () => void;
     /** A recording of the browser panel was kept or deleted. */
     onBrowserRecordings: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
@@ -220,7 +232,18 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     savedSessionsForget: () => Promise<number>;
     settingsGet: () => Promise<SettingsView>;
     settingsUpdate: (update: Record<string, unknown>) => Promise<SettingsView>;
+    /** Stops the turns of API keys that run or wait on this computer; answers how many it stopped. */
+    stopKeyTurns: () => Promise<number>;
+    /** Stops the runs nobody is there for of one agent in one approved folder; answers how many it stopped. */
+    stopUnattendedWork: (agentKey: string, folderId: string) => Promise<number>;
     terminalAvailability: () => Promise<Availability>;
     /** Whether a terminal on a server is offered (not on Windows yet). */
     terminalSshAvailability: () => Promise<Availability>;
+    /** Why each rule for such runs would answer nothing for this agent, in words for the person; null for one it can have. */
+    unattendedRules: (agentKey: string) => Promise<UnavailableRules>;
+    /** How many runs nobody is there for this agent works on, or is to, in this approved folder. */
+    unattendedWork: (agentKey: string, folderId: string) => Promise<number>;
+    /** Whether this computer keeps a week of what the coding agents used. */
+    usageMeasuringGet: () => Promise<boolean>;
+    usageMeasuringSet: (isOn: boolean) => Promise<void>;
 }

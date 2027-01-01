@@ -71,7 +71,7 @@ const TemplateCard = ({ onSelect, template }: TemplateCardProps) => {
             {template.tags && template.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                     {template.tags.map((tag) => (
-                        <Badge className="text-xs" key={tag.id} variant="secondary">
+                        <Badge key={tag.id} variant="secondary">
                             {i18n._(tag)}
                         </Badge>
                     ))}

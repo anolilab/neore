@@ -41,6 +41,7 @@ const GoalList = ({ goals, onDelete, onEdit, onSelect, selectedGoalId }: GoalLis
                                 <p className="text-muted-foreground text-xs">
                                     {statusLabels[goal.status]}
                                     {progress.needsReview > 0 && ` · ${t`${progress.needsReview} to review`}`}
+                                    {progress.unchecked > 0 && ` · ${t`${progress.unchecked} finished, not checked`}`}
                                     {progress.failed > 0 && ` · ${t`${progress.failed} failed`}`}
                                 </p>
                             </div>

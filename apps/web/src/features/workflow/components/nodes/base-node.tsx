@@ -26,15 +26,15 @@ export interface BaseNodeProps extends ReactFlowNodeProps<ReactFlowNode<Workflow
 }
 
 const statusColors: Record<NodeExecutionStatus, string> = {
-    cancelled: "border-gray-400",
-    completed: "border-green-500",
-    failed: "border-red-500",
+    cancelled: "border-input",
+    completed: "border-success",
+    failed: "border-destructive",
     idle: "border-border/50",
-    pending: "border-yellow-500/50",
-    ready: "border-blue-500/50",
-    running: "border-blue-500 animate-pulse",
-    skipped: "border-gray-400",
-    waiting: "border-yellow-500 animate-pulse",
+    pending: "border-warning/50",
+    ready: "border-info/50",
+    running: "border-info animate-pulse",
+    skipped: "border-input",
+    waiting: "border-warning animate-pulse",
 };
 
 /**
@@ -70,7 +70,7 @@ const NodeOutputPreview = ({ output }: { output: unknown }) => {
     // String output — show truncated text
     if (typeof output === "string") {
         return (
-            <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 text-[11px] leading-tight break-words">
+            <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 text-xs leading-tight break-words">
                 {output.length > 300 ? `${output.slice(0, 300)}…` : output}
             </div>
         );
@@ -96,7 +96,7 @@ const NodeOutputPreview = ({ output }: { output: unknown }) => {
 
         if (typeof text === "string") {
             return (
-                <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 text-[11px] leading-tight break-words">
+                <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 text-xs leading-tight break-words">
                     {text.length > 300 ? `${text.slice(0, 300)}…` : text}
                 </div>
             );
@@ -107,7 +107,7 @@ const NodeOutputPreview = ({ output }: { output: unknown }) => {
     const jsonString = JSON.stringify(output, null, 2);
 
     return (
-        <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 font-mono text-[10px] leading-tight break-words">
+        <div className="bg-muted mt-1 max-h-[80px] overflow-y-auto rounded p-1.5 font-mono text-xs leading-tight break-words">
             {jsonString.length > 300 ? `${jsonString.slice(0, 300)}…` : jsonString}
         </div>
     );
@@ -260,7 +260,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                     <NodeFooter className="p-2">
                         {/* Execution status indicator */}
                         {nodeStatus === "running" && (
-                            <div className="flex items-center gap-1.5 text-xs text-blue-500">
+                            <div className="text-info-foreground flex items-center gap-1.5 text-xs">
                                 <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                                 <span>
                                     <Trans>Running...</Trans>
@@ -270,7 +270,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                         {nodeStatus === "completed" && nodeOutput !== undefined && (
                             <div className="space-y-1">
                                 <button
-                                    className="flex w-full items-center gap-1.5 text-xs text-green-600 dark:text-green-400"
+                                    className="text-success-foreground flex w-full items-center gap-1.5 text-xs"
                                     onClick={(e: React.MouseEvent) => {
                                         e.stopPropagation();
                                         setShowOutput((v) => !v);

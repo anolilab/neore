@@ -142,6 +142,30 @@ const cases = {
         ],
         path: "apps/web/src/a.tsx",
     },
+    "global-lingui-instance": {
+        bad: [
+            `import { plural } from "@lingui/core/macro"; const a = <p>{plural(n, { one: "#", other: "#" })}</p>;`,
+            `import { plural as count } from "@lingui/core/macro"; const a = \`(\${count(n, { one: "#", other: "#" })})\`;`,
+            `import { plural } from "@lingui/core/macro"; const a = t\`Read\${more ? plural(n, { one: "#", other: "#" }) : ""}\`;`,
+            `import { plural } from "@lingui/core/macro"; const a = t(plural(n, { one: "#", other: "#" }));`,
+            `import { plural } from "@lingui/core/macro"; import { Trans } from "@lingui/react/macro"; const a = <Trans>Read {plural(n, { one: "#", other: "#" })}</Trans>;`,
+            `import { select } from "@lingui/core/macro"; const words = { failing: select(kind, { a: "A", other: "B" }) };`,
+            `import { selectOrdinal } from "@lingui/core/macro"; toast.success(selectOrdinal(n, { one: "#st", other: "#th" }));`,
+            `import { t } from "@lingui/core/macro"; const a = () => t\`Email\`;`,
+            `import { t } from "@lingui/core/macro"; const a = () => t({ message: "Email" });`,
+            `import { i18n } from "@lingui/core"; import { msg } from "@lingui/core/macro"; const a = () => i18n._(msg\`Email\`);`,
+        ],
+        good: [
+            `import { plural } from "@lingui/core/macro"; const a = t\`\${plural(n, { one: "#", other: "#" })}\`;`,
+            `import { plural } from "@lingui/core/macro"; const a = t\`No conflicts, \${plural(n, { one: "#", other: "#" })} behind.\`;`,
+            `import { msg, plural } from "@lingui/core/macro"; const a = msg({ message: plural(n, { one: "#", other: "#" }) });`,
+            `import { plural } from "@lingui/core/macro"; const a = t({ message: \`Used \${plural(n, { one: "#", other: "#" })}\` });`,
+            `import { msg as words, plural, select } from "@lingui/core/macro"; const a = words\`\${plural(n, { one: "#", other: select(k, { other: "b" }) })}\`;`,
+            `import { plural } from "./english"; const a = plural(n, "file");`,
+            `import { setupI18n } from "@lingui/core"; import type { I18n } from "@lingui/core"; const i18n = setupI18n();`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "host-matched-as-text": {
         bad: [`if (/^http:\\/\\/localhost/u.test(url)) {}`, `const LOCAL = /127\\.0\\.0\\.1/u; LOCAL.test(url);`, `url.startsWith("http://localhost");`],
         good: [`new URL(url).hostname === "localhost";`, `/^localhost$/u.test(host);`, `test("localhost", () => {});`],
@@ -218,6 +242,15 @@ const cases = {
         good: [`run: |\n    changed=$(git diff --name-only "$BASE")\n    grep -q x <<<"$changed"`, `run: printf '%s' "$changed" | grep -q x`],
         path: ".github/workflows/a.yml",
     },
+    "pixel-text-size": {
+        bad: [
+            `const a = <span className="text-muted-foreground text-[11px]" />;`,
+            `const a = cn("sm:text-[12.5px]", on && "font-medium");`,
+            `const PRE = \`[&_pre]:text-[10px]\`;`,
+        ],
+        good: [`const a = <span className="text-xs text-[0.85em] text-[length:var(--size)]" />;`, `const style = { fontSize: "11px" };`],
+        path: "apps/web/src/a.tsx",
+    },
     "private-plan-path": {
         bad: ["// See team/plans/neore/agent.md", "// It is in the plans-repo checkout"],
         good: ["// See the plan for the agent.", "// See docs/plans/neore-agent.md"],
@@ -227,6 +260,19 @@ const cases = {
         bad: [`const separator = "a\u0000b";`],
         good: [`const separator = "a\\u0000b";\r\n\tconst tab = 1;`],
         path: "packages/a/src/b.ts",
+    },
+    "raw-palette-class": {
+        bad: [
+            `const a = <span className="text-amber-600" />;`,
+            `const a = cn(on && "data-[state=open]:hover:bg-gray-200/60");`,
+            `const DOTS = { failed: "border-t-red-500" };`,
+            `const a = \`\${size} dark:from-zinc-950\`;`,
+        ],
+        good: [
+            `const a = <span className="text-warning-foreground bg-destructive/10 stroke-chart-2 text-white bg-black/30" />;`,
+            `// Not text-red-500.\nconst a = "bg-spectrum-red";`,
+        ],
+        path: "packages/ui/src/a.tsx",
     },
     "real-delay-in-test": {
         bad: [`await new Promise((resolve) => { setTimeout(resolve, 50); });`, `await sleep(200);`],

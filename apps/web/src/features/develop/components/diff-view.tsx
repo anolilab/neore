@@ -18,11 +18,11 @@ import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
-    add: "bg-emerald-500/10",
+    add: "bg-success/10",
     context: "",
     hunk: "bg-muted text-muted-foreground focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
     meta: "text-muted-foreground italic",
-    remove: "bg-red-500/10",
+    remove: "bg-destructive/10",
 };
 
 interface Line {

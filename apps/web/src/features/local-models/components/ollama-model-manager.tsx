@@ -247,19 +247,9 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                             <div className="min-w-0">
                                 <p className="truncate font-mono text-sm">{model.name}</p>
                                 <div className="mt-1 flex flex-wrap gap-1">
-                                    <Badge className="text-xs" variant="secondary">
-                                        {formatFileSize(model.size)}
-                                    </Badge>
-                                    {model.parameterSize && (
-                                        <Badge className="text-xs" variant="outline">
-                                            {model.parameterSize}
-                                        </Badge>
-                                    )}
-                                    {model.quantization && (
-                                        <Badge className="text-xs" variant="outline">
-                                            {model.quantization}
-                                        </Badge>
-                                    )}
+                                    <Badge variant="secondary">{formatFileSize(model.size)}</Badge>
+                                    {model.parameterSize && <Badge variant="outline">{model.parameterSize}</Badge>}
+                                    {model.quantization && <Badge variant="outline">{model.quantization}</Badge>}
                                 </div>
                             </div>
                             <Button aria-label={t`Delete ${model.name}`} onClick={() => setDeleting(model)} size="sm" type="button" variant="ghost">

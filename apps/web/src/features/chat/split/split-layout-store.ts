@@ -1,7 +1,5 @@
 "use client";
 
-import { i18n } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { currentUnlockProof, resetShardRegistry } from "@neore/client-runtime";
 import { toast } from "sonner";
 import { create } from "zustand";
@@ -13,6 +11,7 @@ import type { ParkedModelState } from "@/features/chat/core/stores/model-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { onSessionSwitchClear, peekParkedModelState, saveParkedModelState } from "./composer-drafts";
+import { showEvictedTabToast } from "./evicted-tab-toast";
 import type { SplitAction, SplitLayout } from "./split-layout";
 import {
     activeThreadIds,
@@ -180,7 +179,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
 
                         for (const id of left) {
                             const { busyThreads, isBusyKnown, titles } = get();
-                            const title = isBusyKnown ? busyThreads[id] : (get().tabInfo[id]?.title ?? titles[id] ?? i18n._(msg`Chat`));
+                            const title = isBusyKnown ? busyThreads[id] : (get().tabInfo[id]?.title ?? titles[id] ?? null);
 
                             if (title !== undefined) {
                                 evictedBusyThreads.add(id);
@@ -189,20 +188,18 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                                 const toastId = `tab-evicted-${id}`;
 
                                 evictionToasts.add(toastId);
-                                toast.info(i18n._(msg`Closed the tab "${title}" to make room.`), {
-                                    action: {
-                                        label: i18n._(msg`Reopen`),
-                                        onClick: () => {
-                                            // A toast from before an account switch or sign-out must not change the next account's layout.
-                                            if (epoch !== account.epoch) {
-                                                return;
-                                            }
-
-                                            get().dispatch({ threadId: id, type: "show" });
-                                            tabRoute.navigate?.(id);
-                                        },
-                                    },
+                                showEvictedTabToast({
                                     id: toastId,
+                                    onReopen: () => {
+                                        // A toast from before an account switch or sign-out must not change the next account's layout.
+                                        if (epoch !== account.epoch) {
+                                            return;
+                                        }
+
+                                        get().dispatch({ threadId: id, type: "show" });
+                                        tabRoute.navigate?.(id);
+                                    },
+                                    title,
                                 });
                             }
                         }

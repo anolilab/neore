@@ -217,6 +217,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));

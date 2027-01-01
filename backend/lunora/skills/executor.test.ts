@@ -27,7 +27,17 @@ interface UserSkillRow {
 }
 
 const matches = (row: object, where: Record<string, unknown>): boolean =>
-    Object.entries(where).every(([key, value]) => (row as Record<string, unknown>)[key] === value);
+    Object.entries(where).every(([key, value]) => {
+        const actual = (row as Record<string, unknown>)[key];
+
+        if (value !== null && typeof value === "object" && "in" in value) {
+            const inValues = (value as { in: unknown[] }).in;
+
+            return inValues.includes(actual);
+        }
+
+        return actual === value;
+    });
 
 const fakeContext = (skills: SkillRow[], userSkills: UserSkillRow[] = []): QueryContext => {
     const userSkillsQuery = () => {
@@ -61,8 +71,10 @@ const fakeContext = (skills: SkillRow[], userSkills: UserSkillRow[] = []): Query
             query: userSkillsQuery,
             skills: {
                 findFirst: async ({ where }: { where: Record<string, unknown> }) => skills.find((skill) => matches(skill, where)) ?? null,
-                findMany: async ({ limit, where }: { limit: number; where: Record<string, unknown> }) => {
-                    return { page: skills.filter((skill) => matches(skill, where)).slice(0, limit) };
+                findMany: async ({ limit, where }: { limit?: number; where: Record<string, unknown> }) => {
+                    const rows = skills.filter((skill) => matches(skill, where));
+
+                    return { page: limit === undefined ? rows : rows.slice(0, limit) };
                 },
                 get: async (id: string) => skills.find((skill) => skill._id === id) ?? null,
             },

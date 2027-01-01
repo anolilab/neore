@@ -7,11 +7,20 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
-import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
+import { storedOrigin } from "../../acp/lib/stored-origin";
+import type { PromptOrigin } from "../../acp/validators";
+import {
+    ATTACHED_DOCUMENT_LABEL,
+    DOCUMENT_LABEL_PREFIX,
+    isAppWrittenPart,
+    isDocumentLabelLine,
+    isOutsideAgentPart,
+    isPlaceholderPart,
+} from "../../lib/attached-parts";
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
-import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { hasNotTypedMarks, isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
@@ -164,14 +173,12 @@ export const messagesCarryAttachedText = (messages: ReadonlyArray<MessageLike>):
         return (message.content as ReadonlyArray<ContentPart>).some((part) => isAttachedPart(part));
     });
 
-/** A Markdown blockquote line: the composer's quote action puts text from an assistant reply in this form. A space after the
- * marker is optional in Markdown, so `>I prefer trains` is quoted too. */
-const QUOTED_LINE_RE = /^ {0,3}>/u;
-
 const BLANK_LINE_RE = /^\s*$/u;
 
-/** Any line that opens like a quote, read loosely so a check that fails closed misses none: any leading space (a tab, a
- * no-break space), an escaped `\>` (how a pasted `&gt;` line comes through the composer) or a full-width `＞`. */
+/** Any line that opens like a quote (the composer's quote action puts text from an assistant reply in this form, and a space
+ * after the marker is optional, so `>I prefer trains` is quoted too), read loosely so a check that fails closed misses none: any
+ * leading space (a tab, a no-break space), an escaped `\>` (how a pasted `&gt;` line comes through the composer) or a full-width
+ * `＞`. */
 const LOOSE_QUOTED_LINE_RE = /^\s*\\?[>＞]/u;
 
 /**
@@ -189,7 +196,8 @@ const quotedLines = (lines: ReadonlyArray<string>): boolean[] => {
     let inQuote = false;
 
     return lines.map((line) => {
-        if (QUOTED_LINE_RE.test(line)) {
+        // As loosely as `carriesQuotedLines`: a line that marks the chat as holding a quote is never kept as typed words.
+        if (LOOSE_QUOTED_LINE_RE.test(line)) {
             inQuote = true;
         } else if (BLANK_LINE_RE.test(line)) {
             inQuote = false;
@@ -210,16 +218,6 @@ export const withoutQuotedLines = (text: string): string => {
         .filter((_, index) => !quoted[index])
         .join("\n")
         .replace(LEADING_NEWLINES_RE, "");
-};
-
-/**
- * A text part the app wrote for the person: the file-only question (`fileOnlyPromptPart`) or the image request
- * (`imagePromptPart`), known by their tags, not their wording.
- */
-const isPlaceholderPart = (part: ContentPart): boolean => {
-    const neore = (part as { providerOptions?: { neore?: { fileOnlyPrompt?: unknown; placeholder?: unknown } } }).providerOptions?.neore;
-
-    return neore?.fileOnlyPrompt === true || neore?.placeholder === true;
 };
 
 /** The text with each blockquote line blanked to spaces of its length, so every other word keeps its offset. */
@@ -305,6 +303,13 @@ export const typedTextOf = (message: MessageLike | undefined, options: TypedText
         .join("\n\n");
 };
 
+/** Whether something says that somebody or something else wrote part of the prompt. A prompt a computer saved without saying who typed it (`computer`) passes. */
+const isFromElsewhere = (message: MessageLike | undefined): boolean => {
+    const marks = notTypedMarksOfMessage(message);
+
+    return messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || (hasNotTypedMarks(marks) && !isUnclaimedByComputer(marks));
+};
+
 /**
  * Whether a prompt row cannot back a memory at all: an outside agent or the app wrote part of it, or it carries a not-typed mark
  * (`lib/not-typed-text.ts`: a prompt link, the desktop shell, an extension's relay, an admin acting as the owner). Those words
@@ -314,7 +319,14 @@ export const typedTextOf = (message: MessageLike | undefined, options: TypedText
  * owner typed into the run count.
  */
 export const promptCannotBeQuoted = (message: MessageLike | undefined): boolean =>
-    messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || hasNotTypedMarks(notTypedMarksOfMessage(message));
+    isFromElsewhere(message) || isUnclaimedByComputer(notTypedMarksOfMessage(message));
+
+/**
+ * What {@link promptCannotBeQuoted} says, for the owner's own view of their chat (its title, the issues it links), never for a reader that quotes the words as
+ * theirs. In a chat on a computer (`onComputer`) a prompt nobody said they typed, from an imported session or an older app, still counts there.
+ */
+export const promptCannotNameChat = (message: MessageLike | undefined, { onComputer }: { onComputer: boolean }): boolean =>
+    onComputer ? isFromElsewhere(message) : promptCannotBeQuoted(message);
 
 /**
  * Whether one stored part of a user message may hold the person's typing: a text part that is no captured page, no
@@ -339,11 +351,44 @@ export const outsideAgentTextPart = (text: string): { providerOptions: { neore: 
     return { providerOptions: { neore: { outsideAgent: true } }, text, type: "text" };
 };
 
-/** Whether one stored part is an outside agent's text (`outsideAgentTextPart`). */
-const isOutsideAgentPart = (part: ContentPart): boolean => {
-    const options = part.providerOptions as { neore?: { outsideAgent?: unknown } } | undefined;
+/**
+ * An outside agent's text ({@link outsideAgentTextPart}) that nobody typed in a chat on a computer: what sent it goes with it, for the person to see who
+ * wrote it, and the not-typed mark, which an edit, a resend and a recalled prompt keep. That mark is the one of any text from a sign-in that is not the
+ * person's own (`extension`): it only restricts, and a kind of its own would not fit the marks already stored.
+ */
+export const originTextPart = (
+    text: string,
+    origin: PromptOrigin,
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin; outsideAgent: true } }; text: string; type: "text" } => {
+    return { providerOptions: { neore: { notTyped: { draft: "extension" }, origin: storedOrigin(origin), outsideAgent: true } }, text, type: "text" };
+};
 
-    return options?.neore?.outsideAgent === true;
+/** What sent a stored message, or undefined for one the person sent: the one question whether nobody typed it. A kind this build does not know counts too. */
+export const promptOriginOf = (message: { content?: unknown } | undefined): PromptOrigin | undefined =>
+    (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
+        .map((part) => (part.providerOptions as { neore?: { origin?: PromptOrigin } } | undefined)?.neore?.origin)
+        .find((origin) => typeof origin === "object" && origin !== null);
+
+/**
+ * A prompt nobody typed that the person sends again, as it was or edited: their own act, so no outside agent's text, but what sent it first stays with it and it
+ * was not typed.
+ */
+export const sentAgainTextPart = (
+    text: string,
+    origin: PromptOrigin,
+    marks: NotTypedMarks,
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } }; text: string; type: "text" } =>
+    withOrigin({ text, type: "text" }, origin, marks);
+
+/** `part` as {@link sentAgainTextPart} saves it, with what its `providerOptions.neore` already holds. */
+export const withOrigin = <P extends object>(
+    part: P,
+    origin: PromptOrigin,
+    marks: NotTypedMarks,
+): P & { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } } } => {
+    const { neore } = ((part as { providerOptions?: unknown }).providerOptions ?? {}) as { neore?: Record<string, unknown> };
+
+    return { ...part, providerOptions: { neore: { ...neore, notTyped: { draft: "extension", ...marks }, origin: storedOrigin(origin) } } };
 };
 
 /** Whether a stored user message carries an outside agent's text (`outsideAgentTextPart`). */
@@ -369,13 +414,6 @@ export const appWrittenTextPart = (text: string): AppWrittenTextPart => {
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
 export const appWrittenPrompt = (text: string): [{ content: [AppWrittenTextPart]; role: "user" }] => [{ content: [appWrittenTextPart(text)], role: "user" }];
-
-/** Whether one stored part is text the app wrote (`appWrittenTextPart`). */
-const isAppWrittenPart = (part: ContentPart): boolean => {
-    const options = part.providerOptions as { neore?: { appWritten?: unknown } } | undefined;
-
-    return options?.neore?.appWritten === true;
-};
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {

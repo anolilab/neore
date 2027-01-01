@@ -18,6 +18,7 @@ import { authMutation, rateLimit } from "../lib/crpc";
 import { hasAccountMove, isErasing } from "../lib/account-moves";
 import { onOwnShard } from "../lib/own-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { callerSessionNotOwn } from "./lib/caller-session";
 import { classifyImportUrl, cleanImportName, comparableUrl, importNameKey, isReservedImportName } from "./lib/mcp-import-address";
 import { saveAiUserPreferences } from "./lib/preference-writes";
 
@@ -107,9 +108,9 @@ export const importMcpServers = authMutation
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
 
-        // An admin acting as the owner must not add a server the owner's chats would then be offered.
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "MCP servers cannot be imported while impersonating");
+        // Only the owner's own sign-in: an admin acting as them or an extension's grant must not add a server their chats would then be offered.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "MCP servers cannot be imported while impersonating or from a browser extension");
         }
 
         if (!onOwnShard(userId)) {

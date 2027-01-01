@@ -147,11 +147,11 @@ const VoiceNoteCard: FC<VoiceNoteCardProps> = ({ attachment, onRemove, onRetry, 
             />
             <div aria-live="polite" className="text-muted-foreground mt-1.5 space-y-1 text-xs" id={noticeId}>
                 {isCut && !isBlank && <p>{t`The transcript stopped early, so words may be missing.`}</p>}
-                <p className={cn(needsAttention && "text-amber-700 dark:text-amber-400")}>{notices[reach]}</p>
+                <p className={cn(needsAttention && "text-warning-foreground")}>{notices[reach]}</p>
             </div>
 
             {status === "error" && (
-                <div className="mt-2 flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+                <div className="text-destructive mt-2 flex items-center gap-2 text-xs">
                     <span role="alert">{t`Upload failed`}</span>
                     <Button onClick={onRetry} size="sm" type="button" variant="outline">
                         {t`Retry upload`}

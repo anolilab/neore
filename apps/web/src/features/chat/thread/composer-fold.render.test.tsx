@@ -127,6 +127,39 @@ describe(ComposerFoldPlace, () => {
         }
     });
 
+    it("holds the open height while the box still opens, when a slow machine draws it late", async () => {
+        vi.useFakeTimers();
+
+        try {
+            const { viewport } = renderChat();
+            // eslint-disable-next-line testing-library/no-node-access -- as above
+            const place = screen.getByRole("status").parentElement as HTMLElement;
+            let end = (): void => undefined;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
+            const finished = new Promise<void>((resolve) => {
+                end = resolve;
+            });
+
+            vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(142);
+            place.getAnimations = () => [{ finished, transitionProperty: "grid-template-rows" } as unknown as CSSTransition];
+            scrollTo(viewport, 900);
+            act(() => screen.getByRole("textbox", { name: "Message" }).focus());
+            await act(async () => await vi.advanceTimersByTimeAsync(300));
+
+            expect(place.style.minHeight).toBe("142px");
+
+            await act(async () => {
+                end();
+                await vi.advanceTimersByTimeAsync(0);
+            });
+
+            expect(place.style.minHeight).toBe("");
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
     it("starts another chat with the box open", () => {
         const { rerender, viewport } = renderChat();
 

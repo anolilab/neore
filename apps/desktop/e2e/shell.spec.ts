@@ -363,11 +363,14 @@ const agentWindow = async (app: ElectronApplication, work: string): Promise<{ lo
 
     const local = await findPage(app, (url) => url.endsWith("/device-window/device.html"));
 
+    // A small window opens on what runs; adding an agent is on the page behind it.
+    await local.click("#open-agents");
+    await local.click("#acp-add > summary");
     await local.fill("#acp-name", "Fake agent");
     await local.fill("#acp-command", process.execPath);
     await local.fill("#acp-args", path.join(appDirectory, "src/acp/testing/fake-agent.mjs"));
     await local.click("#acp-agent-form button[type=submit]");
-    await expect(local.locator("#acp-agents li")).toContainText("Fake agent");
+    await expect(local.locator("#acp-agents")).toContainText("Fake agent");
 
     return { local, win };
 };
@@ -408,8 +411,9 @@ test("a coding agent runs only in an approved folder, with its environment built
         const refused = await startOutcome(local, work);
 
         expect(refused).toContain("not approved");
-        await expect(local.locator("#acp-sessions li")).toHaveText("None.");
+        await expect(local.locator("#acp-sessions li")).toHaveText("Nothing is running.");
 
+        await local.click("#acp-env-add > summary");
         await local.selectOption("#acp-env-scope", "fake-agent");
         await local.fill("#acp-env-name", "ONLY_ME");
         await local.fill("#acp-env-value", "value-xyz-123");
@@ -445,6 +449,8 @@ test("a coding agent runs only in an approved folder, with its environment built
         expect(await win.evaluate(() => typeof (globalThis as PageGlobal).neoreDevice)).toBe("undefined");
 
         // Stop approving: the next start in that folder is refused again.
+        await local.click("#back");
+        await local.click("#open-agents");
         await local.click("button[aria-label^='Stop approving Fake agent']");
         const afterRevoke = await startOutcome(local, work);
 
@@ -472,6 +478,7 @@ test("a coding agent's requests are answered one at a time or together, never wi
         const transcript = local.locator("#acp-transcript");
 
         // The scripted agent logs every frame it receives and checks it against the protocol's schema.
+        await local.click("#acp-env-add > summary");
         await local.selectOption("#acp-env-scope", "fake-agent");
         await local.fill("#acp-env-name", "FAKE_AGENT_LOG");
         await local.fill("#acp-env-value", frameLog);

@@ -28,7 +28,16 @@ export const deleteUnderway = async (context: MutationCtx, projectId: Id<"projec
 export const commitRuleFiles = async (
     context: MutationCtx,
     project: Doc<"projects">,
-    { keepContext, prepare }: { keepContext: boolean; prepare: (current: RuleFile[]) => RuleFile[] },
+    {
+        byOthers,
+        keepContext,
+        prepare,
+    }: {
+        /** The save writes words another member wrote (an accepted suggestion): the project reads as another's from now on (`ruleFilesByOthersAt`). */
+        byOthers?: boolean;
+        keepContext: boolean;
+        prepare: (current: RuleFile[]) => RuleFile[];
+    },
 ): Promise<{ files: RuleFile[]; revision: string }> => {
     const projectId = project._id;
 
@@ -60,7 +69,7 @@ export const commitRuleFiles = async (
     const carried = kept ? undefined : project.context;
 
     // The project reads as changed before the rules are written, and again (one millisecond on, so the mark differs) after: see `markRuleFilesSaving`.
-    await markRuleFilesSaving(context.db, projectId, context.now);
+    await markRuleFilesSaving(context.db, projectId, context.now, { byOthers: byOthers === true && project.ruleFilesByOthersAt === undefined });
     await writeProjectRuleFiles(context, project, row, { carriedContext: carried ? contextFingerprint(carried) : "", files: normalized });
 
     // Deleted since the check above: its delete may have erased the rule files before this write, so this one goes.

@@ -24,15 +24,20 @@
  * agent has opened, or failed to. {@link HostCommands.recover}, at app start, runs the ones a dead process left in
  * that state, once: it checks the envelope with the core again (consent revoked meanwhile, expiry), and a command
  * that has been acted on has its envelope removed, so the prompt text does not stay on disk. The window between a
- * command being acted on and that write is not atomic: a process killed inside it acts on the command twice.
+ * command being acted on and that write is not atomic: a process killed inside it acts on the command twice. Not on a prompt nobody typed: the core
+ * keeps the id of each such call whose prompt left, and refuses it from then on (`already_sent`).
  */
 import { mkdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
+import type { Period } from "../device/usage/view";
 import type { HandoffRequest } from "./handoff/types";
+import type { OriginCall, OriginRefusal } from "./origin-prompts";
 import type { HostAnswer } from "./question";
+import type { RetireRequest } from "./retire";
+import type { StartModel } from "./start-model";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
 const KEEP_AFTER_EXPIRY_MS = 10 * 60_000;
@@ -53,6 +58,10 @@ export interface StartWorktree {
     /** The work of another computer the new worktree starts from; never with a branch. */
     handoff?: StartHandoff;
     id: string;
+    /** The approved folder itself is no answer: with no worktree to be had, no agent starts. For a chat that is one of several with the same task. */
+    only?: true;
+    /** The run the chat is one of: kept with the worktree this start makes. */
+    run?: string;
     /** The branch new work starts from in each repository of the project; never with a branch or a handoff. */
     startBranches?: ReadonlyArray<StartBranch>;
 }
@@ -107,6 +116,8 @@ export type AcpCommand =
       /** The person's answer to a form question (`acp_answer`): ids and values only, checked by the core against the question when it is taken. Not replayable and not logged. */
       | { answers: HostAnswer[]; kind: "questionAnswer"; requestId: string; sessionId: string }
       | { kind: "questionDecline"; requestId: string; sessionId: string }
+      /** Ends one chat of a run and takes its worktree away once its work is committed (`retire.ts`). Ids only. */
+      | (RetireRequest & { kind: "retire" })
       | {
           checkpointId: string;
           dryRun: boolean;
@@ -129,6 +140,8 @@ export type AcpCommand =
           folderPath: string;
           forkSessionId?: string;
           kind: "start";
+          /** The model the session must be on before its first prompt leaves. */
+          model?: StartModel;
           nativeSessionId?: string;
           sessionId: string;
           threadId: string;
@@ -138,7 +151,10 @@ export type AcpCommand =
            * and in no other folder: `folderPath` is the approved folder it belongs to, only the place the worktree is made beside.
            */
           worktree?: StartWorktree;
-      };
+      }
+      /** What a Diagnostics page on another device asks (`device/usage/remote.ts`), and a Stop on it: a session, never a process. */
+      | { kind: "usageRead"; view: Period | "now" }
+      | { force: boolean; kind: "usageStop"; sessionId?: string };
 
 interface Prepared {
     callId: string;
@@ -148,6 +164,9 @@ interface Prepared {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
     guidanceEpoch?: number;
+    /** What made the call, when it was not the person. */
+    origin?: Omit<OriginCall, "callId">;
+    pairingEpoch: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
     server?: string | null;
@@ -161,6 +180,8 @@ export interface CommandCore {
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore`: the one closed document (a plan's rows, or a phrase with counts) the core checks before it signs. */
     acpSignList: (envelope: string, signature: string, body: string) => string;
+    /** Moves with a pairing or an unpair, and with nothing else. */
+    pairingEpoch: () => number;
 }
 
 /** What a command's `apply` is told about its call. */
@@ -171,6 +192,10 @@ export interface AppliedCall {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared: a command that carries guidance is dropped at dispatch if it has moved. */
     guidanceEpoch?: number;
+    /** What made the call, when it was not the person: its prompt is judged again right before the agent gets it (`origin-prompts.ts`). */
+    origin: OriginCall | undefined;
+    /** The core's pairing epoch when the call was prepared: a start in a worktree is called off once it has moved. */
+    pairingEpoch: number;
     /** The server's name, with `deviceId`. */
     server?: string;
     /** The thread the backend made the call for; absent only for an envelope that carried none. */
@@ -223,6 +248,9 @@ const renamedError = (cause: unknown): Error => Object.assign(new Error("the rec
 const isRenamed = (error: unknown): boolean => error instanceof Error && "renamed" in error;
 
 export const ACCEPTED = "accepted";
+/** The core's word for a call whose prompt the agent had already. */
+const ALREADY_SENT: OriginRefusal = "already_sent";
+
 /** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
 export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
@@ -241,11 +269,11 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 export const RESTORE_INTERRUPTED = "interrupted";
 
 /**
- * The calls that answer with a closed document the core signs (`acpSignList`): a restore's, a move's and a handoff's. A sign-in call's document is
+ * The calls that answer with a closed document the core signs (`acpSignList`): a restore's, a move's, a handoff's and a retire's. A sign-in call's document is
  * held in memory until it is signed like a restore's plan, and no receipt keeps it (it may hold a sign-in link): a redelivery after it
  * was signed answers a bare `accepted`, which the backend cannot read as a document: it ends that attempt (or notes the failed ask) and the person starts again.
  */
-const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_handoff", "acp_move", "acp_restore"]);
+const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_handoff", "acp_move", "acp_restore", "acp_retire"]);
 
 /** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
 const RESTORE_FAILED = "failed";
@@ -314,6 +342,13 @@ const threadOf = (envelope: string): string | undefined => {
     return typeof threadId === "string" && threadId !== "" ? threadId : undefined;
 };
 
+/** The core's verdict on a call, with the pairing it was judged under: read at once, since writing the receipt takes a while. */
+const prepare = (core: CommandCore, envelope: string, signature: string): Prepared => {
+    const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Omit<Prepared, "pairingEpoch">;
+
+    return { ...prepared, pairingEpoch: core.pairingEpoch() };
+};
+
 /** What `apply` is told about a prepared call; a command for a server also names the server. */
 const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
     return {
@@ -321,6 +356,8 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
         ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
+        origin: prepared.origin && { ...prepared.origin, callId: prepared.callId },
+        pairingEpoch: prepared.pairingEpoch,
         threadId: threadOf(envelope),
     };
 };
@@ -398,7 +435,7 @@ export class HostCommands {
         await this.replaying;
 
         const { core } = this.options;
-        const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Prepared;
+        const prepared = prepare(core, envelope, signature);
         const outcome = await this.outcomeOf(prepared, envelope, signature);
         const detail = detailOf(outcome);
         const list = outcome === ACCEPTED ? this.takeList(prepared.callId) : undefined;
@@ -554,6 +591,11 @@ export class HostCommands {
             return prepared.refusal ?? "refused";
         }
 
+        // It changes nothing, so a redelivery may run it again. A page asks so often that receipts of it would push out those that stop a second run.
+        if (prepared.command.kind === "usageRead") {
+            return await this.answer(prepared.command, appliedOf(prepared, envelope));
+        }
+
         const first = this.receive(prepared.command, appliedOf(prepared, envelope), { envelope, signature });
 
         this.handling.set(callId, first);
@@ -562,6 +604,23 @@ export class HostCommands {
             return await first;
         } finally {
             this.handling.delete(callId);
+        }
+    }
+
+    /** Carries out a command that needs no receipt, whose answer waits in memory until it is signed. */
+    private async answer(command: AcpCommand, call: AppliedCall): Promise<string> {
+        try {
+            const outcome = await this.options.apply(command, call);
+
+            if (typeof outcome === "string" || !("list" in outcome)) {
+                return typeof outcome === "string" ? outcome : ACCEPTED;
+            }
+
+            this.lists.set(call.callId, outcome.list);
+
+            return ACCEPTED;
+        } catch (error) {
+            return (error as Error).message.slice(0, 200) || "refused";
         }
     }
 
@@ -580,7 +639,7 @@ export class HostCommands {
             ...(command.kind === "send" && command.steerTurnId !== undefined && { refusal: STEER_INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
-            ...(["handoff", "move", "restore"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
+            ...(["handoff", "move", "restore", "retire"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);
@@ -734,7 +793,7 @@ export class HostCommands {
         const refusal = send === undefined ? undefined : refusedStarts.get(send.sessionId);
 
         if (send !== undefined && refusal !== undefined) {
-            this.options.refused?.(send, refusal);
+            this.options.refused?.(send, this.wasSent(envelope, signature) ? ALREADY_SENT : refusal);
             await this.finished(callId);
 
             return;
@@ -756,13 +815,26 @@ export class HostCommands {
         }
     }
 
+    /** Whether the core knows that the agent had this message, which nobody typed, before the app stopped: no other reason may be told of it then. */
+    private wasSent(envelope: string, signature: string): boolean {
+        if (parsedEnvelope(envelope).origin === undefined) {
+            return false;
+        }
+
+        try {
+            return prepare(this.options.core, envelope, signature).refusal === ALREADY_SENT;
+        } catch {
+            return false;
+        }
+    }
+
     /** Answers why the command was dropped, or `undefined` when it was acted on. */
     private async replayOne(callId: string, envelope: string, signature: string): Promise<string | undefined> {
         let prepared: Prepared;
 
         try {
             // The core checks again what it checked the first time, and consent too: the user may have revoked it since.
-            prepared = JSON.parse(this.options.core.acpPrepare(envelope, signature)) as Prepared;
+            prepared = prepare(this.options.core, envelope, signature);
         } catch (error) {
             const reason = (error as Error).message;
 

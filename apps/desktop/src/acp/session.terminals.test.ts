@@ -204,18 +204,20 @@ describe("a session's terminals", () => {
         await expect.poll(() => session.terminalCount()).toBe(0);
     });
 
-    it("are roots of the session's process trees beside the agent while their command runs", async () => {
+    it("are roots of the session's process trees while their command runs, and are counted once it has ended", async () => {
         const { finish, host } = fakeHost();
         const { agent, session } = await open({ gate: allow([]), host, pid: 100 });
 
-        expect(session.processRoots).toStrictEqual([100]);
+        expect(session.processTrees()).toStrictEqual({ commandsEnded: 0, pids: [100] });
+        expect(session.runningTurnId).toBeUndefined();
         await busy(agent, session);
+        expect(session.runningTurnId).toStrictEqual(expect.any(String));
         create(agent, 5);
         await answerTo(agent, 5);
-        expect(session.processRoots).toStrictEqual([100, 9001]);
+        expect(session.processTrees()).toStrictEqual({ commandsEnded: 0, pids: [100, 9001] });
 
         finish({ exitCode: 0, signal: null });
-        await expect.poll(() => session.processRoots).toStrictEqual([100]);
+        await expect.poll(() => session.processTrees()).toStrictEqual({ commandsEnded: 1, pids: [100] });
     });
 
     it("are not offered where the computer could not start one", async () => {

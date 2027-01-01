@@ -21,6 +21,8 @@ const sameNamed = (first: Named, second: Named): boolean => first.id === second.
 const sameListed = (first: Listed | undefined, second: Listed | undefined): boolean =>
     first === undefined || second === undefined ? first === second : first.current === second.current && sameList(first.available, second.available, sameNamed);
 
+const AGENT_COMMAND = /^\/(\S+)/u;
+
 type Command = NonNullable<AgentState["availableCommands"]>[number];
 
 const sameCommand = (first: Command, second: Command): boolean =>
@@ -96,4 +98,11 @@ export const confirmedOf = (result: StoredOptionResult): StoredOptionResult => {
         outcome: "confirmed",
         valueId: result.valueId,
     };
+};
+
+/** Whether a prompt is one of the slash commands the agent itself reported, such as `/compact`: it asks for a deed, and may end without a word. */
+export const isAgentCommand = (prompt: string, state: AgentState | undefined): boolean => {
+    const name = AGENT_COMMAND.exec(prompt.trim())?.[1];
+
+    return name !== undefined && (state?.availableCommands ?? []).some((command) => command.name === name);
 };

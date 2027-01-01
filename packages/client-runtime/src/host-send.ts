@@ -102,6 +102,8 @@ export interface HostSendInput {
     steer?: boolean;
     text: string;
     threadId: string;
+    /** The person typed all of the text. Left out whenever the app put any of it there, or cannot tell: only then may other agents of theirs read it. */
+    typed?: boolean;
 }
 
 /** Posts one message. Never rejects: a refusal comes back by its code, and anything that says nothing of the outcome as `unreachable`. */

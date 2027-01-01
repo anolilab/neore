@@ -5,13 +5,14 @@
  * happens to a prompt when its window closes.
  */
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { CostEstimates } from "../acp/cost-estimate";
 import { LEFT_BEHIND } from "../acp/early-sends";
 import type { LoginLaunch, SshTerminal } from "../terminal/index";
 import { isTrustedUrl } from "../trust.js";
@@ -138,6 +139,7 @@ vi.mock("electron", () => {
             handle: (channel: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(channel, handler),
         },
         Notification: Object.assign(NotificationStub, { isSupported: () => true }),
+        powerSaveBlocker: {},
         safeStorage: { isEncryptionAvailable: () => false },
     };
 });
@@ -162,6 +164,9 @@ vi.mock("./addon", () => {
 
             return CoreStub;
         },
+        loadLowPowerMode: () => () => false,
+        loadProcessStop: () => () => "refused",
+        loadProcessUsage: () => async () => [],
         loadToolIdentity: () => (file: string) => `identity of ${file}`,
     };
 });
@@ -180,6 +185,11 @@ vi.mock("../acp/process", () => {
     return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
+/** No unit test asks the machine's systemd for scopes. */
+vi.mock("../acp/agent-scope", () => {
+    return { agentScopes: { current: () => undefined, start: async () => {} } };
+});
+
 /** Both run as they are, unless a test holds one open. */
 vi.mock("../acp/clone", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/clone")>();
@@ -191,6 +201,11 @@ vi.mock("../acp/commit", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/commit")>();
 
     return { ...original, commitAndPush: vi.fn(original.commitAndPush) };
+});
+
+// The folders of these starts are no repositories, and nothing is to be looked for on a network.
+vi.mock("../acp/base/fetch", () => {
+    return { fetchBase: vi.fn(async () => undefined) };
 });
 
 /** As it is, unless a test stands in for the checkout a start makes. */
@@ -207,12 +222,14 @@ const { SESSION_CHECK_MS } = await import("../acp/ingest");
 const { AgentSignIn } = await import("../acp/sign-in");
 const { cloneRepo } = await import("../acp/clone");
 const { startFolderOf } = await import("../acp/worktree-start");
+const { fetchBase } = await import("../acp/base/fetch");
 const { stubProcess } = await import("../acp/testing/stub-process");
 const { commitAndPush } = await import("../acp/commit");
 const { WorktreeLocks } = await import("../acp/worktree-locks");
 const { HostCommands } = await import("../acp/commands");
 const { ServerAgents } = await import("../acp/servers");
 const manager = await import("../acp/manager");
+const { SETUP_NOTES, SETUP_OPEN_WAIT_MS } = await import("../acp/setup/worktree-setup");
 const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
@@ -225,7 +242,10 @@ const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/c
 const SITE_ORIGIN = new URL("https://neore.example");
 /** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
 const startCleanups: Promise<void>[] = [];
+const forgetCosts = vi.fn();
+
 const options: DeviceIpcOptions = {
+    estimates: { add: async () => undefined, clear: forgetCosts } as unknown as CostEstimates,
     fetch: registryFetch as unknown as typeof fetch,
     isTrusted: (event) => isTrustedUrl(SITE_ORIGIN, event.senderFrame?.url),
     onStartCleanup: (cleaned) => {
@@ -318,7 +338,10 @@ const makeCore = () => {
         acpPrepare: vi.fn((_envelope?: string, _signature?: string): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
+        acpProjectAloneAsync: vi.fn(async (_agentKey: string, _folder: string) => "null"),
+        acpProjectLookAsync: vi.fn(async (_folderId: string) => '{"files":{},"places":[]}'),
         acpProjectSettingsAsync: vi.fn(async (_folderId: string) => "[]"),
+        acpProjectStandingAsync: vi.fn(async (_agentKey: string, _folder: string) => "none"),
         acpQuestionCancelSession: vi.fn(),
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
@@ -349,6 +372,12 @@ const makeCore = () => {
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
         agentSessionsForgetAll: vi.fn(async () => 0),
+        agentUsageCancel: vi.fn(),
+        agentUsageRead: vi.fn(async (_request: string) => JSON.stringify({ days: [], unreadFiles: 0, unreadLines: 0 })),
+        agentUsageSettled: vi.fn((_deviceId: string, _source: string | null, _removed: boolean) => {}),
+        agentUsageStatus: vi.fn(() => JSON.stringify({ deviceId: null, owed: [], since: null, sources: {} })),
+        agentUsageUnsettled: vi.fn((_deviceId: string, _source: string | null, _isUnknown?: boolean) => false),
+        agentUsageWindows: vi.fn(async (_request: string) => JSON.stringify({ claude: null, codex: null })),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
@@ -420,6 +449,10 @@ const makeCore = () => {
                 },
             ]),
         ),
+        originPromptLeaves: vi.fn((_origin: string, _session: { agentKey: string; callId: string; folder: string; nativeSessionId: string; sessionId: string }): string | null => null),
+        originRefusal: vi.fn((_origin: string, _callId: string, _agentKey: string, _folder: string): string | null => null),
+        originSessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
+        originSessionStarted: vi.fn((_nativeSessionId: string): boolean => false),
         pair: vi.fn(async () => true),
         pairingEpoch: vi.fn((): number => 0),
         promptAnswer: vi.fn(),
@@ -432,6 +465,7 @@ const makeCore = () => {
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         shellServers: vi.fn(() => '[{"id":"job-1","threadId":"t1"}]'),
+        signAgentUsage: vi.fn((payload: string) => `au:${String(payload.length)}`),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
@@ -439,6 +473,12 @@ const makeCore = () => {
         stopShellJobs: vi.fn(async () => true),
         sudoSessionEnded: vi.fn(),
         sudoSessionStarted: vi.fn(),
+        unattendedAllowsAsync: vi.fn(async (_sessionId: string, _callId: string, _params: string): Promise<string | null> => null),
+        unattendedGitAsync: vi.fn(async (_sessionId: string, _callId: string | null, _git: unknown) => {}),
+        unattendedGitPathAsync: vi.fn(async (_sessionId: string): Promise<string | null> => null),
+        unattendedGrantStands: vi.fn((_sessionId: string, _callId: string) => true),
+        unattendedRulesEnd: vi.fn((_sessionId: string) => {}),
+        unattendedRulesOf: vi.fn((_agentKey: string, _agentName: string | null) => '{"changeFiles":null,"readPullRequest":"no","runCommands":"no"}'),
     };
 };
 
@@ -453,6 +493,7 @@ beforeEach(() => {
     fake.coreEmit = undefined;
     fake.coreThrows = false;
     startCleanups.length = 0;
+    forgetCosts.mockClear();
     core = makeCore();
     fake.coreImpl = core;
     siteContents = siteWebContents("https://neore.example/chat");
@@ -492,6 +533,93 @@ const KEPT_ON_BOTH =
 const DELETE_ERROR_TEXT = /saved sessions could not be deleted|not connected/u;
 const ACP_ENVELOPE = JSON.stringify({ callId: "c1", tool: "acp_permission_answer" });
 const ACP_SIGNATURE = "a".repeat(64);
+
+describe("what coding agents used on this computer", () => {
+    const usage = { deviceId: "dev1" as string | null, owed: [] as { deviceId: string; source: string | null }[], since: null as number | null, sources: {} };
+    let posted: { agents?: string[]; deviceId: string; op: string }[];
+
+    beforeEach(() => {
+        Object.assign(usage, { deviceId: "dev1", owed: [], since: null, sources: {} });
+        posted = [];
+        core.agentUsageStatus.mockImplementation(() => JSON.stringify(usage));
+        core.agentUsageSettled.mockImplementation((deviceId) => {
+            usage.owed = usage.owed.filter((owed) => owed.deviceId !== deviceId);
+        });
+        core.status.mockImplementation(() => JSON.stringify({ accountLabel: "a", deviceId: usage.deviceId, platform: "linux" }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: unknown, init?: { body?: string }) => {
+                if (!String(url).endsWith("/hosts/agent-usage")) {
+                    return Response.json({}, { status: 503 });
+                }
+
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posted.push(JSON.parse(payload) as (typeof posted)[number]);
+
+                return Response.json({ cleared: true });
+            }),
+        );
+    });
+
+    it("has no way in from the site", () => {
+        for (const channel of [LOCAL_CHANNEL.agentUsageSend, LOCAL_CHANNEL.agentUsageGet, LOCAL_CHANNEL.settingsUpdate]) {
+            expect(() => invoke(channel, siteEvent(), { agentUsage: true })).toThrow("device: not the device window");
+        }
+
+        // `neore:device:usage` is the Diagnostics page's: processor time and memory.
+        expect(Object.values(DEVICE_CHANNEL).filter((channel) => channel.includes("agent-usage"))).toEqual([]);
+        expect(core.settingsUpdate).not.toHaveBeenCalled();
+        expect(core.agentUsageRead).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a switch-off", { agentUsage: false }, { owed: [{ deviceId: "dev1", source: null }], since: null, sources: {} }, undefined],
+        ["a tick that was taken off", { agentUsageSources: { pi: false } }, { owed: [{ deviceId: "dev1", source: "pi" }], sources: { claude_codex: 1 } }, ["pi"]],
+    ])("tells the backend of %s as soon as it is saved", async (_name, change, after, agents) => {
+        core.settingsUpdate.mockImplementation(() => {
+            Object.assign(usage, after);
+
+            return JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] });
+        });
+        Object.assign(usage, { since: 1, sources: { claude_codex: 1, pi: 1 } });
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), change);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev1", agents?.[0] ?? null, false));
+
+        expect(posted.map((post) => [post.deviceId, post.op, post.agents])).toEqual([["dev1", "clear", agents]]);
+    });
+
+    it("tells the backend at the next start what an earlier run could not", async () => {
+        // An unpair the backend never heard of.
+        Object.assign(usage, { deviceId: null, owed: [{ deviceId: "dev0", source: null }] });
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev0", null, false));
+
+        expect(posted).toMatchObject([{ deviceId: "dev0", op: "clear" }]);
+        expect(core.agentUsageRead).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["this one, and ends the pairing", "dev1", true],
+        ["an earlier pairing, and leaves this one alone", "dev0", false],
+    ])("notes the proven removal of %s, once", async (_name, removedDevice, isRemoved) => {
+        Object.assign(usage, { owed: [{ deviceId: removedDevice, source: null }] });
+        core.removalNoticeHolds.mockReturnValue(true);
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "device_removed", payload: "notice", signature: "signature" }, { status: 401 })),
+        );
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalled());
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(core.agentUsageSettled.mock.calls).toEqual([[removedDevice, null, true]]);
+        expect(core.stopShellJobs).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
+        expect(((await invoke(LOCAL_CHANNEL.settingsGet, localEvent())) as { isRemoved?: boolean }).isRemoved).toBe(isRemoved || undefined);
+    });
+});
 
 describe("relay channels (the site window)", () => {
     it("refuse every sender but the site", () => {
@@ -576,6 +704,55 @@ describe("relay channels (the site window)", () => {
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
 
             expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "session_gone");
+            expect(core.acpSignList).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("a chat that is given up for another one of its message", () => {
+        const command = {
+            folderId: "f1",
+            keptThreadId: "t1",
+            kind: "retire",
+            runId: "11111111-2222-4333-8444-555555555555",
+            threadId: "t2",
+            worktreeId: "0a1b2c3d",
+        };
+        const envelope = JSON.stringify({ tool: "acp_retire" });
+        const deliver = async (callId: string, extra: Record<string, unknown> = {}): Promise<void> => {
+            core.acpPrepare.mockReturnValue(JSON.stringify({ callId, command, expiresAt: Date.now() + 60_000, refusal: null, ...extra }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+        };
+
+        it("is answered with the closed document, and touches nothing the core does not list", async () => {
+            await deliver("rt1");
+
+            expect(core.acpSignList).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, JSON.stringify({ phrase: "stayed", reason: "not_registered" }));
+            expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+        });
+
+        it("has what the backend was not told of earlier ones told again, since it can be reached now", async () => {
+            const { WorktreeSweep } = await import("../acp/worktree-sweep");
+            // A pass does it too: none runs here, so what is seen is the call's.
+            const passing = vi.spyOn(WorktreeSweep.prototype, "run").mockResolvedValue();
+
+            await Promise.all(startCleanups);
+
+            const telling = vi.spyOn(WorktreeSweep.prototype, "tellWaiting").mockResolvedValue();
+
+            try {
+                await deliver("rt3");
+                expect(telling).toHaveBeenCalledOnce();
+            } finally {
+                telling.mockRestore();
+                passing.mockRestore();
+            }
+        });
+
+        it("is not carried out under a pairing that has changed since the call was prepared", async () => {
+            core.guidanceEpoch.mockReturnValue(2);
+            await deliver("rt2", { guidanceEpoch: 1 });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, "pairing_changed");
             expect(core.acpSignList).not.toHaveBeenCalled();
         });
     });
@@ -988,6 +1165,84 @@ describe("add-project machines (the site window)", () => {
 
         await expect(invoke(DEVICE_CHANNEL.connectAddProjectMachine, siteEvent(), "build")).rejects.toThrow("pair this server first");
         expect(core.hostProbe).not.toHaveBeenCalled();
+    });
+});
+
+describe("the figures for the Diagnostics page", () => {
+    it("are for the site's main window alone, and only the views there are", async () => {
+        await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "/etc")).rejects.toThrow("that view of the figures does not exist");
+        expect(() => invoke(DEVICE_CHANNEL.usage, foreignEvent(), "now")).toThrow("device: untrusted sender");
+        await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "day")).resolves.toMatchObject({ isKept: true, kind: "past", slow: [] });
+    });
+
+    it("take a Stop from there alone, by the id of a session, and signal nothing when there is nothing", async () => {
+        expect(() => invoke(DEVICE_CHANNEL.usageStop, foreignEvent(), { force: false })).toThrow("device: untrusted sender");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { pid: 1 })).rejects.toThrow("a stop says whether it is forced");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { force: true, sessionId: 1 })).rejects.toThrow("session");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { force: true, sessionId: "web-nobody" })).resolves.toBe("gone");
+    });
+});
+
+describe("the week of figures of what the agents used", () => {
+    const history = (): string => path.join(fake.userData, "usage-history.json");
+
+    /** Nothing is being written here, so a delete that was queued has its turn, and is done, before the next turn of the event loop. */
+    const queueIsPast = async (): Promise<void> => {
+        await new Promise((resolve) => {
+            setImmediate(resolve);
+        });
+    };
+
+    beforeEach(() => {
+        writeFileSync(history(), "{}");
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+    });
+
+    it("is kept unless it is switched off in the device window, which deletes it and is remembered", async () => {
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(true);
+        expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, siteEvent(), false)).toThrow("device: not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, localEvent(), "no")).toThrow("must be on or off");
+        expect(existsSync(history())).toBe(true);
+
+        invoke(LOCAL_CHANNEL.usageMeasuringSet, localEvent(), false);
+        await vi.waitFor(() => expect(existsSync(history())).toBe(false));
+
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc(options);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(false);
+    });
+
+    it("stays when the switch cannot be read, though nothing is measured then", async () => {
+        writeFileSync(path.join(fake.userData, "usage-measuring.json"), "{broken");
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc(options);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await queueIsPast();
+
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(false);
+        expect(existsSync(history())).toBe(true);
+    });
+
+    it("goes with an unpair", async () => {
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+        await vi.waitFor(() => expect(existsSync(history())).toBe(false));
+    });
+
+    it.each([
+        ["goes with a pairing to another device", "dev-old", false],
+        ["stays when the same device is paired again", "dev-new", true],
+    ])("%s", async (_case, before, stays) => {
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: before, platform: "macos" }));
+        core.pair.mockResolvedValue(true);
+        await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "dev-new", secret: "a".repeat(64) });
+        await queueIsPast();
+
+        expect(existsSync(history())).toBe(stays);
     });
 });
 
@@ -1440,6 +1695,7 @@ describe("coding agents on a server", () => {
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s9");
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s10");
                     });
+                    expect(core.agentUsageSettled.mock.calls).toEqual([["desk-1", null, true]]);
                     expect(cancelRemote).toHaveBeenCalledOnce();
                     expect(core.stopShellJobs).toHaveBeenCalledOnce();
                     // Nothing of the person's is cleared from afar: the pairing stands until they unpair here.
@@ -1576,6 +1832,339 @@ describe("coding agents on a server", () => {
         });
     });
 
+    describe("messages of API keys", () => {
+        const arrives = async (id: string, isOfKey = true, sessionId = `s-${id}`): Promise<void> => {
+            const envelope = JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_send" });
+
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId: id, command: { kind: "send", sessionId, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+        };
+        const outcome = (): unknown => core.acpSign.mock.lastCall?.[2];
+        const posted = (): string => vi.mocked(fetch).mock.calls.map(([, init]) => (typeof init?.body === "string" ? init.body : "")).join("\n");
+
+        beforeEach(() => {
+            vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ended: false, next: 0, threadId: "thread-1" })));
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        it("takes three at once, the person's own beside them, and more once those are stopped", async () => {
+            for (const id of ["k1", "k2", "k3"]) {
+                // eslint-disable-next-line no-await-in-loop -- one after the other, as they arrive
+                await arrives(id);
+                expect(outcome()).toBe("accepted");
+            }
+
+            await arrives("k4");
+            expect(outcome()).toBe("key_turns_full");
+
+            await arrives("own", false);
+            expect(outcome()).toBe("accepted");
+            expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 3 });
+
+            expect(await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent())).toBe(3);
+            await arrives("k5");
+            expect(outcome()).toBe("accepted");
+        });
+
+        it("count what an agent goes on with by itself, but not against a message for that very session", async () => {
+            const { AcpManager } = await import("../acp/manager");
+            const own = vi.spyOn(AcpManager.prototype, "originOwnTurns").mockImplementation((kind) => (kind === "api_key" ? [{ sessionId: "s-own", turnId: "own" }] : []));
+
+            onTestFinished(() => own.mockRestore());
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("no agent in this test");
+            });
+            await requestStart(true);
+            await arrives("k5");
+            await arrives("k6");
+
+            await arrives("k7");
+            expect(outcome()).toBe("key_turns_full");
+            await arrives("k8", true, "s-own");
+            expect(outcome()).toBe("accepted");
+        });
+
+        it("are stopped from the device window alone", () => {
+            expect(() => invoke(LOCAL_CHANNEL.stopKeyTurns, siteEvent())).toThrow();
+        });
+
+        it("tell the person that a key starts an agent, and a click opens this window", async () => {
+            const notify = vi.fn();
+            const before = fake.windows.length;
+
+            fake.handlers.clear();
+            registerDeviceIpc({ ...options, notify });
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({
+                    callId: "s1",
+                    command: { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s1", threadId: "t1" },
+                    deviceId: "desk-1",
+                    expiresAt: Date.now() + 60_000,
+                    origin: { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" },
+                    refusal: null,
+                    server: null,
+                }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "s1", threadId: "t1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+
+            expect(notify).toHaveBeenCalledExactlyOnceWith("Started by the API key “CI”", expect.stringContaining("Claude works in neore"), expect.any(Function));
+            (notify.mock.lastCall?.[2] as () => void)();
+            expect(fake.windows).toHaveLength(before + 1);
+        });
+
+        const requestStart = async (startsChat: boolean): Promise<void> => {
+            const command = { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s-k1", threadId: "t-k1" };
+
+            core.acpSpawnPlanAsync.mockResolvedValue(JSON.stringify({ args: [], command: "claude-agent-acp", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId: "start", command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: { kind: "api_key", name: "CI", startsChat, switchId: "on-1" }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "start", threadId: "t-k1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+        };
+
+        // Of a chat the key makes with an agent that cannot go without the project's settings, and of one it writes to whose agent has to start again.
+        it.each([
+            [true, "changed", "are not as you last saw them. Choose “Look again”"],
+            [false, "changed", "are not as you last saw them. Choose “Look again”"],
+            [false, "untrusted", "are not trusted yet"],
+            [false, "unknown", "could not all be looked at"],
+        ])("start no agent in a project the person did not accept, and are told why (makes the chat: %s, %s)", async (startsChat, standing, words) => {
+            core.acpProjectStandingAsync.mockResolvedValue(standing);
+            await arrives("k1");
+            await requestStart(startsChat);
+
+            await vi.waitFor(() => expect(posted()).toContain("start_failed"));
+            expect(core.acpProjectStandingAsync).toHaveBeenCalledWith("claude", "/work");
+            expect(spawnAgent).not.toHaveBeenCalled();
+            expect(fake.notifications.at(-1)?.body).toContain(words);
+
+            // One that comes for it later hears the same.
+            await arrives("k2", true, "s-k1");
+            expect(outcome()).toBe("project_untrusted");
+        });
+
+        it("start one without the project's settings for a chat of their own, whatever the project is", async () => {
+            core.acpProjectAloneAsync.mockResolvedValue('{"ask":[],"deny":[],"folders":["/work"]}');
+            core.acpProjectStandingAsync.mockResolvedValue("changed");
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("no agent in this test");
+            });
+            await requestStart(true);
+
+            await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+            expect(core.acpProjectAloneAsync).toHaveBeenCalledWith("claude", "/work");
+            expect(core.acpProjectStandingAsync).not.toHaveBeenCalled();
+        });
+
+        describe("a run nobody is there for", () => {
+            const PAIR = ["claude", "0123456789abcdef"] as const;
+            const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
+
+            const starts = async (id: string, plan: Promise<string> = new Promise(() => {})): Promise<void> => {
+                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
+
+                core.acpSpawnPlanAsync.mockReturnValue(plan);
+                core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: nightly, refusal: null, server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
+            };
+
+            it("has what git says of its worktree handed to the core before the agent's process starts, where a rule is on", async () => {
+                const plan = JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} });
+                const git = await import("../acp/worktree-git");
+                const read = vi.spyOn(git, "readWorktreeGit").mockResolvedValue({ config: "c", folders: "f", index: "i" });
+
+                onTestFinished(() => read.mockRestore());
+                spawnAgent.mockImplementation(() => {
+                    throw new Error("no agent in this test");
+                });
+                await starts("r1", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+                expect(core.unattendedGitPathAsync).toHaveBeenCalledWith("s-r1");
+                expect(read).not.toHaveBeenCalled();
+
+                core.unattendedGitPathAsync.mockResolvedValue("/person/bin");
+                await starts("r2", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(2));
+                expect(read).toHaveBeenCalledExactlyOnceWith("/work", "/person/bin");
+                expect(core.unattendedGitAsync).toHaveBeenCalledExactlyOnceWith("s-r2", null, { config: "c", folders: "f", index: "i" });
+                expect(core.unattendedGitAsync.mock.invocationCallOrder[0]).toBeLessThan(spawnAgent.mock.invocationCallOrder[1] ?? 0);
+
+                // A core that cannot take it costs the rules, and not the run.
+                core.unattendedGitAsync.mockRejectedValue(new Error("gone"));
+                await starts("r3", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(3));
+            });
+
+            it("has a rule judged by the name the agent gave this process, whatever the window says of it", async () => {
+                const unattended = { agentKey: "claude", allowed: true, folderId: "f1", rules: { changeFiles: true } };
+
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { expectPairingEpoch: 1, unattended: { ...unattended, agentName: "said by the window" } });
+                expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ expectPairingEpoch: 1, unattended }));
+            });
+
+            it("tells the device window alone why an agent cannot have a rule", async () => {
+                expect(() => invoke(LOCAL_CHANNEL.unattendedRules, siteEvent(), "claude")).toThrow();
+                await expect(invoke(LOCAL_CHANNEL.unattendedRules, localEvent(), "claude")).toMatchObject({ changeFiles: null });
+                expect(core.unattendedRulesOf).toHaveBeenCalledWith("claude", null);
+            });
+
+            it("is judged by the core with all it was signed with, and where it runs", async () => {
+                await starts("r1");
+
+                await vi.waitFor(() => expect(core.originRefusal).toHaveBeenCalledWith(JSON.stringify(nightly), "r1", "claude", "/work"));
+            });
+
+            it("is counted and stopped for its own agent and folder alone, and is no work of an API key", async () => {
+                core.acpView.mockReturnValue(
+                    JSON.stringify({ agents: [], consents: [{ agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" }], envNames: [], folderFeatures: {}, worktrees: [] }),
+                );
+                await starts("r1");
+
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(1);
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), "codex", PAIR[1])).toBe(0);
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), PAIR[0], "fedcba9876543210")).toBe(0);
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 0 });
+
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(1);
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(0);
+            });
+
+            it("goes on when a message of an API key waits for it, also once it may not run any more itself", async () => {
+                let go: (plan: string) => void = () => {};
+
+                await starts(
+                    "r2",
+                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                    new Promise((resolve) => {
+                        go = resolve;
+                    }),
+                );
+                await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalled());
+                spawnAgent.mockImplementationOnce(() => {
+                    throw new Error("no agent in this test");
+                });
+                await arrives("k1", true, "s-r2");
+                core.originRefusal.mockReturnValue("unattended_late");
+                go(JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+            });
+
+            it("is stopped in the sessions that are open too, in the folder and in its worktrees", async () => {
+                const { AcpManager } = await import("../acp/manager");
+                const open = (id: string, agentKey: string, folder: string) => {
+                    return { agentKey, agentLabel: agentKey, folder, id, queued: 0, status: "busy" as const };
+                };
+                const other = "/work.neore-worktrees/0a1b2c3d";
+
+                const summaries = vi.spyOn(AcpManager.prototype, "summaries").mockReturnValue([open("s1", "claude", "/work"), open("s2", "claude", other), open("s3", "codex", "/work"), open("s4", "claude", "/elsewhere")]);
+                const turns = vi.spyOn(AcpManager.prototype, "originTurns").mockImplementation((kind) =>
+                    (kind === "unattended" ? ["s1", "s3", "s4"].map((sessionId) => { return { sessionId, turnId: `u-${sessionId}` }; }) : []));
+                const own = vi.spyOn(AcpManager.prototype, "originOwnTurns").mockImplementation((kind) => (kind === "unattended" ? [{ sessionId: "s2", turnId: "u-s2" }] : []));
+
+                const cancelled = vi.spyOn(AcpManager.prototype, "cancelTurn").mockReturnValue(true);
+
+                onTestFinished(() => {
+                    for (const spy of [summaries, turns, own, cancelled]) {
+                        spy.mockRestore();
+                    }
+                });
+
+                const consent = { agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" };
+
+                core.acpView.mockReturnValue(
+                    JSON.stringify({
+                        agents: [],
+                        consents: [consent, { ...consent, agentKey: "codex" }],
+                        envNames: [],
+                        folderFeatures: { [PAIR[1]]: { worktrees: true } },
+                        worktrees: [{ branch: "neore/0a1b2c3d", folderId: PAIR[1], id: "0a1b2c3d", path: other, threadId: "t2" }],
+                    }),
+                );
+                await starts("r1");
+
+                // The start under way is one of them.
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(3);
+                expect(cancelled.mock.calls.map(([sessionId, turnId]) => [sessionId, turnId])).toEqual([["s2", "u-s2"], ["s1", "u-s1"]]);
+            });
+
+            it("is stopped from the device window alone", () => {
+                expect(() => invoke(LOCAL_CHANNEL.stopUnattendedWork, siteEvent(), ...PAIR)).toThrow();
+                expect(() => invoke(LOCAL_CHANNEL.unattendedWork, siteEvent(), ...PAIR)).toThrow();
+            });
+        });
+
+        describe("a start under way", () => {
+            /** A start by a key whose plan the core is still making; answers what lets it go on. */
+            const starting = async (): Promise<() => Promise<void>> => {
+                const command = { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s-k1", threadId: "t-k1" };
+                let go: (plan: string) => void = () => {};
+
+                core.acpSpawnPlanAsync.mockImplementation(
+                    async () =>
+                        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                        await new Promise<string>((resolve) => {
+                            go = resolve;
+                        }),
+                );
+                core.acpPrepare.mockReturnValue(
+                    JSON.stringify({ callId: "start", command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" }, refusal: null, server: null }),
+                );
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "start", threadId: "t-k1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+                await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalled());
+
+                return async () => {
+                    go(JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+                    await new Promise((resolve) => {
+                        setTimeout(resolve, 20);
+                    });
+                };
+            };
+
+            it("is listed as work, and called off with the rest: no agent starts", async () => {
+                const goOn = await starting();
+
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 1 });
+                expect(await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent())).toBe(1);
+                await goOn();
+                expect(spawnAgent).not.toHaveBeenCalled();
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 0 });
+            });
+
+            it("starts no agent once the switch is off, and the message that waits hears why", async () => {
+                const goOn = await starting();
+
+                await arrives("k1", true, "s-k1");
+                core.originRefusal.mockReturnValue("key_starts_off");
+                await goOn();
+                expect(spawnAgent).not.toHaveBeenCalled();
+                await vi.waitFor(() => expect(posted()).toContain(String.raw`\"stop\":\"key_starts_off\"`));
+            });
+
+            it("goes on when a message the person typed waits for it", async () => {
+                const goOn = await starting();
+
+                spawnAgent.mockImplementationOnce(() => {
+                    throw new Error("no agent in this test");
+                });
+                await arrives("k1", false);
+                await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent());
+                core.originRefusal.mockReturnValue("key_starts_off");
+                await goOn();
+                expect(spawnAgent).toHaveBeenCalledOnce();
+            });
+        });
+    });
+
+    it("lets the mode of an agent be picked in the device window alone", async () => {
+        expect(() => invoke(LOCAL_CHANNEL.acpSessionMode, siteEvent(), "s1", "auto")).toThrow();
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await expect(invoke(LOCAL_CHANNEL.acpSessionMode, localEvent(), "s1", "auto")).rejects.toThrow("no longer exists");
+        await expect(invoke(LOCAL_CHANNEL.acpSessionMode, localEvent(), "s1", "")).rejects.toThrow("mode");
+    });
+
     describe("a message held with account guidance", () => {
         const HELD_ENVELOPE = JSON.stringify({ callId: "c9", threadId: "t9", tool: "acp_send" });
         const send = (extra: Record<string, unknown>): string =>
@@ -1629,7 +2218,7 @@ describe("coding agents on a server", () => {
 
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("answers a settings update with the settings as they are after the cleanup, not the snapshot taken when the core saved", async () => {
@@ -1746,7 +2335,7 @@ describe("coding agents on a server", () => {
 
             // The end of the turn had gone to the backend before the core dropped the pairing, not after.
             expect(endsWhenUnpaired).toBe(1);
-            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]);
+            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]);
         });
 
         it("still reviews the servers' approvals when writing the command log fails, since the settings are already saved", async () => {
@@ -1785,10 +2374,13 @@ describe("coding agents on a server", () => {
             // The pairing is not cleared while the withdrawn message could still be replayed from the log.
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
+            // Still paired: a session goes on from its sum.
+            expect(forgetCosts).not.toHaveBeenCalled();
 
             fake.refuseReceiptWrites = false;
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked + 1);
+            expect(forgetCosts).toHaveBeenCalledOnce();
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
         });
 
@@ -2035,7 +2627,7 @@ describe("coding agents on a server", () => {
             fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
 
             // Guidance is not switched on again while the withdrawn message could still be replayed: the core is not even asked.
             const asked = core.settingsUpdate.mock.calls.length;
@@ -2111,7 +2703,7 @@ describe("coding agents on a server", () => {
             // The same device pairs again: it keeps its servers, and the core asks each one again.
             core.pair.mockResolvedValue(true);
             await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("asks the core for the switch alone when it checks before dispatch, never for the whole settings view", async () => {
@@ -2133,7 +2725,7 @@ describe("coding agents on a server", () => {
 
             core.pair.mockResolvedValue(true);
             await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
@@ -2148,7 +2740,7 @@ describe("coding agents on a server", () => {
 
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
             // The change itself went to the core as the window sent it: the core saves it and reports it in the signed manifest.
             expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ acpContext: false }));
         });
@@ -2802,7 +3394,7 @@ describe("passphrases", () => {
     it("names the agent in the notice for a sudo question, not its command", () => {
         fake.coreEmit?.(
             JSON.stringify({
-                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false, touchId: null }, expiresAt: 1, id: 5 },
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", refused: false, shell: null, touchId: null }, expiresAt: 1, id: 5 },
                 type: "prompt",
             }),
         );
@@ -2886,6 +3478,18 @@ describe("coding-agent channels", () => {
     beforeEach(() => {
         spawnAgent.mockReset();
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+    });
+
+    it("hand on that a prompt was typed only when the window says exactly that", async () => {
+        const { AcpManager } = await import("../acp/manager");
+        const sent = vi.spyOn(AcpManager.prototype, "sendLocal").mockResolvedValue({ status: "started" });
+
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", true);
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it");
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", "true");
+
+        expect(sent.mock.calls.map((args) => args[2]?.typed)).toEqual([true, false, false]);
+        sent.mockRestore();
     });
 
     it("answer the device window only: the site and foreign frames reach nothing", () => {
@@ -3020,6 +3624,8 @@ describe("a project that tells coding agents to run something by itself", () => 
     const FOLDER_ID = "0123456789abcdef";
     const consent = { agentKey: "alpha", folderId: FOLDER_ID, folderLabel: "app", folderPath: "/work/app" };
     const agents = [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }];
+    const files = { "": { ".claude/settings.json": "aa", ".mcp.json": "bb" } };
+    const look = { files, places: [".claude/settings.json", ".mcp.json"] };
     const trustUpdates = (): unknown[] => core.acpUpdate.mock.calls.map(([update]) => JSON.parse(update) as { op: string }).filter((update) => update.op === "trustProject");
     const answer = (response: 0 | 1): void => {
         vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response });
@@ -3032,7 +3638,59 @@ describe("a project that tells coding agents to run something by itself", () => 
         vi.mocked(dialog.showMessageBox).mockClear();
         core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
         core.acpUpdate.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
-        core.acpProjectSettingsAsync.mockResolvedValue(JSON.stringify([".claude/settings.json", ".mcp.json"]));
+        core.acpProjectLookAsync.mockResolvedValue(JSON.stringify(look));
+        core.acpProjectSettingsAsync.mockResolvedValue('[".mcp.json"]');
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], keyStarts: true, paired: true, roots: [] }));
+    });
+
+    describe("while no API key may start anything here", () => {
+        beforeEach(() => {
+            core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], keyStarts: false, paired: true, roots: [] }));
+        });
+
+        it("is walked whole all the same where an agent may be started while nobody is there", async () => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [{ ...consent, startsUnattended: "on-1" }], envNames: [], folderFeatures: {} }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(core.acpProjectLookAsync).toHaveBeenCalledWith(FOLDER_ID);
+        });
+
+        it("is asked about by what a start is refused for, and its whole is not walked", async () => {
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain("\n.mcp.json\n");
+            expect(lastQuestion().detail).not.toContain("API key");
+            expect(core.acpProjectLookAsync).not.toHaveBeenCalled();
+
+            core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+            answer(1);
+            await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+
+            core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folder: "/work/app", op: "grant" });
+
+            expect(core.acpProjectLookAsync).not.toHaveBeenCalled();
+            const yes = { folderId: FOLDER_ID, op: "trustProject", trusted: true };
+
+            expect(trustUpdates()).toEqual([yes, yes, yes]);
+        });
+
+        it("is looked at whole when the person asks for it", async () => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: { [FOLDER_ID]: { agentSettings: true } } }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
+    });
+
+    it("is asked about by the names in the refusal when the look finds none", async () => {
+        core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ files: null, places: [] }));
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        answer(0);
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("not trusted yet");
+        expect(lastQuestion().detail).toContain(".mcp.json");
+        expect(lastQuestion().detail).not.toContain("could not be looked up");
     });
 
     it("is trusted only through the native question, which names the folder and the files the core found", async () => {
@@ -3041,7 +3699,48 @@ describe("a project that tells coding agents to run something by itself", () => 
         await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
 
         expect(lastQuestion()).toMatchObject({ detail: expect.stringContaining(".claude/settings.json, .mcp.json"), message: "Trust the agent settings of /work/app?" });
-        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        // With what the person was shown, and nothing that comes after it.
+        expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+    });
+
+    describe("and is trusted already", () => {
+        beforeEach(() => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: { [FOLDER_ID]: { agentSettings: true } } }));
+        });
+
+        it("is asked about by what is new since, and stays as it was when the person declines", async () => {
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, news: [".mcp.json (changed)"] }));
+            answer(0);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(lastQuestion().detail).toContain("\n.mcp.json (changed)\n");
+            expect(lastQuestion().detail).not.toContain(".claude/settings.json");
+            expect(trustUpdates()).toEqual([]);
+
+            answer(1);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
+
+        it("is asked about whole when its files were never kept, and not when nothing is new", async () => {
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain(".claude/settings.json, .mcp.json");
+            expect(trustUpdates()).toHaveLength(1);
+
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, news: [] }));
+            answer(0);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(lastQuestion().message).toContain("Nothing that tells coding agents to run something is new or changed");
+            expect(trustUpdates()).toHaveLength(1);
+        });
+
+        it("covers no message of an API key when not all of its files could be read", async () => {
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, files: null, news: [] }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain("stay out of this project");
+            expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
     });
 
     it("stays untrusted when the person declines, and is no longer trusted at once without a question", async () => {
@@ -3051,10 +3750,7 @@ describe("a project that tells coding agents to run something by itself", () => 
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
         await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, false)).resolves.toBe(false);
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
-        expect(trustUpdates()).toEqual([
-            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
-            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
-        ]);
+        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: false }]);
     });
 
     it("cannot be trusted by an ordinary update, for a folder nobody approved, or by a page", async () => {
@@ -3073,8 +3769,16 @@ describe("a project that tells coding agents to run something by itself", () => 
         await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
 
         expect(lastQuestion().detail).toContain(".mcp.json");
-        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
         expect(core.acpSpawnPlanAsync).toHaveBeenCalledTimes(2);
+
+        // Asked about all the same when it cannot be looked at now.
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        core.acpProjectLookAsync.mockRejectedValueOnce(new Error("the disk is gone"));
+        answer(1);
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+        expect(lastQuestion().detail).toContain(".mcp.json");
+        expect(trustUpdates().at(-1)).toEqual({ folderId: FOLDER_ID, op: "trustProject", trusted: true });
     });
 
     it("keeps the refusal when the person declines, and asks nothing for another failure", async () => {
@@ -3098,7 +3802,7 @@ describe("a project that tells coding agents to run something by itself", () => 
 
     it("keeps an approval whose project could not be looked at", async () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
-        core.acpProjectSettingsAsync.mockRejectedValueOnce(new Error("the disk is gone"));
+        core.acpProjectLookAsync.mockRejectedValueOnce(new Error("the disk is gone"));
 
         await expect(invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folder: "/work/app", op: "grant" })).resolves.toMatchObject({ consents: [consent] });
         expect(vi.mocked(dialog.showMessageBox)).not.toHaveBeenCalled();
@@ -3114,7 +3818,7 @@ describe("a project that tells coding agents to run something by itself", () => 
 
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
-        core.acpProjectSettingsAsync.mockResolvedValueOnce("[]");
+        core.acpProjectLookAsync.mockResolvedValueOnce('{"files":{},"places":[]}');
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
     });
@@ -3416,6 +4120,49 @@ describe("a start after the account removed this computer while it was off", () 
     });
 });
 
+describe("a damaged list of removed computers", () => {
+    it("is said in the window, and no agent starts, over restarts too, until the person goes on without it", async () => {
+        const firstFolder = fake.userData;
+
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+        writeFileSync(path.join(fake.userData, "acp-removed-devices.json"), "{ torn");
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        core.acpView.mockReturnValue(
+            JSON.stringify({
+                agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }],
+                envNames: [],
+            }),
+        );
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [], settingsUnread: false, storageNote: null }));
+
+        const start = async (): Promise<string> => await rejectionOf(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "claude", "/srv/app"));
+
+        for (let run = 0; run < 2; run += 1) {
+            fake.handlers.clear();
+            fake.windows.length = 0;
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+            // eslint-disable-next-line no-await-in-loop -- one start of the app after the other
+            expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({
+                canGoOnWithout: true,
+                storageNote: expect.stringContaining("acp-removed-devices.json"),
+            });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            expect(await start()).toContain("could not read which computers were removed");
+        }
+
+        expect(() => invoke(LOCAL_CHANNEL.filesGoOnWithout, siteEvent())).toThrow("device: not the device window");
+        expect(await invoke(LOCAL_CHANNEL.filesGoOnWithout, localEvent())).toContain("goes on without them");
+
+        expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ canGoOnWithout: false, storageNote: null });
+        expect(await start()).not.toContain("could not read which computers were removed");
+    });
+});
+
 describe("a restart that finds a running turn and a held message", () => {
     it("leaves them, and what was kept for the pairing, for a start that can read the settings", async () => {
         const files = {
@@ -3498,6 +4245,48 @@ describe("a restart that finds a running turn and a held message", () => {
 
         await vi.waitFor(() => {
             expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [], turns: [] });
+        });
+    });
+});
+
+describe("a restart that finds a message of an API key's", () => {
+    it.each([
+        ["key_starts_off", "Starts from API keys are switched off on this computer, so the message was not sent."],
+        ["the request is not for this device", "the message was not sent: the request is not for this device"],
+    ])("ends its turn with the reason %s, as a refusal the backend knows where it is one", async (refusal, error) => {
+        const posts: { events: { error?: string; kind: string; reason?: string; stop?: string }[]; turnId?: string }[] = [];
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                return Response.json({ ended: true, next: 0, threadId: "thread-2" });
+            }),
+        );
+        const firstFolder = fake.userData;
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+
+        const held = (callId: string, tool: string, input: Record<string, unknown>) => [callId, Date.now() + 60_000, null, JSON.stringify({ callId, input, threadId: "thread-2", tool }), "sig"];
+
+        writeFileSync(
+            path.join(fake.userData, "acp-host-receipts.json"),
+            JSON.stringify({ receipts: [held("c1", "acp_start", { sessionId: "s2" }), held("c2", "acp_send", { sessionId: "s2", text: "go", turnId: "t2" })] }),
+        );
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        // Switched off while the app was closed.
+        core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal }));
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+
+        await vi.waitFor(() => {
+            expect(posts.find((post) => post.turnId === "t2")?.events).toEqual([
+                { error, kind: "turn_end", reason: "failed", ...refusal === "key_starts_off" && { stop: "key_starts_off" } },
+            ]);
         });
     });
 });
@@ -3599,6 +4388,67 @@ describe("a restart that finds a session the last run left", () => {
             await vi.waitFor(() => {
                 expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s5" }], turns: [] });
             });
+        } finally {
+            scratch.dispose();
+        }
+    });
+});
+
+describe("a message for a session that is open", () => {
+    it.each<[string, boolean, string[], object]>([
+        ["an API key's", true, [], { reason: "failed", stop: "agent_mode" }],
+        ["the person's own", false, ["session/prompt"], { reason: "finished" }],
+    ])("is judged as %s on its way to the agent", async (_whose, isOfKey, prompts, end) => {
+        const scratch = new Scratch();
+        const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+        const posts: { events?: { kind: string; reason?: string; stop?: string }[]; turnId?: string }[] = [];
+        const kinds = (): string[] => posts.flatMap(({ events = [] }) => events.map(({ kind }) => kind));
+        const arrives = async (callId: string, tool: string, command: object): Promise<void> => {
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId, command, deviceId: "dev1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId, threadId: "thread-7", tool }), signature: ACP_SIGNATURE });
+        };
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                return Response.json({ ended: false, next: 0, threadId: "thread-7" });
+            }),
+        );
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work }], envNames: [] }),
+        );
+        core.acpSpawnPlanAsync.mockImplementation(async () => JSON.stringify(scratch.plan({}, scratch.work)));
+        spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+
+        try {
+            await arrives("c7", "acp_start", { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work, kind: "start", sessionId: "s7", threadId: "thread-7" });
+            await vi.waitFor(
+                () => {
+                    const told = kinds();
+
+                    expect(told).toContain("session_open");
+                },
+                { timeout: 8000 },
+            );
+            await arrives("c8", "acp_send", { kind: "send", sessionId: "s7", text: "go", turnId: "t7" });
+            await vi.waitFor(
+                () => {
+                    const events = posts.flatMap((post) => (post.turnId === "t7" ? (post.events ?? []) : []));
+
+                    expect(events.at(-1)).toMatchObject({ kind: "turn_end", ...end });
+                },
+                { timeout: 8000 },
+            );
+
+            // The agent is in no table of those that ask, so a key's message stays: it would have run had its key been lost on the way.
+            expect(scratch.methods().filter((method) => method === "session/prompt")).toEqual(prompts);
         } finally {
             scratch.dispose();
         }
@@ -4134,6 +4984,10 @@ describe("the setup script of a start's worktree", () => {
     let script: ReturnType<typeof stubProcess>;
     let checkout = "";
 
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     /** An approved script in the checkout the next start makes; the agent's own plan fails, so only whether it is asked for is seen. */
     const arrange = (hold: boolean): void => {
         checkout = path.join(fake.userData, "checkout");
@@ -4144,6 +4998,8 @@ describe("the setup script of a start's worktree", () => {
             JSON.stringify({ approvals: { [FOLDER_PATH]: { hash: createHash("sha256").update(SCRIPT).digest("hex"), hold } }, version: 1 }),
         );
         script = stubProcess();
+        // A start called off before its checkout leaves the answer meant for it.
+        vi.mocked(startFolderOf).mockReset();
         spawnAgent.mockReset();
         spawnAgent.mockImplementation(script.spawn);
         core.acpSpawnPlanAsync.mockImplementation(() => {
@@ -4166,11 +5022,15 @@ describe("the setup script of a start's worktree", () => {
         };
     };
 
+    const preparedCall = (callId: string, delivered: object, server: string | null = null): string =>
+        JSON.stringify({ callId, command: delivered, deviceId: server === null ? "desk-1" : "srv-1", expiresAt: Date.now() + 60_000, guidanceEpoch: 0, refusal: null, server });
+
     const deliver = async (callId: string, delivered: object, server: string | null = null): Promise<void> => {
-        core.acpPrepare.mockReturnValue(
-            JSON.stringify({ callId, command: delivered, deviceId: server === null ? "desk-1" : "srv-1", expiresAt: Date.now() + 60_000, guidanceEpoch: 0, refusal: null, server }),
-        );
-        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+        core.acpPrepare.mockReturnValue(preparedCall(callId, delivered, server));
+        // The thread the call was made for, as the backend signs it into the envelope.
+        const envelope = JSON.stringify({ callId, threadId: "t1", tool: `acp_${(delivered as { kind: string }).kind}` });
+
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
     };
 
     /** A start that makes the checkout, up to where its script runs. */
@@ -4184,12 +5044,385 @@ describe("the setup script of a start's worktree", () => {
         await vi.waitFor(() => expect(script.spawn).toHaveBeenCalledOnce());
     };
 
+    const pairServer = (): void => {
+        core.settingsGet.mockReturnValue(
+            JSON.stringify({
+                hosts: [
+                    {
+                        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                        acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+                        deviceId: "srv-1",
+                        name: "build-box",
+                    },
+                ],
+                paired: true,
+                roots: [],
+            }),
+        );
+    };
+
     const agentAskedFor = (): number => core.acpSpawnPlanAsync.mock.calls.length;
+
+    /** Whether the receipt log still holds a call's message: a held one stays in it, with its envelope, until it is sent or dropped. */
+    const isStillHeld = (callId: string): boolean => {
+        const { receipts } = JSON.parse(readFileSync(path.join(fake.userData, "acp-host-receipts.json"), "utf8")) as { receipts: unknown[][] };
+
+        return receipts.some((entry) => entry[0] === callId && entry.length > 3);
+    };
 
     /** Resolves once a requested start has given up, which it logs. */
     const startGivenUp = async (log: ReturnType<typeof vi.spyOn>): Promise<void> => {
         await vi.waitFor(() => expect(log).toHaveBeenCalledWith("[neore-desktop] a requested coding agent did not start:", expect.anything()));
     };
+
+    /** The checkout of the next start stays unmade until the returned function is called. */
+    const slowCheckout = (): (() => void) => {
+        let made: () => void = () => {};
+        // Made here, so it also counts when the start gets to its checkout only later.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const until = new Promise<void>((resolve) => {
+            made = resolve;
+        });
+
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            await until;
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+
+        return () => made();
+    };
+
+    /** The checkout holds no setup script and the next agent asked for is the fake one: what it is given as a prompt is `prompts()`. */
+    const openableAgent = async () => {
+        const scratch = new Scratch();
+        const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+
+        rmSync(path.join(checkout, ".neore"), { recursive: true });
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }], envNames: [] }),
+        );
+        core.acpSpawnPlanAsync.mockImplementation(async () => JSON.stringify(scratch.plan({}, scratch.work)));
+        spawnAgent.mockImplementation((plan, key) => actual.spawnAgent(plan, key));
+
+        return { prompts: (): string[] => scratch.log().flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt])), scratch };
+    };
+
+    const sendTo = (turnId: string, text: string) => {
+        return { kind: "send", sessionId: "s1", text, turnId };
+    };
+
+    const stopOfFirst = { kind: "cancel", sessionId: "s1", turnId: "turn-1" };
+
+    it.each([
+        ["a message sent after it", [["call-stop", stopOfFirst], ["call-later", sendTo("turn-2", "second")]] as const],
+        ["a Stop that arrives after the message sent after it", [["call-later", sendTo("turn-2", "second")], ["call-stop", stopOfFirst]] as const],
+    ])("starts the agent while the worktree is being made for %s", async (_name, calls) => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const checkedOut = slowCheckout();
+
+        try {
+            await deliver("call-s1", command("s1"));
+            await deliver("call-first", sendTo("turn-1", "first"));
+
+            for (const [callId, delivered] of calls) {
+                // eslint-disable-next-line no-await-in-loop -- delivered in this order
+                await deliver(callId, delivered);
+            }
+
+            checkedOut();
+
+            await vi.waitFor(() => expect(prompts()).toEqual(["second"]), { timeout: 8000 });
+        } finally {
+            scratch.dispose();
+        }
+    });
+
+    const START_FIRST = ["call-s1", command("s1")] as const;
+    const SEND_FIRST = ["call-first", sendTo("turn-1", "first")] as const;
+    const STOP_FIRST = ["call-stop", stopOfFirst] as const;
+
+    it.each([
+        ["the message it stops", [START_FIRST, SEND_FIRST, STOP_FIRST]],
+        ["its start, ahead of the message it stops", [START_FIRST, STOP_FIRST, SEND_FIRST]],
+        ["nothing, ahead of its start and the message it stops", [STOP_FIRST, START_FIRST, SEND_FIRST]],
+        ["nothing, ahead of the message it stops and then its start", [STOP_FIRST, SEND_FIRST, START_FIRST]],
+    ])("starts no agent for a Stop, with no later message, that is delivered after %s", async (_name, calls) => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        for (const [callId, delivered] of calls) {
+            // eslint-disable-next-line no-await-in-loop -- delivered in this order
+            await deliver(callId, delivered);
+        }
+
+        checkedOut();
+
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+        expect(agentAskedFor()).toBe(0);
+    });
+
+    it.each([
+        ["starts no agent for a Stop with no message after it", []],
+        ["starts the agent, from what is here, for a message sent after the Stop", ["second"]],
+    ])("ends the fetch before a worktree, and %s", async (_name, later) => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+        let ended: AbortSignal | undefined;
+
+        vi.mocked(fetchBase).mockImplementationOnce(async (_request, _env, stop) => {
+            ended = stop;
+
+            return await new Promise(() => {});
+        });
+
+        try {
+            await deliver(...START_FIRST);
+            await deliver(...SEND_FIRST);
+            await vi.waitFor(() => expect(ended).toBeDefined());
+            await deliver(...STOP_FIRST);
+            await vi.waitFor(() => expect(startFolderOf).toHaveBeenCalledOnce());
+            expect(ended?.aborted).toBe(true);
+            expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ baseFetch: { reason: "stopped" } });
+
+            for (const text of later) {
+                // eslint-disable-next-line no-await-in-loop -- one message at most
+                await deliver("call-later", sendTo("turn-2", text));
+            }
+
+            checkedOut();
+
+            if (later.length === 0) {
+                await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+            } else {
+                await vi.waitFor(() => expect(prompts()).toEqual(later), { timeout: 8000 });
+            }
+        } finally {
+            scratch.dispose();
+        }
+    });
+
+    it("makes no checkout when the pairing went during the fetch before it", async () => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        vi.mocked(fetchBase).mockImplementationOnce(async () => {
+            core.pairingEpoch.mockReturnValue(1);
+
+            return undefined;
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+        expect(startFolderOf).not.toHaveBeenCalled();
+    });
+
+    it("ends a fetch that is under way when the person turns it off for the folder", async () => {
+        arrange(false);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const view = {
+            agents: [],
+            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+            envNames: [],
+            folderFeatures: { f1: { worktrees: true } },
+        };
+        let ended: AbortSignal | undefined;
+
+        core.acpView.mockReturnValue(JSON.stringify(view));
+        vi.mocked(fetchBase).mockImplementationOnce(async (_request, _env, stop) => {
+            ended = stop;
+
+            return await new Promise(() => {});
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(ended?.aborted).toBe(false));
+
+        core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] }));
+        core.acpView.mockReturnValue(JSON.stringify({ ...view, startFromLocal: ["f1"] }));
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { folderFeatures: { folderId: "f1", startFromLocal: true } });
+        expect(ended?.aborted).toBe(true);
+    });
+
+    it("clears what an earlier run of the app was downloading when the app starts", async () => {
+        const left = ["handoff", "worktree-fetch"].map((name) => path.join(fake.userData, name, "handoff-left"));
+
+        for (const folder of left) {
+            mkdirSync(folder, { recursive: true });
+            utimesSync(folder, new Date(0), new Date(0));
+        }
+
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(left.filter((folder) => existsSync(folder))).toEqual([]));
+    });
+
+    it("hands what was fetched to the start", async () => {
+        arrange(false);
+
+        const fetched = { branch: "main", commit: "a".repeat(40) };
+
+        vi.mocked(fetchBase).mockResolvedValueOnce(fetched);
+        await startWithCheckout("s1");
+        expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ baseFetch: fetched });
+    });
+
+    it("starts the thread's next session for its message when a Stop of the one before arrives late", async () => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        try {
+            await deliver(...START_FIRST);
+            await deliver(...SEND_FIRST);
+            vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+            await deliver("call-s2", command("s2"));
+            await deliver("call-later", { ...sendTo("turn-2", "second"), sessionId: "s2" });
+            await deliver(...STOP_FIRST);
+            checkedOut();
+
+            await vi.waitFor(() => expect(prompts()).toEqual(["second"]), { timeout: 8000 });
+            expect(givenUpFor(log)).toEqual([CALLED_OFF]);
+        } finally {
+            scratch.dispose();
+        }
+    });
+
+    it("delivers a message that waited just under as long as a setup may hold a start", async () => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const checkedOut = slowCheckout();
+
+        vi.useFakeTimers();
+
+        try {
+            await deliver("call-s1", command("s1"));
+            await deliver("call-first", sendTo("turn-1", "go on"));
+            await vi.advanceTimersByTimeAsync(SETUP_OPEN_WAIT_MS - 1000);
+            // The agent is a real process, which the fake clock would leave behind.
+            vi.useRealTimers();
+            checkedOut();
+
+            await vi.waitFor(() => expect(prompts()).toEqual(["go on"]), { timeout: 8000 });
+        } finally {
+            vi.useRealTimers();
+            scratch.dispose();
+        }
+    });
+
+    it("starts no agent for a chat stopped while it waits behind another chat's checkout", async () => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        await deliver("call-s1", command("s1"));
+        vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+        await deliver("call-s2", { ...command("s2"), threadId: "t2", worktree: { id: "4e5f6071" } });
+        await deliver("call-stop", { kind: "cancel", sessionId: "s2", turnId: "turn-1" });
+        checkedOut();
+
+        await vi.waitFor(() => expect(givenUpFor(log)).toHaveLength(2));
+        // Only the chat that made the checkout reaches its agent, which this folder refuses.
+        expect(givenUpFor(log)).toEqual(expect.arrayContaining([CALLED_OFF, "that folder is not allowed"]));
+        expect(agentAskedFor()).toBe(1);
+    });
+
+    it.each([
+        ["its own checkout", undefined],
+        ["the thread's checkout, after a switch or `/clear`", command("s2")],
+        ["another chat's checkout of the same repository", { ...command("s2"), threadId: "t2", worktree: { id: "4e5f6071" } }],
+    ])("keeps the messages of a start that waits for %s, however long it takes", async (_name, waiting) => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        vi.useFakeTimers();
+
+        try {
+            await deliver("call-s1", command("s1"));
+
+            if (waiting !== undefined) {
+                vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+                await deliver("call-s2", waiting);
+            }
+
+            await deliver("call-send", { kind: "send", sessionId: waiting?.sessionId ?? "s1", text: "go on", turnId: "turn-1" });
+            await vi.advanceTimersByTimeAsync(SETUP_OPEN_WAIT_MS - 1000);
+
+            // Said as it is dropped; the receipt that shows it is only written later.
+            expect(log).not.toHaveBeenCalledWith(expect.stringContaining("a held message was not sent"));
+
+            // Waiting under the fake clock would use up the last second the message has.
+            vi.useRealTimers();
+            checkedOut();
+            await vi.waitFor(() => expect(agentAskedFor()).toBe(waiting === undefined ? 1 : 2));
+        } finally {
+            vi.useRealTimers();
+            }
+    });
+
+    /** Why each start that gave up did so, as logged. */
+    const givenUpFor = (log: { mock: { calls: unknown[][] } }): unknown[] =>
+        log.mock.calls.flatMap(([message, reason]) => message === "[neore-desktop] a requested coding agent did not start:" ? [reason] : []);
+
+    const CALLED_OFF = "the start was stopped before the agent began";
+
+    it("starts no agent for a start that waits behind the thread's checkout when a Stop names it", async () => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        await deliver("call-s1", command("s1"));
+        vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+        await deliver("call-s2", command("s2"));
+        await deliver("call-stop", { kind: "cancel", sessionId: "s2", turnId: "turn-1" });
+        checkedOut();
+
+        await vi.waitFor(() => expect(givenUpFor(log)).toHaveLength(2));
+        expect(givenUpFor(log)).toEqual([CALLED_OFF, CALLED_OFF]);
+        expect(agentAskedFor()).toBe(0);
+    });
+
+    it("starts no agent for any session of the thread when a Stop names the one that waits", async () => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await startWithCheckout("s1");
+        vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+        await deliver("call-s2", command("s2"));
+        await deliver("call-stop", { kind: "cancel", sessionId: "s2", turnId: "turn-1" });
+
+        await vi.waitFor(() => expect(givenUpFor(log)).toHaveLength(2));
+        // Both were called off, the one that waited too: neither reached its agent nor failed for another reason.
+        expect(givenUpFor(log)).toEqual([CALLED_OFF, CALLED_OFF]);
+        expect(agentAskedFor()).toBe(0);
+    });
+
+    it("goes on through a cancel that keeps the queued prompts, as a sub-agent's stopped run sends", async () => {
+        arrange(true);
+        await startWithCheckout("s1");
+
+        await deliver("call-stop", { keepQueue: true, kind: "cancel", sessionId: "s1", turnId: "turn-1" });
+
+        expect(script.child.killNow).not.toHaveBeenCalled();
+        script.exit(0);
+        await vi.waitFor(() => expect(agentAskedFor()).toBe(1));
+    });
 
     it("is ended by a Stop of the thread's next session, which did not make the checkout", async () => {
         arrange(false);
@@ -4204,39 +5437,213 @@ describe("the setup script of a start's worktree", () => {
         expect(script.child.killNow).toHaveBeenCalled();
     });
 
-    it("starts no agent when a Stop or an unpair comes while the agent is held for it", async () => {
-        arrange(true);
+    /** What the core holds after an unpair: the next pairing epoch. */
+    const unpair = async (): Promise<void> => {
+        core.settingsUpdate.mockImplementation(() => {
+            core.pairingEpoch.mockReturnValue(1);
 
-        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+        });
 
-        await startWithCheckout("s1");
-        await deliver("call-stop", { kind: "cancel", sessionId: "s1", turnId: "turn-1" });
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+    };
 
-        expect(script.child.killNow).toHaveBeenCalled();
-        await startGivenUp(log);
-        expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
-    });
-
-    it("is ended by an unpair, and the agent it held does not start", async () => {
+    it.each([
+        ["a Stop", async () => await deliver("call-stop", { kind: "cancel", sessionId: "s1", turnId: "turn-1" })],
+        ["an unpair", unpair],
+    ])("starts no agent when %s comes while the agent is held for it", async (_name, overtake) => {
         arrange(true);
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
         await startWithCheckout("s1");
-        core.settingsUpdate.mockImplementation(() => {
-            core.guidanceEpoch.mockReturnValue(1);
-
-            return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
-        });
-
-        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+        await overtake();
 
         expect(script.child.killNow).toHaveBeenCalled();
         await startGivenUp(log);
         expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
+    });
+
+    it("starts the held agent when only the account-guidance switch moved meanwhile", async () => {
+        arrange(true);
+        await startWithCheckout("s1");
+
+        // The switch moves the epoch a call's guidance is judged by, not the pairing's.
+        core.guidanceEpoch.mockReturnValue(7);
+        script.exit(0);
+
+        await vi.waitFor(() => expect(agentAskedFor()).toBe(1));
+    });
+
+    it.each([
+        ["its worktree was being made", true],
+        ["the worktree it already had was being found", false],
+    ])("does not run for a start whose pairing went while %s", async (_name, isNewCheckout) => {
+        arrange(false);
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            // The whole unpair happened meanwhile: nothing is under way any more, only the pairing is another one.
+            core.pairingEpoch.mockReturnValue(1);
+
+            if (isNewCheckout) {
+                dependencies?.onNewCheckout?.();
+            }
+
+            return checkout;
+        });
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        await deliver("call-s1", command("s1"));
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+
+        // Only a checkout made without its setup is worth a word.
+        expect(told.mock.calls).toEqual(isNewCheckout ? [["t1", SETUP_NOTES.notStarted, { isForAgent: true }]] : []);
+        expect(agentAskedFor()).toBe(0);
+        expect(core.acpSetupEnvAsync).not.toHaveBeenCalled();
+        expect(script.spawn).not.toHaveBeenCalled();
+    });
+
+    const inItsFolder = { ...command("s1"), worktree: undefined };
+
+    it.each([
+        ["in a new worktree", command("s1"), null],
+        ["in its own folder", inItsFolder, null],
+        ["on a server the computer kept", inItsFolder, "build-box"],
+    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server) => {
+        arrange(false);
+        pairServer();
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+        // Judged under one pairing; by the time the receipt is on disk the computer has another.
+        core.acpPrepare.mockImplementationOnce(() => {
+            queueMicrotask(() => core.pairingEpoch.mockReturnValue(1));
+
+            return preparedCall("call-s1", start, server);
+        });
+
+        await deliver("call-s1", start, server);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+
+        // No checkout was made without its setup, so there is nothing to tell the next session.
+        expect(told).not.toHaveBeenCalled();
+        expect(agentAskedFor()).toBe(0);
+        expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
+        expect(script.spawn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the list of removed computers is damaged", "{ torn", "could not read which computers were removed"],
+        ["the account removed this computer", JSON.stringify({ removed: ["desk-1"] }), "it was removed from your account"],
+    ])("does not run where %s, and the start fails with that reason", async (_name, removed, reason) => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        // The app starts again with this list.
+        writeFileSync(path.join(fake.userData, "acp-removed-devices.json"), removed);
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([expect.stringContaining(reason)]));
+
+        expect(told.mock.calls).toEqual([["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]);
+        expect(agentAskedFor()).toBe(0);
+        expect(script.spawn).not.toHaveBeenCalled();
+    });
+
+    it("does not run for a start whose Stop was delivered before it", async () => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        await deliver("call-stop", { kind: "cancel", sessionId: "s1", turnId: "turn-1" });
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+        await deliver("call-s1", command("s1"));
+
+        await startGivenUp(log);
+        // The checkout was made without its setup, so its next session is told.
+        expect(told).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.stopped, { isForAgent: true });
+        expect(script.spawn).not.toHaveBeenCalled();
+        expect(agentAskedFor()).toBe(0);
+    });
+
+    it.each([
+        ["is ended", "a Stop ended the turn", { stopped: true }, 1],
+        ["goes on", "the backend only gave up on the turn", {}, 0],
+    ])("%s when %s and the Stop's own command never came", async (_outcome, _why, answer, kills) => {
+        const posted: string[] = [];
+
+        arrange(true);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const post = JSON.parse(payload) as { turnId?: string };
+
+                posted.push(post.turnId ?? "");
+
+                return Response.json({ ended: post.turnId !== undefined, next: 1, threadId: "t1", ...(post.turnId !== undefined && answer) });
+            }),
+        );
+        await startWithCheckout("s1");
+        // A message held for the session that waits: its posts are how the computer hears that the turn is over.
+        await deliver("call-send", { kind: "send", sessionId: "s1", text: "go on", turnId: "turn-1" });
+        // The message is dropped by the same call that would end the script, so by then it has or has not.
+        await vi.waitFor(() => expect(isStillHeld("call-send")).toBe(false));
+
+        expect(posted).toContain("turn-1");
+        expect(script.child.killNow).toHaveBeenCalledTimes(kills);
+    });
+
+    it("goes on when the poster hears of that Stop while a later message waits", async () => {
+        let answer: () => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const laterDelivered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+
+        arrange(true);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const isStopped = (JSON.parse(payload) as { turnId?: string }).turnId === "turn-1";
+
+                if (isStopped) {
+                    await laterDelivered;
+                }
+
+                return Response.json({ ended: isStopped, next: 1, threadId: "t1", ...(isStopped && { stopped: true }) });
+            }),
+        );
+        await startWithCheckout("s1");
+        await deliver("call-send", sendTo("turn-1", "first"));
+        await deliver("call-later", sendTo("turn-2", "second"));
+        answer();
+        // The first message is dropped by the same call that would end the script.
+        await vi.waitFor(() => expect(isStillHeld("call-send")).toBe(false));
+
+        expect(script.child.killNow).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -4288,20 +5695,7 @@ describe("the setup script of a start's worktree", () => {
 
     it("is never run for a start on a server", async () => {
         arrange(false);
-        core.settingsGet.mockReturnValue(
-            JSON.stringify({
-                hosts: [
-                    {
-                        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
-                        acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
-                        deviceId: "srv-1",
-                        name: "build-box",
-                    },
-                ],
-                paired: true,
-                roots: [],
-            }),
-        );
+        pairServer();
         vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
             dependencies?.onNewCheckout?.();
 

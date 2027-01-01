@@ -11,7 +11,7 @@ import { PUBLIC_ORIGIN } from "../env";
 import { sha256Hex } from "../lib/crypto";
 import { httpLogger } from "../lib/logger";
 import { clientBucket } from "../lib/rate-limiter";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import { parseUserFilter } from "./filter";
 import {
     errorBody,

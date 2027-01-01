@@ -31,8 +31,8 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
-vi.mock("@neore/client-runtime", () => {
-    return { useUnlockProof: () => undefined };
+vi.mock("@neore/client-runtime", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@neore/client-runtime")>()), useUnlockProof: () => undefined };
 });
 vi.mock("@tanstack/react-query", () => {
     return {

@@ -4,7 +4,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
 import { agentSwitchOf } from "../../agent/agent-switch-logic";
-import type { ReattachFallbackReason } from "../../agent/agent-switch-validators";
+import type { AgentSwitchPart, ReattachFallbackReason } from "../../agent/agent-switch-validators";
 import { walkPath } from "../../agent/branch-rows";
 import { patchAgentSwitchRow } from "../../agent/table-writes";
 import { omit } from "../../lib/collections";
@@ -67,17 +67,13 @@ export const reattachFailureOf = (
     return open.nativeSessionId === requestedNativeSessionId ? undefined : "other_session";
 };
 
-/**
- * The computer opened a session it was asked to resume, and could not load it: the divider that asked is now a `portable`
- * handoff with the reason, so the transcript says what happened and the agent's first prompt carries the handoff
- * (`acp/lib/pending-handoff.ts`). A divider that is not a `native` one, or that already has a reason, is left alone.
- */
-export const markReattachFailed = async (ctx: MutationCtx, threadId: Id<"threads">, reason: ReattachFallbackReason): Promise<void> => {
+/** The divider the thread's newest session was opened for, or undefined when none is near the end of its path. */
+const newestDivider = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<{ part: AgentSwitchPart; rowId: Id<"messages"> } | undefined> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
     const leaf = thread && (await leafRowOf(ctx, thread));
 
     if (!leaf) {
-        return;
+        return undefined;
     }
 
     const { rows } = await walkPath(ctx, threadId, leaf, { limit: SCAN_ROWS });
@@ -86,12 +82,30 @@ export const markReattachFailed = async (ctx: MutationCtx, threadId: Id<"threads
         const part = agentSwitchOf(row);
 
         if (part) {
-            if (part.mode === "native" && part.fallbackReason === undefined) {
-                // The portable handoff covers the whole conversation: what the agent was to be caught up on is part of it.
-                await patchAgentSwitchRow(ctx.db, row._id, { ...omit(part, ["catchUp"]), fallbackReason: reason, mode: "portable" });
-            }
-
-            return;
+            return { part, rowId: row._id };
         }
+    }
+
+    return undefined;
+};
+
+/** Whether the thread still waits for its agent's saved session: its divider asks for it, and no load of it has failed. */
+export const awaitsSavedSession = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+    const divider = await newestDivider(ctx, threadId);
+
+    return divider?.part.mode === "native" && divider.part.fallbackReason === undefined;
+};
+
+/**
+ * The computer opened a session it was asked to resume, and could not load it: the divider that asked is now a `portable`
+ * handoff with the reason, so the transcript says what happened and the agent's first prompt carries the handoff
+ * (`acp/lib/pending-handoff.ts`). A divider that is not a `native` one, or that already has a reason, is left alone.
+ */
+export const markReattachFailed = async (ctx: MutationCtx, threadId: Id<"threads">, reason: ReattachFallbackReason): Promise<void> => {
+    const divider = await newestDivider(ctx, threadId);
+
+    if (divider?.part.mode === "native" && divider.part.fallbackReason === undefined) {
+        // The portable handoff covers the whole conversation: what the agent was to be caught up on is part of it.
+        await patchAgentSwitchRow(ctx.db, divider.rowId, { ...omit(divider.part, ["catchUp"]), fallbackReason: reason, mode: "portable" });
     }
 };

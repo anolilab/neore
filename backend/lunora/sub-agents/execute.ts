@@ -45,7 +45,7 @@ import {
     taskIdOfChainSource,
     WORKER_SYSTEM,
 } from "./logic";
-import { isRoleModelAllowed, roleSystemText } from "./roles";
+import { isRoleModelAllowed, roleInstructionsByOthers, roleSystemText } from "./roles";
 
 /** A failure this run raised itself, whose message is written for the user. */
 class SubAgentRunError extends Error {}
@@ -77,12 +77,14 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
     }, RUN_BEAT_MS);
 
     try {
+        const taskId = taskIdOfChainSource(claim.chainSource);
         const skillRun = claim.skillSlug
             ? await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, {
                   // The chain's lead bot narrows the skills a delegated run may take, as in its own chat.
                   botThreadId: claim.parentThreadId,
                   organizationId: claim.organizationId,
                   skillSlug: claim.skillSlug,
+                  taskId,
                   userId,
               })
             : undefined;
@@ -94,8 +96,6 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         if (claim.skillSlug && !skillRun?.invocation) {
             throw new SubAgentRunError(`Skill "${claim.skillSlug}" was not found or is not enabled.`);
         }
-
-        const taskId = taskIdOfChainSource(claim.chainSource);
 
         // A task may name the skills its sub-agents run as. Read now, not when the run was admitted: the task can change while it waits.
         if (claim.skillSlug && taskId !== undefined) {
@@ -109,6 +109,14 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         const skill = skillRun?.invocation ? { config: skillRun.invocation.config, instructions: skillRun.invocation.instructions } : undefined;
         const worker = claim.mode === "worker" && claim.childThreadId !== undefined ? claim.childThreadId : undefined;
         const { role } = claim;
+
+        // Another person's skill, or role instructions not the person's own (a project owner's, or written from a sign-in not theirs),
+        // reach the lead chat through this run's report, with no row of their own there: the lead and every chat above it are marked
+        // before the run starts (`agent/others-words-mark.ts`).
+        if (skillRun?.othersWrote === true || roleInstructionsByOthers(role)) {
+            await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: claim.parentThreadId, userId });
+        }
+
         // A role's run is on its model (a worker's: its thread's, which starts as the role's) or does not run: no other
         // model stands in for it quietly.
         const roleModel = role && (worker ? (claim.model ?? role.model) : role.model);

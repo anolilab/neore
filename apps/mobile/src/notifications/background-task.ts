@@ -19,6 +19,7 @@ import { Platform } from "react-native";
 
 import { readSignedInGrant } from "../auth/signed-out-grant";
 import { loadConfig } from "../lib/config";
+import { isChatOnScreen } from "./chat-on-screen";
 import { ANDROID_CHANNEL_ID, channelName, deviceLocale } from "./push-channel";
 import type { PushText } from "./push-content";
 import { dataOnlyPushIds, fetchPushContent, PHONE_PUSH_TASK, pushPlaceholder, showDataOnlyPush } from "./push-content";
@@ -66,6 +67,7 @@ if (Platform.OS === "android") {
 
             await showDataOnlyPush(data, {
                 fetchContent: async (grant, notificationId) => await fetchPushContent({ fetch, grant, lunoraUrl, notificationId }),
+                isOnScreen: isChatOnScreen,
                 locale,
                 // The task can run with no screen up: the channel may not exist yet in this process.
                 prepare: async () => {

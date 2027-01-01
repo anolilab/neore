@@ -91,7 +91,7 @@ const VoiceNoteBar: FC<VoiceNoteBarProps> = ({ onCancel, onRetry, session }) => 
 
             {phase === "recording" ? (
                 <>
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />
+                    <span aria-hidden="true" className="bg-destructive size-2 shrink-0 rounded-full motion-safe:animate-pulse" />
                     {/* What the microphone hears, newest at the right edge */}
                     <span aria-hidden="true" className="relative h-8 min-w-0 flex-1 overflow-hidden">
                         <span className="absolute inset-y-0 end-0 flex gap-0.5">

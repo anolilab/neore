@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { pastModelOf } from "@neore/ai/models";
 import { switchAgentName } from "@neore/backend/agent/agent-switch-shape";
 import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validators";
 import type { FC } from "react";
@@ -13,7 +14,7 @@ import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 const AgentSwitchDivider: FC<{ part: AgentSwitchPart }> = ({ part }) => {
     const { t } = useLingui();
     const models = useFeatureFlaggedModels();
-    const nameOf = (model: string): string => models.find((candidate) => candidate.id === model)?.name ?? model;
+    const nameOf = (model: string): string => pastModelOf(model, (id) => models.find((candidate) => candidate.id === id)).name ?? model;
     const label = t`Switched from ${switchAgentName(part.from, nameOf)} to ${switchAgentName(part.to, nameOf)}`;
     // Worded here rather than in a helper handed `t`: the extractor only reads `t` from this scope.
     const reattachFailureNotes = {

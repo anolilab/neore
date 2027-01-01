@@ -24,7 +24,7 @@ In a browser the server must run on the same computer: only `localhost` and `127
 A web page can only reach the computer it runs on. The Neore desktop app can also reach a model server on another machine, such as a GPU computer in your home or office.
 
 1. In the desktop app, open the window **This computer** (Settings → Chat → Devices, or the app's menu).
-2. Under **Inference servers on your network**, turn on **Use inference servers on my network**.
+2. Under **Servers and tools → Inference servers on your network**, turn on **Use inference servers on my network**.
 3. Type the server's address, such as `192.168.1.20:11434`, with its key if it wants one. Or choose **Find servers**: the app names your networks, asks first, and then looks at the usual ports without sending a key.
 4. Turn on **Offer these servers to my Neore chats**.
 5. In Settings, under **Custom Endpoints**, choose **Find servers on this computer**. Your servers are listed there by name. Add one, or use it for new chats.
@@ -66,7 +66,7 @@ Web search, tools and files other than images are not available: nothing in this
 
 ## Titles, Commit and Pull Request Text
 
-A cloud model normally writes the titles of your cloud chats. Your own model can do it instead: in Settings → Default Models, under **Text**, set **Titles, commit and pull request text** to one of your local models. The setting is being rolled out, so you may not see it yet.
+A cloud model normally writes the titles of your cloud chats. Your own model can do it instead: in Settings → Models → Defaults, under **Text**, set **Titles, commit and pull request text** to one of your local models. The setting is being rolled out, so you may not see it yet.
 
 - **Chat titles**: the app asks your model when you open a chat that nobody has named, and after each reply. This works for every chat of yours, also one that runs a coding agent on your computer. **Regenerate title** uses your model too.
 - **Commit and pull request text**: in a coding chat, **Write with my local model** fills the commit and pull request form from the files the chat changed. You read it before anything is sent.

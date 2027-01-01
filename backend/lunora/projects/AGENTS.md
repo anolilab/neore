@@ -19,7 +19,7 @@
   deletion stopped before the projects would leave live projects without their rules.
 - A save refuses while a delete is under way (`deleteUnderway`), and erases its own row when the project is gone after its write.
 - At `ruleFileOrgAccess: "suggest"` members offer one-file changes (`rule-file-proposals.ts`, `content-proposals/AGENTS.md`); the
-  owner decides, and an accept is the owner's save (`commitRuleFiles`). The base hashes that one file; legacy `context` takes none.
+  owner decides, and an accept is the owner's save (`commitRuleFiles`). The base hashes that one file; legacy `context` takes none. An accept marks the project as another's (`ruleFilesByOthersAt`, never cleared), as does a save holding imported files (`imported`, sent by the editor until a save carried them) or from a sign-in not the owner's own (`callerSessionNotOwn`), and a `context` such a sign-in writes.
 - Changing them follows `updateProject` exactly: the owner only (`mayEditProject` in `edit-access.ts`, through
   `projectWithEditableSettings`), decided in the transaction that writes. Never widen one alone. `updateProject`
   re-checks the owner in its writing mutation (`settingsEditorId`).

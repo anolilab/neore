@@ -399,17 +399,20 @@ export const promptsFixtures = (prompts: PromptRow[] = PROMPTS): LunoraFixture[]
 
 type TaskBoard = ReturnOf<typeof api.tasks.functions.getTaskBoard>;
 
-const task = (
+export const boardTask = (
     overrides: Record<string, unknown> & { _id: string; status: TaskBoard["tasks"][number]["status"]; title: string },
 ): TaskBoard["tasks"][number] => {
     return {
         attemptCount: 0,
         codingAgent: null,
+        computerAgent: null,
+        computerRun: null,
         createdAt: ago(4 * DAY),
         cronExpression: null,
         dependsOn: [],
         goalId: null,
         instructions: "Do the work and report back.",
+        lastEnd: null,
         lastError: null,
         lastRunNotice: null,
         lastRunThreadId: null,
@@ -427,6 +430,7 @@ const task = (
         reasoningEffort: null,
         resultSummary: null,
         reviewNote: null,
+        revision: "r1",
         runDestination: null,
         schedulePausedReason: null,
         scope: null,
@@ -444,7 +448,7 @@ export const TASK_BOARD: TaskBoard = {
             _id: id<"goals">("goal_1"),
             createdAt: ago(6 * DAY),
             description: "Everything that has to land before the 12 November launch.",
-            progress: { blocked: 0, done: 2, failed: 0, inProgress: 1, needsReview: 1, percent: 40, total: 5 },
+            progress: { blocked: 0, done: 2, failed: 0, inProgress: 1, needsReview: 1, percent: 40, total: 5, unchecked: 0 },
             status: "active",
             successCriteria: "Pricing page live, support macros updated.",
             title: "Launch week",
@@ -454,7 +458,7 @@ export const TASK_BOARD: TaskBoard = {
             _id: id<"goals">("goal_2"),
             createdAt: ago(20 * DAY),
             description: null,
-            progress: { blocked: 0, done: 4, failed: 0, inProgress: 0, needsReview: 0, percent: 100, total: 4 },
+            progress: { blocked: 0, done: 4, failed: 0, inProgress: 0, needsReview: 0, percent: 100, total: 4, unchecked: 0 },
             status: "active",
             successCriteria: null,
             title: "Clean up the help centre",
@@ -462,17 +466,17 @@ export const TASK_BOARD: TaskBoard = {
         },
     ] as unknown as TaskBoard["goals"],
     tasks: [
-        task({
+        boardTask({
             _id: "task_1",
             goalId: "goal_1",
             resultSummary: "Three open questions remain on the refund wording.",
             status: "needs_review",
             title: "Review the pricing page copy",
         }),
-        task({ _id: "task_2", goalId: "goal_1", status: "running", title: "Compile the weekly metrics", attemptCount: 1 }),
-        task({ _id: "task_3", status: "queued", title: "Archive last quarter's threads" }),
-        task({ _id: "task_4", dependsOn: ["task_2"], status: "blocked", title: "Send the metrics digest" }),
-        task({
+        boardTask({ _id: "task_2", goalId: "goal_1", status: "running", title: "Compile the weekly metrics", attemptCount: 1 }),
+        boardTask({ _id: "task_3", status: "queued", title: "Archive last quarter's threads" }),
+        boardTask({ _id: "task_4", dependsOn: ["task_2"], status: "blocked", title: "Send the metrics digest" }),
+        boardTask({
             _id: "task_5",
             cronExpression: "0 8 * * 1",
             lastSkippedAt: ago(2 * DAY),
@@ -482,8 +486,14 @@ export const TASK_BOARD: TaskBoard = {
             status: "todo",
             title: "Monday planning brief",
         }),
-        task({ _id: "task_6", lastError: "The connector returned 401 for the calendar.", status: "failed", title: "Sync the team calendar", attemptCount: 2 }),
-        task({
+        boardTask({
+            _id: "task_6",
+            lastError: "The connector returned 401 for the calendar.",
+            status: "failed",
+            title: "Sync the team calendar",
+            attemptCount: 2,
+        }),
+        boardTask({
             _id: "task_7",
             goalId: "goal_1",
             resultSummary: "Macros updated and linked from the help centre.",
@@ -633,7 +643,7 @@ const RUNS: Run[] = [
         nextIndex: 24,
         status: "completed",
         summary: summary(17, 24),
-        target: { kind: "model", model: "google/gemini-2.5-flash" },
+        target: { kind: "model", model: "google/gemini-3-flash-preview" },
         tokenBudget: 500_000,
         unpricedTokens: 0,
     },

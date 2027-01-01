@@ -24,6 +24,8 @@ export const RECORD_SECTIONS = [
     "skillInvocations",
     "auditLog",
     "projectNotesAccess",
+    // Last: a long history takes only what the others leave.
+    "agentUsage",
 ] as const;
 
 export type RecordSection = (typeof RECORD_SECTIONS)[number];

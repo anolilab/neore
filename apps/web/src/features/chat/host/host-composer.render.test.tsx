@@ -18,6 +18,9 @@ import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
+const BEING_REMOVED = /its work is being committed and its folder removed/u;
+const FOLDER_STAYS = /A program still runs in it.*committed on the branch neore\/x \(0123456\)/u;
+const GIVEN_UP = /You kept another chat/u;
 const SIGNED_OUT_ON = /is signed out on/u;
 const OPENS_LOGIN_HOST = /It opens login\.example\.com/u;
 const SIGN_IN_WITH_ANY = /Sign in with/u;
@@ -206,7 +209,9 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
-const { steerRequestId, steersOf } = await import("./steer-attempts");
+const { holdHostQueue } = await import("./stop-host-chat");
+const { beginSteer, returnSteer, steerRequestId, steersOf } = await import("./steer-attempts");
+const { beginDirectSend, refuseDirectSend, returnDirectSend } = await import("@/features/chat/split/direct-sends");
 const { STEER_GRACE_MS } = await import("@neore/client-runtime");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
@@ -389,7 +394,7 @@ describe("the coding-agent composer", () => {
         await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
-        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fix the bug", threadId: "thread-1" }]);
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fix the bug", threadId: "thread-1", typed: true }]);
         await waitFor(() => expect(box.value).toBe(""));
     });
 
@@ -404,7 +409,7 @@ describe("the coding-agent composer", () => {
         await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
-        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fixthe bug", threadId: "thread-1" }]);
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fixthe bug", threadId: "thread-1", typed: true }]);
         await waitFor(() => expect(box.value).toBe(""));
     });
 
@@ -578,6 +583,173 @@ describe("the coding-agent composer", () => {
 
         await waitFor(() => expect(box.value).toBe("my notes\nFix checks on octo/hello#7"));
         expect(sendCalls()).toEqual([]);
+    });
+
+    describe("saying that the person typed the message", () => {
+        const LABEL = "Message to the coding agent";
+        const sendNow = async (user: ReturnType<typeof userEvent.setup>): Promise<unknown> => {
+            await user.click(screen.getByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+
+            return (sendCalls()[0]?.[1] as { typed?: unknown }).typed;
+        };
+
+        it("is not said once the app put a prompt into the box, whatever is typed after it", async () => {
+            const user = userEvent.setup();
+
+            mount(session());
+
+            const box = (await screen.findByLabelText(LABEL)) as HTMLTextAreaElement;
+
+            act(() => prefillComposer("thread-1", "Fix checks on octo/hello#7"));
+            await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+            await user.type(box, " please");
+
+            await expect(sendNow(user)).resolves.toBeUndefined();
+        });
+
+        it("is not said for a prompt the app put in that was deleted and brought back, and is for the message after the next send", async () => {
+            const user = userEvent.setup();
+
+            mount(session());
+
+            const box = (await screen.findByLabelText(LABEL)) as HTMLTextAreaElement;
+
+            act(() => prefillComposer("thread-1", "A stranger's review"));
+            await waitFor(() => expect(box.value).toBe("A stranger's review"));
+            await user.clear(box);
+            // What undo leaves, here from a browser that does not say it was one.
+            await user.type(box, "A stranger's review");
+
+            await expect(sendNow(user)).resolves.toBeUndefined();
+            await waitFor(() => expect(box.value).toBe(""));
+            await user.type(box, "my own words");
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+            expect(usePromptQueueStore.getState().queues["thread-1"]?.items).toMatchObject([{ text: "my own words", typed: true }]);
+        });
+
+        it("is not said for what an undo brought back after the box was sent", async () => {
+            const user = userEvent.setup();
+
+            mount(session());
+
+            const box = (await screen.findByLabelText(LABEL)) as HTMLTextAreaElement;
+
+            act(() => prefillComposer("thread-1", "A stranger's review"));
+            await waitFor(() => expect(box.value).toBe("A stranger's review"));
+            await sendNow(user);
+            await waitFor(() => expect(box.value).toBe(""));
+            // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send an undo
+            fireEvent.input(box, { inputType: "historyUndo", target: { value: "A stranger's review" } });
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+
+            expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).not.toHaveProperty("typed");
+        });
+
+        it("is still said after an undo in a box that never held the app's text", async () => {
+            const user = userEvent.setup();
+
+            mount(session());
+            // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send an undo
+            fireEvent.input(await screen.findByLabelText(LABEL), { inputType: "historyUndo", target: { value: "my own words" } });
+
+            await expect(sendNow(user)).resolves.toBe(true);
+        });
+
+        describe("is not said for a box the app filled", () => {
+            const filled = async (value: string) =>
+                await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe(value));
+
+            it("with words a computer did not take into its turn", async () => {
+                returnSteer("thread-1", beginSteer("thread-1", "go left"));
+                mount(session());
+                await filled("go left");
+
+                await expect(sendNow(userEvent.setup())).resolves.toBeUndefined();
+            });
+
+            it("with a message that was refused after the chat was left", async () => {
+                const { id } = beginDirectSend("thread-1", "ship it");
+
+                refuseDirectSend("thread-1", id, false);
+                returnDirectSend("thread-1", { error: "rate_limited", text: "ship it" });
+                mount(session());
+                await filled("ship it");
+
+                await expect(sendNow(userEvent.setup())).resolves.toBeUndefined();
+            });
+
+            it("with the draft stored before a reload", async () => {
+                const { bindBoxDrafts, writeBoxDraft } = await import("@/features/chat/split/stored-drafts");
+
+                writeBoxDraft(bindBoxDrafts("user-1"), "thread-1", "from before the reload");
+                mount(session());
+                await filled("from before the reload");
+
+                await expect(sendNow(userEvent.setup())).resolves.toBeUndefined();
+            });
+
+            it("with a command picked from the agent's list", async () => {
+                const user = userEvent.setup();
+
+                Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: vi.fn(), writable: true });
+                mount(session({ agentState: { availableCommands: [{ description: "Review the change", name: "review" }] } }));
+                await user.type(await screen.findByLabelText(LABEL), "/re");
+                await user.keyboard("{Tab}");
+                await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toContain("/review"));
+                await user.type(await screen.findByLabelText(LABEL), "the last commit");
+
+                await expect(sendNow(user)).resolves.toBeUndefined();
+            });
+
+            it("with a chip turned into text", async () => {
+                const user = userEvent.setup();
+
+                mount(session());
+                await screen.findByLabelText(LABEL);
+                act(() => prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks"));
+                await user.click(await screen.findByRole("button", { name: "Edit as text: 2 failing checks" }));
+                await filled("Fix the failing checks.");
+
+                await expect(sendNow(user)).resolves.toBeUndefined();
+            });
+        });
+
+        it("is not said with a chip beside the typed text", async () => {
+            const user = userEvent.setup();
+
+            mount(session());
+            await user.type(await screen.findByLabelText(LABEL), "start with lint");
+            act(() => prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks"));
+            await screen.findByRole("list", { name: "Added to your message" });
+
+            await expect(sendNow(user)).resolves.toBeUndefined();
+        });
+
+        it.each([
+            ["typed", true, true],
+            ["filled by a link or a saved prompt", false, undefined],
+        ])("follows a new chat's draft that was %s", async (_name, isTyped, expected) => {
+            const user = userEvent.setup();
+
+            saveWorkerDraft("thread-1", "from the new chat", isTyped);
+            mount(session());
+            await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("from the new chat"));
+
+            await expect(sendNow(user)).resolves.toBe(expected);
+        });
+
+        it("is kept while another chat is open", async () => {
+            const user = userEvent.setup();
+            const { unmount } = mount(session());
+
+            await user.type(await screen.findByLabelText(LABEL), "my own words");
+            unmount();
+            mount(session());
+            await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("my own words"));
+
+            await expect(sendNow(user)).resolves.toBe(true);
+        });
     });
 
     it("shows a named fix prompt as a chip beside the box, and sends its text ahead of what is typed", async () => {
@@ -909,6 +1081,24 @@ describe("the coding-agent composer", () => {
             expect(sendCalls().every(([, input]) => (input as { steer?: boolean }).steer === true)).toBe(true);
             expect(ids[1]).toBe(ids[0]);
             expect(ids[2]).not.toBe(ids[0]);
+        });
+
+        it("counts the next message as the person's own once an app's prompt went into the turn", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ ok: true, steered: true }];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            act(() => prefillComposer("thread-1", "Fix checks on octo/hello#7"));
+            await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await user.type(box, "my own words");
+            await user.click(screen.getByRole("button", { name: "Queue" }));
+
+            expect(usePromptQueueStore.getState().queues["thread-1"]?.items).toMatchObject([{ text: "my own words", typed: true }]);
         });
 
         it("keeps what was typed while the request was out, and takes no Queue or Enter meanwhile", async () => {
@@ -1482,7 +1672,7 @@ describe("the coding-agent composer", () => {
         await endTurn();
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "use the other fixture", threadId: "thread-1" }]);
+        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "use the other fixture", threadId: "thread-1", typed: true }]);
     });
 
     it("pauses the queue when a stop from another tab ends the reply, so queued messages wait for Send next", async () => {
@@ -1528,7 +1718,7 @@ describe("the coding-agent composer", () => {
         await endTurn();
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "then run the tests", threadId: "thread-1" }]);
+        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "then run the tests", threadId: "thread-1", typed: true }]);
         await waitFor(() => expect(screen.queryByText("then run the tests")).toBeNull());
     });
 
@@ -1580,6 +1770,94 @@ describe("the coding-agent composer", () => {
         expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
     });
 
+    it("does not send the message that reopened the session once the person stops its load", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]?.heldAt).toBeDefined());
+
+        harness.data = { ...harness.data, ...session({ loadsHistory: true, status: "starting" }) };
+        await harness.client?.invalidateQueries();
+        await user.click(await screen.findByRole("button", { name: "Stop" }));
+
+        // The load is over, and the chat would take a message again.
+        harness.data = { ...harness.data, ...session({ canReopen: true, status: "ended" }) };
+        await harness.client?.invalidateQueries();
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(1);
+        expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
+    });
+
+    it("sends nothing after a Stop of all agents of its message: not what waits for the session, nor what a send that was out brings back", async () => {
+        const { promise, release } = gate();
+
+        harness.sendGate = promise;
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        act(() => holdHostQueue("thread-1"));
+        release();
+
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true }));
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]?.heldAt).toBeUndefined();
+
+        harness.data = { ...harness.data, ...session({ canReopen: true, status: "ended" }) };
+        await harness.client?.invalidateQueries();
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(1);
+    });
+
+    it("holds a message let go past the pause when all agents of its message are stopped", async () => {
+        const user = userEvent.setup();
+
+        usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "first" });
+        usePromptQueueStore.getState().setPaused("thread-1", true);
+        mount(session({ status: "starting" }));
+        await screen.findByText("first");
+        // Interrupting is the way a message is let go while its turn ends.
+        harness.data = { ...harness.data, ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } };
+        await harness.client?.invalidateQueries();
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "interrupting");
+        await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+        await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
+        act(() => holdHostQueue("thread-1"));
+        await endTurn("stopped");
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    it("says of a chat that was given up where its work is or why its folder stays, takes a message once that is settled, and says nothing once it goes on", async () => {
+        const givenUp = (retire: Record<string, unknown>, fields: Record<string, unknown> = {}) => session({ retire, status: "ended", ...fields });
+
+        mount(givenUp({ state: "running" }));
+        expect(await screen.findByText(BEING_REMOVED)).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+
+        harness.data = {
+            ...harness.data,
+            ...givenUp({ branch: "neore/x", commit: "0123456789abcdef", reason: "in_use", state: "stayed" }, { canReopen: true }),
+        };
+        await act(async () => await harness.client?.invalidateQueries());
+        expect(await screen.findByText(FOLDER_STAYS)).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+
+        harness.data = { ...harness.data, ...session() };
+        await act(async () => await harness.client?.invalidateQueries());
+        await waitFor(() => expect(screen.queryByText(GIVEN_UP)).toBeNull());
+    });
+
     it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {
         const starting = session({ lastEndReason: "interrupted" });
 
@@ -1609,7 +1887,8 @@ describe("the coding-agent composer", () => {
         await harness.client?.invalidateQueries();
 
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
-        expect(sendCalls()[1]).toEqual(sendCalls()[0]);
+        // The tab's storage does not vouch for who typed it.
+        expect(sendCalls()[1]).toEqual(["send", { ...(sendCalls()[0]?.[1] as object), typed: undefined }]);
         await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0));
     });
 
@@ -1791,7 +2070,7 @@ describe("the coding-agent composer", () => {
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         // The stop found no turn live, so the text goes at once, even while the stream read still names the ended turn.
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "after the ending", threadId: "thread-1" }]);
+        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "after the ending", threadId: "thread-1", typed: true }]);
         expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
     });
 
@@ -2061,6 +2340,20 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it("says when the agent loads the chat's history, and its Stop ends the load and holds what is queued", async () => {
+        const user = userEvent.setup();
+
+        mount(session({ loadsHistory: true, status: "starting" }));
+
+        expect(await screen.findByText("The agent is loading this chat's history on your computer", { exact: false })).toBeTruthy();
+
+        await user.type(screen.getByLabelText("Message to the coding agent"), "carry on{Enter}");
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+
+        await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { start: true, threadId: "thread-1" }]));
+        expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
+    });
+
     it("keeps the text and sends nothing while the chat moves to its worktree, and says so", async () => {
         const user = userEvent.setup();
 
@@ -2223,7 +2516,7 @@ describe("the coding-agent composer", () => {
         await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
-        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1", typed: true }]);
     });
 
     it("takes a message in a chat whose session never opened, says the agent starts again, and sends it", async () => {
@@ -2256,12 +2549,41 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it.each([
+        [true, session({ withoutProject: true })],
+        [false, session({})],
+    ])("says of a chat that a program started what it goes without, and of no other: %s", async (isSaid, shown) => {
+        mount(shown);
+
+        // The session was read: the box takes a message.
+        await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false));
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(screen.queryAllByText("so it does not use the project's own agent settings", { exact: false })).toHaveLength(isSaid ? 1 : 0);
+    });
+
     it("says that the project is not trusted on that computer and where to trust it, and keeps the box open for the next message", async () => {
         mount(session({ agentLabel: "Claude Code", canReopen: true, projectUntrusted: true, status: "ended" }));
 
         const text = await screen.findByText("Claude Code was not started: this project has agent settings that can run programs", { exact: false });
 
         expect(text.textContent).toContain("trust the project under Coding agents");
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
+    it.each([
+        ["gone" as const, "it does not offer the model Sonnet any more"],
+        ["refused" as const, "it did not take the model Sonnet"],
+        ["unanswered" as const, "it did not answer when it was asked for the model Sonnet"],
+        ["unconfirmed" as const, "it did not confirm that it is on the model Sonnet"],
+        ["unlisted" as const, "it did not say which models it offers"],
+    ])("says that the agent is not on the chosen model (%s) and that nothing was sent on another", async (modelNotTaken, reason) => {
+        mount(session({ agentLabel: "Claude Code", canReopen: true, modelName: "Sonnet", modelNotTaken, status: "ended" }));
+
+        const text = await screen.findByText(reason, { exact: false });
+
+        expect(text.textContent).toContain("Your message was not sent on another model.");
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
@@ -2534,7 +2856,7 @@ describe("the coding-agent composer", () => {
         await endTurn("stopped");
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "urgent", threadId: "thread-1" }]);
+        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "urgent", threadId: "thread-1", typed: true }]);
         await waitFor(() => expect(screen.queryByText("urgent")).toBeNull());
 
         await endTurn();
@@ -2892,7 +3214,7 @@ describe("the coding-agent composer", () => {
 
         // The interrupting message goes next; the message held behind it still waits for Send next.
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "interrupting", threadId: "thread-1" }]);
+        expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "interrupting", threadId: "thread-1", typed: true }]);
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
     });
 
@@ -3737,6 +4059,29 @@ describe("a permission request from the agent", () => {
         );
     });
 
+    it("allows a request of a chat resumed after a restart, says what Neore does not know, and tells the server that it did", async () => {
+        const user = userEvent.setup();
+
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: OPTIONS, requestId: "r1", resumed: true, tool: "Run tests" }],
+        });
+
+        const note = await screen.findByRole("note");
+        const allow = screen.getByRole("button", { name: "Allow once" });
+
+        expect(note.textContent).toContain("Neore does not know everything it read before");
+        expect(allow.getAttribute("aria-describedby")?.split(" ")).toContain(note.id);
+        await user.click(allow);
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual([
+                "acp.remote.answerHostPermission",
+                { optionId: "r1-allow", requestId: "r1", resumedShown: true, threadId: "thread-1" },
+            ]),
+        );
+    });
+
     it("offers only a decline for another request the computer allows alone", async () => {
         mount({
             ...withRequest(),
@@ -3790,8 +4135,19 @@ describe("what the agent reports about itself", () => {
         expect(screen.queryByText(WINDOW_TEXT)).toBeNull();
     });
 
-    it("shows a reported cost whose currency code is not valid, as the bare number, in the meter's tooltip", async () => {
-        mount(session({ agentState: { usage: { cost: { amount: 0.5, currency: "not money!" }, size: 200_000, used: 12_345 } } }));
+    it.each([
+        [
+            "a reported cost whose currency code is not valid, as the bare number",
+            { amount: 0.5, currency: "not money!" },
+            "Cost reported by the agent: 0.5 not money!",
+        ],
+        [
+            "a cost worked out from list prices as an estimate",
+            { amount: 0.5, currency: "USD", estimated: true as const },
+            "Estimated cost at list prices: $0.50",
+        ],
+    ])("shows %s, in the meter's tooltip", async (_what, cost, line) => {
+        mount(session({ agentState: { usage: { cost, size: 200_000, used: 12_345 } } }));
 
         // The tooltip positions itself with ResizeObserver, which the shared stub (a function, not a class) cannot be constructed as.
         // The stub only has to be constructible; its methods do nothing and need no receiver.
@@ -3815,7 +4171,7 @@ describe("what the agent reports about itself", () => {
                 meter.focus();
             });
 
-            expect(await screen.findByText("Cost reported by the agent: 0.5 not money!")).toBeTruthy();
+            expect(await screen.findByText(line)).toBeTruthy();
         } finally {
             vi.unstubAllGlobals();
         }
@@ -4018,7 +4374,7 @@ describe("the agent's slash commands", () => {
         await user.keyboard("{Control>}{Enter}{/Control}");
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
-        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "/re", threadId: "thread-1" }]);
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "/re", threadId: "thread-1", typed: true }]);
     });
 
     it("dismisses the menu for one slash query only: a second query in the same draft opens it again", async () => {

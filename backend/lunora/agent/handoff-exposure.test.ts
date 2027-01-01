@@ -36,7 +36,7 @@ const divider = () => {
         mode: "portable",
         startMessageId: "row-0-user",
         summarized: false,
-        to: { kind: "model", model: "google/gemini-2.0-flash-001" },
+        to: { kind: "model", model: "google/gemini-2.5-flash-lite" },
     } as never);
 
     return { _creationTime: 3, _id: "divider", ...content, order: 1, status: "success", stepOrder: 0, threadId: "thread", tool: false, userId: "owner" };

@@ -14,7 +14,7 @@ const WAIT = { timeout: 15_000 } as const;
 
 const OWN = [
     { byok: false, costMicrodollars: 412_000, inputTokens: 182_000, model: "anthropic/claude-sonnet-4.5", outputTokens: 24_000, unpricedSteps: 0 },
-    { byok: false, costMicrodollars: 9000, inputTokens: 12_000, model: "google/gemini-2.5-flash", outputTokens: 1900, unpricedSteps: 0 },
+    { byok: false, costMicrodollars: 9000, inputTokens: 12_000, model: "google/gemini-3-flash-preview", outputTokens: 1900, unpricedSteps: 0 },
 ];
 const DELEGATED = [
     { byok: false, costMicrodollars: 1_240_000, inputTokens: 910_000, model: "anthropic/claude-sonnet-4.5", outputTokens: 61_000, unpricedSteps: 2 },

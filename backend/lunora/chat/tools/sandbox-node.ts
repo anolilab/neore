@@ -180,15 +180,19 @@ const armIdleCheck = async (context: any, sessionId: Id<"sandboxSessions">, afte
     });
 };
 
+/** A chat's computer: its own sandbox, or the bot's (`botId`), which every chat with the bot shares. */
+export interface ChatComputer {
+    botId?: Id<"bots">;
+    isNew: boolean;
+    sandbox: Sandbox;
+    sessionId: Id<"sandboxSessions">;
+}
+
 /**
  * Get or create a sandbox session for the given thread.
  * Returns the E2B sandbox instance and the session ID.
  */
-export const getOrCreateSandbox = async (
-    context: any,
-    userId: string,
-    threadId: Id<"threads">,
-): Promise<{ isNew: boolean; sandbox: Sandbox; sessionId: Id<"sandboxSessions"> }> => {
+export const getOrCreateSandbox = async (context: any, userId: string, threadId: Id<"threads">): Promise<ChatComputer> => {
     if (!E2B_API_KEY) {
         throw new Error("E2B_API_KEY is not configured. Please set it to use sandbox features.");
     }
@@ -200,7 +204,11 @@ export const getOrCreateSandbox = async (
         const bot = await context.runQuery(internal.bots.functions.getBotForRun, { botId: thread.botId, userId });
 
         if (bot?.computerEnabled) {
-            return await getOrCreateBotComputer(context, userId, thread.botId as Id<"bots">);
+            // Before the computer is opened: what another chat saved there may be someone else's words (`bots/computers.ts`). A failed
+            // note fails the call.
+            await context.runMutation(internal.bots.computers.noteBotComputerUse, { botId: thread.botId, threadId, userId });
+
+            return { ...(await getOrCreateBotComputer(context, userId, thread.botId as Id<"bots">)), botId: thread.botId as Id<"bots"> };
         }
     }
 
@@ -269,6 +277,26 @@ export const getOrCreateSandbox = async (
     return { isNew: true, sandbox, sessionId };
 };
 
+/**
+ * Opens the chat's computer and runs `work` on it. A bot's computer is noted once more after the work and before its result goes back
+ * (`bots/computers.ts#noteBotComputerUse`): a marked chat may have flagged the bot and saved a file while a command ran, and what the
+ * command read must not reach this chat's model unmarked. A failed note fails the call, so no output goes back.
+ */
+export const withChatComputer = async <T>(
+    context: any,
+    { threadId, userId }: { threadId: Id<"threads">; userId: string },
+    work: (computer: ChatComputer) => Promise<T>,
+): Promise<T> => {
+    const computer = await getOrCreateSandbox(context, userId, threadId);
+    const result = await work(computer);
+
+    if (computer.botId !== undefined) {
+        await context.runMutation(internal.bots.computers.noteBotComputerUse, { botId: computer.botId, threadId, userId });
+    }
+
+    return result;
+};
+
 const NO_OUTPUTS: SandboxOutputs = { files: [], skippedFiles: [] };
 
 /** Snapshot the output directory before a run. A failure only means nothing is collected afterwards. */
@@ -312,59 +340,59 @@ export const executeShellCommand = internalAction
     .action(async ({ args: { command, threadId, timeoutMs, userId, workingDir }, ctx }) => {
         const startTime = Date.now();
 
-        const { sandbox, sessionId } = await getOrCreateSandbox(ctx, userId, threadId);
+        return await withChatComputer(ctx, { threadId, userId }, async ({ sandbox, sessionId }) => {
+            try {
+                const effectiveTimeout = Math.min(timeoutMs ?? MAX_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS);
+                const outputsBefore = await snapshotOutputs(sandbox);
 
-        try {
-            const effectiveTimeout = Math.min(timeoutMs ?? MAX_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS);
-            const outputsBefore = await snapshotOutputs(sandbox);
+                const result = await sandbox.commands.run(command, {
+                    cwd: workingDir ?? "/home/user",
+                    timeoutMs: effectiveTimeout,
+                });
 
-            const result = await sandbox.commands.run(command, {
-                cwd: workingDir ?? "/home/user",
-                timeoutMs: effectiveTimeout,
-            });
+                const stdout = truncate(result.stdout);
+                const stderr = truncate(result.stderr);
+                const durationMs = Date.now() - startTime;
 
-            const stdout = truncate(result.stdout);
-            const stderr = truncate(result.stderr);
-            const durationMs = Date.now() - startTime;
+                // Log the action
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: "shell",
+                    command: command.slice(0, 10_000),
+                    durationMs,
+                    exitCode: result.exitCode,
+                    sessionId,
+                    stderr,
+                    stdout,
+                    success: result.exitCode === 0,
+                });
 
-            // Log the action
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: "shell",
-                command: command.slice(0, 10_000),
-                durationMs,
-                exitCode: result.exitCode,
-                sessionId,
-                stderr,
-                stdout,
-                success: result.exitCode === 0,
-            });
+                return {
+                    exitCode: result.exitCode,
+                    stderr,
+                    stdout,
+                    ...(await collectOutputs(ctx, sandbox, outputsBefore, { threadId, userId })),
+                };
+            } catch (error) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                const durationMs = Date.now() - startTime;
 
-            return {
-                exitCode: result.exitCode,
-                stderr,
-                stdout,
-                ...(await collectOutputs(ctx, sandbox, outputsBefore, { threadId, userId })),
-            };
-        } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            const durationMs = Date.now() - startTime;
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: "shell",
+                    command: command.slice(0, 10_000),
+                    durationMs,
+                    sessionId,
+                    stderr: errorMessage,
+                    success: false,
+                });
 
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: "shell",
-                command: command.slice(0, 10_000),
-                durationMs,
-                sessionId,
-                stderr: errorMessage,
-                success: false,
-            });
-
-            return {
-                error: errorMessage,
-                exitCode: 1,
-                stderr: errorMessage,
-                stdout: "",
-            };
-        }
+                return {
+                    error: errorMessage,
+                    exitCode: 1,
+                    stderr: errorMessage,
+                    stdout: "",
+                };
+            }
+        });
     });
 
 export const executeCode = internalAction
@@ -377,65 +405,65 @@ export const executeCode = internalAction
     .action(async ({ args: { code, threadId, timeoutMs, userId }, ctx }) => {
         const startTime = Date.now();
 
-        const { sandbox, sessionId } = await getOrCreateSandbox(ctx, userId, threadId);
+        return await withChatComputer(ctx, { threadId, userId }, async ({ sandbox, sessionId }) => {
+            try {
+                const effectiveTimeout = Math.min(timeoutMs ?? MAX_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS);
 
-        try {
-            const effectiveTimeout = Math.min(timeoutMs ?? MAX_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS);
+                const outputsBefore = await snapshotOutputs(sandbox);
 
-            const outputsBefore = await snapshotOutputs(sandbox);
+                // Write the code to a temp file and execute it with Python
+                const temporaryFile = `/tmp/code_${Date.now()}.py`;
 
-            // Write the code to a temp file and execute it with Python
-            const temporaryFile = `/tmp/code_${Date.now()}.py`;
+                await sandbox.files.write(temporaryFile, code);
 
-            await sandbox.files.write(temporaryFile, code);
+                const result = await sandbox.commands.run(`python3 ${temporaryFile}`, {
+                    cwd: "/home/user",
+                    timeoutMs: effectiveTimeout,
+                });
 
-            const result = await sandbox.commands.run(`python3 ${temporaryFile}`, {
-                cwd: "/home/user",
-                timeoutMs: effectiveTimeout,
-            });
+                const stdout = truncate(result.stdout);
+                const stderr = truncate(result.stderr);
+                const durationMs = Date.now() - startTime;
 
-            const stdout = truncate(result.stdout);
-            const stderr = truncate(result.stderr);
-            const durationMs = Date.now() - startTime;
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: "runCode",
+                    command: `python3 (${code.length} chars)`,
+                    durationMs,
+                    exitCode: result.exitCode,
+                    sessionId,
+                    stderr,
+                    stdout,
+                    success: result.exitCode === 0,
+                });
 
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: "runCode",
-                command: `python3 (${code.length} chars)`,
-                durationMs,
-                exitCode: result.exitCode,
-                sessionId,
-                stderr,
-                stdout,
-                success: result.exitCode === 0,
-            });
+                return {
+                    error: result.exitCode === 0 ? undefined : stderr || `Process exited with code ${result.exitCode}`,
+                    results: stdout ? [{ type: "text" as const, value: stdout }] : [],
+                    stderr,
+                    stdout,
+                    ...(await collectOutputs(ctx, sandbox, outputsBefore, { threadId, userId })),
+                };
+            } catch (error) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                const durationMs = Date.now() - startTime;
 
-            return {
-                error: result.exitCode === 0 ? undefined : stderr || `Process exited with code ${result.exitCode}`,
-                results: stdout ? [{ type: "text" as const, value: stdout }] : [],
-                stderr,
-                stdout,
-                ...(await collectOutputs(ctx, sandbox, outputsBefore, { threadId, userId })),
-            };
-        } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            const durationMs = Date.now() - startTime;
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: "runCode",
+                    command: `python3 (${code.length} chars)`,
+                    durationMs,
+                    sessionId,
+                    stderr: errorMessage,
+                    success: false,
+                });
 
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: "runCode",
-                command: `python3 (${code.length} chars)`,
-                durationMs,
-                sessionId,
-                stderr: errorMessage,
-                success: false,
-            });
-
-            return {
-                error: errorMessage,
-                results: [{ type: "error" as const, value: errorMessage }],
-                stderr: "",
-                stdout: "",
-            };
-        }
+                return {
+                    error: errorMessage,
+                    results: [{ type: "error" as const, value: errorMessage }],
+                    stderr: "",
+                    stdout: "",
+                };
+            }
+        });
     });
 
 /**
@@ -464,32 +492,33 @@ export const sendSecretFile = internalAction
             return earlier.status === "sent" ? earlier : refused(earlier.status);
         }
 
-        const { sandbox } = await getOrCreateSandbox(ctx, userId, threadId);
-        const read = await readSecretFile(sandbox, safePath);
+        return await withChatComputer(ctx, { threadId, userId }, async ({ sandbox }) => {
+            const read = await readSecretFile(sandbox, safePath);
 
-        if (!read.ok) {
-            return refused(read.problem);
-        }
+            if (!read.ok) {
+                return refused(read.problem);
+            }
 
-        if (label.includes(read.value) || note?.includes(read.value)) {
-            return refused("exposed");
-        }
+            if (label.includes(read.value) || note?.includes(read.value)) {
+                return refused("exposed");
+            }
 
-        const stored = await ctx.runMutation(internal.chat.sent_secrets.storeSentSecret, {
-            encryptedValue: await encryptKey(read.value, "sent-secrets"),
-            label,
-            ...(note !== undefined && { note }),
-            ...target,
+            const stored = await ctx.runMutation(internal.chat.sent_secrets.storeSentSecret, {
+                encryptedValue: await encryptKey(read.value, "sent-secrets"),
+                label,
+                ...(note !== undefined && { note }),
+                ...target,
+            });
+
+            if (stored.status !== "sent") {
+                return refused(stored.status);
+            }
+
+            // Best effort: a file that stays is in the person's own sandbox, and the secret has been handed over.
+            await sandbox.files.remove(safePath).catch(() => undefined);
+
+            return stored;
         });
-
-        if (stored.status !== "sent") {
-            return refused(stored.status);
-        }
-
-        // Best effort: a file that stays is in the person's own sandbox, and the secret has been handed over.
-        await sandbox.files.remove(safePath).catch(() => undefined);
-
-        return stored;
     });
 
 /**
@@ -533,153 +562,153 @@ export const executeFileOperation = internalAction
         // Path sanitization: ensure all operations stay within /home/user
         const safePath = sanitizePath(innerPath);
 
-        const { sandbox, sessionId } = await getOrCreateSandbox(ctx, userId, threadId);
+        return await withChatComputer(ctx, { threadId, userId }, async ({ sandbox, sessionId }) => {
+            try {
+                let result: FileOperationResult;
 
-        try {
-            let result: FileOperationResult;
+                switch (operation) {
+                    case "create": {
+                        if (!args.content) {
+                            throw new LunoraError("BAD_REQUEST", "Content is required for create operation");
+                        }
 
-            switch (operation) {
-                case "create": {
-                    if (!args.content) {
-                        throw new LunoraError("BAD_REQUEST", "Content is required for create operation");
+                        await sandbox.files.write(safePath, args.content);
+                        result = { bytesWritten: new TextEncoder().encode(args.content).length, path: safePath, success: true };
+                        break;
                     }
 
-                    await sandbox.files.write(safePath, args.content);
-                    result = { bytesWritten: new TextEncoder().encode(args.content).length, path: safePath, success: true };
-                    break;
-                }
-
-                case "delete": {
-                    // Use the E2B Filesystem API directly — never shell out with
-                    // an interpolated path. `sanitizePath` cannot strip shell
-                    // metacharacters (`"`, `$`, backticks), so a path like
-                    // `foo"; rm -rf /; "bar` would survive `path.resolve` and
-                    // execute as a command if interpolated into `rm -f "..."`.
-                    await sandbox.files.remove(safePath);
-                    result = { path: safePath, success: true };
-                    break;
-                }
-
-                case "edit": {
-                    if (!args.oldString || args.newString === undefined) {
-                        throw new LunoraError("BAD_REQUEST", "oldString and newString are required for edit operation");
-                    }
-
-                    const fileContent = await sandbox.files.read(safePath);
-                    const textContent = typeof fileContent === "string" ? fileContent : new TextDecoder().decode(fileContent as ArrayBuffer);
-
-                    // Count occurrences
-                    const occurrences = textContent.split(args.oldString).length - 1;
-
-                    if (occurrences === 0) {
-                        result = {
-                            error: `String not found in file: "${args.oldString.slice(0, 100)}"`,
-                            path: safePath,
-                            success: false,
-                        };
-                    } else if (occurrences > 1) {
-                        result = {
-                            error: `String found ${occurrences} times — must be unique. Provide more context to make the match unique.`,
-                            path: safePath,
-                            success: false,
-                        };
-                    } else {
-                        // Function replacement: `args.newString` comes from the
-                        // model and a `$&` in it would splice the matched text
-                        // back in instead of being written literally. Bound to a
-                        // const first — the guard above narrows it to `string`,
-                        // but that narrowing does not survive into a closure.
-                        const replacement = args.newString;
-                        const newContent = textContent.replace(args.oldString, () => replacement);
-
-                        await sandbox.files.write(safePath, newContent);
+                    case "delete": {
+                        // Use the E2B Filesystem API directly — never shell out with
+                        // an interpolated path. `sanitizePath` cannot strip shell
+                        // metacharacters (`"`, `$`, backticks), so a path like
+                        // `foo"; rm -rf /; "bar` would survive `path.resolve` and
+                        // execute as a command if interpolated into `rm -f "..."`.
+                        await sandbox.files.remove(safePath);
                         result = { path: safePath, success: true };
+                        break;
                     }
 
-                    break;
-                }
+                    case "edit": {
+                        if (!args.oldString || args.newString === undefined) {
+                            throw new LunoraError("BAD_REQUEST", "oldString and newString are required for edit operation");
+                        }
 
-                case "list": {
-                    // Same reasoning: use the typed list API instead of `ls`
-                    // with a quoted argument, which is a command-injection
-                    // sink for any path containing shell metacharacters.
-                    const entries = await sandbox.files.list(safePath);
-                    const formatted = entries.map((entry) => `${entry.type === "dir" ? "d" : "-"} ${entry.name}`).join("\n");
+                        const fileContent = await sandbox.files.read(safePath);
+                        const textContent = typeof fileContent === "string" ? fileContent : new TextDecoder().decode(fileContent as ArrayBuffer);
 
-                    result = {
-                        content: truncate(formatted),
-                        path: safePath,
-                        success: true,
-                    };
-                    break;
-                }
+                        // Count occurrences
+                        const occurrences = textContent.split(args.oldString).length - 1;
 
-                case "read": {
-                    const content = await sandbox.files.read(safePath);
-                    const text = typeof content === "string" ? content : new TextDecoder().decode(content as ArrayBuffer);
+                        if (occurrences === 0) {
+                            result = {
+                                error: `String not found in file: "${args.oldString.slice(0, 100)}"`,
+                                path: safePath,
+                                success: false,
+                            };
+                        } else if (occurrences > 1) {
+                            result = {
+                                error: `String found ${occurrences} times — must be unique. Provide more context to make the match unique.`,
+                                path: safePath,
+                                success: false,
+                            };
+                        } else {
+                            // Function replacement: `args.newString` comes from the
+                            // model and a `$&` in it would splice the matched text
+                            // back in instead of being written literally. Bound to a
+                            // const first — the guard above narrows it to `string`,
+                            // but that narrowing does not survive into a closure.
+                            const replacement = args.newString;
+                            const newContent = textContent.replace(args.oldString, () => replacement);
 
-                    // Apply line range if specified
-                    if (args.startLine !== undefined || args.endLine !== undefined) {
-                        const lines = text.split("\n");
-                        const start = (args.startLine ?? 1) - 1;
-                        const end = args.endLine ?? lines.length;
-                        const sliced = lines.slice(Math.max(0, start), end).join("\n");
+                            await sandbox.files.write(safePath, newContent);
+                            result = { path: safePath, success: true };
+                        }
 
-                        result = {
-                            content: truncate(sliced),
-                            endLine: Math.min(end, lines.length),
-                            path: safePath,
-                            startLine: start + 1,
-                            success: true,
-                            totalLines: lines.length,
-                        };
-                    } else {
-                        result = {
-                            content: truncate(text),
-                            path: safePath,
-                            success: true,
-                            totalLines: text.split("\n").length,
-                        };
+                        break;
                     }
 
-                    break;
+                    case "list": {
+                        // Same reasoning: use the typed list API instead of `ls`
+                        // with a quoted argument, which is a command-injection
+                        // sink for any path containing shell metacharacters.
+                        const entries = await sandbox.files.list(safePath);
+                        const formatted = entries.map((entry) => `${entry.type === "dir" ? "d" : "-"} ${entry.name}`).join("\n");
+
+                        result = {
+                            content: truncate(formatted),
+                            path: safePath,
+                            success: true,
+                        };
+                        break;
+                    }
+
+                    case "read": {
+                        const content = await sandbox.files.read(safePath);
+                        const text = typeof content === "string" ? content : new TextDecoder().decode(content as ArrayBuffer);
+
+                        // Apply line range if specified
+                        if (args.startLine !== undefined || args.endLine !== undefined) {
+                            const lines = text.split("\n");
+                            const start = (args.startLine ?? 1) - 1;
+                            const end = args.endLine ?? lines.length;
+                            const sliced = lines.slice(Math.max(0, start), end).join("\n");
+
+                            result = {
+                                content: truncate(sliced),
+                                endLine: Math.min(end, lines.length),
+                                path: safePath,
+                                startLine: start + 1,
+                                success: true,
+                                totalLines: lines.length,
+                            };
+                        } else {
+                            result = {
+                                content: truncate(text),
+                                path: safePath,
+                                success: true,
+                                totalLines: text.split("\n").length,
+                            };
+                        }
+
+                        break;
+                    }
+
+                    default: {
+                        throw new LunoraError("BAD_REQUEST", `Unknown file operation: ${operation}`);
+                    }
                 }
 
-                default: {
-                    throw new LunoraError("BAD_REQUEST", `Unknown file operation: ${operation}`);
-                }
+                const durationMs = Date.now() - startTime;
+
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: FILE_ACTION_BY_OPERATION[operation] ?? "writeFile",
+                    command: safePath,
+                    durationMs,
+                    sessionId,
+                    success: result.success,
+                });
+
+                return result;
+            } catch (error) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                const durationMs = Date.now() - startTime;
+
+                await ctx.runMutation(internal.sandbox.functions.logAction, {
+                    action: operation === "list" ? "listDir" : "readFile",
+                    command: safePath,
+                    durationMs,
+                    sessionId,
+                    stderr: errorMessage,
+                    success: false,
+                });
+
+                return {
+                    error: errorMessage,
+                    path: safePath,
+                    success: false,
+                };
             }
-
-            const durationMs = Date.now() - startTime;
-
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: FILE_ACTION_BY_OPERATION[operation] ?? "writeFile",
-                command: safePath,
-                durationMs,
-                sessionId,
-                success: result.success,
-            });
-
-            return result;
-        } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            const durationMs = Date.now() - startTime;
-
-            await ctx.runMutation(internal.sandbox.functions.logAction, {
-                action: operation === "list" ? "listDir" : "readFile",
-                command: safePath,
-                durationMs,
-                sessionId,
-                stderr: errorMessage,
-                success: false,
-            });
-
-            return {
-                error: errorMessage,
-                path: safePath,
-                success: false,
-            };
-        }
+        });
     });
 
 /**

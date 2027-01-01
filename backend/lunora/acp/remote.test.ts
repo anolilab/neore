@@ -320,7 +320,8 @@ describe("the offers in a manifest", () => {
         const device = await pairedDevice(ownerId);
         const listed = (await as(ownerId).query(devices.listDevices as never, {} as never)) as Row[];
 
-        expect(listed[0]?.acpOffers).toEqual([OFFER]);
+        // This computer reported no protocol, so it is not known to take several agents (`fan-out.ts`).
+        expect(listed[0]?.acpOffers).toEqual([{ ...OFFER, unattendedRefusal: "outdated", worktreeRefusal: "outdated" }]);
 
         const threadId = await openSession(device);
 
@@ -1086,6 +1087,25 @@ describe("forkHostThread", () => {
             expect(result.started).toBe(true);
             expect(await textOf(result.threadId)).toEqual(content);
         });
+    });
+
+    it("leaves the owner's typed mark on the source's prompt, not on its copy", async () => {
+        const { threadId } = await started();
+
+        await say(threadId, [
+            ["first question", "success", 0],
+            ["first answer", "success", 1],
+        ]);
+
+        const [prompt] = await rows("messages", { order: 0, threadId });
+
+        await run(async (ctx) => await ctx.db.patch("messages", prompt?._id as never, { typedHere: true }));
+
+        const result = (await fork(threadId)) as { threadId: string };
+        const [copy] = await rows("messages", { order: 0, threadId: result.threadId });
+
+        expect(copy).toMatchObject({ copiedFromMessageId: prompt?._id });
+        expect(copy).not.toHaveProperty("typedHere");
     });
 
     it("copies the source chat's settled messages into the new chat, in order", async () => {
@@ -5553,6 +5573,82 @@ describe("sendToHost", () => {
         expect(await sessionStatus()).toBe("busy");
     });
 
+    describe("whether the owner typed the prompt", () => {
+        /** Sends `fields` into a new chat on a computer, and answers the prompt's mark. */
+        const markOf = async (threadId: string, fields: Row): Promise<unknown> => {
+            const result = (await run(
+                async (ctx) =>
+                    await ctx.runMutation(send.sendToHost, {
+                        plan: "free",
+                        requestId: crypto.randomUUID(),
+                        text: "fix it",
+                        threadId,
+                        userId: ownerId,
+                        ...fields,
+                    }),
+            )) as Row;
+
+            expect(result.outcome).toBe("sent");
+
+            const [prompt] = await rows("messages", { _id: result.messageId });
+
+            return prompt?.typedHere;
+        };
+
+        it("is saved when the client says so for the owner's own sign-in", async () => {
+            const { threadId } = await readyThread();
+
+            await expect(markOf(threadId, { notTyped: {}, typed: true })).resolves.toBe(true);
+        });
+
+        it.each([
+            ["the client does not say so (the app's own words, a quote, an older app)", {}],
+            ["the draft came from elsewhere", { notTyped: { draft: "promptLink" }, typed: true }],
+            ["a browser extension sent it", { notTyped: { draft: "extension" }, typed: true }],
+            ["an admin acting as the owner sent it", { impersonated: true, notTyped: { impersonated: true }, typed: true }],
+        ])("is not when %s", async (_name, fields) => {
+            const { threadId } = await readyThread();
+
+            await expect(markOf(threadId, fields)).resolves.toBeUndefined();
+        });
+
+        it("is not for a prompt the app wrote or an admin began, whatever the caller says", async () => {
+            for (const fields of [{ appWritten: true }, { impersonated: true }]) {
+                const { threadId } = await readyThread();
+                const queued = (await run(async (ctx) => {
+                    const session = await ctx.db.acpSessions.findFirst({ where: { threadId: threadId as never } });
+
+                    return await queueHostTurn(
+                        ctx,
+                        { session, text: "fix it", threadId: threadId as never, typed: true, userId: ownerId, ...fields } as never,
+                        Date.now(),
+                    );
+                })) as Row;
+
+                const [prompt] = await rows("messages", { _id: queued.messageId });
+
+                expect(prompt).toBeDefined();
+                expect(prompt).not.toHaveProperty("typedHere");
+            }
+        });
+
+        it.each([
+            ["stays with an edit of a prompt that was typed", true],
+            ["does not come with an edit of a prompt that was not", undefined],
+        ])("%s", async (_name, typed) => {
+            const { threadId } = await readyThread();
+
+            await markOf(threadId, { typed });
+
+            const [prompt] = await rows("messages", { threadId });
+            const stream = await streamOf(threadId);
+
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", stream._id as never, { status: "done" }));
+
+            await expect(markOf(threadId, { fromMessageId: prompt?._id, typed: true })).resolves.toBe(typed);
+        });
+    });
+
     it("strips hidden characters from the prompt on every send, so the saved message and the computer get only the visible text", async () => {
         const { threadId } = await readyThread();
         const hidden = "fix\u{E0041} the\u{202E} bug\u{200B}";
@@ -7187,6 +7283,24 @@ describe("cancelHostTurn", () => {
         expect(await sessionStatus()).toBe("idle");
     });
 
+    it("says that the computer is not reachable when it is not online, for a turn and for a start", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await openSession(device);
+
+        await sendText(threadId);
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: Date.now() - 60 * 60_000 } as never));
+
+        await expect(cancel(threadId)).resolves.toEqual({ cancelled: true, delivered: true, unreachable: true });
+
+        const [session] = await rows("acpSessions", { threadId });
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", session?._id as never, { status: "starting" } as never));
+        await expect(as(ownerId).mutation(remote.cancelHostTurn as never, { start: true, threadId } as never)).resolves.toEqual({
+            cancelled: true,
+            unreachable: true,
+        });
+    });
+
     it("stops the turn the caller named, not the newest, when two host turns are live on the thread", async () => {
         const device = await pairedDevice(ownerId);
         const threadId = await openSession(device);
@@ -7347,6 +7461,28 @@ describe("answerHostPermission", () => {
         expect(pending).toHaveLength(1);
         expect(pending[0]?.options.map((option: Row) => option.kind)).toEqual(["allow_once", "reject_once"]);
         expect(JSON.stringify(pending)).not.toContain("always");
+        expect(pending[0]?.hidesText).toBe(false);
+    });
+
+    it("says that a request hides something, from a computer that sends no word on it", async () => {
+        const { stream, threadId } = await waiting();
+
+        await run(async (ctx) => {
+            await ctx.db.persistentChunks.insert({
+                event: { command: "ls \u{202E}evil", kind: "permission_request", options: [], requestId: "r2", tool: "Run a command" },
+                seq: 1,
+                streamId: stream._id,
+                text: "",
+            } as never);
+            await ctx.db.patch("persistentStreams", stream._id as never, { hostPendingPermissions: ["r1", "r2"] });
+        });
+
+        const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+        expect(pending.map((request) => [request.requestId, request.hidesText])).toEqual([
+            ["r1", false],
+            ["r2", true],
+        ]);
     });
 
     it("takes a decline from an admin acting as the person, and never an allow", async () => {
@@ -7669,7 +7805,14 @@ describe("answerHostPermission", () => {
                 async (ctx) =>
                     await queueHostTurn(
                         ctx,
-                        { session: opened as never, taintedBy: ["files"], text: "use my skill", threadId: threadId as never, userId: ownerId },
+                        {
+                            origin: undefined,
+                            session: opened as never,
+                            taintedBy: ["files"],
+                            text: "use my skill",
+                            threadId: threadId as never,
+                            userId: ownerId,
+                        },
                         Date.now(),
                     ),
             );

@@ -334,6 +334,17 @@ export const widenNotTypedSteerCollaborator = defineMigration({
 });
 
 /**
+ * A queued steer's not-typed mark gained `computer`: a prompt a paired computer saved without saying its owner typed it, recalled into a
+ * composer. Only the union widened, so every stored mark still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenNotTypedSteerComputer = defineMigration({
+    id: "widen-not-typed-steer-computer",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A run's stored arguments (`persistentStreams.runArgs`, and `pause.run`) gained an optional `impersonated`: whether an
  * admin acting as the owner sent the turn (`chat/lib/streaming-run-args.ts`). Nothing to fill: a row without it reads as
  * not known, which gives the turn no saved login. A no-op, so `lunora prepare` records the added optional key.
@@ -900,6 +911,250 @@ export const widenStartFailureChunks = defineMigration({
  */
 export const addStopToTurnEndChunks = defineMigration({
     id: "add-turn-end-stop-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A coding-agent session gained an optional `limitContinue`: the owner's wish that its chat continues when the usage limit resets
+ * (`acp/usage-limit-continue.ts`). Nothing to fill: a row without it has no such wish. A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addSessionLimitContinue = defineMigration({
+    id: "add-acp-session-limit-continue",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A user's stored sub-agent role (`vUserSubAgentRoleConfig`) gained an optional `instructionsByOthers`: its instructions were written from a
+ * sign-in not the owner's own (`sub-agents/roles.ts#storedRoleConfig`). Nothing to fill: a role without it holds the owner's words. A no-op,
+ * so `lunora prepare` records the added optional key in the baseline. A project keeps its mark in a column of its own
+ * (`projects.subAgentRolesByOthers`): no `defineMigration` reaches that `.global()` table.
+ */
+export const addRoleInstructionsByOthersToUserSettings = defineMigration({
+    id: "add-role-instructions-by-others-user-settings",
+    table: "userSettings",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** The same additive change for the role a run launched with (`vSubAgentRunRole`): an optional `instructionsByOthers`, nothing rewritten. */
+export const addRoleInstructionsByOthersToSubAgentRuns = defineMigration({
+    id: "add-role-instructions-by-others-sub-agent-runs",
+    table: "subAgentRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A pull request watch gained a wake reason (no check has started) and the optional keys that tell a check that failed again after a re-run, and a
+ * head without checks (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPullRequestWatchRepeats = defineMigration({
+    id: "add-pull-request-watch-repeats",
+    table: "pullRequestThreads",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A computer's report that a session never opened (`start_failed`) gained codes for the model a chat was started for (`model_*`), in the stored event and on the
+ * session's `startFailure`, and a session gained an optional `model` (`acp/lib/start-model.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider
+ * shapes in the baseline.
+ */
+export const addSessionStartModel = defineMigration({
+    id: "add-acp-session-start-model",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStartFailureModelChunks = defineMigration({
+    id: "widen-start-failure-model-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * Why the work of a chat was not carried to another computer gained the reason `target_model` (`acp/handoff.ts`). Every stored row still fits. A no-op, so
+ * `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenHandoffReasons = defineMigration({
+    id: "widen-handoff-reasons-target-model",
+    table: "acpHandoffWork",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A session gained an optional `retire` (`acp/lib/retire.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline. */
+export const addSessionRetire = defineMigration({
+    id: "add-acp-session-retire",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The cost of a coding agent's session gained an optional `estimated`: the computer worked it out from list prices (`vAgentUsage`), on the session and in the
+ * stored event. Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addEstimatedCost = defineMigration({
+    id: "add-acp-session-estimated-cost",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenEstimatedCostChunks = defineMigration({
+    id: "widen-estimated-cost-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored start of a session (`session_open`) gained an optional `withoutProject` (`acp/validators.ts`). Every stored row still fits. A no-op, so `lunora prepare`
+ * records the wider shape in the baseline.
+ */
+export const addSessionOpenWithoutProject = defineMigration({
+    id: "add-session-open-without-project",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored end of a turn (`turn_end`) gained an optional `askingMode`, the name of the mode the person is to choose (`acp/validators.ts`). Every stored row still
+ * fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addTurnEndAskingMode = defineMigration({
+    id: "add-turn-end-asking-mode",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored end of a permission request (`permission_resolved`) gained an optional `byRule`, set where a rule of the person's on the computer answered instead of
+ * them (`acp/validators.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPermissionByRule = defineMigration({
+    id: "add-permission-by-rule",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A chat on a paired computer names the agent and the computer of its newest session on its own row (`threads.hostDeviceId`), for the list. A chat
+ * begun before that has them only on its session: this copies them from the newest one, as `sessionOfThread` reads it. A chat without a session (its
+ * computer's sessions were erased) is left as it is, and its row says only that it runs on a computer.
+ *
+ * Idempotent: a chat that names a computer is skipped, so one written since is never put back.
+ */
+export const backfillThreadHost = defineMigration({
+    id: "backfill-thread-host",
+    table: "threads",
+    // `undefined` leaves the row untouched (`MigrationTransform`).
+    up: async (document, ctx) => {
+        if (document.runner !== "host" || document.hostDeviceId !== undefined) {
+            return undefined;
+        }
+
+        const session = await ctx.db.findFirst("acpSessions", { orderBy: [{ _creationTime: "desc" }], where: { threadId: document._id } });
+
+        if (session === null) {
+            return undefined;
+        }
+
+        return { ...document, hostAgentKey: session.agentKey, hostAgentLabel: session.agentLabel, hostDeviceId: session.deviceId };
+    },
+});
+
+/**
+ * A computer may count what Pi used too: `agentUsageDaily.agent` gained `pi`, and a computer's `agentUsage` the optional times single agents were taken off
+ * (`agent-usage/ingest.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const widenUsageAgents = defineMigration({
+    id: "widen-agent-usage-agents",
+    table: "agentUsageDaily",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addAgentsClearedUpTo = defineMigration({
+    id: "add-device-agents-cleared-up-to",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A computer may count what OpenCode used too: `agentUsageDaily.agent` and the times a computer's `agentUsage` keeps of single agents gained `opencode`. Every
+ * stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const widenUsageAgentsOpenCode = defineMigration({
+    id: "widen-agent-usage-agents-opencode",
+    table: "agentUsageDaily",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenAgentsClearedUpToOpenCode = defineMigration({
+    id: "widen-device-agents-cleared-up-to-opencode",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A task can be worked by a coding agent on the person's own computer: `tasks` and `taskRuns` gained the computer, two statuses and more reasons to skip a slot, a
+ * computer reports which agents may start while nobody is there, and a turn says which kind of origin it has and until when it waits. Every stored row still fits.
+ * No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addTaskComputerAgent = defineMigration({
+    id: "add-task-computer-agent",
+    table: "tasks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addTaskRunComputer = defineMigration({
+    id: "add-task-run-computer",
+    table: "taskRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addDeviceUnattended = defineMigration({
+    id: "add-device-unattended",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStreamOrigin = defineMigration({
+    id: "widen-stream-origin-unattended",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenCallOrigin = defineMigration({
+    id: "widen-device-call-origin-unattended",
+    table: "deviceCalls",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** The event that ends a turn says what a run nobody was there for left, in numbers (`run`). Every stored event still fits. A no-op, so `lunora prepare` records the wider shape. */
+export const addTurnEndRunCounts = defineMigration({
+    id: "add-turn-end-run-counts",
     table: "persistentChunks",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,

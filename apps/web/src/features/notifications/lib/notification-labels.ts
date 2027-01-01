@@ -1,5 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { NotificationOutcome } from "@neore/backend/notifications/validators";
 import { useCallback } from "react";
 
 export type NotificationType =
@@ -25,7 +26,7 @@ export type NotificationType =
     | "usage_alert";
 
 export interface NotificationLike {
-    outcome?: "failure" | "success";
+    outcome?: NotificationOutcome;
     type: NotificationType;
 }
 
@@ -41,6 +42,13 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
     return useCallback(
         ({ outcome, type }: NotificationLike): string => {
             const failed = outcome === "failure";
+            const taskHeadline: Record<NotificationOutcome, string> = {
+                failure: t`Task failed`,
+                skipped: t`Task skipped`,
+                stopped: t`Task stopped`,
+                success: t`Task finished`,
+                waiting: t`A task waits for you`,
+            };
 
             switch (type) {
                 case "archived_chats": {
@@ -86,7 +94,7 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                     return failed ? t`Sub-agent failed` : t`Sub-agent finished`;
                 }
                 case "task": {
-                    return failed ? t`Task failed` : t`Task finished`;
+                    return taskHeadline[outcome ?? "success"];
                 }
                 case "task_stuck": {
                     return t`A task is stuck`;
@@ -129,13 +137,14 @@ export const useNotificationBody = (): ((notification: { body?: string; type: No
                 approval: t`Who approves it or asks for changes is different now.`,
                 base: t`Its base branch moved.`,
                 checks: t`Checks are failing on its latest commit.`,
-                conflict: t`It now conflicts with its base branch.`,
+                conflict: t`It conflicts with its base branch.`,
                 merged: t`It was merged.`,
                 note: t`Someone else wrote or edited a comment on it.`,
                 passed: t`Its checks passed on its latest commit.`,
                 rebase: t`It has to be rebased on its base branch before it can merge.`,
                 review: t`Someone else reviewed it.`,
                 settled: t`The rest of its checks finished after the failure.`,
+                unchecked: t`No check has started on its latest commit, so there may be none to wait for.`,
             };
 
             return (body ?? "")

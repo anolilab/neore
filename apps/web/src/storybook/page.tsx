@@ -21,6 +21,8 @@ import { getActivePersona, sessionFor } from "./session";
 export type PageLevel = { component?: RouteComponent; route?: AnyRoute } & ({ id: string; path?: never } | { id?: never; path: string });
 
 interface StoryPageProps {
+    /** Pages beside the last level, for a story that goes from one page to another. */
+    beside?: ReadonlyArray<PageLevel>;
     /** Outermost first: the layout routes, then the page. */
     levels: ReadonlyArray<PageLevel>;
     /** Mounted next to the page, as `routes/__root.tsx` mounts its overlays (the settings modal). */
@@ -58,7 +60,7 @@ const PageRoot = () => (
  * auth state), so their loaders run against the MSW fixtures too. `beforeLoad` is left out: the
  * guards read the server session and redirect, and a story names the page it wants.
  */
-export const StoryPage = ({ levels, overlay: Overlay, url }: StoryPageProps) => {
+export const StoryPage = ({ beside, levels, overlay: Overlay, url }: StoryPageProps) => {
     const queryClient = useQueryClient();
     const lunoraClient = useLunora();
     const { i18n } = useLingui();
@@ -79,24 +81,30 @@ export const StoryPage = ({ levels, overlay: Overlay, url }: StoryPageProps) => 
         });
         let parent: AnyRoute = rootRoute;
         const chain: AnyRoute[] = [];
-
-        for (const level of levels) {
-            const owner = parent;
+        const routeOf = (level: PageLevel, owner: AnyRoute): AnyRoute => {
             const taken = fromRoute(level.route);
             const shared = { ...taken, component: level.component ?? (taken.component as RouteComponent | undefined) ?? Outlet, getParentRoute: () => owner };
-            const route = createRoute((level.path === undefined ? { ...shared, id: level.id } : { ...shared, path: level.path }) as never) as AnyRoute;
+
+            return createRoute((level.path === undefined ? { ...shared, id: level.id } : { ...shared, path: level.path }) as never) as AnyRoute;
+        };
+
+        for (const level of levels) {
+            const route = routeOf(level, parent);
 
             chain.push(route);
             parent = route;
         }
 
-        // Nest the chain: each route's only child is the next one.
+        const owner = chain.at(-2) ?? rootRoute;
+        const others = (beside ?? []).map((level) => routeOf(level, owner));
+
+        // Nest the chain: each route's only child is the next one, and the last one's are beside it.
         for (let index = chain.length - 2; index >= 0; index -= 1) {
             const current = chain[index];
             const next = chain[index + 1];
 
             if (current && next) {
-                current.addChildren([next]);
+                current.addChildren(index === chain.length - 2 ? [next, ...others] : [next]);
             }
         }
 
@@ -107,7 +115,7 @@ export const StoryPage = ({ levels, overlay: Overlay, url }: StoryPageProps) => 
             history: createMemoryHistory({ initialEntries: [url] }),
             routeTree: first ? rootRoute.addChildren([first]) : rootRoute,
         });
-    }, [i18n, levels, lunoraClient, Overlay, queryClient, url]);
+    }, [beside, i18n, levels, lunoraClient, Overlay, queryClient, url]);
 
     return <RouterProvider router={router} />;
 };

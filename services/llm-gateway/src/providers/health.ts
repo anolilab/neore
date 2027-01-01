@@ -45,6 +45,27 @@ const statusForErrorRate = (shouldTrip: boolean, errorRate: number): string => {
     return "healthy";
 };
 
+/**
+ * How many of the models used in the last hour are held back now. Rows of models nobody uses any more never go away, so counting all rows would
+ * hide an outage of every model in use. Like `isHealthy` it asks the breaker's time, not `status`, which a late success resets while the breaker
+ * stays open. That time is an ISO string, so it is compared with one and not with `datetime('now')`.
+ */
+export const countOpenBreakers = async (db: D1Database): Promise<{ open: number; total: number } | undefined> => {
+    try {
+        const row = await db
+            .prepare(
+                `SELECT COUNT(*) AS total, COUNT(CASE WHEN circuit_breaker_until > ? THEN 1 END) AS open
+                 FROM provider_health WHERE updated_at >= datetime('now', '-1 hour')`,
+            )
+            .bind(new Date().toISOString())
+            .first<{ open: number; total: number }>();
+
+        return row ?? undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 export class ProviderHealthService {
     private db: D1Database;
 

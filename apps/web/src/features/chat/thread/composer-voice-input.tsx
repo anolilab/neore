@@ -79,7 +79,7 @@ const createTranscriptWriter = () => {
             return;
         }
 
-        const { composerText, setComposerText } = useChatUIStore.getState();
+        const { composerText, editComposerText } = useChatUIStore.getState();
 
         if (added !== "") {
             const at = composerText.lastIndexOf(added);
@@ -88,7 +88,7 @@ const createTranscriptWriter = () => {
                 const next = joinTranscript("", ...committed.slice(from), partial);
                 const replacement = next === "" ? "" : `${lead}${next}`;
 
-                setComposerText(`${composerText.slice(0, at)}${replacement}${composerText.slice(at + added.length)}`);
+                editComposerText(`${composerText.slice(0, at)}${replacement}${composerText.slice(at + added.length)}`);
                 added = replacement;
                 rendered = committed.length;
 
@@ -111,7 +111,7 @@ const createTranscriptWriter = () => {
         added = text.slice(composerText.length);
         lead = added.slice(0, added.length - next.length);
         rendered = committed.length;
-        setComposerText(text);
+        editComposerText(text);
     };
 
     return {
@@ -123,7 +123,7 @@ const createTranscriptWriter = () => {
         /** Takes the transcript out of the composer, and ignores whatever the engine still sends. Text typed around it stays. */
         discard: () => {
             const wrote = added !== "" || rendered > from;
-            const { composerText, setComposerText } = useChatUIStore.getState();
+            const { composerText, editComposerText } = useChatUIStore.getState();
 
             off = true;
 
@@ -134,7 +134,7 @@ const createTranscriptWriter = () => {
             const at = added === "" ? -1 : composerText.lastIndexOf(added);
 
             if (at !== -1) {
-                setComposerText(`${composerText.slice(0, at)}${composerText.slice(at + added.length)}`);
+                editComposerText(`${composerText.slice(0, at)}${composerText.slice(at + added.length)}`);
 
                 return;
             }
@@ -146,7 +146,7 @@ const createTranscriptWriter = () => {
                 left = left.replace(piece.trim(), "");
             }
 
-            setComposerText(left.trim());
+            editComposerText(left.trim());
         },
         /** Keeps whatever partial text is on screen as final — used on stop and on error. */
         finalize: () => {
@@ -530,7 +530,7 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                                 buttonVariants({ size: "icon", variant: isListening ? "default" : "ghost" }),
                                 compact ? "my-1.5 size-[30px]" : "size-9 rounded-full max-sm:size-11",
                                 isBlocked && "cursor-not-allowed opacity-50",
-                                status === "listening" && "animate-pulse bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
+                                status === "listening" && "bg-destructive text-destructive-foreground hover:bg-destructive/90 animate-pulse",
                             )}
                             // A live microphone stays in view with its Stop (`composer-fold.tsx`).
                             data-keeps-open={status === "idle" ? undefined : true}
@@ -540,8 +540,8 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                             type="button"
                         >
                             {isPending && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />}
-                            {status === "listening" && <MicrophoneSlashIcon aria-hidden="true" className="size-4 text-white" />}
-                            {status === "idle" && <MicrophoneIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />}
+                            {status === "listening" && <MicrophoneSlashIcon aria-hidden="true" className="size-4" />}
+                            {status === "idle" && <MicrophoneIcon aria-hidden="true" className="text-foreground size-4" />}
                         </button>
                     }
                 />

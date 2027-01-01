@@ -73,6 +73,7 @@ import {
 import { offerLoadedToolsEachStep } from "../lib/tool-discovery";
 import { buildAgentTools } from "../lib/agent-tools";
 import { getMaxSteps } from "../lib/auto-continue";
+import { effortOnSavedModel } from "../lib/reasoning-options";
 import getAgent from "../lib/get-agent";
 import { closeMCPClients } from "../lib/mcp-tools";
 import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "../lib/repeated-call-guard";
@@ -189,6 +190,8 @@ interface TurnContext {
     /** The reply the turn belongs to (`ToolRunConfig.replyKey`): its first stream, kept through every pause. */
     replyKey: string;
     researchDepth: ResearchDepth;
+    /** The model the thread still names, which may be a retired id `baseModel` is the successor of. */
+    savedModel: string | undefined;
     searchMode: string;
     shouldAutoContinue: boolean;
     /** Who started the turn: the user it runs as, or on a resumed turn the one its snapshot names (`ToolCtx.startedBy`). */
@@ -399,11 +402,15 @@ const runSpeaker = async (
         ]
             .filter(Boolean)
             .join("\n\n");
-        const reasoningEffort = resolveReasoningEffort({
-            messageEffort: turn.reasoningEffort.message,
-            skillEffort: speaker.config?.reasoningEffort,
-            threadEffort: turn.reasoningEffort.thread,
-        });
+        const reasoningEffort = effortOnSavedModel(
+            model,
+            speaker.config?.preferredModel ? undefined : turn.savedModel,
+            resolveReasoningEffort({
+                messageEffort: turn.reasoningEffort.message,
+                skillEffort: speaker.config?.reasoningEffort,
+                threadEffort: turn.reasoningEffort.thread,
+            }),
+        );
 
         measured = { model, ...(reasoningEffort !== undefined && { effort: reasoningEffort }) };
 
@@ -812,6 +819,7 @@ const loadTurnContext = async (
         reasoningEffort: { message: args.messageReasoningEffort, thread: runContext.threadSettings?.reasoningEffort },
         replyKey: args.replyKey,
         researchDepth: runContext.researchDepth,
+        savedModel: runContext.threadSettings?.model,
         searchMode: args.searchMode,
         shouldAutoContinue: args.shouldAutoContinue,
         startedBy: args.startedBy,

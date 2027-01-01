@@ -49,6 +49,7 @@ import {
     organizationValueNames,
     replaceVariables,
 } from "../lib/prompt-variables";
+import type { PromptFormData } from "./prompt-form-dialog";
 import PromptFormDialog from "./prompt-form-dialog";
 import VariableFillDialog from "./variable-fill-dialog";
 
@@ -501,18 +502,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
     }, []);
 
     const handleSubmit = useCallback(
-        async (data: {
-            content: string;
-            description?: string;
-            enabledFeatures?: string[];
-            isFavorite?: boolean;
-            model?: string;
-            name: string;
-            promptId?: Id<"prompts">;
-            reasoningEffort?: number;
-            tags?: string[];
-            variables?: { defaultValue?: string; description?: string; name: string; required?: boolean }[];
-        }) => {
+        async (data: PromptFormData) => {
             try {
                 if (data.promptId) {
                     await updatePrompt({
@@ -531,14 +521,14 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                 } else {
                     await createPrompt({
                         content: data.content,
-                        description: data.description,
-                        enabledFeatures: data.enabledFeatures,
+                        description: data.description ?? undefined,
+                        enabledFeatures: data.enabledFeatures ?? undefined,
                         isFavorite: data.isFavorite,
-                        model: data.model,
+                        model: data.model ?? undefined,
                         name: data.name,
-                        reasoningEffort: data.reasoningEffort,
-                        tags: data.tags,
-                        variables: data.variables,
+                        reasoningEffort: data.reasoningEffort ?? undefined,
+                        tags: data.tags ?? undefined,
+                        variables: data.variables ?? undefined,
                     });
                     toast.success(t`Prompt created`);
                 }
@@ -577,7 +567,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                     <div className="flex items-center gap-2">
                         <span className="text-foreground text-sm font-medium">{t`Prompts`}</span>
                         {promptCount && !promptCount.isPremium && (
-                            <Badge className="text-xs" variant="secondary">
+                            <Badge variant="secondary">
                                 {promptCount.count}/{promptCount.limit}
                             </Badge>
                         )}
@@ -731,7 +721,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
                                                                         <BracketsCurlyIcon className="mr-0.5 size-2.5" />
-                                                                        <span className="text-[10px]">{variables.length}</span>
+                                                                        <span className="text-xs">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
                                                             </div>
@@ -870,7 +860,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
                                                                         <BracketsCurlyIcon className="mr-0.5 size-2.5" />
-                                                                        <span className="text-[10px]">{variables.length}</span>
+                                                                        <span className="text-xs">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
                                                             </div>

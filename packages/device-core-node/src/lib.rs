@@ -21,18 +21,24 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use device_core::acp::AcpUpdate;
+use device_core::acp_call::OriginSession;
 use device_core::acp_install::InstallRequest;
 use device_core::acp_install_npm::NpmInstallRequest;
 use device_core::acp_install_uv::UvInstallRequest;
 use device_core::acp_permission::PermissionRequest;
 use device_core::acp_question::{Answer as QuestionAnswer, QuestionRequest};
 use device_core::acp_terminal::TerminalRequest;
+use device_core::acp_worktree::RunEvent;
 use device_core::engine::{FilesRequest, HostSpec, LoadAgent, SettingsUpdate};
 use device_core::envelope::Signed;
 use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
 use device_core::media::Kind;
+use device_core::request_rules::GitOutput;
 use device_core::shell::{self, Terminal};
+use device_core::token_usage::Source;
+use device_core::unattended::OriginPlace;
+use device_core::usage::{self, Identity};
 use device_core::{DeviceState, Event};
 use napi::bindgen_prelude::{
     spawn_blocking, Buffer, Env, Error, Function, PromiseRaw, Result, ToNapiValue,
@@ -45,6 +51,36 @@ const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|error| Error::from_reason(error.to_string()))
+}
+
+/// A running session a prompt nobody typed is about to reach.
+#[napi(object, js_name = "OriginSession")]
+pub struct OriginSessionJs {
+    pub agent_key: String,
+    /// What the agent called itself in its handshake.
+    pub agent_name: String,
+    /// The agent's process has had no prompt before, and its session was opened anew.
+    pub is_first: bool,
+    /// The id of the call that brought the prompt.
+    pub call_id: String,
+    /// The folder it runs in.
+    pub folder: String,
+    /// The agent's own id of it.
+    pub native_session_id: String,
+    pub session_id: String,
+}
+
+/// What git printed in a session's worktree (`GitOutput` in `request_rules/git.rs`).
+#[napi(object)]
+pub struct WorktreeGit {
+    pub config: String,
+    pub folders: String,
+    pub index: String,
+}
+
+/// The origin of a call, as `acpPrepare` gave it (JSON).
+fn call_origin(json: &str) -> Result<device_core::envelope::CallOrigin> {
+    serde_json::from_str(json).map_err(|_| Error::from_reason("unknown origin"))
 }
 
 /// Runs `task` on the blocking pool and settles the promise with its result.
@@ -61,11 +97,45 @@ where
     })
 }
 
+/// The source the desktop names; none for everything.
+fn usage_source(name: Option<String>) -> Result<Option<Source>> {
+    name.map(|name| Source::try_from(name).map_err(Error::from_reason))
+        .transpose()
+}
+
+/// Runs a reading of the coding agents' logs on a thread of its own, whose priority it lowers, and settles the promise with its answer.
+fn reading<'env>(
+    env: &'env Env,
+    read: impl FnOnce() -> std::result::Result<String, String> + Send + 'static,
+) -> Result<PromiseRaw<'env, String>> {
+    let (done, answer) = napi::tokio::sync::oneshot::channel();
+
+    std::thread::Builder::new()
+        .name("agent-usage".into())
+        .spawn(move || done.send(read()))
+        .map_err(|_| Error::from_reason("no_thread"))?;
+
+    env.spawn_future(async move {
+        // Dropped without a word when the thread panicked.
+        answer
+            .await
+            .unwrap_or_else(|_| Err("failed".to_owned()))
+            .map_err(Error::from_reason)
+    })
+}
+
 /// Whether a relative, `/`-separated path holds a credential name on the shared list (`device_core::secret_names`):
 /// the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
 #[napi]
 pub fn is_secret_path(path: String) -> bool {
     device_core::secret_names::is_secret_path(&path)
+}
+
+/// Puts what the desktop fetched into the person's repository (`device_core::fs::git_store`): the finished pack, and a remote-tracking ref
+/// with its log line. Resolves to `false` when the ref is not where the request says any more. `request` is JSON.
+#[napi]
+pub fn git_receive<'env>(env: &'env Env, request: String) -> Result<PromiseRaw<'env, bool>> {
+    blocking(env, move || device_core::fs::git_store::receive(&request))
 }
 
 /// What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
@@ -124,6 +194,112 @@ pub fn agent_runs_kill() {
     device_core::agent_run::kill_all();
 }
 
+/// Whether the system asks programs to save power (`device_core::low_power`).
+#[napi]
+pub fn low_power_mode() -> bool {
+    device_core::low_power::is_on()
+}
+
+/// A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back.
+#[napi(object)]
+pub struct ProcessIdentity {
+    pub pid: u32,
+    pub started: f64,
+}
+
+/// What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
+/// does not tell them; `reaped`, the time of the children it has waited for, always is on Windows.
+#[napi(object)]
+pub struct ProcessUsage {
+    pub pid: u32,
+    pub ppid: u32,
+    pub started: f64,
+    /// Its process group; 0 on Windows.
+    pub group: u32,
+    /// The name of its program: no path, no argument.
+    pub name: String,
+    /// The root of the Linux scope it runs in, whose row has its figures already.
+    pub within: Option<u32>,
+    /// There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover.
+    pub serves_everyone: bool,
+    /// It has ended, and its parent has not asked how yet.
+    pub has_ended: bool,
+    pub cpu: Option<f64>,
+    pub reaped: Option<f64>,
+    pub memory_kb: Option<f64>,
+    /// Bytes read from and written to disks since its start, where the system tells.
+    pub disk_read: Option<f64>,
+    pub disk_written: Option<f64>,
+}
+
+/// One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
+/// now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
+/// figures of the whole scope, and those with `within` are not to be added to it.
+#[napi]
+pub fn process_usage<'env>(
+    env: &'env Env,
+    roots: Vec<u32>,
+    known: Vec<ProcessIdentity>,
+    groups: Vec<u32>,
+    disk: Option<bool>,
+) -> Result<PromiseRaw<'env, Vec<ProcessUsage>>> {
+    blocking(env, move || {
+        let known: Vec<Identity> = known
+            .iter()
+            .map(|id| Identity {
+                pid: id.pid,
+                started: id.started as u64,
+            })
+            .collect();
+        let rows = usage::read(&usage::Request {
+            roots: &roots,
+            known: &known,
+            groups: &groups,
+            disk: disk.unwrap_or(false),
+        })
+        .map_err(|error| error.to_string())?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let disk = row.figures.as_ref().and_then(|figures| figures.disk);
+
+                ProcessUsage {
+                    pid: row.id.pid,
+                    ppid: row.parent,
+                    started: row.id.started as f64,
+                    group: row.group,
+                    serves_everyone: row.serves_everyone(),
+                    has_ended: row.has_ended,
+                    within: row.within,
+                    name: row.name,
+                    cpu: row.figures.as_ref().map(|figures| figures.cpu),
+                    reaped: row.figures.as_ref().and_then(|figures| figures.reaped),
+                    memory_kb: row.figures.map(|figures| figures.memory_kb as f64),
+                    disk_read: disk.map(|disk| disk.read as f64),
+                    disk_written: disk.map(|disk| disk.written as f64),
+                }
+            })
+            .collect())
+    })
+}
+
+/// Ends a process that an agent started (`device_core::usage::stop`), judged by its pid and its start right before. `signalled`, `gone`
+/// (it had ended, or the pid is another process's by now) or `refused`.
+#[napi]
+pub fn process_stop(process: ProcessIdentity, force: bool) -> &'static str {
+    let id = Identity {
+        pid: process.pid,
+        started: process.started as u64,
+    };
+
+    match usage::stop(id, force) {
+        usage::Stopped::Signalled => "signalled",
+        usage::Stopped::Gone => "gone",
+        usage::Stopped::Refused => "refused",
+    }
+}
+
 /// A request id from JS: an exact positive integer.
 fn request_id(id: f64) -> Result<u64> {
     if id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id) {
@@ -160,6 +336,8 @@ pub struct LoadReportAgent {
     pub agent: String,
     /// Memory in MiB, or the share of all processor cores in percent.
     pub amount: u32,
+    /// The turn it runs, if it runs one.
+    pub turn_id: Option<String>,
 }
 
 impl From<LoadReportAgent> for LoadAgent {
@@ -168,6 +346,7 @@ impl From<LoadReportAgent> for LoadAgent {
             session_id: value.session_id,
             agent: value.agent,
             amount: value.amount,
+            turn_id: value.turn_id,
         }
     }
 }
@@ -514,6 +693,85 @@ impl DeviceCore {
     pub fn sign_worktree_state(&self, payload: String) -> Result<String> {
         self.state
             .sign_worktree_state(&payload)
+            .map_err(Error::from_reason)
+    }
+
+    /// The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
+    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex`, `pi` or `opencode`; null is all.
+    #[napi]
+    pub fn agent_usage_status(&self) -> Result<String> {
+        to_json(&self.state.agent_usage_status())
+    }
+
+    /// Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices, source }`) and
+    /// resolves with the rows as the backend takes them (`{ days, isDatabaseUnread, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+    /// while the switch or the source is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
+    #[napi]
+    pub fn agent_usage_read<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        reading(env, move || state.agent_usage_read(&request))
+    }
+
+    /// Counts what each agent used in the five-hour window of its plan that goes on now. `request` (JSON): `{ claude?: { resetsAt? }, codex?:
+    /// { resetsAt? }, prices }`, where an agent that is absent is not read. Resolves with `{ claude, codex }` (JSON), each null or `{ from, to,
+    /// models: [{ model, tokens, costMicrodollars? }], unreadFiles, unreadLines }`. Rejects as `agentUsageRead`, with `busy` when another
+    /// reading does not end within seconds.
+    #[napi]
+    pub fn agent_usage_windows<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        reading(env, move || state.agent_usage_windows(&request))
+    }
+
+    /// Ends the reading under way, if any, and the wait for one: its promise rejects with `cancelled`.
+    #[napi]
+    pub fn agent_usage_cancel(&self) {
+        self.state.agent_usage_cancel();
+    }
+
+    /// The backend holds nothing of `device_id` any more: it confirmed the deletion of `source` (null: of everything), or (`removed`) the computer was removed
+    /// from the account.
+    #[napi]
+    pub fn agent_usage_settled(
+        &self,
+        device_id: String,
+        source: Option<String>,
+        removed: bool,
+    ) -> Result<()> {
+        self.state
+            .agent_usage_settled(&device_id, usage_source(source)?, removed)
+            .map_err(Error::from_reason)
+    }
+
+    /// The deletion of what `device_id` sent of `source` (null: everything) was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
+    /// know (a bare 401); absent for no answer. True when the deletion is given up now, and its key with it.
+    #[napi]
+    pub fn agent_usage_unsettled(
+        &self,
+        device_id: String,
+        source: Option<String>,
+        unknown: Option<bool>,
+    ) -> Result<bool> {
+        self.state
+            .agent_usage_unsettled(&device_id, usage_source(source)?, unknown)
+            .map_err(Error::from_reason)
+    }
+
+    /// Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain). Refuses everything but rows of numbers of this
+    /// computer of what is ticked, and a deletion while that very one is owed.
+    #[napi]
+    pub fn sign_agent_usage(&self, payload: String) -> Result<String> {
+        self.state
+            .sign_agent_usage(&payload)
             .map_err(Error::from_reason)
     }
 
@@ -1009,6 +1267,70 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
+    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call `callId` was prepared with (JSON), `agentKey` and
+    /// `folder` where it runs. Asked right before the agent gets the prompt.
+    #[napi]
+    pub fn origin_refusal(
+        &self,
+        origin: String,
+        call_id: String,
+        agent_key: String,
+        folder: String,
+    ) -> Result<Option<String>> {
+        let origin = call_origin(&origin)?;
+        let at = OriginPlace::of_session(&origin, &agent_key, &folder);
+
+        Ok(self
+            .state
+            .origin_refusal(&call_id, &origin, &at)
+            .map(str::to_owned))
+    }
+
+    /// The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+    /// running session. Answers why the prompt must stay, or nothing when it may leave.
+    #[napi]
+    pub fn origin_prompt_leaves(
+        &self,
+        origin: String,
+        session: OriginSessionJs,
+    ) -> Result<Option<String>> {
+        Ok(self
+            .state
+            .origin_prompt_leaves(
+                &OriginSession {
+                    agent_key: &session.agent_key,
+                    agent_name: &session.agent_name,
+                    is_first: session.is_first,
+                    call_id: &session.call_id,
+                    folder: &session.folder,
+                    native_session_id: &session.native_session_id,
+                    session_id: &session.session_id,
+                },
+                &call_origin(&origin)?,
+            )
+            .map(str::to_owned))
+    }
+
+    /// A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
+    /// saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
+    #[napi]
+    pub fn origin_session_opened(
+        &self,
+        id: String,
+        by_origin: bool,
+        from: Option<String>,
+        is_fork: bool,
+    ) -> bool {
+        self.state
+            .origin_session_opened(&id, by_origin, from.as_deref(), is_fork)
+    }
+
+    /// Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it, as this computer noted it.
+    #[napi]
+    pub fn origin_session_started(&self, id: String) -> bool {
+        self.state.origin_session_started(&id)
+    }
+
     /// The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
     /// and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
     /// under (`acpPrepare`), and is dropped at dispatch if this is another.
@@ -1386,17 +1708,45 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Why the worktree may not be retired now, as one fixed word, or `null` when it may (`acp_retire.rs`): judged against the registry, the approvals and
+    /// the folder's switch as they are at this call. Asked inside the worktree's lock before each step of a retire.
+    #[napi]
+    pub fn acp_retire_refusal(
+        &self,
+        folder_id: String,
+        worktree_id: String,
+        thread_id: String,
+        run_id: String,
+        kept_thread_id: String,
+    ) -> Option<String> {
+        self.state
+            .acp_retire_refusal(&device_core::acp_retire::Retire {
+                folder_id: &folder_id,
+                kept_thread_id: &kept_thread_id,
+                run_id: &run_id,
+                thread_id: &thread_id,
+                worktree_id: &worktree_id,
+            })
+            .map(str::to_owned)
+    }
+
     /// Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
-    /// that folder and id). A marked one runs no session and takes none of the folder's places.
+    /// that folder and id). A marked one runs no session and takes none of the folder's places. `branch` and `commit`, both or neither: where its work is.
     #[napi]
     pub fn acp_worktree_removing(
         &self,
         folder_id: String,
         id: String,
         is_removing: bool,
+        branch: Option<String>,
+        commit: Option<String>,
     ) -> Result<bool> {
+        let work = branch
+            .zip(commit)
+            .map(|(branch, commit)| device_core::acp_worktree::WorktreeWork { branch, commit });
+
         self.state
-            .acp_worktree_removing(&folder_id, &id, is_removing)
+            .acp_worktree_removing(&folder_id, &id, is_removing, work)
             .map_err(Error::from_reason)
     }
 
@@ -1538,8 +1888,8 @@ impl DeviceCore {
         })
     }
 
-    /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
-    /// question whether to trust it names. Off the calling thread: it reads files.
+    /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project, as the refusal of a start names them.
+    /// Off the calling thread: it reads files.
     #[napi]
     pub fn acp_project_settings_async<'env>(
         &self,
@@ -1550,6 +1900,168 @@ impl DeviceCore {
 
         blocking(env, move || {
             serde_json::to_string(&state.acp_project_settings(&folder_id)?)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// What an agent needs to work at `folder` without the project's own settings (`Alone`, JSON; `null` where that cannot be said). Off the calling thread: it
+    /// reads files.
+    #[napi]
+    pub fn acp_project_alone_async<'env>(
+        &self,
+        env: &'env Env,
+        agent_key: String,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_project_alone(&agent_key, &folder)?)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// The `PATH` with the person's own git, where what it says of this session's worktree is needed for a rule of theirs; nothing where it is not, or cannot be told. Off the
+    /// calling thread: it may ask the login shell.
+    #[napi]
+    pub fn unattended_git_path_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+    ) -> Result<PromiseRaw<'env, Option<String>>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || Ok(state.unattended_git_path(&session_id)))
+    }
+
+    /// Whether the grant of this call still stands: asked right before a rule's yes goes to the agent.
+    #[napi]
+    pub fn unattended_grant_stands(&self, session_id: String, call_id: String) -> bool {
+        self.state.unattended_grant_stands(&session_id, &call_id)
+    }
+
+    /// Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it
+    /// walks the worktree.
+    #[napi]
+    pub fn unattended_git_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+        call_id: Option<String>,
+        git: WorktreeGit,
+    ) -> Result<PromiseRaw<'env, ()>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.unattended_git(
+                &session_id,
+                call_id.as_deref(),
+                &GitOutput {
+                    config: &git.config,
+                    folders: &git.folders,
+                    index: &git.index,
+                },
+            );
+
+            Ok(())
+        })
+    }
+
+    /// Whether a rule of the person's answers a request (its parameters as the agent sent them, JSON) of the turn that came with this call: `{ change, optionId }`
+    /// (JSON), or nothing when it waits. Off the calling thread: it reads the disk, and writes the change down first.
+    #[napi]
+    pub fn unattended_allows_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+        call_id: String,
+        params: String,
+    ) -> Result<PromiseRaw<'env, Option<String>>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let params = serde_json::from_str(&params).map_err(|error| error.to_string())?;
+
+            state
+                .unattended_allows(&session_id, &call_id, &params)
+                .map(|allowed| serde_json::to_string(&allowed).map_err(|error| error.to_string()))
+                .transpose()
+        })
+    }
+
+    /// Notes what the run of this chat did on the worktree made for it: `begins`, `rests`, or `taken` by somebody who wrote in the chat.
+    #[napi(ts_args_type = "threadId: string, event: 'begins' | 'rests' | 'taken'")]
+    pub fn acp_worktree_run(&self, thread_id: String, event: String) -> Result<bool> {
+        let event = match event.as_str() {
+            "begins" => RunEvent::Begins,
+            "rests" => RunEvent::Rests,
+            "taken" => RunEvent::Taken,
+            _ => return Err(Error::from_reason("unknown event of a run")),
+        };
+
+        self.state
+            .acp_worktree_run(&thread_id, event)
+            .map_err(Error::from_reason)
+    }
+
+    /// What the run of this call left, in numbers (JSON `{ changed, placesLeft, placesTaken, runLater }`), or nothing when its prompt never left.
+    #[napi]
+    pub fn unattended_counts(&self, call_id: String) -> Result<Option<String>> {
+        self.state
+            .unattended_counts(&call_id)
+            .map(|counts| to_json(&counts))
+            .transpose()
+    }
+
+    /// No rule answers for the turn of this session any more.
+    #[napi]
+    pub fn unattended_rules_end(&self, session_id: String) {
+        self.state.unattended_rules_end(&session_id);
+    }
+
+    /// Why each rule would answer nothing for this agent, in words for the person (JSON). `agentName` is what it called itself, if it has started.
+    #[napi]
+    pub fn unattended_rules_of(
+        &self,
+        agent_key: String,
+        agent_name: Option<String>,
+    ) -> Result<String> {
+        to_json(
+            &self
+                .state
+                .unattended_rules_of(&agent_key, agent_name.as_deref()),
+        )
+    }
+
+    /// Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files.
+    #[napi]
+    pub fn acp_project_standing_async<'env>(
+        &self,
+        env: &'env Env,
+        agent_key: String,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let standing = state.acp_project_standing(&agent_key, &folder)?;
+
+            Ok(standing.word().to_owned())
+        })
+    }
+
+    /// What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`ProjectLook`, JSON). Off the calling
+    /// thread: it reads files.
+    #[napi]
+    pub fn acp_project_look_async<'env>(
+        &self,
+        env: &'env Env,
+        folder_id: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_project_look(&folder_id)?)
                 .map_err(|error| error.to_string())
         })
     }

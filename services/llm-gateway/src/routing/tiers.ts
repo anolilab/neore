@@ -22,7 +22,7 @@ export const TIER_BOUNDARIES = {
 /** Ranked candidate models per tier. First = preferred (cheapest adequate model). */
 export const TIER_MODEL_POOLS: Record<QueryTier, string[]> = {
     [QueryTier.Complex]: ["claude-sonnet-5.6", "gpt-4.1", "gemini-2.5-pro"],
-    [QueryTier.Reasoning]: ["claude-opus-5.6", "o3", "gemini-2.5-pro"],
+    [QueryTier.Reasoning]: ["claude-opus-5.6", "gpt-5.1", "gemini-2.5-pro"],
     [QueryTier.Simple]: ["gemini-2.5-flash", "gpt-4o-mini", "llama-4-scout"],
     [QueryTier.Standard]: ["gpt-4o", "gemini-2.5-pro", "claude-sonnet-5.6"],
 };

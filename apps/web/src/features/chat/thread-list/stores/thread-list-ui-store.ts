@@ -32,6 +32,10 @@ interface EditingProject {
 
 interface ThreadListUIState {
     editingProject: EditingProject | null;
+    /** Enter was pressed in the search field: the focus goes to the first result once the answer to what is typed is there. */
+    isEnteringResults: boolean;
+    /** The results show. A search can stay in the field with its results put away, after a chat was opened from them. */
+    isSearchOpen: boolean;
     // Selection mode
     isSelectionMode: boolean;
     lastSelectedIndex: number;
@@ -40,20 +44,21 @@ interface ThreadListUIState {
     /** The thread the rename dialog is open for, opened by F2 or the options menu. */
     renameThreadId: string | null;
     searchQuery: string;
-    searchType: "threads" | "messages";
     /** Thread counts per section, published by the list for the section bar (not saved). */
     sectionCounts: SectionCounts;
     /** The sections the list shows; saved. "active" alone is the normal list. */
     sectionFilter: ReadonlyArray<SectionKey>;
     /** The sections just picked, whose collapsed groups the list opens once it has them (not saved: a restored filter is not a pick). */
     sectionsToOpen: ReadonlyArray<SectionKey>;
-
     selectedCategory: string | undefined;
+
     /** Where the listed chats run: `cloud`, a paired computer's id, or everywhere. */
     selectedRunner: RunnerFilter | undefined;
     /** User tag filter; a thread matches when it carries any of these. */
     selectedTagIds: ReadonlyArray<string>;
     selectedThreadIds: Set<string>;
+    /** What narrows the Shared list. Apart from the search, whose results lie over the chat. */
+    sharedQuery: string;
     // Add project dialog (machine picker): only opened when the desktop bridge is present
     showAddProjectDialog: boolean;
 
@@ -72,6 +77,8 @@ interface ThreadListUIState {
 interface ThreadListUIActions {
     closeAddProjectDialog: () => void;
     closeProjectFormDialog: () => void;
+    /** The search's results are put away; what was typed stays in the field. */
+    closeResults: () => void;
     // Selection mode actions - supports both direct values and functional updates
     enterSelectionMode: () => void;
     exitSelectionMode: () => void;
@@ -79,23 +86,27 @@ interface ThreadListUIActions {
     openAddProjectDialog: () => void;
     /** The "Clone or create new…" exit of the Add project dialog: closes it and opens the project form. */
     openCreateProjectDialog: () => void;
+
+    /** The results come back, if the field still holds a search. */
+    reopenResults: () => void;
     // Reset
     reset: () => void;
-
     setEditingProject: (project: EditingProject | null) => void;
+    /** The focus is wanted in the results (`isEnteringResults`), or no longer. */
+    setEnteringResults: (isEntering: boolean) => void;
     setLastSelectedIndex: Dispatch<SetStateAction<number>>;
     setOptionsMenuThreadId: (threadId: string | null) => void;
     setRenameThreadId: (threadId: string | null) => void;
     setSearchQuery: (query: string) => void;
-    setSearchType: (type: "threads" | "messages") => void;
     setSectionCounts: (counts: SectionCounts) => void;
     /** Shows the picked sections and opens those among them that were not shown (`toOpen`, when the caller knows better). */
     setSectionFilter: (filter: ReadonlyArray<SectionKey>, toOpen?: ReadonlyArray<SectionKey>) => void;
     setSelectedCategory: (category: string | undefined) => void;
     setSelectedRunner: (runner: RunnerFilter | undefined) => void;
-
     setSelectedTagIds: (tagIds: ReadonlyArray<string>) => void;
+
     setSelectedThreadIds: Dispatch<SetStateAction<Set<string>>>;
+    setSharedQuery: (query: string) => void;
     // Keyboard help actions - supports both direct values and functional updates
     setShowKeyboardHelp: Dispatch<SetStateAction<boolean>>;
 
@@ -112,8 +123,10 @@ const initialState: ThreadListUIState = {
     editingProject: null,
     isSelectionMode: false,
     lastSelectedIndex: -1,
+    isEnteringResults: false,
+    isSearchOpen: false,
     searchQuery: "",
-    searchType: "threads",
+    sharedQuery: "",
     sectionCounts: EMPTY_SECTION_COUNTS,
     sectionFilter: DEFAULT_SECTION_FILTER,
     sectionsToOpen: [],
@@ -210,8 +223,15 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
                     lastSelectedIndex: resolveSetStateAction(action, state.lastSelectedIndex),
                 };
             })) as Dispatch<SetStateAction<number>>,
-        setSearchQuery: (query) => set({ searchQuery: query }),
-        setSearchType: (type) => set({ searchType: type }),
+        // Text opens the results, and an empty field closes them.
+        setSearchQuery: (query) => set({ isEnteringResults: false, isSearchOpen: query.trim() !== "", searchQuery: query }),
+        closeResults: () => set({ isEnteringResults: false, isSearchOpen: false }),
+        setEnteringResults: (isEntering) => set({ isEnteringResults: isEntering }),
+        reopenResults: () =>
+            set((state) => {
+                return { isSearchOpen: state.searchQuery.trim() !== "" };
+            }),
+        setSharedQuery: (query) => set({ sharedQuery: query }),
         setSectionCounts: (counts) => set({ sectionCounts: counts }),
         // A selection made in one section would otherwise stay selected, unseen, in the next one, and bulk delete acts on all of it.
         // The shift-click anchor indexes the previous section's rows, so it goes with the selection.
@@ -289,8 +309,6 @@ export const useThreadListUIStore = create<ThreadListUIStore>()(
 );
 
 // Stable selector functions - define outside components for stable references
-export const selectSearchQuery = (state: ThreadListUIStore) => state.searchQuery;
-export const selectSearchType = (state: ThreadListUIStore) => state.searchType;
 export const selectSectionFilter = (state: ThreadListUIStore) => state.sectionFilter;
 export const selectSectionCounts = (state: ThreadListUIStore) => state.sectionCounts;
 export const selectSelectedCategory = (state: ThreadListUIStore) => state.selectedCategory;
@@ -304,8 +322,6 @@ export const selectShowProjectFormDialog = (state: ThreadListUIStore) => state.s
 export const selectEditingProject = (state: ThreadListUIStore) => state.editingProject;
 
 // Action selectors
-export const selectSetSearchQuery = (state: ThreadListUIStore) => state.setSearchQuery;
-export const selectSetSearchType = (state: ThreadListUIStore) => state.setSearchType;
 export const selectSetSelectedCategory = (state: ThreadListUIStore) => state.setSelectedCategory;
 export const selectSetSelectedTagIds = (state: ThreadListUIStore) => state.setSelectedTagIds;
 export const selectSetShowManageTagsDialog = (state: ThreadListUIStore) => state.setShowManageTagsDialog;

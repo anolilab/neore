@@ -22,9 +22,9 @@ import type { PruneLimits } from "./prune";
 import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
-import { CheckpointStore, pin, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
+import { CheckpointStore, pin, pinnedTrees, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { listTree } from "./tree";
-import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
+import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
 import type { RootIds } from "./upkeep";
 import { StoreUpkeep } from "./upkeep";
@@ -77,7 +77,7 @@ type Blocked = "not_enabled" | "session_running";
 export type PlanResult = { phrase: Refusal; status: "refused" } | { plan: Plan; status: "planned" };
 
 /** `stopped`: a refusal that can pass came up on the way. The restore can be finished or undone in the local window. */
-export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped" };
+export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped"; why: StopReason };
 
 const newId = (): string => `ckpt_${randomBytes(20).toString("hex")}`;
 
@@ -195,6 +195,37 @@ export class Checkpoints {
         await removeStore(this.deps.dataDirectory, rootId);
         this.caches.delete(rootId);
         this.tooLarge.delete(rootId);
+    }
+
+    /**
+     * Whether every state that is kept of a root is the one its files are in now, so that nothing is lost with its store: a restore can have put away the only copy of some
+     * work. Also a restore that is not over, whatever it is about, is something else. Throws where that cannot be told. The caller holds the root's lock.
+     */
+    public async holdsOnlyWhatIsThere(root: CheckpointRoot): Promise<boolean> {
+        const names = await storeNames(this.deps.dataDirectory);
+
+        if (!names.includes(rootIdOf(root))) {
+            return true;
+        }
+
+        await this.upkeep.pause(rootIdOf(root));
+
+        const store = await this.open(root, { create: false });
+        const journals = await store.journalsStrictly();
+
+        if (journals.length > 0) {
+            return false;
+        }
+
+        const kept = await pinnedTrees(store.gitFor(undefined));
+
+        if (kept.size === 0) {
+            return true;
+        }
+
+        const { tree } = await this.captureNow(root, store, undefined);
+
+        return kept.size === 1 && kept.has(tree);
     }
 
     /** Removes every store of one folder (the folder's own and its worktrees'). Returns how many went. */
@@ -365,10 +396,6 @@ export class Checkpoints {
                     target: outcome.target,
                 });
 
-                if (result === "stopped") {
-                    return { status: "stopped" };
-                }
-
                 if (typeof result === "string") {
                     // Refused before any file changed: the token and the safety copy go back.
                     await unpin(plain, `pre-${restoreId}`);
@@ -376,6 +403,10 @@ export class Checkpoints {
                     await store.writeIndex(index);
 
                     return { phrase: result, status: "refused" };
+                }
+
+                if ("stopped" in result) {
+                    return { status: "stopped", why: result.stopped };
                 }
 
                 checkpoint.state = "restored";
@@ -421,7 +452,7 @@ export class Checkpoints {
         });
     }
 
-    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | "stopped" | undefined> {
+    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | Stopped | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -436,7 +467,7 @@ export class Checkpoints {
     }
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
-    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | "stopped" | undefined> {
+    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | Stopped | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -464,12 +495,8 @@ export class Checkpoints {
         // Judged under the lock `undo` takes: a row drawn while a Finish was still running must not undo the restore that Finish has completed since.
         const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId, ["applying"]);
 
-        if (result === "stopped") {
-            return { status: "stopped" };
-        }
-
         if (result !== undefined) {
-            return { result, status: "done" };
+            return "stopped" in result ? { status: "stopped", why: result.stopped } : { result, status: "done" };
         }
 
         // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason, or a journal that cannot be read; otherwise there was nothing to resume.

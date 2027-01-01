@@ -9,7 +9,7 @@ const TaskUnavailableTools = ({ more, names }: { more: number; names: ReadonlyAr
     return (
         <p className="text-muted-foreground break-words">
             {t`Not available in this run: ${list}. These tools can send or pay, so they need your approval, and nobody was there to give it.`}
-            {more > 0 && ` ${plural(more, { one: "# more tool is not listed.", other: "# more tools are not listed." })}`}
+            {more > 0 && <> {t({ message: plural(more, { one: "# more tool is not listed.", other: "# more tools are not listed." }) })}</>}
         </p>
     );
 };

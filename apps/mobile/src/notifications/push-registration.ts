@@ -423,6 +423,8 @@ export const createSerialSteps = () => {
 /** The opaque ids a phone push carries; never any text. */
 export interface PushIds {
     notificationId: string;
+    /** The server's word that the chat's own screen shows what this is about. */
+    shownInChat?: "true";
     threadId?: string;
 }
 
@@ -450,10 +452,10 @@ export const pushIdsIn = (value: unknown, depth = 0): PushIds | undefined => {
         return undefined;
     }
 
-    const { body, data, dataString, notificationId, threadId } = value as { body?: unknown; data?: unknown; dataString?: unknown; notificationId?: unknown; threadId?: unknown };
+    const { body, data, dataString, notificationId, shownInChat, threadId } = value as Partial<Record<"body" | "data" | "dataString" | "notificationId" | "shownInChat" | "threadId", unknown>>;
 
     if (typeof notificationId === "string" && ID.test(notificationId)) {
-        return { notificationId, ...typeof threadId === "string" && ID.test(threadId) && { threadId } };
+        return { notificationId, ...shownInChat === "true" && { shownInChat }, ...typeof threadId === "string" && ID.test(threadId) && { threadId } };
     }
 
     return pushIdsIn(data, depth + 1) ?? pushIdsIn(dataString, depth + 1) ?? pushIdsIn(body, depth + 1);
@@ -465,6 +467,10 @@ export const pushIdsFromNotification = (request: { content: { data?: unknown }; 
 
     return pushIdsIn(request.content.data) ?? pushIdsIn(trigger.payload) ?? pushIdsIn(trigger.remoteMessage);
 };
+
+/** Whether a push says nothing the person does not already see: its chat is on screen, and shows what it is about. */
+export const isSeenInChat = (ids: PushIds | undefined, isOnScreen: (threadId: string) => boolean): boolean =>
+    ids?.shownInChat === "true" && ids.threadId !== undefined && isOnScreen(ids.threadId);
 
 /** The screen a tapped notification opens: its chat, or the chat list. */
 export const routeForPush = (ids: PushIds | undefined): `/chat/${string}` | "/" => {

@@ -388,6 +388,13 @@ export class GatewayTokens {
         this.owe(sessionId);
         await this.persist();
 
+        // The revoke could not be written down, and after a crash the token would stay good for hours: none is asked for.
+        if (this.isUnreadable) {
+            this.owed.delete(sessionId);
+
+            return { outcome: "none" };
+        }
+
         const minted = await this.options.requests.mint(sessionId, folderId);
 
         // Again, always: a quit or an unpair while the request was out sent a revoke before there was a token to give back, and whatever it answered, this
