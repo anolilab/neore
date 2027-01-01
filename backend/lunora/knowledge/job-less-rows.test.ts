@@ -209,7 +209,7 @@ const chunkContents = async (): Promise<string[]> => {
     return chunks.map((chunk) => chunk.content as string);
 };
 
-const scheduled = (): string[] => harness.scheduler.list().map((job) => job.functionPath);
+const scheduled = (): string[] => harness.scheduler.list().map((job) => job.functionPath as string);
 
 const CONTENT = "Alpha paragraph about the subject.\n\nBeta paragraph about the subject.";
 
