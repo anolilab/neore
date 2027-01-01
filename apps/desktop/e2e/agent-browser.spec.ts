@@ -415,7 +415,7 @@ test("an agent is told what failed in its page, from the first load on, and not 
 
         const read = await call(app, "browser_read", {});
 
-        expect(read.output).toContain("They are not shown: the user has worked in this page");
+        expect(read.output).toContain("are not shown: the user has worked in this page");
         expect(read.output).not.toContain("boom at load");
         expect(read.output).not.toContain("Secretville");
     } finally {

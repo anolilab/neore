@@ -1,6 +1,7 @@
 import type { Session } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
+import { errorsOf, watchPageErrors } from "./agent/page-errors";
 import type { DownloadIo } from "./downloads";
 import { isProfileId, partitionOf } from "./profile";
 import { beginRound } from "./request-rounds";
@@ -53,7 +54,9 @@ vi.mock("electron", () => {
                 onCompleted: (listener: unknown) => {
                     ses.completed = listener;
                 },
-                onErrorOccurred: vi.fn(),
+                onErrorOccurred: (listener: unknown) => {
+                    ses.failed = listener;
+                },
                 onHeadersReceived: (filter: unknown) => {
                     ses.received = filter;
                 },
@@ -268,6 +271,26 @@ describe("a profile's session", () => {
         handlersOf("agent-a1")["will-download"](event, {}, contents);
         expect(event.preventDefault).toHaveBeenCalledOnce();
         expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("tells an agent's page what failed in it, and keeps nothing of the person's", () => {
+        const errorsAfter = (profile: string): string | undefined => {
+            const webContents = { on: vi.fn() } as unknown as Parameters<typeof errorsOf>[0];
+            const request = { method: "GET", resourceType: "xhr", url: "http://localhost:3000/a", webContents };
+
+            profileSession(profile, downloads);
+            watchPageErrors(webContents, profile);
+
+            const ses = fake.sessions.get(`persist:neore-browser-${profile}`) as unknown as { completed: Handler; failed: Handler };
+
+            ses.completed({ ...request, error: "", id: 1, statusCode: 500 });
+            ses.failed({ ...request, error: "net::ERR_CONNECTION_RESET", id: 2 });
+
+            return errorsOf(webContents, false);
+        };
+
+        expect(errorsAfter("agent-bot1")).toContain("request: 500 GET http://localhost:3000/a\n- request: net::ERR_CONNECTION_RESET GET");
+        expect(errorsAfter("person")).toBeUndefined();
     });
 
     it("does not name the app to the sites", () => {

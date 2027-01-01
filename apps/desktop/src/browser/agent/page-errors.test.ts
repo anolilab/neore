@@ -144,14 +144,31 @@ describe("the errors of an agent's page", () => {
         expect(read()).toContain("still here");
     });
 
-    it("says nothing of them once the person worked in the page", () => {
-        const { read, says } = page();
+    it("gives only why the page itself failed once the person worked in it", () => {
+        const { read, request, says } = page();
 
         expect(read(true)).toBeUndefined();
 
         says("no user hunter2");
-        expect(read(true)).toContain("not shown");
-        expect(read(true)).not.toContain("hunter2");
+        request("http://localhost:5173/users/hunter2");
+        request("http://localhost:5173/", { resourceType: "mainFrame", statusCode: 500 });
+
+        const told = read(true) ?? "";
+
+        expect(told).toContain("- request: 500 GET http://localhost:5173/\n");
+        expect(told).toContain("not shown: the user has worked in this page");
+        expect(told).not.toContain("hunter2");
+    });
+
+    it("tells nothing of a debugger's or database's port, and says which requests the browser refused", () => {
+        const { failed, read, request } = page();
+
+        request("http://localhost:9229/json");
+        failed("http://127.0.0.1:5432/", "net::ERR_EMPTY_RESPONSE");
+        expect(read()).toBeUndefined();
+
+        failed("http://localhost:5173/sw.js", "net::ERR_BLOCKED_BY_CLIENT");
+        expect(read()).toContain("request: blocked by the browser GET http://localhost:5173/sw.js");
     });
 
     it("keeps nothing of a page of the person's", () => {

@@ -145,7 +145,10 @@ The agent gets the page's console errors and the requests that failed (a status 
 - **What is left out:** warnings and logs; a load that was given up; the browser's own "Failed to load resource" lines, which never reach the
   event. Values of addresses are cut out, but only of full addresses: a relative one in a message stays as the page wrote it.
   A dedicated worker's errors and requests come through like the page's own.
-- **Once the person worked in the page** neither is given: both can repeat what they typed. Like fields, until the next document.
+- **Once the person worked in the page** only the page's own failure is given (its address is shown above anyway): console text and other
+  requests can repeat what they typed. Like fields, until the next document.
+- **A debugger's, database's or other service's port** (`isServicePort`) gets no line: an agent may not open one, and a status the page itself
+  cannot read would say what answers there. Other statuses of another site's requests are given.
 
 ## Recordings
 
