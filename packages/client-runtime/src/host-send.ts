@@ -59,7 +59,7 @@ const KNOWN: ReadonlySet<string> = new Set([
     "worker_thread",
 ]);
 
-/** The longest prompt `/hosts/send` takes (`MAX_SEND_CHARS` in `backend/lunora/acp/send.ts`). */
+/** The longest prompt `/hosts/send` takes (`MAX_SEND_CHARS` in `backend/lunora/acp/lib/constants.ts`). */
 export const MAX_HOST_PROMPT_CHARS = 30_000;
 
 const errorOf = async (response: Response): Promise<HostSendError> => {

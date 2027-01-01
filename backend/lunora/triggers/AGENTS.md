@@ -10,11 +10,13 @@
 
 - **A webhook that starts an agent on the person's computer** (`computerAgent`; `computer-target.ts`, `computer-start.ts`, `computer.ts`; reasoning in
   [docs/agents/unattended-runs.md](../../../docs/agents/unattended-runs.md)): only the person's own sign-in makes, changes, switches on, re-keys or runs one (`requireMayUse`); switching off and deleting stay open. The body is one
-  escaped JSON string apart from the person's words, and never in a title, a notice or a log line. A change that takes the trust from what came before (off or on, new secret, other filters, another pair) calls
+  escaped JSON string apart from the person's words, and never in a title, a notice or a log line. A change that takes the trust from what came before (off or on, also by itself, new secret, other filters, another pair) calls
   `endUnsent`, which also changes the mark `computerFrom`: a delivery carries the one it was accepted under, and any path that queues one hands it on. No bot, workflow, check first, quiet mode, messenger or held run.
 - A public route reads its body through `lib/read-body.ts#readBodyWithin` / `readTextWithin`, never `request.text()`,
   `.json()` or `.arrayBuffer()`: a chunked body names no length and would be buffered whole before any cap.
 - **Zone**: a schedule's `timezone` is fixed, or the person's own with `timezoneMode: "follow"`; how it moves is in `tasks/AGENTS.md`.
+- **A replay claim** goes back where a delivery ends before its admission, whatever its scheme; what the admission refuses gives back a permanent one alone. `admitRun` starts nothing without the claim. A timestamped one it asks for before it refuses anything, names the
+  execution on it (it goes back for that execution alone from then on, `giveBackClaim`) and, once the run is charged, holds it for longer than a held run is kept. Never add a start that skips the admission, or a release that skips that.
 - **Paused** (bot or everything): a webhook delivery is accepted as usual; `executeTrigger` keeps it in `heldTriggerRuns` (`held-runs.ts`: once per payload, 20 per routine, then one `filtered` row) and it runs once when the pause ends. Schedule slots are skipped.
   A suspended owner's slots are skipped too and their watchers not checked (`isAccountClosed`), but a webhook delivery or a queued run is refused at admission, not kept, also while paused (`holdTriggerRun` answers `suspended`; a directory's closure is still held by its pause).
 - A held row stays small (payload cut to what a run frames, filters not re-run): read, delete and export them a few at a time, and drop them after 28 days. A `sensitive` or connector firing is never kept: its hold is let go.
