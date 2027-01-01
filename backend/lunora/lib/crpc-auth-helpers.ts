@@ -12,7 +12,7 @@ import { resolveActiveMembership } from "../auth/lib/organization-helpers";
 import { resolveUserPlan } from "../auth/lib/plan";
 import { getAuthUserId, getAuthUserIdentity, getAuthUserWithIdentity, getSession } from "../auth/session";
 import { isSuspended } from "../organization-security/suspension";
-import type { SessionUser } from "./auth-types";
+import type { LiteSessionUser, SessionUser } from "./auth-types";
 import isBetterAuthUser from "./auth-types";
 
 /**
@@ -209,7 +209,7 @@ const identityCache = new WeakMap<QueryContext, Awaited<ReturnType<typeof getAut
  *
  * OPTIMIZATION: Caches JWT identity per-request to avoid repeated validation.
  */
-export const getSessionUserForQueryLite = async (context: QueryContext): Promise<SessionUser | null> => {
+export const getSessionUserForQueryLite = async (context: QueryContext): Promise<LiteSessionUser | null> => {
     // Check cache first to avoid repeated JWT validation (saves 50-100ms on cache hit)
     let identity = identityCache.get(context);
 
@@ -232,7 +232,6 @@ export const getSessionUserForQueryLite = async (context: QueryContext): Promise
         activeOrganization: null,
         email: identity.email || "",
         image: identity.pictureUrl || null,
-        impersonatedBy: null,
         isAdmin: false, // Assume not admin for read queries
         name: identity.name || "",
         role: null,
