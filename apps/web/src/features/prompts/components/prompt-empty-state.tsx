@@ -44,7 +44,7 @@ const PromptEmptyState = ({ isLoggedIn, onCreatePrompt, promptCount }: PromptEmp
                     </AlertDescription>
                 </Alert>
             )}
-            <Button disabled={!isLoggedIn || (promptCount ? !promptCount.canCreate : false)} onClick={onCreatePrompt}>
+            <Button className="pointer-coarse:min-h-11" disabled={!isLoggedIn || (promptCount ? !promptCount.canCreate : false)} onClick={onCreatePrompt}>
                 <PlusIcon className="mr-2 size-4" />
                 {t`Create Prompt`}
             </Button>

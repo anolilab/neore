@@ -10,6 +10,7 @@ import { createRef } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isListTarget } from "@/features/keyboard/lib/list-keys";
+import { said } from "@/lib/status-regions-test-kit";
 
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 import { loadEmojiIndex } from "./emoji-shortcode/emoji-index";
@@ -120,9 +121,9 @@ describe("composer emoji shortcodes", () => {
         expect(editableWhileOpen().getAttribute("aria-activedescendant")).toBe(options[0]!.id);
         expect(editableWhileOpen().getAttribute("aria-controls")).toBe(listbox().id);
         expect(editableWhileOpen().getAttribute("aria-expanded")).toBe("true");
-        expect(screen.getByRole("status").textContent).toMatch(EMOJI_FOUND);
+        expect(said().join(" ")).toMatch(EMOJI_FOUND);
         // The first row's shortcode joins the count, so a new query with the same count still changes what is announced.
-        expect(screen.getByRole("status").textContent).toContain(`:${expected[0]!.shortcode}:`);
+        expect(said().join(" ")).toContain(`:${expected[0]!.shortcode}:`);
         // A combobox takes no aria-multiline; the label stays.
         expect(editableWhileOpen().getAttribute("aria-multiline")).toBeNull();
         expect(editableWhileOpen().getAttribute("aria-label")).toBe("Message");

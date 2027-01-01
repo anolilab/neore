@@ -10,14 +10,17 @@ import { generateText, streamText } from "ai";
 import { z } from "zod";
 
 import type { HonoEnv } from "../../env.js";
+import type { StreamMeter } from "../../lib/cancelled-usage.js";
+import { createStreamMeter, watchAcceptance } from "../../lib/cancelled-usage.js";
 import { contextPreflight } from "../../lib/context-preflight.js";
+import { deferWaitUntil } from "../../lib/deferred-wait-until.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
 import { DEFAULT_GUARDRAIL_CONFIG, scanInput, scanOutput } from "../../lib/guardrails.js";
 import { inlineRemoteImages, MAX_REMOTE_IMAGES, MAX_REMOTE_IMAGES_TOTAL_BYTES } from "../../lib/remote-image.js";
 import type { JSONSchema } from "../../lib/structured-output.js";
 import { healJsonResponse, repairWithModel, validateJsonResponse } from "../../lib/structured-output.js";
 import type { TokenCounts } from "../../lib/token-counter.js";
-import { extractTokenCounts } from "../../lib/token-counter.js";
+import { extractTokenCounts, hasReportedUsage } from "../../lib/token-counter.js";
 import { estimateMessageTokens } from "../../lib/token-estimator.js";
 import { openAIToolsToToolSet } from "../../lib/tool-set.js";
 import { buildEvent, deliverEvent, validateWebhookUrl } from "../../lib/webhook-delivery.js";
@@ -29,6 +32,7 @@ import { GATEWAY_MODELS, MODEL_MAP } from "../../models.js";
 import { createProviderModelForEnv, resolveApiKey } from "../../providers/factory.js";
 import { ProviderHealthService } from "../../providers/health.js";
 import { isMockLlmEnabled, MOCK_PROVIDER } from "../../providers/mock-model.js";
+import type { ModelPricing } from "../../providers/pricing.js";
 import { PricingService } from "../../providers/pricing.js";
 import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
@@ -72,12 +76,36 @@ export interface ChatUsage {
     total_tokens: number;
 }
 
+/**
+ * What a caller without a budget is charged for a stream they stopped before the provider said what it used: an estimate
+ * of the prompt and of what was sent, priced like any call. `undefined` when the usage was reported after all. A budgeted
+ * key's estimate is its budget's (`finish`).
+ */
+const priceStoppedStream = async (
+    usage: PromiseLike<LanguageModelUsage>,
+    meter: StreamMeter,
+    pricingRead: Promise<ModelPricing | null> | null,
+    provider: string,
+): Promise<(CallCost & { tokens: TokenCounts }) | undefined> => {
+    // The SDK ends a stopped stream as usual and rejects its usage.
+    const reported = await Promise.resolve(usage).catch(() => undefined);
+
+    if (hasReportedUsage(reported)) {
+        return undefined;
+    }
+
+    const tokens = meter.estimate();
+
+    return { ...priceCall({ pricing: await pricingRead, provider, tokens }), tokens };
+};
+
 /** A call a model answered, as `recordUsage` takes it: what differs from one way out of the route to the next. */
-interface AnsweredCall extends Pick<UsageLogEntry, "fallbackReason" | "finishReason" | "guardrailViolations" | "healed" | "isStreaming" | "latencyMs"> {
+interface AnsweredCall extends Pick<
+    UsageLogEntry,
+    "errorCode" | "fallbackReason" | "finishReason" | "guardrailViolations" | "healed" | "isStreaming" | "latencyMs"
+> {
     answeredBy: Pick<UsageLogEntry, "modelApiId" | "modelId" | "provider">;
     costMicrodollars: number;
-    /** The provider failed inside the stream. */
-    isError?: boolean;
     tokens: TokenCounts;
 }
 
@@ -496,10 +524,10 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     /**
      * The two records the model that answered leaves, the fallback included: its usage row and its report to the backend, which
-     * deducts credits once per request id. They go together, so no recorded call is free. A first model that failed over to a
-     * fallback leaves neither, so a request is one charge.
+     * deducts credits once per request id. They go together, so no call recorded with a cost goes uncharged. A first model
+     * that failed over to a fallback leaves neither, so a request is one charge.
      */
-    const recordUsage = ({ answeredBy, costMicrodollars, isError = false, tokens, ...entry }: AnsweredCall): Promise<unknown>[] => [
+    const recordUsage = ({ answeredBy, costMicrodollars, tokens, ...entry }: AnsweredCall): Promise<unknown>[] => [
         usageTracker.recordAndEvaluate(
             {
                 ...entry,
@@ -507,8 +535,6 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                 cachedTokens: tokens.cachedTokens,
                 completionTokens: tokens.completionTokens,
                 costMicrodollars,
-                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
-                ...(isError && { errorCode: "PROVIDER_ERROR" }),
                 modelApiId: answeredBy.modelApiId,
                 modelId: answeredBy.modelId,
                 operation: "chat",
@@ -751,7 +777,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     // Read while the model runs, so the cost is known when the reply ends.
     const pricingRead = budget ? null : listPriceOf(pricingService.getPricing(modelApiId, provider));
     /** What a finished call cost: the budget's charge when it was metered, else its price. */
-    const costOf = async (charge: CallCharge | undefined, tokens: TokenCounts, usage: LanguageModelUsage): Promise<CallCost> =>
+    const costOf = async (charge: CallCharge | undefined, tokens: TokenCounts, usage: LanguageModelUsage | undefined): Promise<CallCost> =>
         charge ? { costMicrodollars: charge.costMicrodollars, pricingAvailable: true } : priceCall({ pricing: await pricingRead, provider, tokens, usage });
 
     try {
@@ -760,11 +786,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         if (body.stream) {
             // ── Streaming mode ──
             const abortController = new AbortController();
+            const call = watchAcceptance(model);
             const result = streamText({
                 abortSignal: abortController.signal,
                 maxOutputTokens,
                 messages: effectiveMessages as Parameters<typeof streamText>[0]["messages"],
-                model,
+                model: call.model,
                 temperature: body.temperature,
                 topP: body.top_p,
                 ...toolOptions,
@@ -772,6 +799,10 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
             const execContext = c.executionCtx;
             let isCancelled = false;
+            // A budgeted call is metered by its budget.
+            const meter = budget ? undefined : createStreamMeter(effectiveMessages, body.tools);
+            // Registered before the Response is returned: a stopped stream is recorded after the client has gone.
+            const settleBackground = deferWaitUntil(execContext);
 
             const stream = new ReadableStream({
                 cancel(reason) {
@@ -783,10 +814,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     let hasFailed = false;
                     let toolCallCount = 0;
                     let charge: CallCharge | undefined;
+                    let backgroundWork: Promise<unknown> = Promise.resolve();
 
                     try {
                         for await (const part of result.fullStream) {
                             budget?.noteOutput(part);
+                            meter?.note(part);
 
                             switch (part.type) {
                                 case "error": {
@@ -829,14 +862,19 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             }
                         }
 
+                        // A stream stopped before the provider accepted it was not a call: its usage rejects into the catch below.
+                        const stopped =
+                            meter && isCancelled && !hasFailed && call.isAccepted()
+                                ? await priceStoppedStream(result.usage, meter, pricingRead, provider)
+                                : undefined;
                         // Final chunk with finish_reason
-                        const finishReason = await result.finishReason;
-                        const finalUsage = await result.usage;
+                        const finishReason = stopped ? "cancelled" : await result.finishReason;
+                        const finalUsage = stopped ? undefined : await result.usage;
 
                         // A budgeted call is charged here, once: the provider's usage, else what a cancelled or failed stream consumed.
                         charge = budget?.finish({ hasFailed, isCancelled, usage: finalUsage });
 
-                        const tokens = charge?.tokens ?? extractTokenCounts(finalUsage);
+                        const tokens = charge?.tokens ?? stopped?.tokens ?? extractTokenCounts(finalUsage);
 
                         // A failed reply already ended with its error finish chunk: a second one would read as a normal stop.
                         if (!hasFailed) {
@@ -849,7 +887,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             });
                         }
 
-                        const cost = await costOf(charge, tokens, finalUsage);
+                        const cost = stopped ?? (await costOf(charge, tokens, finalUsage));
 
                         if (isUsageRequested) {
                             sendChunk({
@@ -870,49 +908,48 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                         await charge?.settled;
 
-                        execContext.waitUntil(
-                            Promise.allSettled([
-                                ...recordUsage({
-                                    answeredBy: { modelApiId, modelId, provider },
-                                    costMicrodollars,
-                                    finishReason,
-                                    guardrailViolations: guardrailViolationsJson,
-                                    isError: hasFailed,
-                                    isStreaming: true,
-                                    latencyMs: Date.now() - startTime,
-                                    tokens,
-                                }),
-                                ...(isCancelled
-                                    ? []
-                                    : [
-                                          hasFailed
-                                              ? healthService.recordFailure(provider, modelApiId)
-                                              : healthService.recordSuccess(provider, modelApiId, latencyMs),
-                                      ]),
-                                // Fire completion webhook (non-blocking)
-                                ...(hasFailed || isCancelled
-                                    ? []
-                                    : [
-                                          deliverEvent(
-                                              c.env.USAGE_DB,
-                                              buildEvent(
-                                                  "completion",
-                                                  userId,
-                                                  {
-                                                      completionTokens: tokens.completionTokens,
-                                                      costMicrodollars,
-                                                      finishReason,
-                                                      latencyMs,
-                                                      modelId,
-                                                      promptTokens: tokens.promptTokens,
-                                                      requestId,
-                                                  },
-                                                  orgId,
-                                              ),
+                        backgroundWork = Promise.allSettled([
+                            ...recordUsage({
+                                answeredBy: { modelApiId, modelId, provider },
+                                costMicrodollars,
+                                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
+                                errorCode: hasFailed ? "PROVIDER_ERROR" : undefined,
+                                finishReason,
+                                guardrailViolations: guardrailViolationsJson,
+                                isStreaming: true,
+                                latencyMs: Date.now() - startTime,
+                                tokens,
+                            }),
+                            ...(isCancelled
+                                ? []
+                                : [
+                                      hasFailed
+                                          ? healthService.recordFailure(provider, modelApiId)
+                                          : healthService.recordSuccess(provider, modelApiId, latencyMs),
+                                  ]),
+                            // Fire completion webhook (non-blocking)
+                            ...(hasFailed || isCancelled
+                                ? []
+                                : [
+                                      deliverEvent(
+                                          c.env.USAGE_DB,
+                                          buildEvent(
+                                              "completion",
+                                              userId,
+                                              {
+                                                  completionTokens: tokens.completionTokens,
+                                                  costMicrodollars,
+                                                  finishReason,
+                                                  latencyMs,
+                                                  modelId,
+                                                  promptTokens: tokens.promptTokens,
+                                                  requestId,
+                                              },
+                                              orgId,
                                           ),
-                                      ]),
-                            ]),
-                        );
+                                      ),
+                                  ]),
+                        ]);
                     } catch (error) {
                         // The provider was called: a budgeted call is charged what the stream consumed before it broke, and recorded like any other.
                         if (budget && charge === undefined) {
@@ -922,9 +959,9 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                     recordUsage({
                                         answeredBy: { modelApiId, modelId, provider },
                                         costMicrodollars: charge.costMicrodollars,
+                                        errorCode: isCancelled ? undefined : "PROVIDER_ERROR",
                                         finishReason: isCancelled ? "cancelled" : "error",
                                         guardrailViolations: guardrailViolationsJson,
-                                        isError: !isCancelled,
                                         isStreaming: true,
                                         latencyMs: Date.now() - startTime,
                                         tokens: charge.tokens,
@@ -962,6 +999,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             );
                         }
                     } finally {
+                        settleBackground(backgroundWork);
+
                         if (!isCancelled) {
                             controller.close();
                         }
@@ -1041,7 +1080,23 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                         responseText = healed2;
                         isHealed = true;
                     } else {
-                        // Cannot heal — return 422
+                        // Cannot heal — return 422. It is recorded, so it can be counted. A key without a budget pays nothing for
+                        // a reply it cannot use; a budgeted key has paid from its budget already, so its credits follow.
+                        c.executionCtx.waitUntil(
+                            Promise.allSettled(
+                                recordUsage({
+                                    answeredBy: { modelApiId, modelId, provider },
+                                    costMicrodollars: budget ? costMicrodollars : 0,
+                                    errorCode: "structured_output_failed",
+                                    finishReason: result.finishReason,
+                                    guardrailViolations: allViolationsJson,
+                                    isStreaming: false,
+                                    latencyMs,
+                                    tokens,
+                                }),
+                            ),
+                        );
+
                         return c.json(
                             {
                                 error: {
@@ -1149,11 +1204,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 if (body.stream) {
                     const abortController = new AbortController();
+                    const fbCall = watchAcceptance(fallbackModel);
                     const fbResult = streamText({
                         abortSignal: abortController.signal,
                         maxOutputTokens: body.max_tokens,
                         messages: fallbackMessages as Parameters<typeof streamText>[0]["messages"],
-                        model: fallbackModel,
+                        model: fbCall.model,
                         temperature: body.temperature,
                         topP: body.top_p,
                         ...toolOptions,
@@ -1161,6 +1217,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                     const execContext = c.executionCtx;
                     let isCancelled = false;
+                    const meter = createStreamMeter(fallbackMessages, body.tools);
+                    const settleBackground = deferWaitUntil(execContext);
                     const stream = new ReadableStream({
                         cancel(reason) {
                             isCancelled = true;
@@ -1170,9 +1228,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             const { send, sendChunk } = sseWriter(controller, () => isCancelled);
                             let toolCallCount = 0;
                             let hasFailed = false;
+                            let backgroundWork: Promise<unknown> = Promise.resolve();
 
                             try {
                                 for await (const part of fbResult.fullStream) {
+                                    meter.note(part);
+
                                     switch (part.type) {
                                         case "error": {
                                             hasFailed = true;
@@ -1211,9 +1272,13 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                     }
                                 }
 
-                                const finishReason = await fbResult.finishReason;
-                                const finalUsage = await fbResult.usage;
-                                const tokens = extractTokenCounts(finalUsage);
+                                const stopped =
+                                    isCancelled && !hasFailed && fbCall.isAccepted()
+                                        ? await priceStoppedStream(fbResult.usage, meter, fallbackPricingRead, fallbackCandidate.provider)
+                                        : undefined;
+                                const finishReason = stopped ? "cancelled" : await fbResult.finishReason;
+                                const finalUsage = stopped ? undefined : await fbResult.usage;
+                                const tokens = stopped?.tokens ?? extractTokenCounts(finalUsage);
 
                                 // A failed reply already ended with its error finish chunk: a second one would read as a normal stop.
                                 if (!hasFailed) {
@@ -1226,7 +1291,9 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                     });
                                 }
 
-                                const cost = priceCall({ pricing: await fallbackPricingRead, provider: fallbackCandidate.provider, tokens, usage: finalUsage });
+                                const cost =
+                                    stopped ??
+                                    priceCall({ pricing: await fallbackPricingRead, provider: fallbackCandidate.provider, tokens, usage: finalUsage });
 
                                 if (isUsageRequested) {
                                     sendChunk({
@@ -1244,32 +1311,32 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                 const latencyMs = Date.now() - startTime;
                                 const { costMicrodollars } = cost;
 
-                                execContext.waitUntil(
-                                    Promise.allSettled([
-                                        ...recordUsage({
-                                            answeredBy: fallbackCandidate,
-                                            costMicrodollars,
-                                            fallbackReason,
-                                            finishReason,
-                                            guardrailViolations: guardrailViolationsJson,
-                                            isError: hasFailed,
-                                            isStreaming: true,
-                                            latencyMs,
-                                            tokens,
-                                        }),
-                                        // A provider error inside the stream is a failed call: the circuit breaker must see it as one.
-                                        ...(isCancelled
-                                            ? []
-                                            : [
-                                                  hasFailed
-                                                      ? healthService.recordFailure(fallbackCandidate.provider, fallbackCandidate.modelApiId)
-                                                      : healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
-                                              ]),
-                                    ]),
-                                );
+                                backgroundWork = Promise.allSettled([
+                                    ...recordUsage({
+                                        answeredBy: fallbackCandidate,
+                                        costMicrodollars,
+                                        errorCode: hasFailed ? "PROVIDER_ERROR" : undefined,
+                                        fallbackReason,
+                                        finishReason,
+                                        guardrailViolations: guardrailViolationsJson,
+                                        isStreaming: true,
+                                        latencyMs,
+                                        tokens,
+                                    }),
+                                    // A provider error inside the stream is a failed call: the circuit breaker must see it as one.
+                                    ...(isCancelled
+                                        ? []
+                                        : [
+                                              hasFailed
+                                                  ? healthService.recordFailure(fallbackCandidate.provider, fallbackCandidate.modelApiId)
+                                                  : healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
+                                          ]),
+                                ]);
                             } catch {
                                 send(`data: ${JSON.stringify({ error: { message: "Fallback provider error", type: "server_error" } })}\n\n`);
                             } finally {
+                                settleBackground(backgroundWork);
+
                                 if (!isCancelled) {
                                     controller.close();
                                 }

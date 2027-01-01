@@ -11,6 +11,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { DevicesIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -179,9 +180,9 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
             <p className="text-muted-foreground">
                 {t`This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked.`}
             </p>
-            {now - share.seenAt >= SILENT_MS && (
-                <p className="text-muted-foreground" role="status">{t`Your computer has not answered for a while. The page may not load until it is back.`}</p>
-            )}
+            <StatusMessage className="text-muted-foreground">
+                {now - share.seenAt >= SILENT_MS && t`Your computer has not answered for a while. The page may not load until it is back.`}
+            </StatusMessage>
             {!canShow && <p className="text-muted-foreground">{t`Update the desktop app to see it here, or open this chat in a browser.`}</p>}
             {failure === "blocked" && (
                 <p className="text-destructive" role="alert">
