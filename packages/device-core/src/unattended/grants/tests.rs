@@ -345,6 +345,51 @@ fn change(path: &str, runs_later: bool) -> Change {
 }
 
 #[test]
+fn no_rule_answers_in_a_run_that_brings_what_others_wrote() {
+    let mut world = world("others");
+
+    world
+        .set(json!({ "allowed": true, "fromOthers": true }))
+        .unwrap();
+    // Even one whose start and prompt all name the switch of the rules.
+    for switch_id in [
+        world.consent().starts_from_others.unwrap(),
+        world.switch_id.clone(),
+    ] {
+        world.switch_id = switch_id;
+        world.starts("start-2");
+        world.state.unattended_grants.prompt_came(SESSION, "call-1");
+        world.hand_git(None);
+        world.state.acp_session_opened(SESSION);
+        world.hand_git(Some(&world.call_id));
+
+        let origin = CallOrigin {
+            source: Some(RunSource::Webhook),
+            ..world.origin(OriginKind::Unattended)
+        };
+
+        world.prompt_leaves(&origin);
+        world.state.unattended_grant(
+            &OriginSession {
+                agent_key: "claude",
+                agent_name: CLAUDE_CODE,
+                call_id: &world.call_id,
+                folder: &text(&world.root),
+                is_first: true,
+                native_session_id: "native",
+                session_id: SESSION,
+            },
+            &origin,
+        );
+        assert_eq!(world.allows("src/a.txt"), None);
+    }
+
+    assert!(world
+        .log()
+        .contains("no rule answers in a run that brings what others wrote"));
+}
+
+#[test]
 fn a_change_is_allowed_once_it_is_in_the_record_and_the_log_names_the_file() {
     let world = world("allows");
 

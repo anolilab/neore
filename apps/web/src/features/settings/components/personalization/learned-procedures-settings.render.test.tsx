@@ -453,8 +453,8 @@ describe("LearnedProceduresSettings", () => {
 
         const section = screen.getByRole("region", { name: "Bot · Docs helper" });
 
-        expect(within(section).getByRole("status").textContent).toMatch(STOPPED);
-        expect(screen.getAllByRole("status")).toHaveLength(1);
+        expect(within(section).getByText(STOPPED)).toBeTruthy();
+        expect(screen.getAllByText(STOPPED)).toHaveLength(1);
     });
 
     it("warns that capture stopped across the account when every procedure is locked and the account is at its cap, though no scope is", async () => {
@@ -466,10 +466,7 @@ describe("LearnedProceduresSettings", () => {
 
         await screen.findByText("Procedure p-0");
 
-        const notices = screen.getAllByRole("status");
-
-        expect(notices).toHaveLength(1);
-        expect(notices[0]?.textContent).toMatch(ACCOUNT_STOPPED);
+        expect(screen.getAllByText(ACCOUNT_STOPPED)).toHaveLength(1);
     });
 
     it("keeps the edit dialog open while a save runs, and keeps the draft when the save is refused", async () => {

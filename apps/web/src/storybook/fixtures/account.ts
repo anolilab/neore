@@ -226,7 +226,7 @@ export const deviceFixtures = (): LunoraFixture[] => [
         {
             _id: "device_laptop",
             acpOffers: [
-                { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true },
+                { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true, unattendedOthers: true },
                 { agentKey: "codex", agentLabel: "Codex", folderId: "storefront", folderLabel: "storefront", unattended: false },
             ],
             appVersion: "1.14.2",

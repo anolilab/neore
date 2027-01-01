@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/hidden-delivery.test.ts"
+  ],
+  "required": [
+    "hidden: a chain that only leads into a cycle is reported by the cycle alone",
+    "hidden: a configuration error about onError still exits with 1",
+    "hidden: a console destination that fails a line drops it and counts it",
+    "hidden: a cycle of fallbacks is a configuration error that shows the cycle",
+    "hidden: a dropped flush takes its lines out of delivered and into failed, and a later flush does not write them",
+    "hidden: a failed flush gives the fallback every line of the buffer, in order, once",
+    "hidden: a failing fallback passes the line on to its own onError",
+    "hidden: a fallback gets the failed lines with the now of the route call that was running",
+    "hidden: a fallback that can fail needs an onError of its own, a memory destination does not",
+    "hidden: a fallback that is not a destination names onError and the name",
+    "hidden: a flush that failed is not written again when the file works again",
+    "hidden: a flush that fails while closing is handled too",
+    "hidden: a line that every destination dropped is not unmatched",
+    "hidden: a line that reached the fallback counts as delivered once and not as failed",
+    "hidden: close flushes a fallback that is listed before the destination that falls back to it",
+    "hidden: close follows a chain of fallbacks that is listed in the wrong order",
+    "hidden: onError is exactly drop or fallback:<name>, anything else names onError",
+    "hidden: the documents and the sample show the setting",
+    "hidden: the help lists the exit codes and names onError at 3",
+    "hidden: the program exits with 0 and says nothing more when the fallback wrote the lines",
+    "hidden: the program exits with 3 and says how many lines were not written, also when they failed while closing",
+    "hidden: the statistics have failed, at 0, as soon as a destination has an onError, and not before",
+    "hidden: the statistics without onError are printed as they always were",
+    "hidden: two destinations may fall back to the same third one",
+    "hidden: without onError the error is thrown and a file destination keeps its buffer"
+  ],
+  "minPassed": 60,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

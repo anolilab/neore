@@ -17,6 +17,8 @@ import { agentPromptText } from "../chat/lib/agent-prompt";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import { MAX_LENGTH } from "../lib/validators";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
+import { STALE_DELIVERY } from "./computer";
+import { sendToComputer } from "./computer-start";
 import { isLeftOrganizationRefusal, isModelUnavailableRefusal, PERMANENT_RUN_ERRORS, USER_FIXABLE_RUN_ERRORS } from "./failure-streak";
 import { releaseRetryDelayMs } from "../lib/claim-once";
 import { filterTextOf } from "./filters";
@@ -59,6 +61,8 @@ export const executeTrigger = internalAction
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
         // `claimedAt` fences the release: the run may start after the claim expired and a redelivery took the key.
         claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+        // `triggers.computerFrom` as the delivery was accepted: once it is another, nothing of before starts on the person's computer (`computer-start.ts`).
+        computerFrom: v.optional(v.number()),
         // A run held through a pause with a cut payload: its filters ran on the whole body at the delivery (`held-runs.ts`).
         filtersChecked: v.optional(v.boolean()),
         // The firing of an event trigger that started this run (`eventState.firedAt`): a moment in time is switched off by its own firing's run only.
@@ -264,6 +268,14 @@ export const executeTrigger = internalAction
             isSuspended = true;
         }
 
+        // Accepted for an agent on the person's computer, and the trigger was given back to one of ours since, or the other way round.
+        if (trigger.type === "webhook" && args.computerFrom !== trigger.computerFrom) {
+            await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { reason: STALE_DELIVERY, triggerId });
+            await giveBack();
+
+            return;
+        }
+
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
         const { botId } = trigger;
         const bot = botId ? await beforeRun(async () => await ctx.runQuery(internal.bots.functions.getBotForRun, { botId, userId })) : null;
@@ -375,6 +387,20 @@ export const executeTrigger = internalAction
                 await releaseFiring("was skipped because the trigger was deleted");
                 await giveBack();
                 await releaseWindow();
+
+                return;
+            }
+
+            // An agent on the person's own computer works on it: judged, charged and sent there in one transaction, or left waiting for that computer.
+            if (trigger.computerAgent) {
+                await sendToComputer(ctx, {
+                    claim,
+                    computerFrom: args.computerFrom,
+                    executionId,
+                    filterPayload: ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    ...(manual === true && { manual }),
+                    releaseUnlessRun,
+                });
 
                 return;
             }

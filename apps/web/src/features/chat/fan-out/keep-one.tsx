@@ -131,7 +131,6 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
                 open={isOpen}
                 title={t`Keep only ${name}?`}
             >
-                {/* There from the start, so what it says next is read out. */}
                 <StatusMessage className={plan.isError ? "text-destructive text-sm" : "text-muted-foreground text-sm"}>{stands}</StatusMessage>
                 {others.length > 0 && (
                     <>

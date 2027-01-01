@@ -130,6 +130,7 @@ export const userSettingsFieldsWithoutUserId = {
             firstItem: v.optional(v.string().max(MAX_LENGTH.short)),
             focusSearch: v.optional(v.string().max(MAX_LENGTH.short)),
             help: v.optional(v.string().max(MAX_LENGTH.short)),
+            hideWhileSharing: v.optional(v.string().max(MAX_LENGTH.short)),
             increaseEffort: v.optional(v.string().max(MAX_LENGTH.short)),
             lastItem: v.optional(v.string().max(MAX_LENGTH.short)),
             listNext: v.optional(v.string().max(MAX_LENGTH.short)),

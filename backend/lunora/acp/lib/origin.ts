@@ -13,13 +13,13 @@ import type { Infer } from "lunorash/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AgentPlace } from "../../devices/lib/state";
-import { isKeyStartCapable, isUnattendedCapable, keySwitchOf, unattendedSwitchOf } from "../../devices/lib/state";
+import { isKeyStartCapable, isUnattendedCapable, keySwitchOf, othersSwitchOf, unattendedSwitchOf } from "../../devices/lib/state";
 import type { DeviceTaintSource } from "../../devices/lib/taint";
 import { patchRow } from "../../lib/patch";
 import type { PromptOrigin, vOriginRefusal } from "../validators";
 import { NOT_SENT } from "./host-stop";
 import { liveKeyOf } from "./key-origin";
-import { SWITCH_NAME } from "./run-facts";
+import { bringsOthersText, SWITCH_NAME } from "./run-facts";
 import { livePlaceOfRun } from "./run-origin";
 import { ANSWER_MINUTES } from "./constants";
 import { sessionOfThread } from "./sessions";
@@ -57,6 +57,10 @@ interface OriginRules {
     switchOf: (device: Device, origin: TurnOrigin) => string | undefined;
 }
 
+/** The switch a run of this source goes by. */
+const runSwitchOf = (device: Device, source: PromptOrigin["source"], at: AgentPlace): string | undefined =>
+    bringsOthersText(source) ? othersSwitchOf(device, at) : unattendedSwitchOf(device, at);
+
 export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
     api_key: {
         full: "key_turns_full",
@@ -84,9 +88,9 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
                 return "unattended_called_off";
             }
 
-            return unattendedSwitchOf(device, place) === undefined ? "unattended_off" : undefined;
+            return runSwitchOf(device, origin.source, place) === undefined ? "unattended_off" : undefined;
         },
-        switchOf: (device, { run, source }) => run && source && unattendedSwitchOf(device, run.at),
+        switchOf: (device, { run, source }) => run && source && runSwitchOf(device, source, run.at),
     },
 };
 
@@ -134,7 +138,11 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
     unattended_not_here: { reachedAgent: false, text: () => "Agents on that machine cannot be started while nobody is there." },
     unattended_off: {
         reachedAgent: false,
-        text: () => `“${SWITCH_NAME}” is switched off for this agent and folder on the computer, so the message was not sent.`,
+        text: () => `“${SWITCH_NAME}”, or its part for webhooks, is switched off for this agent and folder on the computer, so the message was not sent.`,
+    },
+    unattended_others_full: {
+        reachedAgent: false,
+        text: () => "As many runs from webhooks as may start on this computer within 24 hours have started, so this one was left out.",
     },
     unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
     unattended_unanswered: {
@@ -166,14 +174,27 @@ export const refusalText = (refusal: OriginRefusal, kind: OriginKind): string =>
 /** Live turns of one person's computers read to count those of one kind among them: far more than run at once. */
 const LIVE_TURNS_READ = 100;
 
-/** The live turns of this kind on one computer: those that run, and those that wait to be taken there. */
-export const originTurnsOn = async (ctx: Pick<QueryCtx, "db">, kind: OriginKind, userId: string, deviceId: Id<"devices">): Promise<number> => {
+/** The newest live turns of a person's computers, whatever began them. */
+export const liveHostTurns = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Doc<"persistentStreams">[]> => {
     const { page } = await ctx.db.persistentStreams.findMany({
         limit: LIVE_TURNS_READ,
         orderBy: [{ _creationTime: "desc" }],
         where: { producer: "host", status: { in: ["pending", "streaming"] }, userId },
     });
-    const ofKind = page.filter(({ hostOrigin }) => hostOrigin?.kind === kind);
+
+    return page;
+};
+
+/** The live turns of this kind on one computer: those that run, and those that wait to be taken there. `isMeant`: only those of them. */
+export const originTurnsOn = async (
+    ctx: Pick<QueryCtx, "db">,
+    kind: OriginKind,
+    userId: string,
+    deviceId: Id<"devices">,
+    isMeant: (origin: PromptOrigin) => boolean = () => true,
+): Promise<number> => {
+    const page = await liveHostTurns(ctx, userId);
+    const ofKind = page.filter(({ hostOrigin }) => hostOrigin?.kind === kind && isMeant(hostOrigin));
 
     // More live turns than are read cannot be counted: as many as may run are taken to.
     if (page.length === LIVE_TURNS_READ) {

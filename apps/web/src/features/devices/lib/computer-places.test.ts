@@ -32,6 +32,13 @@ describe(computerPlacesOf, () => {
         ]);
     });
 
+    it("holds a webhook to the switch of its own", () => {
+        const devices = device({ othersRefusal: "others_off" });
+
+        expect(computerPlacesOf(devices, null, NOW)).toMatchObject([{ refusal: undefined }]);
+        expect(computerPlacesOf(devices, null, NOW, true)).toMatchObject([{ refusal: "others_off" }]);
+    });
+
     it("knows no server, no browser and no machine without the app", () => {
         for (const transport of ["ssh", "extension", "headless"]) {
             expect(computerPlacesOf(device({}, { transport }), null, NOW)).toEqual([]);

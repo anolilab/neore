@@ -16,6 +16,7 @@ import { useState } from "react";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { getLocalizedError } from "../../lib/utilities";
@@ -31,6 +32,7 @@ export interface AddTeamMemberDialogProperties extends ComponentProps<typeof Dia
 const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, refetchMembers, team, ...properties }: AddTeamMemberDialogProperties) => {
     const { authClient, toast } = useAuth();
     const { t } = useLingui();
+    const standIn = useStandIn();
     const crpc = useCRPC();
 
     const { data: activeOrganization, isPending: isOrgPending } = useActiveOrganization(authClient);
@@ -74,7 +76,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
     };
 
     const memberItems = organizationMembers.map((member) => {
-        return { label: member.user.name || member.user.email, value: member.userId };
+        return { label: member.user.name || standIn(member.user.email, t`Hidden email address`), value: member.userId };
     });
 
     return (
@@ -107,18 +109,21 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
                                               .join("")
                                               .toUpperCase()
                                               .slice(0, 2)
-                                        : (member.user.email[0]?.toUpperCase() ?? "");
+                                        : (standIn(member.user.email, "")[0]?.toUpperCase() ?? "");
 
                                     return (
                                         <SelectItem key={member.id} value={member.userId}>
                                             <div className="flex items-center gap-2">
                                                 <Avatar className="size-6">
-                                                    <AvatarImage alt={member.user.name || member.user.email} src={member.user.image || undefined} />
-                                                    <AvatarFallback className="text-xs" name={member.user.name || member.user.email}>
+                                                    <AvatarImage
+                                                        alt={member.user.name || standIn(member.user.email, t`Hidden email address`)}
+                                                        src={member.user.image || undefined}
+                                                    />
+                                                    <AvatarFallback className="text-xs" name={member.user.name || standIn(member.user.email, undefined)}>
                                                         {initials}
                                                     </AvatarFallback>
                                                 </Avatar>
-                                                <span>{member.user.name || member.user.email}</span>
+                                                <span>{member.user.name || standIn(member.user.email, t`Hidden email address`)}</span>
                                             </div>
                                         </SelectItem>
                                     );

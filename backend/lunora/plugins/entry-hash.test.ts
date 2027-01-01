@@ -39,6 +39,7 @@ describe("a trigger's live hash", () => {
 
         expect(await triggerRowHash(checked)).not.toBe(fromFile);
         expect(await triggerRowHash({ ...TRIGGER, deliverTo: "connection" })).not.toBe(fromFile);
+        expect(await triggerRowHash({ ...TRIGGER, computerAgent: { agentKey: "claude" } })).not.toBe(fromFile);
         // Run state and the derived flag are not edits.
         expect(await triggerRowHash({ ...TRIGGER, checksFirst: undefined, precheckHolder: "run", precheckState: { rev: 1 } } as typeof TRIGGER)).toBe(fromFile);
         // The hash of a row without these fields is unchanged (computed by hand over the sorted JSON).

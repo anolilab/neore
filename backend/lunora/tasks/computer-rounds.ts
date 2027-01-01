@@ -5,9 +5,9 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { stopHostTurn } from "../acp/lib/finish";
-import { isQuestionPauseId } from "../acp/lib/question-pause";
 import type { RunRefusal } from "../acp/lib/run-place";
 import { RUN_REFUSALS } from "../acp/lib/run-place";
+import { standingOfTurn } from "../acp/lib/run-standing";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { patchById, patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
@@ -136,16 +136,7 @@ export const computerRunOf = async (ctx: QueryCtx, task: Task): Promise<TaskComp
         return null;
     }
 
-    const turn = await liveComputerTurn(ctx, task);
-    const threadId = turn?.threadId ?? null;
-
-    if (turn?.hostWaitsUntil === undefined) {
-        return { state: "running", threadId };
-    }
-
-    const onlyQuestions = turn.hostPendingPermissions?.every((entry) => isQuestionPauseId(entry)) === true;
-
-    return { answerIn: onlyQuestions ? "chat" : "window", state: "waiting_for_person", threadId, until: turn.hostWaitsUntil };
+    return standingOfTurn(await liveComputerTurn(ctx, task));
 };
 
 /** Stops the agent that works on a task which is cancelled or deleted, best effort as every Stop. `task` is the row as it was, with its cycle. */

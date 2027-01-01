@@ -26,6 +26,7 @@ const stored = {
     _id: "trg1",
     botComputer: false,
     botId: null,
+    computerAgent: null,
     createdAt: 10,
     cronExpression: "0 9 * * 1",
     description: null,

@@ -8,6 +8,8 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import type { LabelsAndReviewers } from "../lib/labels-reviewers";
 import { changeBetween, isEmptyChange } from "../lib/labels-reviewers";
 import type { Feedback } from "../lib/pull-request-action-feedback";
@@ -66,6 +68,7 @@ const LabelsPullRequestAction = ({
     const { t } = useLingui();
     const { settled } = useActionFeedback(hostLabel);
     const singleFlight = useSingleFlight();
+    const shownLogin = useShownLogin();
     // What the lists were when the dialog opened, and what they are to be.
     const [edit, setEdit] = useState<{ from: LabelsAndReviewers; to: LabelsAndReviewers } | null>(null);
     // A refused change keeps the dialog open with its reason, so the lists are still there to correct.
@@ -100,7 +103,7 @@ const LabelsPullRequestAction = ({
         if (reason !== undefined) {
             next = { kind: "error", text: reason, unconfirmed: false };
         } else if (answer !== undefined && answer.notApplied.length > 0) {
-            const names = answer.notApplied.join(", ");
+            const names = answer.notApplied.map((name) => shownLogin(name)).join(", ");
 
             next = {
                 kind: "error",
@@ -180,6 +183,7 @@ const LabelsPullRequestAction = ({
                                 </p>
                                 <ChipsCombobox
                                     accepts={isLogin}
+                                    describe={shownLogin}
                                     disabled={isPending}
                                     emptyText={t`Type the login of the person to ask, without an @.`}
                                     label={t`Reviewers`}

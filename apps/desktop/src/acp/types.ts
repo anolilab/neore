@@ -44,6 +44,8 @@ export interface AcpConsent {
     folderId: string;
     folderLabel: string;
     folderPath: string;
+    /** As `startsUnattended`, of "Also by webhooks, with text others wrote", which stands under it. */
+    startsFromOthers?: string;
     /** The person's switch "May be started without me" for this pair: the id of its switch-on, unset while it is off. */
     startsUnattended?: string;
     /** What the person allowed the agent in advance while it runs so; unset while every rule is off. */

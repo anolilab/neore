@@ -22,6 +22,8 @@ export const startRun = async (
     run: {
         at: AgentPlace & { deviceId: Id<"devices"> };
         id: string;
+        /** What the message says sent it, where the chat is called something else. */
+        name?: string;
         organizationId: string | undefined;
         source: RunSource;
         text: string;
@@ -39,7 +41,7 @@ export const startRun = async (
     const origin: TurnOrigin = {
         id,
         kind: "unattended",
-        name: runNameOf(title),
+        name: runNameOf(run.name ?? title),
         run: { at: { agentKey: at.agentKey, folderId: at.folderId }, leaveBy: ctx.now + RUN_WAIT_MS },
         source,
     };

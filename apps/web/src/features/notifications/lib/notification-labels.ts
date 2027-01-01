@@ -42,6 +42,11 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
     return useCallback(
         ({ outcome, type }: NotificationLike): string => {
             const failed = outcome === "failure";
+            const triggerHeadline: Partial<Record<NotificationOutcome, string>> = {
+                failure: t`Trigger run failed`,
+                skipped: t`Trigger run skipped`,
+                stopped: t`Trigger run stopped`,
+            };
             const taskHeadline: Record<NotificationOutcome, string> = {
                 failure: t`Task failed`,
                 skipped: t`Task skipped`,
@@ -106,7 +111,7 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                     return t`A tool call needs your approval`;
                 }
                 case "trigger": {
-                    return failed ? t`Trigger run failed` : t`Trigger run finished`;
+                    return triggerHeadline[outcome ?? "success"] ?? t`Trigger run finished`;
                 }
                 case "usage_alert": {
                     return t`A usage alert was triggered`;

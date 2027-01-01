@@ -330,8 +330,8 @@ export type WorkflowNodeData =
     | GroupNodeData
     | CommentNodeData;
 
-// Typed workflow node
-export type WorkflowNode = Node<WorkflowNodeData, WorkflowNodeType>;
+// Typed workflow node. The only `style` it keeps is a group's size, in numbers (`@neore/backend/workflow/group-shape`).
+export type WorkflowNode = Node<WorkflowNodeData, WorkflowNodeType> & { style?: { height?: number; width?: number } };
 
 // Workflow edge (standard React Flow edge)
 export type WorkflowEdge = Edge;

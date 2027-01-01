@@ -61,6 +61,13 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
     };
 });
 
+vi.mock("@/features/notifications/hooks/use-unread-notifications", () => {
+    return {
+        default: () => {
+            return { badge: undefined, label: "Notifications" };
+        },
+    };
+});
 vi.mock("@/lib/analytics/posthog-client", () => {
     return { useFeatureFlagReader: () => () => false };
 });

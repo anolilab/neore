@@ -25,6 +25,7 @@ import { returnToHeader } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError, isValidEmail } from "@/features/auth/lib/utilities";
 import type { AuthClientWithUsernamePlugin } from "@/features/auth/types/auth-core-types";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
+import { PrivateField } from "@/features/hiding/components/private";
 import { trackEvent } from "@/lib/analytics";
 
 import Captcha from "../../captcha/captcha";
@@ -330,25 +331,27 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                         <field.FormItem>
                             <field.FormLabel className={classNames?.label}>{getInputLabel()}</field.FormLabel>
 
-                            <field.FormControl>
-                                <Input
-                                    autoComplete={shouldShowUsernameFirst ? "username" : "email"}
-                                    className={classNames?.input}
-                                    disabled={isSubmitting}
-                                    onBlur={field.handleBlur}
-                                    onChange={(event) => {
-                                        field.handleChange(event.target.value);
+                            <PrivateField label={t`Email`} value={field.state.value}>
+                                <field.FormControl>
+                                    <Input
+                                        autoComplete={shouldShowUsernameFirst ? "username" : "email"}
+                                        className={classNames?.input}
+                                        disabled={isSubmitting}
+                                        onBlur={field.handleBlur}
+                                        onChange={(event) => {
+                                            field.handleChange(event.target.value);
 
-                                        // The resend belongs to the refused address only.
-                                        if (event.target.value !== unverifiedEmail) {
-                                            setUnverifiedEmail(null);
-                                        }
-                                    }}
-                                    placeholder={getInputPlaceholder()}
-                                    type={shouldShowUsernameFirst ? "text" : "email"}
-                                    value={field.state.value}
-                                />
-                            </field.FormControl>
+                                            // The resend belongs to the refused address only.
+                                            if (event.target.value !== unverifiedEmail) {
+                                                setUnverifiedEmail(null);
+                                            }
+                                        }}
+                                        placeholder={getInputPlaceholder()}
+                                        type={shouldShowUsernameFirst ? "text" : "email"}
+                                        value={field.state.value}
+                                    />
+                                </field.FormControl>
+                            </PrivateField>
 
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>

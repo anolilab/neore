@@ -1,13 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
-import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
-import type { HostStop } from "@neore/backend/acp/host-stop";
-import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
-import type { Id } from "@neore/backend/dataModel";
-import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { promptOriginOf } from "@neore/chat-ui/utils/prompt-origin";
-import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
+import { installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -19,7 +13,7 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
-import type { AgentChanges, OpenedDiff } from "@/chat/agent-changes/agent-patches";
+import type { OpenedDiff } from "@/chat/agent-changes/agent-patches";
 import { CommentsDraft } from "@/chat/agent-changes/comments-draft";
 import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
 import { diffComments } from "@/chat/agent-changes/phone-diff-comments";
@@ -52,7 +46,6 @@ import {
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
 import type { ChatFile } from "@/chat/files/chat-files";
-import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
 import { voicePlayer } from "@/chat/files/phone-voice-player";
 import { followSavedStart, forgetGoneChats } from "@/chat/gone-chats";
@@ -69,16 +62,14 @@ import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
 import { RunGroup } from "@/chat/host-run/run-group";
 import { registerWaitingSend } from "@/chat/host-run/stop-host-chat";
-import { hostRunText, hostStopText, sentByText } from "@/chat/host-run/text";
+import { hostRunText } from "@/chat/host-run/text";
 import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
-import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
-import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
+import { readNewestRows } from "@/chat/message-pages";
 import { MessageRowView } from "@/chat/message-row";
 import { JumpControls } from "@/chat/own-messages/jump-controls";
-import { isOwnPrompt, ownTextOf } from "@/chat/own-messages/own-text";
 import { ownMessagesText } from "@/chat/own-messages/text";
 import { useMessageList } from "@/chat/own-messages/use-message-list";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
@@ -92,6 +83,7 @@ import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
 import { ChatHeader } from "@/chat/thread-menu/chat-header";
+import { fetchMessagePage, toRow } from "@/chat/thread-messages";
 import { unsentKeeper } from "@/chat/unsent-keeper";
 import type { SendStage } from "@/chat/unsent-send";
 import {
@@ -191,77 +183,6 @@ const withoutRefusal = (current: string | null): string | null => {
     return current;
 };
 
-/** A code for the app (`unreachable`), not a sentence. */
-const ERROR_CODE = /^\w+$/u;
-
-/** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
-const withFailure = (text: string, { error, hostStop, status }: { error?: string; hostStop?: HostStop; status: string }): string => {
-    const stopText = hostStop === undefined ? undefined : hostStopText(hostStop);
-
-    if (text === "" && stopText !== undefined) {
-        return stopText;
-    }
-
-    if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
-        return text;
-    }
-
-    return error;
-};
-
-/* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
-const toRow = (
-    message: {
-        _creationTime: number;
-        agentName?: string;
-        error?: string;
-        hostChanges?: AgentChanges;
-        hostQuestions?: SavedHostQuestion[];
-        hostSteers?: SavedHostSteer[];
-        hostStop?: HostStop;
-        id: string;
-        parts: unknown[];
-        role: string;
-        status: string;
-        userId?: string;
-    },
-    threadId: string,
-    syncedAt: number,
-    readerId: string | undefined,
-): Row => {
-    const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
-    const voiceTranscript = voiceTranscriptOf(message.parts);
-    const text = displayTextOf(message.parts, isFilePart);
-    // Beside the agent's own words, never in them; with none, the reason is the row's text (`withFailure`).
-    const origin = promptOriginOf(message.parts);
-    const stopNote = text !== "" && message.hostStop !== undefined ? hostStopText(message.hostStop) ?? message.error : undefined;
-    // A prompt that nobody typed says in the same place what sent it.
-    const note = origin === undefined ? stopNote : sentByText(origin);
-
-    return {
-        createdAt: message._creationTime,
-        ...files.length > 0 && { files },
-        // Only the owner of the computer reads the files on it: a person the chat is shared with is shown none.
-        ...message.hostChanges !== undefined && readerId !== undefined && message.userId === readerId && { hostChanges: message.hostChanges },
-        ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
-        ...message.hostSteers !== undefined && message.hostSteers.length > 0 && { hostSteers: message.hostSteers },
-        id: message.id,
-        ...hasClearDivider(message.parts) && { isClear: true as const },
-        ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
-        ...isOwnPrompt(message, readerId) && { ownText: ownTextOf({ files, parts: message.parts, voiceTranscript }) },
-        role: message.role,
-        shareText: shareTextOf(message.parts),
-        status: message.status,
-        ...note !== undefined && { note },
-        syncedAt,
-        text: withFailure(text, message),
-        threadId,
-        updatedAt: message._creationTime,
-        ...voiceTranscript !== undefined && { voiceTranscript },
-    };
-};
-/* eslint-enable no-underscore-dangle */
-
 /** The ids of a send's own rows. Made here and not in `send`: the React Compiler takes a clock read there for one of the render. */
 const localRowIds = (): { assistantId: string; userId: string } => {
     const stamp = Date.now();
@@ -322,13 +243,6 @@ const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] =>
     ...rows.filter((row) => row.id !== previousId || row.text !== ""),
     steered,
 ];
-
-const fetchMessagePage = (threadId: string, cursor: string | null, pageSize: number = HISTORY_PAGE_SIZE) =>
-    getClient().query(api.chat.functions.getThreadUIMessages, {
-        paginationOpts: { cursor, numItems: pageSize },
-        threadId: threadId as Id<"threads">,
-        withoutPatches: true,
-    });
 
 /** A fresh token for a send, also given to the client for the reads around it. */
 const mintBearer = async (): Promise<string> => {
@@ -1275,7 +1189,7 @@ const Chat = () => {
             // saves that text as a message of its own.
             let activeId = assistantId;
             let steerCount = 0;
-            // Deltas land at most once a frame, each batch in one update that replaces only the streaming row.
+            // Deltas land in batches, about ten a second, each in one update that replaces only the streaming row.
             const chunks = createChunkBatcher({
                 apply: (texts) => {
                     writeRows((current) => appendTexts(current, texts));
@@ -1309,7 +1223,7 @@ const Chat = () => {
 
                 chunks.add(activeId, text);
             };
-            // The batcher stops listening to the send once the stream has settled, however it ended.
+            // Once the stream has settled, however it ended (an error included), the batcher applies what it holds and stops listening to the send.
             const outcome = await withFinally(
                 async () =>
                     await relayReply({
@@ -1328,9 +1242,6 @@ const Chat = () => {
 
                 return;
             }
-
-            // The last deltas are on screen before the reply is marked finished or confirmed.
-            chunks.flush();
 
             if (outcome === "failed") {
                 throw new ChatError("The reply did not finish. Try again.");

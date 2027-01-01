@@ -12,6 +12,7 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import authViewPaths from "@/features/auth/lib/auth-view-paths";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { User } from "@/features/auth/types/auth-core-types";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 import { useCRPC } from "@/lib/lunora/crpc";
 import settle from "@/lib/settle";
 
@@ -38,6 +39,7 @@ const OrganizationSwitcher: FC<OrganizationSwitcherProps> = ({ className, hidePe
 
     const { data: sessionData } = useAuthSession();
     const user = sessionData?.user;
+    const hidesPersonalInfo = useHidesPersonalInfo();
 
     const { data: organizations } = useAuthOrganizationList();
     const { data: activeOrganization, refetch: refetchActiveOrganization } = useAuthActiveOrganization();
@@ -100,9 +102,9 @@ const OrganizationSwitcher: FC<OrganizationSwitcherProps> = ({ className, hidePe
                 currentUser={
                     user && !(user as User).isAnonymous
                         ? {
-                              email: user.email,
-                              image: user.image ?? undefined,
-                              name: user.name ?? undefined,
+                              email: hidesPersonalInfo ? "" : user.email,
+                              image: hidesPersonalInfo ? undefined : (user.image ?? undefined),
+                              name: hidesPersonalInfo ? t`User` : (user.name ?? undefined),
                           }
                         : undefined
                 }

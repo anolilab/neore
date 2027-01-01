@@ -2,12 +2,14 @@
 import { composeDiffComments, draftFromSent, parseDiffComments } from "@neore/client-runtime";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import { useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
 
+import { useDialogSearch } from "./agent-diff-search";
 import HostDiffViewer from "./host-diff-viewer";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -21,6 +23,9 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
+
+/** The diff of a dialog of its own. */
+const Alone = (props: ComponentProps<typeof HostDiffViewer>) => <HostDiffViewer {...props} search={useDialogSearch(vi.fn()).search} />;
 
 const PATCH = [
     "--- a/src/a.ts",
@@ -44,7 +49,7 @@ const selected = () => screen.queryAllByRole("option", { selected: true }).map((
 const focused = () => document.activeElement;
 const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
 const observers = new Set<() => void>();
-const viewer = () => <HostDiffViewer comment={{ messageId: "m1", threadId: "t1" }} patch={PATCH} />;
+const viewer = () => <Alone comment={{ messageId: "m1", threadId: "t1" }} patch={PATCH} />;
 
 /** Comments on the lines from one to another, and gives back the message the agent gets. */
 const messageFor = async (from: string, to: string): Promise<string> => {
@@ -222,7 +227,7 @@ describe("HostDiffViewer: side by side", () => {
     });
 
     it("starts at the file it was opened for", async () => {
-        render(<HostDiffViewer comment={{ messageId: "m1", threadId: "t1" }} focusPath="src/a.ts" patch={PATCH} />);
+        render(<Alone comment={{ messageId: "m1", threadId: "t1" }} focusPath="src/a.ts" patch={PATCH} />);
 
         await waitFor(() => expect(focused()).toBe(screen.getByRole("region", { name: "Changes to src/a.ts" })));
     });
@@ -230,7 +235,7 @@ describe("HostDiffViewer: side by side", () => {
     it("puts a read-only diff side by side too, with its keys", async () => {
         const user = userEvent.setup();
 
-        render(<HostDiffViewer patch={PATCH} />);
+        render(<Alone patch={PATCH} />);
         expect(screen.getAllByText("first", { exact: false })).toHaveLength(2);
 
         await user.tab();

@@ -143,6 +143,7 @@ import {
     vPrecheckSeen,
     vPrecheckState,
     vPrecheckUnreadable,
+    vTriggerRunComputer,
     vTriggerWorkflow,
     vWebhookSignatureScheme,
 } from "./triggers/validators";
@@ -5231,6 +5232,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_task_and_startedAt", ["taskId", "startedAt"])
         .index("by_cycle_and_round", ["cycle", "round"])
+        // The owner's runs that wrote into one chat, for the chat to name their task (`getThreadTasks`).
+        .index("by_user_and_thread", ["userId", "threadId"])
         .index("by_user", ["userId"]),
 
     // Agent-run tasks with a verifier (`tasks/`). Sharded with `goals` and
@@ -5310,7 +5313,8 @@ export const schema = defineSchema({
         // The runs in a row that only the owner can cure, until one succeeds (`count`), and since a round last started, the causes that
         // have a row in the run history (`logged`) and the one the owner was last told of (`tasks/schedule-pause.ts`).
         runStreak: v.optional(v.object({ count: v.number(), logged: v.optional(v.array(vTaskStartRefusal)), told: v.optional(vTaskStartRefusal) })),
-        // Set while the schedule is off because its runs could not start or failed (`nextRunAt` is unset with it), until the owner turns it back on.
+        // Set while the schedule is off (`nextRunAt` is unset with it) until the owner turns it back on: they paused it, or its runs could not
+        // start or failed (`reason` says which).
         schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
@@ -5893,9 +5897,9 @@ export const schema = defineSchema({
         disabledConnectors: v.optional(v.array(v.string())),
         enabledFeatures: v.optional(v.array(v.string())),
         externalThreadId: v.optional(v.string()),
-        // The suggestion request in flight on this chat, and the grant removal holding requests back: a short lease on the chat's own
-        // row, so admission, the lock and the deletes read one shard's row in one transaction (`agent/followup-suggestions.ts`).
-        // `expiresAt` 0 (or in the past) is no lease.
+        // The grant removal holding suggestion requests back: a short lease on the chat's own row, read by the request's admission in
+        // one transaction (`agent/followup-suggestions.ts`). `expiresAt` 0 (or in the past) is no lease. A request in flight is a claim
+        // in `idempotencyClaims` now; `followupDispatch` is only what a version from before that wrote, still honoured while it lives.
         followupDispatch: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number(), requestId: v.optional(v.string()) })),
         followupRevoke: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number() })),
         // Multi-agent group chat: participants (skill ids) and who-speaks mode.
@@ -6239,6 +6243,8 @@ export const schema = defineSchema({
 
     triggerExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // A delivery an agent on the person's computer works on, or that waits for that computer (`triggers/computer.ts`).
+        computer: v.optional(vTriggerRunComputer),
         // Messenger announcement (`notifications/messenger-delivery.ts`): the connection the routine named when this run
         // FIRST settled with a result and a chat, and whether the announcement was scheduled. A redelivered settlement
         // announces only what was owed then, never to a destination enabled later or twice.
@@ -6265,7 +6271,8 @@ export const schema = defineSchema({
         startedAt: v.number(),
         // "filtered": a run that was skipped and ran nothing: a verified delivery whose payload failed the
         // trigger's filters, or a quiet routine's scheduled run with nothing to report. `error` holds the reason.
-        status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered")),
+        // "stopped": a run on the person's computer that was ended before it was done, and nothing is broken.
+        status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered"), v.literal("stopped")),
         threadId: v.optional(v.string()),
         triggerId: v.id("triggers"),
         // The workflow run this one started, whose own end is told by `workflow/engine.ts`.
@@ -6286,6 +6293,13 @@ export const schema = defineSchema({
         botId: v.optional(v.id("bots")),
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
+        // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only
+        // the person's own sign-in sets or changes it, and switches such a trigger on.
+        computerAgent: v.optional(vTaskComputerAgent),
+        // Another with each change that takes the trust from what came before (`triggers/computer.ts#endUnsent`): what was accepted under an earlier one starts nothing there any more.
+        computerFrom: v.optional(v.number()),
+        // Why the computer was last said to take no delivery, until one starts there: all in a row for one reason are told once.
+        computerSkipTold: v.optional(v.string()),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),

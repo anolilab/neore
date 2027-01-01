@@ -59,6 +59,7 @@ const en = {
     runTitle: "Agents of this message",
     sending: "Sending to your computer",
     sentByTask: "Sent by your task “{name}”",
+    sentByWebhook: "Sent by your trigger “{name}”, with text others wrote",
     sentWithKey: "Sent with the API key “{name}”",
     session_ended: "This session has ended. Start a new one to go on.",
     session_starting: "The agent is still opening its session. Try again in a moment.",
@@ -140,6 +141,7 @@ const de: HostRunText = {
     runTitle: "Agenten dieser Nachricht",
     sending: "Wird an deinen Computer gesendet",
     sentByTask: "Von deiner Aufgabe „{name}“ gesendet",
+    sentByWebhook: "Von deinem Trigger „{name}“ gesendet, mit Text von anderen",
     sentWithKey: "Mit dem API-Schlüssel „{name}“ gesendet",
     session_ended: "Diese Sitzung ist beendet. Starte eine neue, um weiterzumachen.",
     session_starting: "Der Agent öffnet seine Sitzung noch. Versuche es gleich noch einmal.",
@@ -219,6 +221,7 @@ const es: HostRunText = {
     runTitle: "Agentes de este mensaje",
     sending: "Enviando a tu ordenador",
     sentByTask: "Enviado por tu tarea «{name}»",
+    sentByWebhook: "Enviado por tu disparador «{name}», con texto que escribieron otros",
     sentWithKey: "Enviado con la clave de API «{name}»",
     session_ended: "Esta sesión ha terminado. Inicia una nueva para continuar.",
     session_starting: "El agente todavía está abriendo su sesión. Inténtalo de nuevo en un momento.",
@@ -298,6 +301,7 @@ const fr: HostRunText = {
     runTitle: "Agents de ce message",
     sending: "Envoi à votre ordinateur",
     sentByTask: "Envoyé par votre tâche « {name} »",
+    sentByWebhook: "Envoyé par votre déclencheur « {name} », avec du texte écrit par d’autres",
     sentWithKey: "Envoyé avec la clé API « {name} »",
     session_ended: "Cette session est terminée. Démarrez-en une nouvelle pour continuer.",
     session_starting: "L’agent ouvre encore sa session. Réessayez dans un instant.",
@@ -377,6 +381,7 @@ const it: HostRunText = {
     runTitle: "Agenti di questo messaggio",
     sending: "Invio al computer",
     sentByTask: "Inviato dalla tua attività “{name}”",
+    sentByWebhook: "Inviato dal tuo trigger “{name}”, con testo scritto da altri",
     sentWithKey: "Inviato con la chiave API “{name}”",
     session_ended: "Questa sessione è terminata. Avviane una nuova per continuare.",
     session_starting: "L’agente sta ancora aprendo la sessione. Riprova tra un momento.",
@@ -456,6 +461,7 @@ const ja: HostRunText = {
     runTitle: "このメッセージのエージェント",
     sending: "コンピューターに送信中",
     sentByTask: "タスク「{name}」が送信",
+    sentByWebhook: "トリガー「{name}」が送信（他の人が書いたテキストを含む）",
     sentWithKey: "APIキー「{name}」で送信",
     session_ended: "このセッションは終了しました。続けるには新しいセッションを開始してください。",
     session_starting: "エージェントがセッションを開いている途中です。しばらくしてからもう一度お試しください。",
@@ -535,6 +541,7 @@ const pl: HostRunText = {
     runTitle: "Agenci tej wiadomości",
     sending: "Wysyłanie do komputera",
     sentByTask: "Wysłane przez Twoje zadanie „{name}”",
+    sentByWebhook: "Wysłane przez Twój wyzwalacz „{name}”, z tekstem napisanym przez innych",
     sentWithKey: "Wysłano kluczem API „{name}”",
     session_ended: "Ta sesja się zakończyła. Rozpocznij nową, aby kontynuować.",
     session_starting: "Agent nadal otwiera sesję. Spróbuj ponownie za chwilę.",
@@ -614,6 +621,7 @@ const pt: HostRunText = {
     runTitle: "Agentes desta mensagem",
     sending: "A enviar para o computador",
     sentByTask: "Enviado pela tua tarefa “{name}”",
+    sentByWebhook: "Enviado pelo teu gatilho “{name}”, com texto escrito por outros",
     sentWithKey: "Enviado com a chave de API “{name}”",
     session_ended: "Esta sessão terminou. Inicie uma nova para continuar.",
     session_starting: "O agente ainda está a abrir a sessão. Tente novamente daqui a pouco.",
@@ -693,6 +701,7 @@ const zh: HostRunText = {
     runTitle: "此消息的代理",
     sending: "正在发送到你的电脑",
     sentByTask: "由你的任务“{name}”发送",
+    sentByWebhook: "由你的触发器“{name}”发送，含他人所写的文本",
     sentWithKey: "使用 API 密钥“{name}”发送",
     session_ended: "此会话已结束。请开始新的会话以继续。",
     session_starting: "代理仍在打开会话。请稍后重试。",
@@ -728,13 +737,15 @@ export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat
 
 /** Under a prompt that nobody typed: what sent it. */
 export const sentByText = (origin: PromptOrigin): string => {
-    const { notTyped, sentByTask, sentWithKey } = hostRunText();
+    const { notTyped, sentByTask, sentByWebhook, sentWithKey } = hostRunText();
 
     if (origin.kind === "other") {
         return notTyped;
     }
 
-    return (origin.kind === "api_key" ? sentWithKey : sentByTask).replace("{name}", () => origin.name);
+    const words = { api_key: sentWithKey, task: sentByTask, webhook: sentByWebhook }[origin.kind];
+
+    return words.replace("{name}", () => origin.name);
 };
 
 /** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */

@@ -92,6 +92,6 @@ export const changesText = (counts: RunCounts | undefined): string | undefined =
     return `Changed ${files} by your rule.${later} Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.`;
 };
 
-/** What the notice of a finished run says, from the computer's own count. */
-export const finishedText = (counts: RunCounts | undefined): string =>
-    ["Finished.", changesText(counts) ?? "Nothing was changed by your rules.", counts && placesText(counts)].filter(Boolean).join(" ");
+/** What the notice of a finished run says, from the computer's own count. `unchanged`: where the rules let it change nothing. */
+export const finishedText = (counts: RunCounts | undefined, unchanged = "Nothing was changed by your rules."): string =>
+    ["Finished.", changesText(counts) ?? unchanged, counts && placesText(counts)].filter(Boolean).join(" ");

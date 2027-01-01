@@ -3,6 +3,7 @@ import { api } from "@neore/backend/api";
 import { ago, DAY, HOUR, MINUTE } from "../clock";
 import type { LunoraFixture } from "../lunora";
 import { lunora } from "../lunora";
+import { COMPUTERS, LAPTOP, UNANSWERED } from "./computer-tasks";
 import { userFixtures } from "./user";
 
 /** The signed-in preferences row the agent group of settings tabs reads: keys, MCP servers, agent switches. */
@@ -110,6 +111,10 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
 const TRIGGER_BASE = {
     botComputer: false,
     botId: null,
+    computerAgent: null,
+    createdBy: null,
+    deliverTo: null,
+    sourceThreadId: null,
     workflow: null,
     description: null,
     eventSource: null,
@@ -181,4 +186,74 @@ export const triggerFixtures = (): LunoraFixture[] => [
     ] as never),
     lunora(api.triggers.functions.getTriggerExecutions, []),
     lunora(api.workflow.functions.listStartableWorkflows, { continueCursor: null, isDone: true, workflows: [] }),
+];
+
+const ISSUES = {
+    ...TRIGGER_BASE,
+    _creationTime: ago(9 * DAY),
+    _id: "trigger-issues",
+    computerAgent: LAPTOP,
+    createdAt: ago(9 * DAY),
+    cronExpression: null,
+    description: "New issues of the shop",
+    enabled: true,
+    inputTemplate: "Look into the reported issue. When it is a fault of ours, fix it and add a test. Do not commit.",
+    lastTriggeredAt: ago(3 * MINUTE),
+    model: "anthropic/claude-sonnet-4.5",
+    name: "Shop issues",
+    triggerCount: 6,
+    type: "webhook",
+    webhookSignatureScheme: "native",
+};
+
+const at = (more: object) => {
+    return { agentLabel: LAPTOP.agentLabel, deviceName: LAPTOP.deviceName, folderLabel: LAPTOP.folderLabel, run: null, ...more };
+};
+
+const delivery = (id: string, startedAt: number, more: object) => {
+    return {
+        _id: id,
+        completedAt: startedAt + 7 * MINUTE,
+        computer: at({}),
+        error: null,
+        prompt: null,
+        startedAt,
+        status: "completed",
+        threadId: "thread_1",
+        workflowExecutionId: null,
+        ...more,
+    };
+};
+
+/** A webhook whose deliveries an agent on the person's computer works on, in every state a delivery can be in. */
+export const computerTriggerFixtures = (): LunoraFixture[] => [
+    ...triggerFixtures(),
+    lunora(api.devices.functions.listDevices, COMPUTERS),
+    lunora(api.triggers.functions.getTriggers, [ISSUES] as never),
+    lunora(api.triggers.functions.getTriggerExecutions, [
+        delivery("run-waits", ago(MINUTE), {
+            completedAt: null,
+            computer: at({ run: { reason: "computer_busy", state: "waiting_for_computer", until: ago(-14 * MINUTE) } }),
+            status: "running",
+            threadId: null,
+        }),
+        delivery("run-asks", ago(3 * MINUTE), {
+            completedAt: null,
+            computer: at({ run: { answerIn: "window", state: "waiting_for_person", threadId: "thread_1", until: ago(-27 * MINUTE) } }),
+            status: "running",
+        }),
+        delivery("run-done", ago(5 * HOUR), {}),
+        delivery("run-stopped", ago(8 * HOUR), {
+            error: UNANSWERED,
+            status: "stopped",
+        }),
+        delivery("run-failed", ago(DAY), { error: "The agent is signed out on the computer. Sign it in there, then run it again.", status: "failed" }),
+        delivery("run-skipped", ago(2 * DAY), {
+            completedAt: ago(2 * DAY),
+            computer: null,
+            error: "The computer was off or not connected for 15 minutes.",
+            status: "filtered",
+            threadId: null,
+        }),
+    ] as never),
 ];
