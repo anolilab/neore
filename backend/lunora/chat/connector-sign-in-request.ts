@@ -61,7 +61,7 @@ export const getConnectorSignInRequest = authQuery
             state = "continued";
         } else if (run.status === "denied") {
             state = run.resolvedBy === APPROVAL_ABANDONED_BY ? "closed" : "declined";
-        } else if (isToolApprovalRunExpired(run, Date.now())) {
+        } else if (isToolApprovalRunExpired(run, ctx.now)) {
             state = "closed";
         }
 

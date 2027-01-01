@@ -177,7 +177,6 @@ describe("SlashCommandPopup prompts and skills", () => {
 
         let releaseSkills = (): void => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.skillsGate = new Promise((resolve) => {
             releaseSkills = resolve;
         });

@@ -103,6 +103,29 @@ afterEach(() => {
     harness.close();
 });
 
+describe("a write", () => {
+    it("stamps the page with the clock of the request, not the wall clock", async () => {
+        const started = 1_700_000_000_000;
+
+        harness.close();
+        vi.useFakeTimers({ now: started + 10 * 60_000, toFake: ["Date"] });
+
+        try {
+            harness = lunoraTest(schema as never, { now: started });
+
+            const pageId = await newPage();
+
+            await as(OWNER).mutation(savePageContent as never, { baseRevision: await rev(pageId), contentJson: docWith([text("one")]), pageId } as never);
+
+            const page = await harness.run(async (ctx: any) => await ctx.db.pages.findFirst({ where: { _id: pageId } }));
+
+            expect(page.updatedAt).toBe(started);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe("access", () => {
     it("hides a page from anyone without a grant, as not-found", async () => {
         const pageId = await newPage();

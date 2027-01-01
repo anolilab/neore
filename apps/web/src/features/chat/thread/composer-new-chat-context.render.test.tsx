@@ -410,7 +410,6 @@ describe("new chat context row", () => {
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -538,7 +537,6 @@ describe("new chat context row", () => {
         let release: () => void = () => {};
 
         // The project read succeeds; the repository list stays pending until after the busy check.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.reposGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -648,7 +646,6 @@ describe("new chat context row", () => {
 
         let release: () => void = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.projectGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -703,7 +700,6 @@ describe("new chat context row", () => {
 
         let release: () => void = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.projectGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -739,7 +735,6 @@ describe("new chat context row", () => {
 
         let release: () => void = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.projectGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -763,7 +758,6 @@ describe("new chat context row", () => {
         let release: () => void = () => {};
 
         state.project = { _id: "p1", userId: "someone-else" };
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.projectGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -784,7 +778,6 @@ describe("new chat context row", () => {
         let release: () => void = () => {};
 
         state.reposFail = true;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
         state.projectGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -830,7 +823,6 @@ describe("new chat context row", () => {
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -863,7 +855,6 @@ describe("new chat context row", () => {
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -887,7 +878,6 @@ describe("new chat context row", () => {
         let fail: (error: Error) => void = () => {};
 
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((_resolve, reject) => {
                 fail = reject;
             }),
@@ -1005,13 +995,11 @@ describe("new chat context row", () => {
 
         state.start
             .mockReturnValueOnce(
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
                 new Promise((resolve) => {
                     finishOld = resolve;
                 }),
             )
             .mockReturnValueOnce(
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
                 new Promise((resolve) => {
                     finishNew = resolve;
                 }),
@@ -1142,7 +1130,6 @@ describe("new chat context row", () => {
 
         useChatUIStore.setState({ composerText: "first words" });
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -1166,7 +1153,6 @@ describe("new chat context row", () => {
 
         useChatUIStore.setState({ composerText: "my draft" });
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -1456,7 +1442,6 @@ describe("new chat context row", () => {
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
             new Promise((resolve) => {
                 finish = resolve;
             }),
@@ -1487,13 +1472,11 @@ describe("new chat context row", () => {
 
         state.start
             .mockReturnValueOnce(
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
                 new Promise((resolve) => {
                     finishOld = resolve;
                 }),
             )
             .mockReturnValueOnce(
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
                 new Promise((resolve) => {
                     finishNew = resolve;
                 }),

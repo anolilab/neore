@@ -395,7 +395,6 @@ describe(useUpdateModelFilterRules, () => {
         server.rules = { requireZDR: true };
         let release!: () => void;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node >= 22.11; the configured range starts at 22.0
         server.hold = new Promise<void>((resolve) => {
             release = resolve;
         });

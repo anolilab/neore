@@ -323,7 +323,6 @@ describe("MessageMoreMenu", () => {
 
         harness.createPin.mockImplementationOnce(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
                 await new Promise((resolve) => {
                     answer = resolve;
                 }),

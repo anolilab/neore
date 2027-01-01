@@ -307,7 +307,6 @@ describe("the direct commit dialog", () => {
 
             let answer = (_text: string): void => undefined;
 
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- as below
             const written = new Promise<string>((resolve) => {
                 answer = resolve;
             });
@@ -335,7 +334,6 @@ describe("the direct commit dialog", () => {
 
             let answer = (_text: string): void => undefined;
 
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
             const written = new Promise<string>((resolve) => {
                 answer = resolve;
             });
