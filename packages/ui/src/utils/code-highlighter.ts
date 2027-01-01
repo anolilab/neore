@@ -148,7 +148,7 @@ const OPENING_BRACKETS = "{[(";
 const CLOSING_BRACKETS = "}])";
 
 /** Whether a run of blanks or the nesting of brackets goes past its limit in `line`, as its characters are counted into `counters`. */
-const passesCharacterLimits = (line: string, counters: { blanks: number; depth: number }, limits: BlockLimits): boolean => {
+const exceedsCharacterLimits = (line: string, counters: { blanks: number; depth: number }, limits: BlockLimits): boolean => {
     const text = `${line}\n`;
 
     for (const character of text) {
@@ -185,7 +185,7 @@ export const safeLineCount = (lines: ReadonlyArray<string>, limits: BlockLimits)
             comments > limits.comments ||
             line.length > limits.lineChars ||
             interpolations > limits.interpolations ||
-            passesCharacterLimits(line, counters, limits)
+            exceedsCharacterLimits(line, counters, limits)
         ) {
             return position;
         }
