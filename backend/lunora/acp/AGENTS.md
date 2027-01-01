@@ -3,8 +3,7 @@
 ## INVARIANTS
 
 - **Host-run threads** (`backend/lunora/acp/`, `apps/desktop/src/acp/`, acp-agent-host.md) — a coding agent runs on a paired computer and the thread is `threads.runner = "host"` (`acp/lib/host-thread.ts`; deliberately not a create field, so a client cannot mint one). The desktop MAIN process posts the output to `POST /hosts/ingest` (signed with the device secret under the `turn` domain, `Rust DeviceCore.signTurn`, which signs nothing but a turn
-  post for this device); the page is not in that path, and the backend origin
-  is baked in at build time (`NEORE_BACKEND_URL`), never taken from the page.
+  post for this device); the page is not in that path, and the backend origin is baked in at build time (`NEORE_BACKEND_URL`), never taken from the page.
   Non-obvious: every event takes one `(turnId, seq)` slot and writes one
   `persistentChunks` row (tool, permission and the end of the turn too), because
   `lastSeq` is read off `by_streamId_seq` and never kept as a counter on the

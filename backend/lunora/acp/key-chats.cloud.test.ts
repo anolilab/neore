@@ -368,6 +368,29 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         await expect(isHeld(threadId)).resolves.toBe(true);
     });
 
+    it("holds it where the chat has too many messages to read through", async () => {
+        const cloud = await cloudChat("Look around");
+
+        await run(async (ctx) => {
+            for (let order = 1; order <= 2000; order += 1) {
+                await ctx.db.insert("messages", {
+                    message: { content: "Done.", role: "assistant" },
+                    order,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId: cloud,
+                    tool: false,
+                    userId: state.ownerId,
+                });
+            }
+        });
+
+        const threadId = await moved(cloud);
+
+        await expect(newestSession(threadId)).resolves.not.toHaveProperty("originPrompted");
+        await expect(isHeld(threadId)).resolves.toBe(true);
+    });
+
     it("holds it where the chat is too long to read through", async () => {
         const threadId = await moved(await cloudChat(KEY_PROMPT, ...Array.from({ length: 8 }, () => "x".repeat(300_000)), "Look around"));
 

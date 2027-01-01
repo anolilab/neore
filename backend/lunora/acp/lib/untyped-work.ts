@@ -110,12 +110,14 @@ export const goesOnWithUntypedWork = async (
     { parentMessageId, session, threadId }: { parentMessageId?: string; session: Session; threadId: Id<"threads"> },
 ): Promise<boolean> => {
     const isMarked = session.originPrompted === true;
-    let handed: Promise<boolean> | undefined;
-    const isHandedUntypedWork = async (): Promise<boolean> => {
-        handed ??= isMarked ? Promise.resolve(true) : comesFromUntypedChat(ctx, threadId);
+    let fromUntypedChat: Promise<boolean> | undefined;
+    // Read once at most: the source can be as large as the chat itself.
+    const isFromUntypedChat = async (): Promise<boolean> => {
+        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId);
 
-        return await handed;
+        return await fromUntypedChat;
     };
+    const isHandedUntypedWork = async (): Promise<boolean> => isMarked || (await isFromUntypedChat());
     const judgeFrom = async (
         start: Row | null,
         read: typeof walkPath,
@@ -155,7 +157,7 @@ export const goesOnWithUntypedWork = async (
     }
 
     const { holds, isWhole, opensChat, since } = await memoryOf(ctx, session);
-    const wasBefore = async (): Promise<boolean> => (opensChat ? await comesFromUntypedChat(ctx, threadId) : isMarked && !isWhole);
+    const wasBefore = async (): Promise<boolean> => (opensChat ? await isFromUntypedChat() : isMarked && !isWhole);
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
