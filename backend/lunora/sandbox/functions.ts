@@ -255,10 +255,6 @@ export const claimBotComputer = internalMutation
     });
 
 /**
- * Retire every computer a bot owns, for bot deletion: mark each session
- * terminated and schedule its sandbox kill (the kill needs an action).
- */
-/**
  * Retire every computer a bot owns: mark each session terminated and schedule its sandbox kill
  * (the kill needs an action). Shared by bot deletion and account erasure, so an erased bot's
  * computer is destroyed, not left running.
@@ -280,6 +276,10 @@ export const retireBotComputersIn = async (ctx: MutationCtx, botId: Id<"bots">):
     }
 };
 
+/**
+ * Retire every computer a bot owns, for bot deletion: mark each session
+ * terminated and schedule its sandbox kill (the kill needs an action).
+ */
 export const retireBotComputers = internalMutation
     .input({ botId: v.id("bots") })
     .output(v.null())

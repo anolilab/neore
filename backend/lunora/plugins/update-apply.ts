@@ -304,17 +304,17 @@ const childExists = async (ctx: Pick<MutationCtx, "db">, link: { entryKey: strin
 };
 
 /**
- * An update that stopped on an error. Every child step is one mutation, so each child is either at the old content or the new
- * one, and running the update again finishes what is left. Normally the install goes back to `installed` at its old version and
- * the intent rows of creations that were rolled back are removed. When rows could not be removed or a rate limit kept them
- * (`keepForRepair`, also when set-aside skills could not all be put back), the install is `needs-repair` and holds the new file's hash, so repair accepts the new file to finish them.
- */
-/**
  * Links one `failUpdate` call settles. Each costs up to a few D1 statements (the live hash read of a pending child, the child's own
  * lookup, a patch or delete at two statements each), and an invocation allows about 50.
  */
 export const FAIL_LINKS_PER_CALL = 5;
 
+/**
+ * An update that stopped on an error. Every child step is one mutation, so each child is either at the old content or the new
+ * one, and running the update again finishes what is left. Normally the install goes back to `installed` at its old version and
+ * the intent rows of creations that were rolled back are removed. When rows could not be removed or a rate limit kept them
+ * (`keepForRepair`, also when set-aside skills could not all be put back), the install is `needs-repair` and holds the new file's hash, so repair accepts the new file to finish them.
+ */
 export const failUpdate = internalMutation
     .input({
         /** The entry key the previous call stopped at: this call settles the links after it. Unset on the first call. */
@@ -872,8 +872,10 @@ const groupThreadHash = async (thread: Doc<"threads">, keyById: ReadonlyMap<stri
         (skillId) => keyById.get(skillId),
     );
 
-/** Whether the owner changed a group chat since the plugin made it: its hashed fields, or a custom system prompt (a plugin group never sets one). */
-/** A custom system prompt or a published chat (a shared link that must keep working) is the owner's change, whatever the hash says. */
+/**
+ * Whether the owner changed a group chat since the plugin made it: its hashed fields, or a custom system prompt (a plugin group never sets one).
+ * A custom system prompt or a published chat (a shared link that must keep working) is the owner's change, whatever the hash says.
+ */
 const groupThreadEdited = async (thread: Doc<"threads">, link: Doc<"pluginItems">, keyById: ReadonlyMap<string, string>): Promise<boolean> =>
     thread.customSystemPrompt !== undefined || thread.isPublic === true || (await groupThreadHash(thread, keyById)) !== link.contentHash;
 

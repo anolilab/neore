@@ -446,6 +446,12 @@ export const runVideoRender = async (message: VideoRenderMessage, env: AppEnv, t
     }
 };
 
+/** DOM/fetch error names that map to a retryable network condition. */
+const TRANSIENT_ERROR_NAMES = new Set(["AbortError", "TimeoutError", "TypeError"]);
+
+/** Retryable HTTP status codes as they surface inside provider error messages. */
+const TRANSIENT_STATUS_IN_MESSAGE_RE = /\b(?:500|502|503|504|429)\b/;
+
 /**
  * Heuristic: which errors are worth retrying via the queue?
  *
@@ -456,12 +462,6 @@ export const runVideoRender = async (message: VideoRenderMessage, env: AppEnv, t
  * The AI SDK throws structured errors but the shape varies by provider, so
  * we fall back to message-substring matching for the common cases.
  */
-/** DOM/fetch error names that map to a retryable network condition. */
-const TRANSIENT_ERROR_NAMES = new Set(["AbortError", "TimeoutError", "TypeError"]);
-
-/** Retryable HTTP status codes as they surface inside provider error messages. */
-const TRANSIENT_STATUS_IN_MESSAGE_RE = /\b(?:500|502|503|504|429)\b/;
-
 const isTransient = (error: unknown): boolean => {
     if (!error) return false;
 
