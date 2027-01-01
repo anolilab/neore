@@ -104,10 +104,25 @@ const absolutePosition = (node: WorkflowNode, known: (id: string) => WorkflowNod
 };
 
 /**
+ * A member whose group was a group as stored and no longer is one (removed, or put as another kind of step) is left where it is drawn: its
+ * place becomes absolute and it takes the new `rev`, since leaving its group is a change to it.
+ */
+const detachFromGone = (nodes: Map<string, WorkflowNode>, was: ReadonlyMap<string, WorkflowNode>, revision: number): void => {
+    const known = (id: string): WorkflowNode | undefined => nodes.get(id) ?? was.get(id);
+
+    for (const [id, node] of nodes) {
+        if (node.parentId !== undefined && was.get(node.parentId)?.type === "group" && nodes.get(node.parentId)?.type !== "group") {
+            nodes.set(id, { ...without(node, PARENT), position: absolutePosition(node, known), rev: revision });
+        }
+    }
+};
+
+/**
  * The graph with a patch's changes taken in, as of `revision`, the one this write will have. A step taken in carries it as its `rev`.
  * A step put with a `rev` that is not newer than the stored one is taken; one the stored graph has already, just so, is done; a new step
  * (no `rev`) is added; a step put or removed against a newer one, or put against one that is gone, is refused. So is a step put into a group
- * that is gone or is none, and a move made under another parent than the step has. A step whose group is removed stays where it is drawn.
+ * that is gone, is none or would close a loop (a group still there as stored takes it, whatever became of the put of the group itself), and a
+ * move made under another parent than the step has. A step whose group is removed, or put as another kind of step, stays where it is drawn.
  * Limit: a new step (no `rev`) sent again after another tab removed it is added back; nothing stored tells a resend from a new step.
  */
 export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revision: number): GraphMerge => {
@@ -238,13 +253,7 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         }
     }
 
-    const known = (id: string): WorkflowNode | undefined => nodes.get(id) ?? was.get(id);
-
-    for (const [id, node] of nodes) {
-        if (node.parentId !== undefined && !nodes.has(node.parentId) && was.has(node.parentId)) {
-            nodes.set(id, { ...without(node, PARENT), position: absolutePosition(node, known), rev: revision });
-        }
-    }
+    detachFromGone(nodes, was, revision);
 
     const keptEdges = new Set<string>();
 
@@ -269,7 +278,18 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         }
     }
 
-    return { ...finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated), keptEdges: [...keptEdges], refused };
+    const merged = finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated);
+    const saved = new Map(merged.content.nodes.map((node) => [node.id, node] as const));
+    const stays = new Set(merged.content.edges.map((edge) => edge.id));
+
+    // What the answer says is of the graph that is saved: a step as it is in it, and a wire kept only if it is there and is not named dropped.
+    return {
+        ...merged,
+        keptEdges: [...keptEdges].filter((id) => stays.has(id) && !merged.droppedEdges.includes(id)),
+        refused: refused.map((refusal) => {
+            return { ...refusal, current: refusal.current === null ? null : (saved.get(refusal.id) ?? null) };
+        }),
+    };
 };
 
 /**
@@ -278,19 +298,23 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
  */
 export const replaceGraph = (stored: WorkflowContent, incoming: WorkflowContent, revision: number): GraphMerge & { viewportChanged: boolean } => {
     const held = new Map(stored.nodes.map((node) => [node.id, node] as const));
-    const nodes = incoming.nodes.map((node) => {
-        const before = held.get(node.id);
-        const bare = withoutRev(node);
+    const stamped = new Map(
+        incoming.nodes.map((node) => {
+            const before = held.get(node.id);
+            const bare = withoutRev(node);
 
-        if (before === undefined || !sameContent(before, node)) {
-            return { ...bare, rev: revision };
-        }
+            if (before === undefined || !sameContent(before, node)) {
+                return [node.id, { ...bare, rev: revision }] as const;
+            }
 
-        return before.rev === undefined ? bare : { ...bare, rev: before.rev };
-    });
+            return [node.id, before.rev === undefined ? bare : { ...bare, rev: before.rev }] as const;
+        }),
+    );
+
+    detachFromGone(stamped, held, revision);
 
     return {
-        ...finish(stored, nodes, incoming.edges, incoming.viewport),
+        ...finish(stored, [...stamped.values()], incoming.edges, incoming.viewport),
         keptEdges: [],
         refused: [],
         viewportChanged: canonical(incoming.viewport) !== canonical(stored.viewport),

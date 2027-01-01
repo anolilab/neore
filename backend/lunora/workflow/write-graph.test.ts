@@ -106,23 +106,29 @@ const graph = () => {
 };
 
 const rawPrepare = DatabaseSync.prototype.prepare;
+/** The read a conditional patch of a file makes before it writes. */
+const FILE_PATCH_READ = /__lunora_patch_if_match__.*FROM "chatFiles"/u;
 const GUARDED_UPDATE = /^UPDATE "projects" SET .*"_version" = COALESCE/u;
 
 /**
  * Runs `rival`, a raw statement, between the read and the write that `patchIf` makes of a `projects` row: a commit inside it, where a hook before
  * the call cannot reach. The write names the version it read, so it then matches nothing.
  */
-const inGapOfPatchIf = async <R>(rival: (database: DatabaseSync) => void, run: () => Promise<R>): Promise<R> => {
+const inGapOfPatchIf = async <R>(
+    rival: (database: DatabaseSync) => void,
+    run: () => Promise<R>,
+    { match = GUARDED_UPDATE, repeat = false }: { match?: RegExp; repeat?: boolean } = {},
+): Promise<R> => {
     let fired = false;
     const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function prepareWithRival(this: DatabaseSync, sql: string) {
         const statement = rawPrepare.call(this, sql);
 
-        if (GUARDED_UPDATE.test(sql)) {
+        if (match.test(sql)) {
             for (const method of ["all", "get", "run"] as const) {
                 const original = statement[method].bind(statement);
 
                 statement[method] = ((...parameters: never[]) => {
-                    if (!fired) {
+                    if (!fired || repeat) {
                         fired = true;
                         rival(this);
                     }
@@ -662,6 +668,12 @@ describe("saving a graph from several tabs", () => {
             expect(current.refused).toEqual([]);
         });
 
+        it("refuses a project id that is longer than an id can be, before any read", async () => {
+            const saved = save("x".repeat(10_000), 0, { putNodes: [step("a", "a")] });
+
+            await expect(saved).rejects.toThrow("args.projectId");
+        });
+
         it("takes a move made under the parent the step has, and a wire with no handle", async () => {
             const projectId = await seed({ workflowContent: { ...graph(), nodes: [step("g", "g", { type: "group" }), step("a", "a", { parentId: "g" })] } });
             const result = await save(projectId, 0, {
@@ -770,6 +782,30 @@ describe("saving a graph from several tabs", () => {
             })) as string;
         const refcountOf = async (fileId: string) =>
             ((await harness.run(async (ctx: any) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }))) as { refcount: number }).refcount;
+        const seedPictures = async (prefix: string, count: number) =>
+            (await harness.run(async (ctx: any) => {
+                const ids: string[] = [];
+
+                for (let index = 0; index < count; index += 1) {
+                    const id = await ctx.db.insert("chatFiles", {
+                        hash: `${prefix}${String(index)}`,
+                        lastTouchedAt: 0,
+                        mediaType: "image/png",
+                        refcount: 0,
+                        storageId: `agent-files/${prefix}${String(index)}`,
+                    });
+
+                    await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId: "owner" });
+                    ids.push(id as string);
+                }
+
+                return ids;
+            })) as string[];
+        const withPictures = (fileIds: string[]) =>
+            fileIds.map((fileId, index) =>
+                step(`p${String(index)}`, `picture ${String(index)}`, { data: { imageFileId: fileId, label: `picture ${String(index)}` } }),
+            );
+
         const picture = (fileId: string, rev = 0) => step("a", "picture", { data: { imageFileId: fileId, label: "picture" }, rev });
 
         it("counts a picture before the graph that names it is written", async () => {
@@ -847,30 +883,6 @@ describe("saving a graph from several tabs", () => {
         });
 
         describe("a save with many pictures", () => {
-            const seedPictures = async (prefix: string, count: number) =>
-                (await harness.run(async (ctx: any) => {
-                    const ids: string[] = [];
-
-                    for (let index = 0; index < count; index += 1) {
-                        const id = await ctx.db.insert("chatFiles", {
-                            hash: `${prefix}${String(index)}`,
-                            lastTouchedAt: 0,
-                            mediaType: "image/png",
-                            refcount: 0,
-                            storageId: `agent-files/${prefix}${String(index)}`,
-                        });
-
-                        await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId: "owner" });
-                        ids.push(id as string);
-                    }
-
-                    return ids;
-                })) as string[];
-            const withPictures = (fileIds: string[]) =>
-                fileIds.map((fileId, index) =>
-                    step(`p${String(index)}`, `picture ${String(index)}`, { data: { imageFileId: fileId, label: `picture ${String(index)}` } }),
-                );
-
             it("costs no more than a person's own request may use: ten new pictures", async () => {
                 const projectId = await seed();
                 const files = await seedPictures("new", 10);
@@ -909,6 +921,119 @@ describe("saving a graph from several tabs", () => {
                 expect(cost.global).toBeLessThanOrEqual(47);
                 expect(new Set(await Promise.all(before.map(async (id) => await refcountOf(id))))).toEqual(new Set([0]));
                 expect(new Set(await Promise.all(after.map(async (id) => await refcountOf(id))))).toEqual(new Set([1]));
+            });
+        });
+
+        describe("two writers of one file's count", () => {
+            /** Another writer's change to the count of a file, made between this save's read of it and its write. */
+            const others = (fileId: string, delta: number) => (database: DatabaseSync) => {
+                rawPrepare
+                    .call(database, 'UPDATE "chatFiles" SET "refcount" = "refcount" + ?, "_version" = COALESCE("_version", 0) + 1 WHERE "id" = ?')
+                    .run(delta, fileId);
+            };
+            const setCount = async (fileId: string, refcount: number) => {
+                await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", fileId, { refcount }));
+            };
+
+            it("does not lose a count another writer added between the read and the write", async () => {
+                const projectId = await seed();
+                const fileId = await seedPicture();
+
+                await inGapOfPatchIf(others(fileId, 1), async () => await save(projectId, 0, { putNodes: [picture(fileId)] }), { match: FILE_PATCH_READ });
+
+                expect(await refcountOf(fileId)).toBe(2);
+            });
+
+            it("does not lose a release another writer made between the read and the write", async () => {
+                const projectId = await seed();
+                const fileId = await seedPicture();
+
+                await setCount(fileId, 1);
+                await inGapOfPatchIf(others(fileId, -1), async () => await save(projectId, 0, { putNodes: [picture(fileId)] }), { match: FILE_PATCH_READ });
+
+                expect(await refcountOf(fileId)).toBe(1);
+            });
+
+            it("does not take a count below what another writer holds when a picture is dropped", async () => {
+                const fileId = await seedPicture();
+                const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+
+                await setCount(fileId, 2);
+                await inGapOfPatchIf(others(fileId, 1), async () => await save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] }), {
+                    match: FILE_PATCH_READ,
+                });
+
+                expect(await refcountOf(fileId)).toBe(2);
+            });
+
+            it("fails a save, and writes nothing, when a count it adds keeps changing under it", async () => {
+                const projectId = await seed();
+                const fileId = await seedPicture();
+
+                await inGapOfPatchIf(
+                    others(fileId, 1),
+                    async () => {
+                        await expect(save(projectId, 0, { putNodes: [picture(fileId)] })).rejects.toMatchObject({ code: "CONFLICT" });
+                    },
+                    { match: FILE_PATCH_READ, repeat: true },
+                );
+
+                expect(labelsOf(await nodesOf(projectId))).toEqual(["a", "b", "c"]);
+                expect(await revisionOf(projectId)).toBeUndefined();
+            });
+
+            it("leaves a count too high, never too low, when a release keeps changing under it", async () => {
+                const fileId = await seedPicture();
+                const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+
+                await setCount(fileId, 1);
+
+                const result = await inGapOfPatchIf(
+                    others(fileId, 1),
+                    async () => await save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] }),
+                    { match: FILE_PATCH_READ, repeat: true },
+                );
+
+                expect(result).toMatchObject({ refused: [], revision: 1 });
+                expect(await refcountOf(fileId)).toBeGreaterThanOrEqual(2);
+            });
+        });
+
+        describe("a count made by a save that ends without writing", () => {
+            it("is given back when counting fails at the third of five pictures", async () => {
+                const projectId = await seed();
+                const files = await seedPictures("five", 5);
+
+                await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", files[2], { discardingAt: 1 }));
+                await expect(save(projectId, 0, { putNodes: withPictures(files) })).rejects.toMatchObject({ code: "CONFLICT" });
+
+                expect(await Promise.all(files.map(async (id) => await refcountOf(id)))).toEqual([0, 0, 0, 0, 0]);
+                expect(await revisionOf(projectId)).toBeUndefined();
+            });
+
+            it("is given back when a later round finds the workflow gone", async () => {
+                const projectId = await seed();
+                const fileId = await seedPicture();
+
+                hooks.beforeWrite = async (db) => {
+                    hooks.beforeWrite = undefined;
+                    await db.delete("projects", projectId);
+                };
+
+                await expect(save(projectId, 0, { putNodes: [picture(fileId)] })).rejects.toMatchObject({ code: "NOT_FOUND" });
+                expect(await refcountOf(fileId)).toBe(0);
+            });
+
+            it("is kept when the write of the graph itself throws, as it may have landed", async () => {
+                const projectId = await seed();
+                const fileId = await seedPicture();
+
+                hooks.beforeWrite = async () => {
+                    throw new Error("the answer was lost");
+                };
+
+                await expect(save(projectId, 0, { putNodes: [picture(fileId)] })).rejects.toThrow("the answer was lost");
+                expect(await refcountOf(fileId)).toBe(1);
             });
         });
 

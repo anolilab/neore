@@ -174,7 +174,7 @@ export const saveWorkflowPatch = authMutation
     .input({
         baseRevision: v.number().check(isRevision, { message: "A revision must be a whole number", schema: { minimum: 0, type: "integer" } }),
         changes: vWorkflowPatch,
-        projectId: v.id("projects"),
+        projectId: v.string().max(MAX_LENGTH.id),
     })
     .output(vWorkflowPatchResult)
     .mutation(async ({ args: { baseRevision, changes, projectId }, ctx: context }) => {

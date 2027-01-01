@@ -85,63 +85,77 @@ export const writeGraph = async (
         await release(surplus);
     };
 
-    for (let round = 0; round < MAX_SAVE_ROUNDS; round += 1) {
-        const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+    // Set while the write of the graph is being made: what it did is then not known, so what was counted stays.
+    let writing = false;
 
-        // Decided here, on the row as it is now: another person's workflow reads the same as none.
-        if (!project || project.userId !== callerId) {
-            throwNotFound("Workflow");
+    const saveRounds = async (): Promise<WorkflowPatchResult> => {
+        for (let round = 0; round < MAX_SAVE_ROUNDS; round += 1) {
+            const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+
+            // Decided here, on the row as it is now: another person's workflow reads the same as none.
+            if (!project || project.userId !== callerId) {
+                throwNotFound("Workflow");
+            }
+
+            if (project.projectType !== "workflow") {
+                throw new LunoraError("BAD_REQUEST", "Project is not a workflow");
+            }
+
+            const stored = (project.workflowContent ?? NO_GRAPH) as WorkflowContent;
+            const current = project.workflowRevision ?? 0;
+
+            if (incoming.kind === "patch" && (incoming.baseRevision > current || current - incoming.baseRevision > MAX_PATCH_LAG)) {
+                await giveBackHeld([]);
+
+                return { droppedEdges: [], keptEdges: [], refused: [], revision: current, status: "behind" };
+            }
+
+            const merge = incoming.kind === "patch" ? mergePatch(stored, incoming.patch, current + 1) : replaceGraph(stored, incoming.content, current + 1);
+            const viewportChanged = "viewportChanged" in merge && merge.viewportChanged;
+            const result: WorkflowPatchResult = {
+                droppedEdges: merge.droppedEdges,
+                keptEdges: merge.keptEdges,
+                refused: merge.refused,
+                revision: merge.changed ? current + 1 : current,
+                status: "merged",
+            };
+
+            if (!merge.changed && !viewportChanged) {
+                await giveBackHeld([]);
+
+                return result;
+            }
+
+            assertJsonWithinLimit(merge.content, "The workflow");
+
+            const { added, released } = merge.changed ? await workflowImageChanges(counting, callerId, stored, merge.content) : { added: [], released: [] };
+            const fresh = added.filter((id) => !held.has(id));
+
+            await changeRefcount(counting, [], fresh, { onCounted: (id) => held.add(id) });
+            writing = true;
+
+            const written = await patchProjectGraphIf(db, project, { content: merge.content, revision: result.revision, updatedAt: ctx.now });
+
+            writing = false;
+
+            if (written) {
+                await release(released);
+                await giveBackHeld(added);
+
+                return result;
+            }
         }
 
-        if (project.projectType !== "workflow") {
-            throw new LunoraError("BAD_REQUEST", "Project is not a workflow");
-        }
+        throw new LunoraError("CONFLICT", "The workflow changed while it was being saved; try again.");
+    };
 
-        const stored = (project.workflowContent ?? NO_GRAPH) as WorkflowContent;
-        const current = project.workflowRevision ?? 0;
-
-        if (incoming.kind === "patch" && (incoming.baseRevision > current || current - incoming.baseRevision > MAX_PATCH_LAG)) {
+    try {
+        return await saveRounds();
+    } catch (error) {
+        if (!writing) {
             await giveBackHeld([]);
-
-            return { droppedEdges: [], keptEdges: [], refused: [], revision: current, status: "behind" };
         }
 
-        const merge = incoming.kind === "patch" ? mergePatch(stored, incoming.patch, current + 1) : replaceGraph(stored, incoming.content, current + 1);
-        const viewportChanged = "viewportChanged" in merge && merge.viewportChanged;
-        const result: WorkflowPatchResult = {
-            droppedEdges: merge.droppedEdges,
-            keptEdges: merge.keptEdges,
-            refused: merge.refused,
-            revision: merge.changed ? current + 1 : current,
-            status: "merged",
-        };
-
-        if (!merge.changed && !viewportChanged) {
-            await giveBackHeld([]);
-
-            return result;
-        }
-
-        assertJsonWithinLimit(merge.content, "The workflow");
-
-        const { added, released } = merge.changed ? await workflowImageChanges(counting, callerId, stored, merge.content) : { added: [], released: [] };
-        const fresh = added.filter((id) => !held.has(id));
-
-        await changeRefcount(counting, [], fresh);
-
-        for (const id of fresh) {
-            held.add(id);
-        }
-
-        if (await patchProjectGraphIf(db, project, { content: merge.content, revision: result.revision, updatedAt: ctx.now })) {
-            await release(released);
-            await giveBackHeld(added);
-
-            return result;
-        }
+        throw error;
     }
-
-    await giveBackHeld([]);
-
-    throw new LunoraError("CONFLICT", "The workflow changed while it was being saved; try again.");
 };
