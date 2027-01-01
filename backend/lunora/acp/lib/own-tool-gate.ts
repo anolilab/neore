@@ -2,7 +2,7 @@
  * The gate of Neore's own tools that change something (`acp/own-tools.ts`), for a coding agent on the person's computer. Every such tool passes it, whatever it changes.
  *
  * It starts from the mode a cloud chat's tool of the same kind has by the person's own settings and their organization's cap, and only ever lowers it. An agent on a
- * computer reads files anyone may have written, so the person's Auto counts only while the agent works on their own words (`connected-servers.ts#isInOwnWords`).
+ * computer reads files anyone may have written, so the person's Auto counts only while the agent works on their own words (`own-words.ts#isInOwnWords`).
  */
 import { inputConcealsText } from "../../chat/lib/input-hides-text";
 import type { ToolPermissionMode } from "../../chat/lib/tool-permissions";

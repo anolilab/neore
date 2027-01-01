@@ -54,6 +54,13 @@ export const SUB_AGENT_MAX_CONCURRENT = 3;
  */
 export const SUB_AGENT_MAX_PER_RUN = 5;
 
+/**
+ * What a cloud run gets that a coding agent on the person's computer asked for: a worker, or the runs of a task it set up. They read the public web and
+ * nothing of the person's: such an agent reads files anyone may have written, and it has none of their cloud chat's tools itself. A list only narrows, so a
+ * tool the person set to Off or Ask stays out of a run nobody is at.
+ */
+export const PUBLIC_LOOKUP_TOOLS = ["academicSearch", "codeSearch", "dateTime", "retrieve", "webSearch"] as const;
+
 export const SUB_AGENT_TASK_MAX = 8000;
 
 export const SUB_AGENT_SKILL_SLUG_MAX = 100;

@@ -46,6 +46,7 @@ import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { isQuestionRequest } from "./pending-question";
+import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { inputHidesText } from "../chat/lib/input-hides-text";
@@ -92,6 +93,7 @@ import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
 import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
+import { newestHostTurn } from "../acp/lib/own-words";
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
@@ -120,6 +122,7 @@ import {
     resultContent,
     runDelivery,
     SUB_AGENT_APPROVAL_EXPIRED_MESSAGE,
+    SUB_AGENT_MAX_PER_RUN,
     SUB_AGENT_MAX_TOOLS,
     SUB_AGENT_NAME,
     SUB_AGENT_POST_FAILURE_MAX_ATTEMPTS,
@@ -751,6 +754,34 @@ export const dispatchesInLastHour = async (ctx: Pick<QueryCtx, "db">, userId: st
 };
 
 /**
+ * Why a coding agent on the person's computer may not start one more worker from its chat (`acp/own-tools.ts`), or `undefined`. Such an agent goes on for
+ * hours and the person's Auto can let it start workers unasked, so each turn has a number of its own, and a worker's agent starts none: agents never
+ * start agents without end. A worker the person starts from that chat is theirs, and is not counted.
+ */
+const computerLeadProblem = async (ctx: Pick<QueryCtx, "db">, parent: Doc<"threads">, userId: string): Promise<string | undefined> => {
+    if (isChildRunThread(parent) || (await threadDepth(ctx, parent._id)) > 0) {
+        return "A worker cannot start workers from a computer. Do this part of the work yourself.";
+    }
+
+    const turn = await newestHostTurn(ctx, parent._id);
+
+    if (turn === null || !isLiveStream(turn)) {
+        return "No turn is running, so nothing was started.";
+    }
+
+    const since = await ctx.db
+        .query("subAgentRuns")
+        .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId).gte("createdAt", turn._creationTime))
+        .take(DISPATCHES_COUNTED);
+    const started = since.filter((run) => run.parentThreadId === parent._id && run.toolCallId !== undefined).length;
+
+    // More runs than are read cannot be counted: as many as may start are taken to have.
+    return started >= SUB_AGENT_MAX_PER_RUN || since.length === DISPATCHES_COUNTED
+        ? `You can start at most ${String(SUB_AGENT_MAX_PER_RUN)} workers for one message of the person. Do the rest of the work yourself.`
+        : undefined;
+};
+
+/**
  * Admits and inserts one worker run, creating the worker's child thread when `childThreadId` is
  * unset. The dispatch is claimed first (`worker-dispatch`), before the rate limit and the insert: a
  * redelivery finds its claim taken and gets the first run back with `created: false`, consuming
@@ -821,6 +852,13 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
 
     if (sourceProblem) {
         return await refuse({ error: sourceProblem, kind: "forbidden" });
+    }
+
+    // Only a tool call of the agent on the computer has a call's id there: no cloud agent runs in such a chat.
+    const computerProblem = parent.runner === "host" && args.toolCallId !== undefined ? await computerLeadProblem(ctx, parent, args.userId) : undefined;
+
+    if (computerProblem !== undefined) {
+        return await refuse({ error: computerProblem, kind: "limit" });
     }
 
     // An agent on a computer acts with the user's rights there: a person in the conversation must stand behind each message.
