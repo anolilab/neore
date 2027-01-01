@@ -163,6 +163,9 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             ? (handler: (hex: string | null) => void): () => void => listen(CHANNEL.systemAccentColor, handler)
             : undefined,
 
+        /** The computer woke from sleep; the event carries nothing. Exposed only with the `wake` capability. */
+        onWake: capabilities.includes("wake") ? (handler: () => void): () => void => listen(CHANNEL.wake, () => handler()) : undefined,
+
         /**
          * Opens a host thread's folder: the page sends ids only; the main process finds the path in its own consents and the
          * program in its own table. Exposed only with the `open-folder` capability.
@@ -171,6 +174,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             ? (request: { deviceId: string; folderId: string; target: string }) =>
                 ipcRenderer.invoke(CHANNEL.openFolder, { deviceId: request.deviceId, folderId: request.folderId, target: request.target })
             : undefined,
+
         /** Opens a page in its own window. The site checks the `page-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openPageWindow: (pageId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openPageWindow, pageId),
 

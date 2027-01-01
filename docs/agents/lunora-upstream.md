@@ -65,6 +65,18 @@ after a network change that never dropped the socket, where no answer comes, and
 user, which our SSR does not load, and it makes `useAuth` read as signed in before the server has confirmed it, which
 `AuthRecovery` (`__root.tsx`) takes as confirmed. The gate also covers a start where the server could not read the session.
 
+**Not public: replacing a socket that looks open.** `LunoraClient` reopens a socket when it closes, and finds a silent one
+only through its heartbeat (`heartbeatIntervalMs`, 30 s): at a tick more than 2.5 intervals (75 s) after its last frame, it
+closes the socket and reconnects. After a short sleep that is up to about a minute after the wake; after a long one, the first
+tick, up to 30 s after it. The method behind the browser's `online` and `visibilitychange`, `wakeConnections`, is private and
+only cuts short a reconnect delay; the desktop's wake event calls it by name (`packages/client-runtime/src/wake-check.ts`;
+its test fails if an update drops it). Nothing public probes a socket or replaces one that looks open. `setWsTicket` and the
+private `bounceShardSocket` only call `close()` and wait for the `close` event, which a dead peer can hold back, where the
+heartbeat does not wait; `bounceShardSockets` also closes supplementary sockets without asking. The private re-authentication
+(`reauthenticateShardSocket`) asks the server over HTTP whether it still knows the connection, not whether frames arrive, so
+it proves nothing about the socket. The client would need a public `wake()` that also pings each open socket and, if no
+frame comes within a few seconds, closes it as the heartbeat does, so it reconnects and resumes from its last `seq`.
+
 **Fixed upstream ([#1628](https://github.com/anolilab/lunora/issues/1628)): `.global()` writes and live queries.** Every
 `.global()` write re-runs the subscriptions on the writer's own shard since `@lunora/shard-engine@alpha.201`, and other
 shards' by a changelog poll since `@lunora/sql-store@alpha.241` / `@lunora/do@alpha.292`; the latter needs `.cdc()` (the
