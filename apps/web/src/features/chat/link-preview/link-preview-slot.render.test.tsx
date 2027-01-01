@@ -9,21 +9,20 @@ vi.mock("./link-previews", () => {
     return { default: ({ urls }: { urls: string[] }) => <p>{urls.join(" ")}</p> };
 });
 
-const text = "see https://example.com/page";
-
-const userMessage = (part: { providerMetadata?: { neore: { commandOutput: boolean } } }): UIMessage =>
-    ({ id: "m1", parts: [{ text, type: "text", ...part }], role: "user", status: "success", text }) as unknown as UIMessage;
+const userMessage = (text: string, part: { providerMetadata?: { neore: { commandOutput: boolean } } } = {}): UIMessage =>
+    ({ id: text, parts: [{ text, type: "text", ...part }], role: "user", status: "success", text }) as unknown as UIMessage;
 
 describe("LinkPreviewSlot", () => {
-    it("previews a link the person sent", async () => {
-        render(<LinkPreviewSlot message={userMessage({})} />);
+    it("previews a link the person sent and fetches nothing for one a command printed", async () => {
+        render(
+            <>
+                <LinkPreviewSlot message={userMessage("https://printed.example.com/a", { providerMetadata: { neore: { commandOutput: true } } })} />
+                <LinkPreviewSlot message={userMessage("https://sent.example.com/b")} />
+            </>,
+        );
 
-        await expect(screen.findByText("https://example.com/page")).resolves.toBeTruthy();
-    });
-
-    it("fetches nothing for a link a command printed", () => {
-        const { container } = render(<LinkPreviewSlot message={userMessage({ providerMetadata: { neore: { commandOutput: true } } })} />);
-
-        expect(container.getHTML()).toBe("");
+        // Both would load the same cards, so the sent one showing means the printed one had its chance.
+        await expect(screen.findByText("https://sent.example.com/b")).resolves.toBeTruthy();
+        expect(screen.queryByText("https://printed.example.com/a")).toBeNull();
     });
 });
