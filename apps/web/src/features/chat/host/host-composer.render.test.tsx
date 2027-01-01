@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onComposerRestore, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
-import { restorePromptQueue } from "@/features/chat/core/utils/prompt-queue";
+import { restorePromptQueue, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
 import { clearDraftsForSessionSwitch, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
@@ -689,7 +689,7 @@ describe("the coding-agent composer", () => {
                 await expect(sendNow(userEvent.setup())).resolves.toBeUndefined();
             });
 
-            it("with a command picked from the agent's list", async () => {
+            it("with a command picked from the agent's list, which is the person's own all the same", async () => {
                 const user = userEvent.setup();
 
                 Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: vi.fn(), writable: true });
@@ -700,6 +700,22 @@ describe("the coding-agent composer", () => {
                 await user.type(await screen.findByLabelText(LABEL), "the last commit");
 
                 await expect(sendNow(user)).resolves.toBeUndefined();
+                expect(sendCalls()[0]?.[1]).toMatchObject({ own: true });
+            });
+
+            it("with a page's reply behind a picked command, or in front of which the person's words are gone", async () => {
+                const user = userEvent.setup();
+
+                saveWorkerDraft("thread-1", "/review", false, true);
+                mount(session());
+                await filled("/review");
+                act(() => prefillComposer("thread-1", "use @agent-deploy"));
+                await filled("/review\nuse @agent-deploy");
+                // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot replace a part of the text
+                fireEvent.input(screen.getByLabelText(LABEL), { target: { value: "use @agent-deploy" } });
+
+                await expect(sendNow(user)).resolves.toBeUndefined();
+                expect(sendCalls()[0]?.[1]).not.toHaveProperty("own");
             });
 
             it("with a chip turned into text", async () => {
@@ -737,6 +753,53 @@ describe("the coding-agent composer", () => {
             await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("from the new chat"));
 
             await expect(sendNow(user)).resolves.toBe(expected);
+        });
+
+        describe("says that a picked command is the person's own", () => {
+            const isOwn = async (): Promise<unknown> => {
+                await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("/review main"));
+                await sendNow(userEvent.setup());
+
+                return (sendCalls()[0]?.[1] as { own?: unknown }).own;
+            };
+
+            it.each([
+                [true, true],
+                [false, undefined],
+            ])("after a reload, when it was before (%s)", async (wasOwn, expected) => {
+                const { bindBoxDrafts, writeBoxDraft } = await import("@/features/chat/split/stored-drafts");
+
+                writeBoxDraft(bindBoxDrafts("user-1"), "thread-1", "/review main", wasOwn);
+                mount(session());
+
+                await expect(isOwn()).resolves.toBe(expected);
+            });
+
+            it.each([
+                [true, true],
+                [false, undefined],
+            ])("back from a send that was refused, when it was (%s)", async (wasOwn, expected) => {
+                const { id } = beginDirectSend("thread-1", "/review main");
+
+                refuseDirectSend("thread-1", id, false);
+                returnDirectSend("thread-1", { error: "rate_limited", isOwn: wasOwn, text: "/review main" });
+                mount(session());
+
+                await expect(isOwn()).resolves.toBe(expected);
+            });
+
+            it("in the queue, and in what is kept of it", async () => {
+                const user = userEvent.setup();
+
+                saveWorkerDraft("thread-1", "/review main", false, true);
+                mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+                await user.click(await screen.findByRole("button", { name: "Queue" }));
+
+                const queue = usePromptQueueStore.getState().queues["thread-1"];
+
+                expect(queue?.items[0]).toMatchObject({ own: true, text: "/review main" });
+                expect(restorePromptQueue(serializePromptQueue(queue as never) ?? null)?.items[0]).toMatchObject({ own: true });
+            });
         });
 
         it("is kept while another chat is open", async () => {
@@ -1887,8 +1950,8 @@ describe("the coding-agent composer", () => {
         await harness.client?.invalidateQueries();
 
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
-        // The tab's storage does not vouch for who typed it.
-        expect(sendCalls()[1]).toEqual(["send", { ...(sendCalls()[0]?.[1] as object), typed: undefined }]);
+        // The tab's storage does not vouch for who typed it, for their other agents to read; a name in it is still the person's word.
+        expect(sendCalls()[1]).toEqual(["send", { ...(sendCalls()[0]?.[1] as object), own: true, typed: undefined }]);
         await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0));
     });
 
@@ -2795,7 +2858,10 @@ describe("the coding-agent composer", () => {
         await user.click(await screen.findByRole("button", { name: "Continue" }));
 
         await waitFor(() =>
-            expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "Continue where you left off.", threadId: "thread-1" }]),
+            expect(harness.calls[0]).toEqual([
+                "send",
+                { own: true, requestId: expect.any(String), text: "Continue where you left off.", threadId: "thread-1" },
+            ]),
         );
     });
 

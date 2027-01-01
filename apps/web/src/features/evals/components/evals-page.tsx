@@ -89,11 +89,7 @@ const EvalsPage = () => {
                 </Button>
             </header>
 
-            {isLoading && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {t`Loading datasets…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-sm">{t`Loading datasets…`}</p>}
 
             {datasets && list.length === 0 && (
                 <Empty className="surface-raised py-16">

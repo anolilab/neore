@@ -524,7 +524,7 @@ describe("the restore notice beside a pending handoff", () => {
         const handoff = (await dividers(control)).at(-1)?.handoff as string;
         const [opened] = await rows("acpSessions", { threadId: control });
         // The call's input as the send builds it, with a prompt of nothing: what is left of the cap is what the prompt may take, to the byte.
-        const bare = utf8Length(JSON.stringify({ sessionId: opened?.hostSessionId, text: `${handoff}\n\n`, turnId: crypto.randomUUID() }));
+        const bare = utf8Length(JSON.stringify({ asWritten: true, sessionId: opened?.hostSessionId, text: `${handoff}\n\n`, turnId: crypto.randomUUID() }));
         const prompt = "x".repeat(MAX_DEVICE_INPUT_BYTES - bare - 10);
 
         // Without the notice the prompt fits beside the handoff.

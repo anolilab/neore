@@ -10,6 +10,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
+import { typedBox } from "@neore/backend/not-typed-text";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
 import { PaperPlaneTiltIcon } from "@phosphor-icons/react";
@@ -21,7 +22,7 @@ import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view
 import HostQuoteChips from "@/features/chat/host/host-quote-chips";
 import type { HostQuote } from "@/features/chat/host/host-quotes";
 import { composeHostPrompt } from "@/features/chat/host/host-quotes";
-import { peekWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { isWorkerDraftOwn, peekWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { beginDirectSend, refuseDirectSend, returnDirectSend, settleDirectSend, useReturnedSends, withReturned } from "@/features/chat/split/direct-sends";
 import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
@@ -45,6 +46,8 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
     // The text is kept per worker: its composer unmounts when focus moves to another pane, and comes back with the text.
     const [text, setText] = useState(() => peekWorkerDraft(workerId) ?? "");
     const draft = useRef(text);
+    // Whether nothing but the person's own words is in the box, by the rule of every message box (`typedBox`): only then a name in them counts for a coding agent.
+    const typing = useRef(text === "" || isWorkerDraftOwn(workerId) ? typedBox.empty : typedBox.filled());
     // The named prompts beside the box: they go into the message ahead of the typed text, as in the coding-agent composer. The ref
     // is the truth, so one added while a send is finishing is not lost to a render.
     const [prompts, setPrompts] = useState<HostQuote[]>([]);
@@ -61,12 +64,25 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
     const send = useMutation(crpc.sub_agents.functions.dispatchToWorker.mutationOptions());
 
     // The chips are kept as the text they stand for, as the cloud composer keeps its own.
-    useKeptBoxDraft(workerId, () => {
-        const left = promptsRef.current.filter((prompt) => sending.current?.prompts.includes(prompt) !== true);
-        const typed = draft.current.trim() === sending.current?.typed ? "" : draft.current;
+    /** The one way for the app to put words in the box: they are not the person's, or not known to be. */
+    const fill = (next: string) => {
+        draft.current = next;
+        typing.current = typedBox.filled();
+        setText(next);
+    };
+    const isAllOwn = (): boolean => typing.current.isTyped && promptsRef.current.length === 0;
 
-        return left.length === 0 ? typed : composeHostPrompt(left, typed);
-    });
+    useKeptBoxDraft(
+        workerId,
+        () => {
+            const left = promptsRef.current.filter((prompt) => sending.current?.prompts.includes(prompt) !== true);
+            const typed = draft.current.trim() === sending.current?.typed ? "" : draft.current;
+
+            return left.length === 0 ? typed : composeHostPrompt(left, typed);
+        },
+        // Kept in memory alone: with no account to store it under, nothing is restored either.
+        { isOwn: isAllOwn, isTyped: isAllOwn, onRestore: () => {}, revision: "", userId: undefined },
+    );
 
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent. A
     // worker's thread id is its worker id.
@@ -82,17 +98,23 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             const next = draft.current.trim() === "" ? clean : `${draft.current.trimEnd()}\n${clean}`;
 
             prefillsDuringSend.current?.push(clean);
-            draft.current = next;
-            setText(next);
+            fill(next);
         }
 
         textareaRef.current?.focus();
     });
 
     // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
-    const isGone = useReturnedSends(workerId, ({ error, text: returned }) => {
-        draft.current = withReturned(draft.current, returned);
-        setText(draft.current);
+    const isGone = useReturnedSends(workerId, ({ error, isOwn, text: returned }) => {
+        const next = withReturned(draft.current, returned);
+
+        if (isOwn === true) {
+            draft.current = next;
+            setText(next);
+        } else {
+            fill(next);
+        }
+
         showError(error instanceof Error ? error : t`Could not send the message.`);
     });
 
@@ -116,12 +138,14 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
         // The id is the text's (`direct-sends.ts`): the same message sent again, from here or a later box, is one run. A changed one is new.
         const { id } = beginDirectSend(workerId, message);
 
+        const own = isAllOwn();
+
         prefillsDuringSend.current = [];
         sending.current = { prompts, typed: typedNow };
 
         // The promise, not `mutate`'s callbacks: those are dropped when the composer is gone before the answer.
         const failure = await send
-            .mutateAsync({ clientId: id, message, workerId: workerId as Id<"threads"> })
+            .mutateAsync({ clientId: id, message, ...(own && { own }), workerId: workerId as Id<"threads"> })
             .then(() => undefined)
             .catch((error: unknown) => {
                 return { error };
@@ -134,7 +158,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
         if (failure !== undefined) {
             refuseDirectSend(workerId, id, true);
 
-            if (!isGone.current || !returnDirectSend(workerId, { error: failure.error, text: message })) {
+            if (!isGone.current || !returnDirectSend(workerId, { error: failure.error, isOwn: own, text: message })) {
                 showError(failure.error instanceof Error ? failure.error : t`Could not send the message.`);
             }
 
@@ -157,6 +181,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
 
         if (rest !== draft.current) {
             draft.current = rest;
+            typing.current = typedBox.sent(typing.current, rest === "");
             setText(rest);
         }
 
@@ -191,6 +216,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             >
                 {notice && (
                     // An archived worker's input is disabled: its notice is where focus lands when a handoff opens this chat.
+                    // repo-rule-disable-next-line live-region-mounted-with-its-message -- a focus target for a handoff: it takes focus only with its text, so it cannot stay mounted empty
                     <p
                         className="text-muted-foreground mb-2 text-xs"
                         data-focus-fallback={archived ? "" : undefined}
@@ -203,8 +229,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                 <HostQuoteChips
                     onEditPrompt={(prompt) => {
                         changePrompts(promptsRef.current.filter((other) => other !== prompt));
-                        draft.current = composeHostPrompt([prompt], draft.current);
-                        setText(draft.current);
+                        fill(composeHostPrompt([prompt], draft.current));
                         textareaRef.current?.focus();
                     }}
                     onRemove={(promptId) => {
@@ -221,6 +246,10 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                         data-focus-area="composer"
                         disabled={archived}
                         onChange={(event) => {
+                            if ((event.nativeEvent as InputEvent).inputType?.startsWith("history")) {
+                                typing.current = typedBox.undone(typing.current);
+                            }
+
                             draft.current = event.target.value;
                             setText(event.target.value);
                         }}

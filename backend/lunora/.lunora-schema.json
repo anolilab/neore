@@ -18928,6 +18928,12 @@
           "optional": false,
           "unique": false
         },
+        "ownHere": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "parentMessageId": {
           "kind": "string",
           "nullable": false,
@@ -38886,6 +38892,12 @@
         },
         "organizationId": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "ownWords": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

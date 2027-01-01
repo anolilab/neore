@@ -24,6 +24,8 @@ export interface GuardedSession {
     isFirst: (turn: Turn) => boolean;
     /** Whether the running turn is being stopped already. */
     isStopping: () => boolean;
+    /** The agent takes names in a prompt for the person's word, and cannot be told not to (`as-written.ts`). */
+    isTooOld: () => boolean;
     /** The agent took none of the project's own settings (`without-project.ts`), so nothing the project says matters. */
     isWithoutProject: () => boolean;
     /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
@@ -70,19 +72,36 @@ export class OriginGuard {
      * core noted the prompt. `given` is all the agent would get, `project` what {@link lookAtProject} found. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
      */
     public takesPrompt(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): boolean {
-        const refusal = this.refusalOf(turn, prompt, { given, project });
+        if (this.keepsBack(turn, prompt, { given, project }, () => prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName(), isFirst: this.session.isFirst(turn) }))) {
+            return false;
+        }
+
+        this.mode.promptLeaves();
+        turn.holdToAsking(prompt.kind);
+
+        return true;
+    }
+
+    /**
+     * Whether the prompt is refused as things stand, and its turn ended for it. Asked by itself before the session is changed for the prompt, which ends what the agent left
+     * running: one the agent does not get must change nothing.
+     */
+    public keepsBack(
+        turn: Turn,
+        prompt: OriginPrompt,
+        { given, project }: { given: string; project: UnacceptedStanding | undefined },
+        last: () => OriginRefusal | undefined = () => undefined,
+    ): boolean {
+        const refusal = this.refusalOf(turn, prompt, { given, project }, last);
 
         if (refusal === undefined) {
-            this.mode.promptLeaves();
-            turn.holdToAsking(prompt.kind);
-
-            return true;
+            return false;
         }
 
         turn.refuse(refusal, refusal === "agent_mode" ? this.mode.label : undefined);
         this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
 
-        return false;
+        return true;
     }
 
     /** What the agent goes on with by itself is still the doing of what it worked on last. */
@@ -163,13 +182,13 @@ export class OriginGuard {
         return { agentKey: this.session.agentKey, folder: this.session.folder };
     }
 
-    private refusalOf(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): OriginRefusal | undefined {
+    private refusalOf(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }, last: () => OriginRefusal | undefined): OriginRefusal | undefined {
         try {
             // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
             const isCommand = this.mode.namesCommand(turn.user, given);
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
-            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName(), isFirst: this.session.isFirst(turn) });
+            return prompt.refusal(this.place) ?? (this.session.isTooOld() ? "agent_outdated" : undefined) ?? (this.mode.asks ? found : "agent_mode") ?? last();
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);

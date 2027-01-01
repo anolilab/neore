@@ -30,11 +30,11 @@ import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
 import { getCurrentUserInternal } from "./lib/helper";
-import { resolveActiveMembership } from "./lib/organization-helpers";
-import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
+import { readUserRunPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
 import { readRunPolicy, readThreadPolicy, type RunPolicy, runSetting } from "./lib/run-settings";
 import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "./lib/thread-mode-ceiling";
+import { userAuthFlagsOf } from "./lib/user-auth-flags";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -1763,14 +1763,9 @@ export const getUserAuthFlagsQuery = internalQuery
     .output(v.object({ isAnonymous: v.boolean(), plan: v.union(v.literal("premium"), v.null()), role: v.union(v.string(), v.null()) }))
     .query(async ({ args: { sessionId, userId }, ctx: context }) => {
         const user = await getUser(context, userId);
-        // The user's own Pro, or the session's ACTIVE organization
-        // (`auth/lib/plan.ts`), re-checked for membership like every other org context.
-        const membership = sessionId
-            ? await resolveActiveMembership(context, await context.db.session.findFirst({ where: { _id: sessionId as Id<"session"> } }), userId)
-            : null;
-        const plan = resolveUserPlan(user, membership ? [await getOrganization(context, membership.organizationId)] : []);
+        const session = sessionId ? await context.db.session.findFirst({ where: { _id: sessionId as Id<"session"> } }) : null;
 
-        return { isAnonymous: user?.isAnonymous === true, plan, role: user?.role ?? null };
+        return await userAuthFlagsOf(context, user, session, userId);
     });
 
 /**

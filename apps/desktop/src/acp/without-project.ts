@@ -99,7 +99,7 @@ const namesIn = (words: ReadonlyArray<string>): string[] =>
 
 const VERSION = /^\d+\.\d+\.\d+/u;
 
-const isFrom = (version: string, min: string): boolean => VERSION.test(version) && version.localeCompare(min, "en", { numeric: true }) >= 0;
+export const isFrom = (version: string, min: string): boolean => VERSION.test(version) && version.localeCompare(min, "en", { numeric: true }) >= 0;
 
 /** Undefined for an agent this is not known of: its start and its prompts are held to the project as the person trusted it (`untrusted-project.ts`). */
 export const withoutProject = ({ args, command, env }: Pick<SpawnPlan, "args" | "command" | "env">, project: ProjectAlone): WithoutProject | undefined => {

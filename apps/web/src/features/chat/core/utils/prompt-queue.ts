@@ -88,6 +88,8 @@ export interface QueuedPrompt<A> {
     media?: MediaRunOverrides;
     /** The model chosen while editing it here; its send runs on this model, not the composer's. */
     model?: string;
+    /** Nothing but what the person typed, and commands they picked, is in it. Stored, so a command that waits stays one over a reload. */
+    own?: boolean;
     /** Reference images selected when the prompt was queued, so a later draft's picks do not replace them. */
     references?: ReferenceSelection[];
     /** The search mode chosen while editing it here; its send uses it instead of the composer's. */
@@ -322,6 +324,7 @@ interface StoredPromptQueue {
         id: string;
         media?: MediaRunOverrides;
         model?: string;
+        own?: true;
         searchMode?: SearchMode;
         steer?: QueuedSteer;
         text: string;
@@ -379,6 +382,7 @@ export const serializePromptQueue = <A>(
                 id: item.id,
                 ...(item.media !== undefined && { media: item.media }),
                 ...(item.model !== undefined && { model: item.model }),
+                ...(item.own === true && { own: true as const }),
                 ...(item.searchMode !== undefined && { searchMode: item.searchMode }),
                 ...(item.steer && { steer: { id: item.steer.id, streamId: item.steer.streamId, ...(item.steer.teammate && { teammate: true }) } }),
                 text: item.text,
@@ -611,7 +615,7 @@ export const restorePromptQueue = <A = never>(
     const items: QueuedPrompt<A>[] = [];
 
     for (const candidate of rawItems as unknown[]) {
-        const { attachments, draftFrom, droppedAttachments, heldAt, id, media, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
+        const { attachments, draftFrom, droppedAttachments, heldAt, id, media, model, own, searchMode, steer, text, tried } = (candidate ?? {}) as {
             attachments?: unknown;
             draftFrom?: unknown;
             droppedAttachments?: unknown;
@@ -619,6 +623,7 @@ export const restorePromptQueue = <A = never>(
             id?: unknown;
             media?: unknown;
             model?: unknown;
+            own?: unknown;
             searchMode?: unknown;
             steer?: unknown;
             text?: unknown;
@@ -660,6 +665,8 @@ export const restorePromptQueue = <A = never>(
             id,
             ...(restoredMedia && { media: restoredMedia }),
             ...readOverrides(model, searchMode),
+            // Not once a mark says that others wrote in it.
+            ...(own === true && mark === undefined && { own: true }),
             ...(restoredSteer && { steer: restoredSteer }),
             text: clean,
             ...((tried === true || legacy) && { tried: true }),

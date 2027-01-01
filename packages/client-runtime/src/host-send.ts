@@ -97,6 +97,8 @@ export interface HostSendInput {
     draftFrom?: string;
     /** Sends the text in place of that earlier prompt: the chat goes on from there. */
     fromMessageId?: string;
+    /** Nothing but what the person typed, and commands they picked from the agent's list, is in the text. Said where `typed` cannot be: without either, no name in it counts. */
+    own?: boolean;
     requestId: string;
     /** Adds the text to the turn that runs instead of starting one (the agent takes it at its next step); refused as `turn_not_running` when none does. */
     steer?: boolean;
