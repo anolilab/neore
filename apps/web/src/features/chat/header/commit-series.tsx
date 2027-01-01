@@ -76,8 +76,8 @@ const FileRow: FC<FileRowProps> = ({ commits, file, inCommit, onMove }) => {
 
     return (
         <li className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-xs break-all">
-                <span className="font-mono">{path}</span> <span className="text-muted-foreground">{stateOf(file)}</span>
+            <span className="min-w-0 flex-1 text-xs">
+                <span className="font-mono break-all">{path}</span> <span className="text-muted-foreground">{stateOf(file)}</span>
             </span>
             {isCommittable(file) && (
                 <select

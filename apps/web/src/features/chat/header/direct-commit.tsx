@@ -365,6 +365,24 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     />
                 )}
                 {series.run && <CommitSeriesRun isRunning={series.isRunning} run={series.run} state={state} />}
+                {inSeries && !series.isRunning && (
+                    <Button
+                        className="self-start px-0"
+                        onClick={() => {
+                            // After commits were made, the single message that stood before them is not one for what is left.
+                            if (series.run?.made.length) {
+                                onDraft({ ...draft, commit: "" });
+                            }
+
+                            series.leave();
+                            closeButton.current?.focus();
+                        }}
+                        size="sm"
+                        variant="link"
+                    >
+                        <Trans>Back to one commit</Trans>
+                    </Button>
+                )}
                 {showsPullRequestText && (
                     <>
                         <div className="flex flex-wrap gap-2">
@@ -506,25 +524,9 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     </Button>
                 )}
                 {inSeries && !series.isRunning && (
-                    <>
-                        <Button
-                            onClick={() => {
-                                // After commits were made, the single message that stood before them is not one for what is left.
-                                if (series.run?.made.length) {
-                                    onDraft({ ...draft, commit: "" });
-                                }
-
-                                series.leave();
-                                closeButton.current?.focus();
-                            }}
-                            variant="ghost"
-                        >
-                            <Trans>Back to one commit</Trans>
-                        </Button>
-                        <Button disabled={series.proposal?.kind === "reading"} onClick={readSeries} variant="outline">
-                            <Trans>Read the changes again</Trans>
-                        </Button>
-                    </>
+                    <Button disabled={series.proposal?.kind === "reading"} onClick={readSeries} variant="outline">
+                        <Trans>Read the changes again</Trans>
+                    </Button>
                 )}
                 <Button onClick={onClose} ref={closeButton} variant="outline">
                     <Trans>Close</Trans>

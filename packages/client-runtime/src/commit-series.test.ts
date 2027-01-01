@@ -30,6 +30,10 @@ describe(plannedFilesOf, () => {
         ]);
         expect(plannedFilesOf(PATHS, ["M"])).toBeUndefined();
     });
+
+    it("keeps the old path of a rename with it, even where something new stands there", () => {
+        expect(plannedFilesOf(["old.ts", "renamed.ts"], ["A", "R0"])).toStrictEqual([{ from: "old.ts", path: "renamed.ts", state: "renamed" }]);
+    });
 });
 
 describe("the commits the person edits", () => {

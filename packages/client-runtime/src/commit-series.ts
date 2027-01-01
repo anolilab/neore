@@ -19,20 +19,31 @@ export interface PlannedFile {
 
 const STATES: Record<string, PlannedState> = { A: "added", D: "deleted", M: "changed", P: "partly_staged" };
 
+/** The index a rename's state names its old path by: `R<index>`. */
+const renamedFrom = (state: string): number | undefined => (state.startsWith("R") ? Number(state.slice(1)) : undefined);
+
 /**
- * The files with something to commit, from the paths that were sent and the computer's state for each, by index. `undefined` when the answer is
- * not one for these paths.
+ * The files with something to commit, from the paths that were sent and the computer's state for each, by index. The old path of a renamed file is
+ * no file of its own, even where something new stands there: the commit that takes the rename takes both. `undefined` when the answer is not one
+ * for these paths.
  */
 export const plannedFilesOf = (paths: ReadonlyArray<string>, states: ReadonlyArray<string>): PlannedFile[] | undefined => {
     if (paths.length !== states.length) {
         return undefined;
     }
 
-    return paths.flatMap((path, index): PlannedFile[] => {
-        const state = states[index] ?? "";
+    const sources = new Set(states.map((state) => renamedFrom(state)));
 
-        if (state.startsWith("R")) {
-            const from = paths[Number(state.slice(1))];
+    return paths.flatMap((path, index): PlannedFile[] => {
+        if (sources.has(index)) {
+            return [];
+        }
+
+        const state = states[index] ?? "";
+        const source = renamedFrom(state);
+
+        if (source !== undefined) {
+            const from = paths[source];
 
             return [{ path, state: "renamed", ...(from !== undefined && { from }) }];
         }
