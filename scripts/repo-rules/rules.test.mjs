@@ -202,6 +202,7 @@ const cases = {
             `const a = <p className="text-xs empty:hidden" role="alert">{message}</p>;`,
             `const a = <div className="p-4 empty:hidden">{children}</div>;`,
             `const a = <div>{failed && <p role="alert">Could not load.</p>}</div>;`,
+            `const a = <div>{failed && <div aria-live="assertive" role="alert">Could not load.</div>}</div>;`,
             `const a = <div role="status">{failed && <p>Could not load.</p>}</div>;`,
             `const a = <div aria-live="polite">{failed && <p role="status">Could not load.</p>}</div>;`,
             `const a = <div>{failed && <p aria-live="off">Quiet.</p>}</div>;`,

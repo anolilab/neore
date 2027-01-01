@@ -487,11 +487,7 @@ const ToolPermissionsSettings: FC = () => {
                 <section aria-label={t`MCP tools`} className="space-y-8">
                     <Heading className="px-1 text-base font-semibold" fallbackLevel={3}>{t`MCP tools`}</Heading>
                     <HeadingSection>
-                        {isMcpPending && (
-                            <p className="text-muted-foreground px-1 text-sm" role="status">
-                                {t`Connecting to your MCP servers...`}
-                            </p>
-                        )}
+                        {isMcpPending && <p className="text-muted-foreground px-1 text-sm">{t`Connecting to your MCP servers...`}</p>}
                         {!isMcpPending && (mcpData?.servers.length ?? 0) === 0 && (
                             <p className="text-muted-foreground px-1 text-sm">{t`No enabled MCP servers.`}</p>
                         )}

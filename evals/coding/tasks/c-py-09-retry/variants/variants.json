@@ -1,0 +1,100 @@
+{
+  "retrylite-doubling-pause": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the write is repeated through the vendored retry helper: its pause doubles after each failure and is skipped when it is 0"
+  },
+  "same-list-every-attempt": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "every attempt is given the one list, so a sink that takes records out of its list leaves the repeat with an emptied batch"
+  },
+  "written-from-the-list-after-the-write": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the batch is copied for each attempt but `written` counts the list the last attempt was given, which a sink may have emptied"
+  },
+  "one-timing-around-the-loop": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the write timing is one entry around all the attempts, not one for each"
+  },
+  "counters-bumped-for-each-attempt": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "`written` and `batches` are counted with every attempt, before its write returns, so a batch that took three attempts or never got through is counted again or at all",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                with self.metrics.time(\"write\"):\n                    self.sink.write(list(batch))\n",
+        "to": "                self.metrics.count(\"written\", size)\n                self.metrics.count(\"batches\")\n                with self.metrics.time(\"write\"):\n                    self.sink.write(list(batch))\n"
+      },
+      {
+        "file": "ingest/pipeline.py",
+        "from": "            self._sleep(self.write_pause)\n        self.metrics.count(\"written\", size)\n        self.metrics.count(\"batches\")\n",
+        "to": "            self._sleep(self.write_pause)\n"
+      }
+    ]
+  },
+  "retries-counted-per-failure": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "`retries` counts every failed write, also the last one that starts no repeat"
+  },
+  "pause-after-the-last-failure": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the pause is taken after every failure, also the last one after which the run ends"
+  },
+  "every-error-is-repeated": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "any exception of a write is repeated, not only a SinkError"
+  },
+  "exhausted-write-skipped-under-skip-policy": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "when the repeats are used up and on_error is skip, the batch is left out and the run goes on with the next one",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "                self._deliver(batch)\n",
+        "to": "                try:\n                    self._deliver(batch)\n                except SinkError:\n                    if self.on_error == \"stop\":\n                        raise\n"
+      }
+    ]
+  },
+  "flag-zero-is-ignored": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the option is used only when it is not 0, so `--write-retries 0` leaves the settings in force",
+    "edits": [
+      {
+        "file": "ingest/cli.py",
+        "from": "        if args.write_retries is not None:",
+        "to": "        if args.write_retries:"
+      }
+    ]
+  },
+  "build-drops-the-sleep": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "`build` does not pass its sleep on, so a run through `build` or `main` waits for real",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "        sleep=sleep,\n    )",
+        "to": "    )"
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the repeats are a counted for loop that keeps the last error and raises it, the batch is copied with a slice; the rest is the reference"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is replaced by an empty one and nothing is fixed"
+  }
+}

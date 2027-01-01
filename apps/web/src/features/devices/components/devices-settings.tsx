@@ -387,7 +387,7 @@ export const DeviceRow: FC<{
                         {failure === undefined ? null : failureText(failure)}
                     </p>
                     {device.updateRequired === true && (
-                        <p className="text-destructive text-xs" id={updateNoticeId(device._id)} role="status">
+                        <p className="text-destructive text-xs" id={updateNoticeId(device._id)}>
                             {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
                         </p>
                     )}

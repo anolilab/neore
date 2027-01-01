@@ -300,7 +300,6 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
 const LinkedServerWait: FC<{ isWaiting: boolean }> = ({ isWaiting }) => {
     const { t } = useLingui();
 
-    // The region stays, so a wait that begins later is announced.
     return (
         <StatusMessage className="text-muted-foreground mb-2 flex items-center gap-2 text-sm">
             {isWaiting && (
@@ -320,7 +319,7 @@ const SilentAgent: FC<{ minutes: number | undefined }> = ({ minutes }) => {
 
     return (
         <p className="text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1 text-sm">
-            {/* The region stays, and leaves the minutes out: it speaks once, not at each minute. */}
+            {/* Leaves the minutes out: it speaks once, not at each minute. */}
             <StatusMessage as="span">{minutes !== undefined && t`The agent may be stuck.`}</StatusMessage>
             {minutes !== undefined && <span>{t`No sign from it for ${count} min. Stop ends its turn.`}</span>}
         </p>
