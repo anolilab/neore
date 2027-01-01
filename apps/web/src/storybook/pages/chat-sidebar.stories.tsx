@@ -251,7 +251,7 @@ export const RecentSearches: Story = {
 
         // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
-            await userEvent.click(await root.findByRole("button", { name: "Toggle left sidebar" }, PAGE_WAIT));
+            await userEvent.click(await root.findByRole("button", { name: "Toggle chat list" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
             await expect(root.getByRole("combobox")).toHaveValue("refund policy");
@@ -295,7 +295,7 @@ export const SearchAboveTheChat: Story = {
         }
 
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
-        await userEvent.click(root.getByRole("button", { name: "Toggle right sidebar" }));
+        await userEvent.click(root.getByRole("button", { name: "Toggle chat details" }));
         await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
     },
@@ -312,9 +312,9 @@ export const AccountFromTheRail: Story = {
         // Not on the signed-out page that stands in while the chat loads: it has a button of the same name.
         const root = await sidebar(canvasElement);
         const page = within(canvasElement.ownerDocument.body);
-        const [toggle] = root.getAllByRole("button", { name: /^Toggle (left )?sidebar$/iu });
+        const toggle = root.getByRole("button", { name: "Toggle chat list" });
 
-        await userEvent.click(toggle as HTMLElement);
+        await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
         // The menu fades in.
@@ -323,7 +323,7 @@ export const AccountFromTheRail: Story = {
         // The app keeps the list folded for the next visit, and so for the next story.
         await userEvent.keyboard("{Escape}");
         await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
-        await userEvent.click(toggle as HTMLElement);
+        await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "true");
     },
 };
@@ -995,7 +995,7 @@ export const DetailsPanel: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        await userEvent.click(await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT));
+        await userEvent.click(await root.findByRole("button", { name: "Toggle chat details" }, PAGE_WAIT));
         await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
         await expect(root.getByText("Chat summary")).toBeVisible();
     },
@@ -1083,7 +1083,7 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
  */
 const setDetailsPanel = async (canvasElement: HTMLElement, open: boolean) => {
     const root = await sidebar(canvasElement);
-    const toggle = await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT);
+    const toggle = await root.findByRole("button", { name: "Toggle chat details" }, PAGE_WAIT);
     // The sidebar marks its state on its root; no role carries it.
     const isOpen = () => canvasElement.querySelector<HTMLElement>(":scope [data-sidebar-right-wrapper] [data-state]")?.dataset["state"] === "expanded";
 

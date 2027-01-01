@@ -4,7 +4,6 @@
  * Variable values are typed here and never read back: the core returns names only.
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
-import { allowSays } from "@neore/ai/utils/permission-options";
 import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
@@ -28,7 +27,7 @@ import { confirmThenUpdate } from "./confirm-then-update";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { isPageOpen, openPage, setPageNote } from "./pages";
-import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { allowButtons, approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { previewTransitions } from "./preview-announce";
 import { PROCESSES_POLL_MS, ProcessesPanelModel, rowText, stateText, statusText, stopLabel } from "./processes-panel";
 import { PromptDrafts } from "./prompt-drafts";
@@ -1354,15 +1353,13 @@ const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HT
     unsaid.className = "warning";
     unsaid.textContent = "The agent did not send everything about this request, or it was too long to show whole. Allow it only if you know what it does.";
 
-    const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
-
     const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
     const allows: HTMLElement[] = [...allowsWithOthers];
 
-    for (const option of request.options) {
-        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain}` : "Allow once";
+    const buttons = allowButtons(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
-        const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
+    for (const { label, optionId } of buttons) {
+        const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, optionId)));
 
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
         describeWith(allow, warning.id, request.hidesText);

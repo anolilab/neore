@@ -5,6 +5,10 @@
  * Approve all is a batch of single answers, never a rule: it names the requests the bar showed when it was
  * drawn, the core answers exactly those, and a request that arrived afterwards is not among them.
  */
+import type { RequestLike } from "@neore/ai/utils/permission-options";
+import { allowSays } from "@neore/ai/utils/permission-options";
+import { markUnseen, REQUEST_KINDS } from "@neore/ai/utils/unseen-text";
+
 import type { PermissionView } from "../../acp/types";
 
 export interface BarGroup {
@@ -50,3 +54,29 @@ export const approveAllIds = (group: BarGroup): number[] | undefined => {
  * holds its buttons still while it settles.
  */
 export const barSignature = (requests: PermissionView[]): string => requests.map((request) => `${String(request.id)}${request.batchable ? "b" : ""}`).join(",");
+
+/** Names and ids that say no more than the button does by itself. */
+const PLAIN_ALLOWS = new Set(["allow", "allow once"]);
+const ID_JOINTS = /[-_]/gu;
+
+const isPlainName = (name: string): boolean => PLAIN_ALLOWS.has(name.trim().toLowerCase());
+const isPlainId = (optionId: string): boolean => PLAIN_ALLOWS.has(optionId.toLowerCase().replaceAll(ID_JOINTS, " "));
+
+/**
+ * The allow buttons of a request, one for each option: "Allow once", and after it the agent's own name for the option where that tells more. One of
+ * several goes without its name only when its name and its id are both plain and no other is as plain, so no button looks like less than it allows
+ * and no two look the same.
+ */
+export const allowButtons = (options: PermissionView["options"], request: RequestLike): { label: string; optionId: string }[] => {
+    const named = options.map((option) => {
+        return { name: markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain, option };
+    });
+    // A blank name would leave its button looking plain as well.
+    const plainNames = named.filter(({ name }) => name.trim() === "" || isPlainName(name)).length;
+
+    return named.map(({ name, option }) => {
+        const isPlain = options.length === 1 || (isPlainName(name) && isPlainId(option.optionId) && plainNames === 1);
+
+        return { label: isPlain && allowSays([option], request) === undefined ? "Allow once" : `Allow once: ${name}`, optionId: option.optionId };
+    });
+};

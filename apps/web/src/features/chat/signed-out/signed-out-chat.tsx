@@ -324,7 +324,7 @@ const SignedOutChat: FC = () => {
                             </>
                         }
                         title={t`New chat`}
-                        trigger={<SidebarTrigger className="ml-2" name="left" side="left" />}
+                        trigger={<SidebarTrigger className="ml-2" label={t`Toggle chat list`} name="left" />}
                         workspaceSwitch
                     />
                     <div className="relative h-[calc(100%-40px)]" style={THREAD_MAX_WIDTH}>

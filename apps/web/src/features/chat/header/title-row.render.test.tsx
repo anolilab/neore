@@ -5,11 +5,18 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray) => strings.join("") };
+        },
+    };
+});
 vi.mock("@neore/ui/components/sidebar", () => {
     return {
-        SidebarTrigger: ({ className, name }: { className?: string; name: string }) => (
+        SidebarTrigger: ({ className, label }: { className?: string; label: string }) => (
             <button className={className} type="button">
-                {`Toggle ${name}`}
+                {label}
             </button>
         ),
     };
@@ -20,14 +27,14 @@ const { default: TitleRow } = await import("./title-row");
 describe("TitleRow", () => {
     afterEach(cleanup);
 
-    it("starts with the left sidebar's toggle, hidden from the desktop width up, then the title", () => {
+    it("starts with the chat list's toggle, hidden from the desktop width up, then the title", () => {
         render(
             <TitleRow>
                 <h1>Plan</h1>
             </TitleRow>,
         );
 
-        const toggle = screen.getByRole("button", { name: "Toggle left" });
+        const toggle = screen.getByRole("button", { name: "Toggle chat list" });
 
         expect(toggle.className).toContain("md:hidden");
 
