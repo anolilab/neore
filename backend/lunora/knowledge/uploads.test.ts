@@ -546,6 +546,16 @@ describe("the quota with uploads under way", () => {
 
 describe("reapKnowledgeUpload", () => {
     const HOUR = 60 * 60 * 1000;
+    const NOW = 1_800_000_000_000;
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     const run = async (createdAt: number, writtenAt: number | undefined) => {
         const runAfter = vi.fn(async () => "job");
         const runMutation = vi.fn(async () => null);
@@ -561,7 +571,7 @@ describe("reapKnowledgeUpload", () => {
     };
 
     it("looks again in an hour while the upload was written within the hour", async () => {
-        const { args, head, runAfter, runMutation } = await run(Date.now() - 3 * HOUR, Date.now() - HOUR + 60_000);
+        const { args, head, runAfter, runMutation } = await run(NOW - 3 * HOUR, NOW - HOUR + 60_000);
 
         expect(head).toHaveBeenCalledExactlyOnceWith(STATE_KEY);
         expect(runAfter).toHaveBeenCalledExactlyOnceWith(HOUR, internal.knowledge.uploads.reapKnowledgeUpload, args, { shardKey: ALICE });
@@ -569,11 +579,11 @@ describe("reapKnowledgeUpload", () => {
     });
 
     it.each([
-        ["sat untouched for an hour", 3, Date.now() - HOUR - 60_000],
+        ["sat untouched for an hour", 3, NOW - HOUR - 60_000],
         ["has no upload state left", 3, undefined],
-        ["is a day old, however lately it moved", 25, Date.now()],
+        ["is a day old, however lately it moved", 25, NOW],
     ])("discards an upload that %s", async (_, hoursOld, writtenAt) => {
-        const { runAfter, runMutation } = await run(Date.now() - hoursOld * HOUR, writtenAt);
+        const { runAfter, runMutation } = await run(NOW - hoursOld * HOUR, writtenAt);
 
         expect(runMutation).toHaveBeenCalledExactlyOnceWith(internal.knowledge.uploads.discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
         expect(runAfter).not.toHaveBeenCalled();
@@ -581,6 +591,14 @@ describe("reapKnowledgeUpload", () => {
 });
 
 describe("the backstop for a lost reap", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it("discards reservations over 25 hours old, and leaves the younger ones", async () => {
         await reserve({ createdAt: Date.now() - 25 * 60 * 60 * 1000 - 60_000, uploadId: "bcdefghijklmnopqrstuv" });
 

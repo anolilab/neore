@@ -116,7 +116,7 @@ vi.mock("../agent/client/search", async (importOriginal) => {
             state.embedded.push(values);
 
             // Full-precision floats, as a model answers: what a vector row weighs.
-            return { embeddings: values.map(() => Array.from({ length: 1024 }, () => Math.random() - 0.5)) };
+            return { embeddings: values.map((_, row) => Array.from({ length: 1024 }, (__, index) => Math.sin(row * 1024 + index + 1) / 3)) };
         },
     };
 });
@@ -318,6 +318,7 @@ const paragraphs = (count: number, label: string): string =>
     Array.from({ length: count }, (_, index) => `${label} paragraph ${String(index)}. ${"word ".repeat(380)}`).join("\n\n");
 
 beforeEach(async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     harness = lunoraTest(schema as never);
     objects = new Map([[STORAGE_KEY, "%PDF"]]);
     delivered = 0;
@@ -340,6 +341,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     harness.close();
+    vi.useRealTimers();
 });
 
 describe("insertJobDocument", () => {
@@ -424,7 +426,6 @@ describe("the Worker's messages", () => {
 
     it("moves progress forward only, and counts it as a sign of life", async () => {
         await patchRow({ updatedAt: 1 });
-        vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
         await consume("progress", { pagesDone: 40, pagesTotal: 400 });
 
         await expect(row()).resolves.toMatchObject({ ingestProgress: { pagesDone: 40, pagesTotal: 400 }, updatedAt: 1_800_000_000_000 });
@@ -433,7 +434,6 @@ describe("the Worker's messages", () => {
         await consume("progress", { pagesDone: 20, pagesTotal: 400 });
 
         await expect(row()).resolves.toMatchObject({ ingestProgress: { pagesDone: 40 }, updatedAt: 1 });
-        vi.useRealTimers();
     });
 
     it("fails the file with the reason's message and empties the job's output", async () => {
@@ -675,8 +675,6 @@ describe("indexing in batches", () => {
         const written = [...(await chunks()), ...(await all("embeddings_1024"))];
         const bytes = written.reduce((total, entry) => total + JSON.stringify(entry).length, 0);
 
-        console.info(`[measured] one batch: ${String(written.length)} rows inserted, ${String(bytes)} bytes of documents`);
-
         expect(written).toHaveLength(PASSAGES_PER_BATCH * 2);
         // A transaction takes 32 MiB and 50,000 written rows. Indexes add rows, not a second copy of the vectors.
         expect(bytes).toBeLessThan(8 * 1024 * 1024);
@@ -723,9 +721,7 @@ describe("checkKnowledgeJob", () => {
 
         await check();
 
-        const file = await row();
-
-        expect(Date.now() - (file.updatedAt as number)).toBeLessThan(CHECK_QUIET_MS);
+        await expect(row()).resolves.toMatchObject({ updatedAt: 1_800_000_000_000 });
     });
 
     it.each([

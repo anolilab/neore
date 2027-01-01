@@ -194,8 +194,8 @@ export const createUserUploadHandler = ({
 }: UserUploadOptions): UploadHandler =>
     createUploadHandler({
         authorize: async ({ method }) => method !== "POST" || ((await admitCreate()) ?? true),
-        // The handler's own ceiling, which `maxFileSizeFor` can only lower. A continuation names no purpose, and its length was bounded at create.
-        maxFileSize: purpose === undefined || purpose === "knowledge" ? MAX_KNOWLEDGE_JOB_UPLOAD_BYTES : MAX_REFERENCE_MEDIA_BYTES,
+        // The handler's own ceiling, which `maxFileSizeFor` can only lower.
+        maxFileSize: purpose === "knowledge" ? MAX_KNOWLEDGE_JOB_UPLOAD_BYTES : MAX_REFERENCE_MEDIA_BYTES,
         maxFileSizeFor: async ({ contentType }) => (purpose === "knowledge" ? await knowledgeCap() : sizeCapFor(purpose, normalizeContentType(contentType))),
         storage: createR2BindingUploadStorage(stampStagedObjects(bucket), {
             allowMIME: [...(allowedTypes ?? allowedTypesFor(purpose))],

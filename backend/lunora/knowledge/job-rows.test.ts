@@ -1,15 +1,26 @@
 /**
- * The row write rules of a file a document job reads (the table above `updateFileStatus` in `functions.ts`), for the writers that are not
- * the job's own: the parser's, the reaper, removal, collection delete, a move and erasure. One test per cell.
+ * The row write rules of a file a document job reads (the table above `updateFileStatus` in `functions.ts`): the parser's writers, the
+ * reaper, removal, collection delete, a move, erasure and every writer of the job's own. One test per cell.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signedIn } from "../../test/signed-in";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
-import { deleteCollection, setFileCollection } from "./collections";
+import { deleteCollection, listFilesInCollection, setFileCollection } from "./collections";
+import {
+    applyKnowledgeMessage,
+    claimKnowledgeJobStart,
+    claimKnowledgeStep,
+    clearKnowledgeFile,
+    commitKnowledgeBatch,
+    completeKnowledgeIndex,
+    failKnowledgeJob,
+    knowledgeJobLiveness,
+    startKnowledgeIndexing,
+} from "./extraction-jobs";
 import { DELETING_STATUS } from "./file-removal";
 import { claimFileIngest, clearFileChunks, removeFile, saveChunks, updateFileStatus } from "./functions";
 import { eraseKnowledgeForUser } from "./gdpr";
@@ -38,6 +49,7 @@ let harness: Harness;
 let USER: string;
 
 beforeEach(async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     harness = lunoraTest(schema as never);
     USER = (await harness.run(
         async (ctx: any) => await ctx.db.insert("user", { createdAt: 0, email: "owner@example.com", emailVerified: true, name: "owner", updatedAt: 0 }),
@@ -46,6 +58,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     harness.close();
+    vi.useRealTimers();
 });
 
 const jobRow = async (state: RowState, extra: Record<string, unknown> = {}): Promise<string> =>
@@ -278,5 +291,179 @@ describe("erasing an account with a job's file", () => {
 
         await expect(rowOf(fileId)).resolves.toBeNull();
         expect(await chunkCount()).toBe(0);
+    });
+});
+
+/** Every column of the table: the job row states, a row with no job, one that names another job, and no row. */
+const COLUMNS = [...EVERY_STATE, "none", "other", "gone"] as const;
+
+type Column = (typeof COLUMNS)[number];
+
+/** A row in `column`, every one of them with a cursor at `slice`, so that only the state decides what a writer does with it. */
+const rowIn = async (column: Column, slice: number): Promise<string> => {
+    if (column === "none") {
+        return (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("knowledgeFiles", {
+                    createdAt: Date.now(),
+                    mimeType: "application/pdf",
+                    name: "small.pdf",
+                    size: 10,
+                    status: "processing",
+                    storageKey: `knowledge/${USER}/upload`,
+                    userId: USER,
+                }),
+        )) as string;
+    }
+
+    const cursor = { ingestCursor: { chunkCount: 1, chunkInSlice: 0, slice, sliceCount: 1, tablesBefore: 0 } };
+
+    if (column === "other") {
+        return await jobRow("reading", { ...cursor, ingestJobId: "job-2" });
+    }
+
+    if (column === "gone") {
+        const fileId = await jobRow("reading", cursor);
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("knowledgeFiles", fileId));
+
+        return fileId;
+    }
+
+    return await jobRow(column, cursor);
+};
+
+interface Writer {
+    /** The columns in which the writer does something. */
+    applies: ReadonlyArray<Column>;
+    /** What it answers everywhere else. */
+    refused: unknown;
+    run: (ctx: any, fileId: string) => Promise<unknown>;
+    /** The writer answers nothing either way. */
+    silent?: boolean;
+    /** The cursor's slice: past the only one for the finish. */
+    slice?: number;
+}
+
+const message = (fileId: string, type: "done" | "failed" | "progress") => {
+    return { fileId, fileRef: `knowledge:${USER}:row`, jobId: JOB, pagesDone: 2, pagesTotal: 2, type };
+};
+
+const WRITERS: Record<string, Writer> = {
+    "batch claim": {
+        applies: ["indexing"],
+        refused: null,
+        run: async (ctx, fileId) => await ctx.runMutation(claimKnowledgeStep, { chunkInSlice: 0, fileId, jobId: JOB, slice: 0 }),
+    },
+    "batch commit": {
+        applies: ["indexing"],
+        refused: false,
+        run: async (ctx, fileId) =>
+            await ctx.runMutation(commitKnowledgeBatch, {
+                chunks: [{ content: "x" }],
+                fileId,
+                from: { chunkInSlice: 0, slice: 0 },
+                jobId: JOB,
+                next: { chunkInSlice: 0, slice: 1, tablesBefore: 0 },
+            }),
+    },
+    check: {
+        applies: ["born", "clearing", "indexing", "reading"],
+        refused: null,
+        run: async (ctx, fileId) => await ctx.runQuery(knowledgeJobLiveness, { fileId, jobId: JOB }),
+    },
+    "clear step": {
+        applies: ["clearing"],
+        refused: null,
+        run: async (ctx, fileId) => await ctx.runMutation(clearKnowledgeFile, { fileId, jobId: JOB }),
+        silent: true,
+    },
+    fail: {
+        applies: ["indexing", "reading"],
+        refused: false,
+        run: async (ctx, fileId) => await ctx.runMutation(failKnowledgeJob, { error: "no", fileId, jobId: JOB }),
+    },
+    finish: {
+        applies: ["indexing"],
+        refused: false,
+        run: async (ctx, fileId) => await ctx.runMutation(completeKnowledgeIndex, { fileId, jobId: JOB }),
+        slice: 1,
+    },
+    "indexing start": {
+        applies: ["reading"],
+        refused: false,
+        run: async (ctx, fileId) => await ctx.runMutation(startKnowledgeIndexing, { fileId, jobId: JOB, sliceCount: 1 }),
+    },
+    // It takes no job id: the row's own is the one it starts.
+    "job start": {
+        applies: ["born", "reading", "other"],
+        refused: null,
+        run: async (ctx, fileId) => await ctx.runMutation(claimKnowledgeJobStart, { fileId }),
+    },
+};
+
+describe("the job's writers, state by state", () => {
+    it.each(Object.entries(WRITERS).flatMap(([name, writer]) => COLUMNS.map((column) => [name, column, writer] as const)))(
+        "%s on a %s row",
+        async (_name, column, writer) => {
+            const fileId = await rowIn(column, writer.slice ?? 0);
+            const before = await rowOf(fileId);
+            const result = await harness.run(async (ctx: any) => await writer.run(ctx, fileId));
+
+            if (writer.applies.includes(column)) {
+                // A writer that answers nothing shows what it did on the row.
+                const did = writer.silent ? await rowOf(fileId) : result;
+
+                expect(did).not.toStrictEqual(writer.silent ? before : writer.refused);
+
+                return;
+            }
+
+            expect(result).toStrictEqual(writer.refused);
+            expect(await rowOf(fileId)).toStrictEqual(before);
+            expect(await chunkCount()).toBe(0);
+            expect(scheduled()).toStrictEqual([]);
+        },
+    );
+
+    it.each(COLUMNS.flatMap((column) => (["progress", "failed", "done"] as const).map((type) => [type, column] as const)))(
+        "a `%s` message on a %s row",
+        async (type, column) => {
+            const fileId = await rowIn(column, 0);
+            const before = await rowOf(fileId);
+            const result = (await harness.run(async (ctx: any) => await ctx.runMutation(applyKnowledgeMessage, message(fileId, type)))) as {
+                outcome: string;
+            };
+            const read = { done: "done", failed: "applied", progress: "applied" }[type];
+
+            if (column === "reading") {
+                expect(result.outcome).toBe(read);
+            } else {
+                // The job's own message while its file is indexed is dropped; anywhere else nobody waits for it.
+                expect(result.outcome).toBe(column === "indexing" ? "dropped" : "orphan");
+            }
+
+            if (column !== "reading" || type === "done") {
+                expect(await rowOf(fileId)).toStrictEqual(before);
+                expect(scheduled()).toStrictEqual([]);
+            }
+        },
+    );
+});
+
+describe("a job's file in a collection's listing", () => {
+    it("is listed while it is indexed in batches, with none of the job's fields", async () => {
+        const collectionId = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("knowledgeCollections", { createdAt: 1, name: "Notes", updatedAt: 1, userId: USER }),
+        )) as Id<"knowledgeCollections">;
+        const fileId = await jobRow("indexing", { collectionId });
+        const files = (await harness.run(async (ctx: any) => await ctx.runQuery(listFilesInCollection, { collectionId, requesterId: USER }))) as Record<
+            string,
+            unknown
+        >[];
+
+        expect(files).toStrictEqual([
+            { _id: fileId, createdAt: 1_800_000_000_000, mimeType: "application/pdf", name: "big.pdf", size: 10, status: "processing" },
+        ]);
     });
 });

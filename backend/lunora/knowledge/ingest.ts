@@ -337,6 +337,8 @@ export const summarizeDocument = async (
     ctx: ActionCtx,
     { name, space, text, userId }: { name: string; space: PolicySpace; text: string; userId: string },
 ): Promise<string | undefined> => {
+    let summary: string | undefined;
+
     try {
         const { getUtilityModel } = await import("../lib/utility-model");
         const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
@@ -357,19 +359,19 @@ export const summarizeDocument = async (
 Document title: ${name}
 Content (first 3000 chars): ${withoutPageLines(text).slice(0, 3000)}`,
         });
-        const summary = summaryResult.output?.summary;
+
+        summary = summaryResult.output?.summary;
 
         ctx.log.event("knowledge.ingest_summary", {
             inputTokens: summaryResult.usage.inputTokens,
             outputTokens: summaryResult.usage.outputTokens,
             summarized: summary !== undefined,
         });
-
-        return summary;
     } catch {
         // Summary generation is optional
-        return undefined;
     }
+
+    return summary;
 };
 
 // ============================================================================

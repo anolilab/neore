@@ -399,7 +399,7 @@ describe(handleUploadRequest, () => {
         });
 
         it("takes a knowledge create of up to 2 GiB only where the jobs path is open, keeps that on the reservation, and takes its chunks", async () => {
-            const { bucket } = fakeBucket();
+            const { bucket, objects } = fakeBucket();
             const { context, runMutation } = contextFor(ALICE, true, false, { bytes: 10 * 1024 * MB });
             const serve = async (request: Request, purpose: "chat" | "knowledge" | "reference-media" | undefined) =>
                 await serveUserUpload({
@@ -431,10 +431,19 @@ describe(handleUploadRequest, () => {
                 expect.objectContaining({ bytes: MAX_KNOWLEDGE_JOB_UPLOAD_BYTES, jobs: true }),
             );
 
-            // A continuation names no purpose: its chunks are bounded by the declared length, above the other purposes' ceiling.
-            const chunk = await serve(patch(created.headers.get("Location")!, 0, pdf(5 * MB)), undefined);
+            // A continuation names no purpose and keeps the ceiling it had: each chunk is small, and bounded by the declared length.
+            const bytes = pdf(60 * MB);
+            const large = await serve(createFor(bytes.byteLength, "application/pdf", "knowledge"), "knowledge");
 
-            expect(chunk.status).toBe(204);
+            for (let offset = 0; offset < bytes.byteLength; offset += 5 * MB) {
+                const chunk = await serve(patch(large.headers.get("Location")!, offset, bytes.subarray(offset, offset + 5 * MB)), undefined);
+
+                expect(chunk.status).toBe(204);
+            }
+
+            const uploadId = large.headers.get("Location")!.split("/").pop()!.split("?", 1)[0]!;
+
+            expect(objects.get(`knowledge/${ALICE}/${uploadId}`)?.bytes.byteLength).toBe(bytes.byteLength);
         });
 
         it("leaves a finished knowledge object alone when the upload is patched or cancelled afterwards", async () => {
