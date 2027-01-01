@@ -134,19 +134,21 @@ beforeEach(async () => {
 
 afterEach(teardown);
 
-describe("the clock of a transaction", () => {
-    // Years before the wall clock: a transaction that reads `Date.now()` stamps its share with a time that is not the one it runs at.
-    const FIXED = 1_700_000_000_000;
+describe("a share begun by a request that has run for a while", () => {
+    // `ctx.now` of a mutation an action calls is the action's start, years back here; the wall clock is ten minutes on.
+    const STARTED = 1_700_000_000_000;
+    const LATER = STARTED + 10 * 60_000;
 
-    it("stamps a share with the transaction's time", async () => {
+    it("stamps a share with the clock, not with the time the action started", async () => {
         teardown();
-        await setupAt(FIXED);
+        await setupAt(STARTED);
         await registerModules({ acp_preview: preview });
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
         await shared();
 
-        expect(await previewOf("s1")).toMatchObject({ openedAt: FIXED, seenAt: FIXED });
-        expect(await session("s1")).toMatchObject({ previewUntil: FIXED + PREVIEW_SHARE_MS });
+        expect(await previewOf("s1")).toMatchObject({ openedAt: LATER, seenAt: LATER });
+        expect(await session("s1")).toMatchObject({ previewUntil: LATER + PREVIEW_SHARE_MS });
     });
 });
 

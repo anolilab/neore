@@ -294,31 +294,28 @@ describe("who gets a token", () => {
     });
 });
 
-describe("the clock of a transaction", () => {
-    // Years before the wall clock: a transaction that reads `Date.now()` stamps its rows with a time that is not the one it runs at.
-    const FIXED = 1_700_000_000_000;
+describe("a token minted by an action that has run for a while", () => {
+    // `ctx.now` of a mutation an action calls is the action's start, years back here; the wall clock is ten minutes on. A stamp or an age
+    // check in such a mutation reads the wall clock.
+    const STARTED = 1_700_000_000_000;
+    const LATER = STARTED + 10 * 60_000;
 
-    const pinTheClock = async () => {
+    it("stamps a minted token and its revoke with the clock, not with the time the action started", async () => {
         teardown();
-        await setupAt(FIXED);
+        await setupAt(STARTED);
         await registerModules();
-    };
-
-    it("stamps a minted token, and its revoke, with the transaction's time", async () => {
-        await pinTheClock();
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
         const device = await pair(state.owner);
 
-        await seedSession(device, "pinned", { creditOverride: 30_000 });
-        await mint(device, "pinned");
+        await seedSession(device, "later", { creditOverride: 30_000 });
+        await mint(device, "later");
 
-        const minted = await ledgerRowOf("pinned");
+        expect(await ledgerRowOf("later")).toMatchObject({ createdAt: LATER, expiresAt: LATER + HOST_TOKEN_TTL_MS });
 
-        expect(minted).toMatchObject({ createdAt: FIXED, expiresAt: FIXED + HOST_TOKEN_TTL_MS });
+        await revokeSession(device.deviceId, "later");
 
-        await revokeSession(device.deviceId, "pinned");
-
-        expect(await ledgerRowOf("pinned")).toMatchObject({ revokedAt: FIXED, state: "revoked" });
+        expect(await ledgerRowOf("later")).toMatchObject({ revokedAt: LATER, state: "revoked" });
     });
 });
 

@@ -305,25 +305,31 @@ describe("token budget", () => {
     });
 });
 
-describe("the clock of a transaction", () => {
-    // Years before the wall clock: a transaction that reads `Date.now()` stamps its rows with a time that is not the one it runs at.
-    const FIXED = 1_700_000_000_000;
+describe("a case completed by an action that has run for a while", () => {
+    // `ctx.now` of a mutation an action calls is the action's start, and the case ran ten minutes after it: the stamps are the clock's.
+    const STARTED = 1_700_000_000_000;
+    const LATER = STARTED + 10 * 60_000;
 
-    it("stamps a run and its results with the transaction's time", async () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("stamps the result and the run with the clock, not with the time the action started", async () => {
         harness.close();
-        harness = lunoraTest(schema as never, { now: FIXED });
+        harness = lunoraTest(schema as never, { now: STARTED });
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
         const { runId } = await seedRun();
         const first = await claim(runId, 0);
 
         await complete(first.resultId, scored());
-        expect(await getDoc(first.resultId)).toMatchObject({ completedAt: FIXED });
-        expect(await getDoc(runId)).toMatchObject({ updatedAt: FIXED });
+        expect(await getDoc(first.resultId)).toMatchObject({ completedAt: LATER });
+        expect(await getDoc(runId)).toMatchObject({ updatedAt: LATER });
 
         const second = await claim(runId, 1);
 
         await complete(second.resultId, scored());
-        expect(await getDoc(runId)).toMatchObject({ completedAt: FIXED, status: "completed" });
+        expect(await getDoc(runId)).toMatchObject({ completedAt: LATER, status: "completed" });
     });
 });
 

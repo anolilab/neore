@@ -186,22 +186,29 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe("the clock of a transaction", () => {
-    it("stamps a job with the transaction's time, at its start and at each step", async () => {
-        const FIXED = 1_700_000_000_000;
+describe("an import job written by actions that have run for a while", () => {
+    // `ctx.now` of a mutation an action calls is the action's start, and the batch ran ten minutes after it: the stamps are the clock's.
+    const STARTED = 1_700_000_000_000;
+    const LATER = STARTED + 10 * 60_000;
 
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("stamps a job with the clock at its start and at each step, not with the time the action started", async () => {
         harness.close();
-        harness = lunoraTest(schema as never, { now: FIXED });
+        harness = lunoraTest(schema as never, { now: STARTED });
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
         await run(async (ctx) => {
             await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
         });
 
         await start(MEMORY_FILE_BATCH_SIZE + 5);
-        await expect(jobRows()).resolves.toMatchObject([{ createdAt: FIXED, status: "queued", updatedAt: FIXED }]);
+        await expect(jobRows()).resolves.toMatchObject([{ createdAt: LATER, status: "queued", updatedAt: LATER }]);
 
-        // The claim moves it on; a wall-clock stamp would differ from the start's.
+        vi.setSystemTime(LATER + 60_000);
         await runNewest();
-        await expect(jobRows()).resolves.toMatchObject([{ updatedAt: FIXED }]);
+        await expect(jobRows()).resolves.toMatchObject([{ updatedAt: LATER + 60_000 }]);
     });
 });
 
