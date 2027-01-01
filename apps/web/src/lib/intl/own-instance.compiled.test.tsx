@@ -39,6 +39,7 @@ const PROBE = `
 /** What the host and the backend answer. */
 const STUBS = {
     "@neore/backend/api": `export const api = { memory: { import: {} } };`,
+    "features/chat/thread/composer-prefill": `export const prefillComposer = () => {};`,
     "features/develop/components/approve-action": `export default () => null;`,
     "features/develop/components/merge-panel": `export default () => null;`,
     "features/develop/components/review-panel": `export default () => null;`,
