@@ -15455,6 +15455,7 @@ msgid "Deselect image"
 msgstr "Deselect image"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21587,6 +21588,12 @@ msgstr "Go to slide {slideNumber}"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "Go to step {0}"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Go to the next chat that needs you"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28764,9 +28771,12 @@ msgstr "More"
 msgid "More about you"
 msgstr "More about you"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -30279,6 +30289,10 @@ msgstr "No chat has worked on this issue yet."
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "No chat needs you right now."
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32938,6 +32952,11 @@ msgstr "Open the model list in a new chat, switch it from “Single” to “Par
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Open the model picker in the composer ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."

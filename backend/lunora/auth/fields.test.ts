@@ -48,3 +48,9 @@ describe("userSettings.chatWidth", () => {
         expect(validate(settings, { chatWidth: "full" })).toBe(false);
     });
 });
+
+describe("userSettings.keyboardShortcuts.nextWaitingChat", () => {
+    it("is kept by the input schema, not stripped as an unknown key", () => {
+        expect(settings.parse({ keyboardShortcuts: { nextWaitingChat: "ctrl+j" } }).keyboardShortcuts).toStrictEqual({ nextWaitingChat: "ctrl+j" });
+    });
+});

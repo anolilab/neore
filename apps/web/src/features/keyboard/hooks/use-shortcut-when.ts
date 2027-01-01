@@ -59,6 +59,7 @@ const useShortcutWhen = (): Record<string, string> => {
         nextItem: notTyping,
         nextTab: splitView,
         nextTurn: textChat,
+        nextWaitingChat: t`Always`,
         openModelPicker: composerShown,
         prevItem: notTyping,
         previousTab: splitView,
