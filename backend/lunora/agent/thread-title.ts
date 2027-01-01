@@ -32,7 +32,7 @@ import {
     releaseClaimsWithPrefix,
 } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
-import { isThreadLocked } from "../lib/thread-lock";
+import { closedToModelRequests } from "../lib/model-request-gate";
 import { MAX_LENGTH } from "../lib/validators";
 import { resolveLeafRow, walkPath } from "./branch-rows";
 import { getMaxMessage } from "./messages";
@@ -126,11 +126,11 @@ const leafOf = async (context: Reader, thread: Doc<"threads">): Promise<Doc<"mes
         : await resolveLeafRow(context, thread._id, thread.activeLeafMessageId);
 
 /**
- * A thread no background title may read or write: gone, locked, deleted (by either marker) or, unless `hostRun`, host-run. A host-run
- * chat's prompt goes to no cloud model; a title its owner's local model wrote (`chat/local-titles.ts`) has sent it to none.
+ * A thread no background title may read or write: gone, closed to model requests (locked, trashed, going) or, unless `hostRun`, host-run.
+ * A host-run chat's prompt goes to no cloud model; a title its owner's local model wrote (`chat/local-titles.ts`) has sent it to none.
  */
 export const closedToTitles = (thread: Doc<"threads"> | null, hostRun = false): thread is null =>
-    !thread || isThreadLocked(thread) || (thread.runner === "host" && !hostRun) || thread.deletedAt !== undefined || thread.deleted === true;
+    !thread || closedToModelRequests(thread) || (thread.runner === "host" && !hostRun);
 
 /**
  * Whether a row may be a title's prompt: not a user row at all (the reader skips those), or one the thread's owner wrote
