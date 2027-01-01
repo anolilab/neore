@@ -5527,7 +5527,7 @@ describe("mergeGuestInto across two real shards", () => {
     // The suggestion request's claim stays on the guest's shard (`idempotencyClaims` is not moved): a chat copied while one is in flight
     // carries its lease on the row, so the new shard's lock and deletes refuse until it lapses, as the row lease did before the claim.
     describe("a suggestion request in flight on a guest's chat", () => {
-        // A claim's life is compared with the clock: a fixed one, and only `Date`, as the harness needs real timers.
+        // A claim's life is compared with the clock, so the clock is fixed.
         beforeEach(() => {
             vi.useFakeTimers({ now: 1_900_000_000_000, toFake: ["Date"] });
         });
