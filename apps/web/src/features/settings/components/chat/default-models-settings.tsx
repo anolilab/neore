@@ -19,6 +19,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import { MAX_BACKUP_MODELS, storedBackupModels } from "@neore/backend/chat/backup-models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -39,7 +40,6 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import BackgroundModelSetting from "./background-model-setting";
 import ModelSelect from "./model-select";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 type DefaultModels = {
     imagesToImage?: string;

@@ -5,6 +5,7 @@ import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import { Progress, ProgressValue } from "@neore/ui/components/progress";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDate } from "@neore/ui/utils/locale-format";
 import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -16,7 +17,6 @@ import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonati
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { authClient } from "@/lib/auth/client";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Mirrors the `export` half of `gdpr_functions.getGdprStatus` — those fields are nullable. */
 interface ExportStatus {

@@ -10,6 +10,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useQuery } from "@tanstack/react-query";
@@ -68,7 +69,6 @@ import TaskChangedNote from "./task-changed-note";
 import TaskComputerNotes from "./task-computer-notes";
 import TaskScopeFields from "./task-scope-fields";
 import WaitAfterRunField from "./wait-after-run-field";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 

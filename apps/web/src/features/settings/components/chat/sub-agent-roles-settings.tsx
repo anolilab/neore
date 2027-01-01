@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { HeadingSection } from "@neore/ui/components/heading";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { useCallbackRef } from "@neore/ui/hooks/use-callback-ref";
@@ -32,7 +33,6 @@ import useTaskProjects from "@/features/tasks/hooks/use-task-projects";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Kept in step with `SUB_AGENT_ROLE_NAMES` in `backend/lunora/sub-agents/roles.ts`; the API types pin the names. */
 const ROLE_NAMES = ["architecture", "implementation", "research", "review", "security", "design", "test", "general"] as const;

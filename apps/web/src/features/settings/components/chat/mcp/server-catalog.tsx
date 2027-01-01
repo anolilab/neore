@@ -5,6 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowSquareOutIcon, CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -17,7 +18,6 @@ import { useAction } from "@/lib/lunora/crpc";
 import { POPULAR_MCP_SERVERS } from "./popular-servers";
 import type { CatalogServer } from "./types";
 import { hasUnresolvedPlaceholder, isCatalogServerAdded, preferredRemote } from "./utilities";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 const SEARCH_DEBOUNCE_MS = 300;
 

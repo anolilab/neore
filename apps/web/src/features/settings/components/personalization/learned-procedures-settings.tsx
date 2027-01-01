@@ -14,6 +14,7 @@ import {
 } from "@neore/ui/components/alert-dialog";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Switch } from "@neore/ui/components/switch";
 import { ArchiveIcon, ArrowCounterClockwiseIcon, CaretDownIcon, EyeIcon, LockIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +33,6 @@ import { TOUCH_TARGET } from "@/lib/touch-target";
 import { EditProcedureDialog, ViewProcedureDialog } from "./learned-procedure-dialogs";
 import type { LearnedGroup, LearnedProcedure } from "./learned-procedures-model";
 import { accountStopped, groupByScope } from "./learned-procedures-model";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Project names read one by one, as the thread list does for projects it has not listed: at most this many per page. */
 const MAX_PROJECT_LOOKUPS = 20;

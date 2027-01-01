@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId, useState } from "react";
@@ -10,7 +11,6 @@ import { toast } from "sonner";
 import SettingsRow from "@/components/settings/settings-row";
 import { useMessengerConnections } from "@/features/settings/connectors/messenger/hooks/use-messenger-connections";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 
