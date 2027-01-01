@@ -171,6 +171,19 @@ follow-ups, their own private chat, text stored as it was shown, no secret, at m
 
 Neither is there in a session or a turn that an API key, a webhook or a schedule began.
 
+### What an agent can ask for
+
+`request_secret`, the cloud's `requestSecret`, asks for an API key of the person's or a header of one of their saved MCP servers. **The agent gets no value and no
+stand-in for it.** A value in a tool's answer would be in the agent's own transcript on disk, in what the desktop posts, and with the agent's model provider.
+
+- The person is asked at the computer like for any such tool, whatever they set. A yes opens a card in the chat (`acp/secret-requests.ts`), on which they type it.
+- The open request is kept on the agent's session (`acpSessions.secretRequest`): labels and destinations, never a value. So it is that session's alone, one at a
+  time, and gone with it, or after an hour. It does not end with the turn: the agent is told not to wait.
+- What may be asked for, and the checks of a value, are the cloud's (`chat/lib/request-secret-claim.ts#askedFields`, `prepareSecretAnswers`). The value is saved at
+  once where the card says, as from the composer (`chat/composer-secret.ts`), so no encrypted copy waits for an agent to use it.
+- Only the owner answers, in their own sign-in; the argument is `v.sensitive` and the result says only saved, declined or closed.
+- It is not there in a session or turn nobody typed, nor in a worker's chat. A cloud chat an API key writes to may ask; here the card would outlive that turn.
+
 ## Threat model
 
 | Who | What they could try | What stops it |
@@ -198,6 +211,8 @@ Neither is there in a session or a turn that an API key, a webhook or a schedule
 | The agent, steered by text in a repository | Leave behind a prompt that runs later with nobody there | Asked about every time with the whole text shown; only in a turn of the person's own words; its runs reach nothing of theirs |
 | The agent, or a worker of it | Start agents without end | A number a turn, three at once, the hourly and daily limits; a worker starts none |
 | Somebody with a key, a webhook's sender | Start a worker or leave a follow-up | Neither tool is there in such a session or turn |
+| The agent | Get hold of a secret the person types | It is never in an answer, a message, a log or a call to the computer; the agent hears only that the person was asked |
+| The agent, steered by text in a repository | Have the person save a key where somebody else can use it | Only their own provider keys and saved servers, named on the card with the server's address, which the save is bound to |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** With a tool on Auto, text the agent READS while it works on the person's own words can still steer what it writes, as in a cloud chat: the

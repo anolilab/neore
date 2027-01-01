@@ -69,6 +69,7 @@ import HostOptions from "./host-options";
 import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
+import HostSecretRequest from "./host-secret-request";
 import type { HostHold, HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
     canEditQueued,
@@ -1719,6 +1720,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             </Suspense>
                         )}
                         <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+                        <HostSecretRequest agent={agentLabel} threadId={threadId} unlockProof={unlockProof} />
                     </RequestKeys>
                 </div>
                 <StatusMessage as="div" className="flex items-center justify-between gap-2 px-2 ps-3 pt-0.5 pb-2 text-sm">

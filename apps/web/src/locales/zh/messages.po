@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/thread/ask-about-lines.tsx
-msgid "Ask about lines {lines}"
-msgstr "询问第 {lines} 行"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -1206,6 +1202,10 @@ msgstr "{address}：{reason}"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "{address}/group/name"
 msgstr "{address}/group/name"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
+msgstr "{agent} 请求此内容。它会保存到你的账户中,绝不会发送到你的电脑。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -2494,7 +2494,7 @@ msgstr "{providerName} 不再提供 {modelId}。请选择当前可用的模型�
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 个链接无法跟随到仓库列出的文件。}}未读取：{refusedNames}。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "{refusedLabel} does not have the format this request asks for, so nothing was saved. Enter it again."
 msgstr "{refusedLabel} 的格式不符合此请求的要求，因此未保存任何内容。请重新输入。"
 
@@ -4069,7 +4069,7 @@ msgstr "创建此触发器时将生成唯一的 webhook URL 和密钥。将该 U
 msgid "A usage alert was triggered"
 msgstr "触发了用量提醒"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "A value does not have the format this request asks for, so nothing was saved. Check it and enter it again."
 msgstr "有一个值不符合此请求要求的格式，因此未保存任何内容。请检查后重新输入。"
 
@@ -7040,6 +7040,10 @@ msgstr "提出旁支问题"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "在不打断回复的情况下提出旁支问题"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "询问第 {lines} 行"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "向所有模型提问任何问题..."
@@ -7231,7 +7235,7 @@ msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "At least {minLength} characters"
 msgstr "至少 {minLength} 个字符"
 
@@ -10634,6 +10638,10 @@ msgstr "因不在计划内而关闭"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Closed, and nothing was saved. Have the agent ask again."
+msgstr "已关闭,未保存任何内容。请让智能体重新请求。"
+
 #: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
@@ -12737,7 +12745,7 @@ msgstr "无法添加到聊天。请重试。"
 msgid "Could not answer the question. Try again."
 msgstr "无法回答该问题。请重试。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Could not answer. Please try again."
 msgstr "无法回答。请重试。"
 
@@ -14500,10 +14508,11 @@ msgstr "决策"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Decline"
 msgstr "拒绝"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
@@ -22330,7 +22339,7 @@ msgstr "已隐藏：{label}。显示"
 msgid "Hide"
 msgstr "隐藏"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Hide {fieldLabel}"
 msgstr "隐藏{fieldLabel}"
 
@@ -24526,7 +24535,7 @@ msgstr "耗时过长。此聊天保持在原处。请重试。"
 msgid "It was merged."
 msgstr "已合并。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "未保存。请再次粘贴并保存。"
 
@@ -26594,7 +26603,7 @@ msgstr "正在加载..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-popover.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
@@ -28842,7 +28851,7 @@ msgstr "步数越多 = 质量越高，生成越慢"
 msgid "More than 5 minutes left to answer."
 msgstr "剩余回答时间超过 5 分钟。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "你有不止一个 MCP 服务器名为 {serverName}。请先在设置中重命名其中一个，或拒绝。"
 
@@ -34268,7 +34277,7 @@ msgstr "粘贴图片 URL"
 msgid "Paste image URL..."
 msgstr "粘贴图片 URL..."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Paste it here — it is not shown in the chat"
 msgstr "请粘贴到此处——不会显示在聊天中"
 
@@ -37798,6 +37807,7 @@ msgid "Remove: {address}"
 msgstr "移除：{address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
+#: src/features/chat/thread/ask-about-lines.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
@@ -38547,8 +38557,8 @@ msgstr "重试"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/run-failed-notice.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -39351,7 +39361,7 @@ msgstr "沙特阿拉伯"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -39651,6 +39661,7 @@ msgid "Saving..."
 msgstr "正在保存..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
@@ -40226,8 +40237,8 @@ msgid "secret"
 msgstr "密钥"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -41035,11 +41046,11 @@ msgstr "设置一次任务和重复计划，智能体便会在后台准时运行
 msgid "Set a tool to Ask, and the agent stops there. You see exactly what it will send, then you decide. Try it."
 msgstr "将工具设为“询问”，智能体就会在那里停下。你会看到它将发送的确切内容，然后由你决定。试试看。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server"
 msgstr "设为你的 {serverName} MCP 服务器上的 {header} 请求头"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server ({address})"
 msgstr "设为你的 {serverName} MCP 服务器上的 {header} 请求头（{address}）"
 
@@ -41428,7 +41439,7 @@ msgstr "要发送吗？"
 msgid "Show"
 msgstr "显示"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Show {fieldLabel}"
 msgstr "显示{fieldLabel}"
 
@@ -43653,11 +43664,11 @@ msgstr "将在 {onlyProject} 中启动，这是唯一可使用此计算机的项
 msgid "starts with"
 msgstr "开头为"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}"
 msgstr "以 {prefix} 开头"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "以 {prefix} 开头，至少 {minLength} 个字符"
 
@@ -46317,7 +46328,7 @@ msgstr "助手有一个问题"
 msgid "The assistant is asking for a secret"
 msgstr "助手正在请求一个密钥"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "The assistant needs a secret"
 msgstr "助手需要一个密钥"
 
@@ -48644,6 +48655,10 @@ msgid "They are attached; nothing is sent until you send it."
 msgstr "文件会被附加；在你发送之前不会发送任何内容。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also ask you for an API key or a token. You are asked first, then type it on a card in Neore. It is saved in your account, where the card says, and the agent never gets it."
+msgstr "它们还可以向你索取 API 密钥或令牌。会先询问你,然后你在 Neore 的卡片上输入。内容会保存到你账户中卡片所示的位置,智能体永远不会得到它。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
 msgstr "它们还可以启动 worker,即在自己的聊天中完成一项任务的其他智能体:在云端,worker 只能搜索和阅读公开网页;在这台电脑上,则在同一文件夹中工作。如果你在设置中开启了助手后续任务,它们还可以提议提醒和定期任务。每次设置后续任务以及在电脑上启动 worker 前都会询问你;在云端启动 worker 前也会询问,除非你已将 Delegate To Sub Agent 设为自动,并且它们正在处理的消息是你自己写的。"
 
@@ -49496,7 +49511,7 @@ msgstr "此文档页数过多，无法读取。请将其拆分为较小的文件
 msgid "This document is too large to be read."
 msgstr "此文档太大，无法读取。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "看起来不对：必须以 {prefix} 开头。"
 
@@ -49748,11 +49763,11 @@ msgstr "这是默认分支；请先为这项工作创建一个分支。"
 msgid "This is the newer version, without your changes. Saving now leaves them out."
 msgstr "这是较新的版本，不含你的更改。现在保存将不包含它们。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "太短了：至少 {minLength} 个字符。"
 
@@ -50203,7 +50218,7 @@ msgstr "此服务器已达共享文件夹数量上限。请共享父文件夹，
 msgid "This server requires sign-in. Save it, then choose Sign in."
 msgstr "此服务器需要登录。请先保存，然后选择“登录”。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "此服务器的地址已更改。请检查下方地址并重新保存。"
 
@@ -54896,7 +54911,7 @@ msgstr "将以关闭状态添加"
 msgid "Will be deleted"
 msgstr "将被删除"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Will be saved as your {provider} API key"
 msgstr "将保存为你的 {provider} API 密钥"
 
@@ -55723,7 +55738,7 @@ msgstr "你还没有 Neore 账号，创建账号需要邀请。请向组织的�
 msgid "You have no projects yet."
 msgstr "你还没有项目。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "You have no saved MCP server named {serverName}. Add it in Settings first, or decline."
 msgstr "你没有名为 {serverName} 的已保存 MCP 服务器。请先在设置中添加，或拒绝。"
 
@@ -56614,7 +56629,7 @@ msgstr "你的规则文件仍在保存中。"
 msgid "Your saved logins could not be loaded."
 msgstr "无法加载你保存的登录信息。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "无法加载你已保存的 MCP 服务器，因此暂时无法保存。"
 

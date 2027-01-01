@@ -52,10 +52,12 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
         : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`;
 
     let starts: string | undefined;
+    let secrets: string | undefined;
 
     if (isNeoreTools) {
         details = t`Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the ${requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
         starts = t`They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own.`;
+        secrets = t`They can also ask you for an API key or a token. You are asked first, then type it on a card in Neore. It is saved in your account, where the card says, and the agent never gets it.`;
     }
 
     const handleChange = (next: boolean) => {
@@ -79,6 +81,7 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
                 <div className="text-muted-foreground space-y-1 text-xs" id={detailsId}>
                     <p>{details}</p>
                     {starts !== undefined && <p>{starts}</p>}
+                    {secrets !== undefined && <p>{secrets}</p>}
                 </div>
             </div>
             <Switch

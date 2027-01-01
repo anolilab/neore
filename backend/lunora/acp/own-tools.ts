@@ -24,6 +24,9 @@
  * - `schedule_follow_up`: a reminder or a recurring task (`chat/follow-ups.ts#createFollowUpFromComputer`), asked about every time, offered only with the
  *   person's setting for follow-ups on and made only in a turn their own words began.
  *
+ * What it asks for: `request_secret` opens a card on which the person types an API key or a header of a saved MCP server (`acp/secret-requests.ts`). The value is saved
+ * where the card says; the agent gets neither it nor a stand-in for it.
+ *
  * A merge is not offered, and is not to be added.
  *
  * Every tool is a `call`, so `admitHostMcpRequest` has claimed the nonce and refused a turn an admin acting as the person began. The person's
@@ -41,6 +44,8 @@ import type { ToolPermissionMode, ToolPermissionOverrides } from "../chat/lib/to
 import { resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import { delegateToSubAgentInputSchema } from "../chat/tools/delegate-to-sub-agent";
 import { explainPullRequestOutcome, pullRequestChanges } from "../chat/tools/pull-request";
+import { requestSecretInputSchema } from "../chat/tools/request-secret";
+import { SECRET_FIELDS_MAX } from "../chat/tools/request-secret-constants";
 import { FOLLOW_UP_NOTES, scheduleFollowUpInputSchema } from "../chat/tools/schedule-follow-up";
 import { MAX_AGENT_AUTOMATIONS } from "../chat/lib/follow-up-input";
 import { fingerprint } from "../lib/fingerprint";
@@ -92,9 +97,11 @@ interface OwnTool {
     inputSchema: Record<string, unknown>;
     /** Whether it is there for this chat at all, beside its mode. Absent: always. A session not saved yet (`null`) sees the list only. */
     isOffered?: (ctx: ShardContext, who: { threadId: string | null; userId: string }) => Promise<boolean>;
-    /** As in a cloud chat, a session that an API key, a webhook or a schedule wrote to does not have it. And nobody is asked about it outside a turn of their own words. */
+    /** A session that an API key, a webhook or a schedule wrote to does not have it. */
     isOnlyForPerson?: true;
     name: string;
+    /** Nobody is asked about it, and it is refused, outside a turn of the person's own words. */
+    needsOwnWords?: true;
     title: string;
 }
 
@@ -145,6 +152,10 @@ const startWorkerInputSchema = delegateToSubAgentInputSchema.pick({ name: true, 
             "cloud: an assistant that can search and read the public web, and sees no file of this computer. this_computer: another session of your own kind, in the folder this chat works in, or in a new git worktree of its own where this chat has one",
     }),
 });
+
+/** A worker's chat starts no agent and asks the person for no secret: nobody reads along there. */
+const isOwnersChat: NonNullable<OwnTool["isOffered"]> = async (ctx, { threadId, userId }) =>
+    threadId === null || (await ctx.runQuery(internal.acp.own_tools_workers.workerPlace, { threadId: threadId as Id<"threads">, userId })) !== null;
 
 const ASKED = "The person is asked first, unless they set this tool to Auto and the message you work on is their own.";
 
@@ -259,8 +270,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         description: `Start a worker: another agent that does one self-contained task in a chat of its own, which the person can open and message. It sees nothing of this chat, so task has to say everything it needs. Its result is posted in this chat for the PERSON: you are not told it and cannot wait for it, so never say what it found. At most ${String(SUB_AGENT_MAX_PER_RUN)} can be started in one turn, and a worker starts none. ${ASKED} One on this computer is asked about every time, and only Claude Code, Codex and Neore's own agent can start one there.`,
         input: startWorkerInputSchema,
         inputSchema: schemaOf(startWorkerInputSchema),
-        isOffered: async (ctx, { threadId, userId }) =>
-            threadId === null || (await ctx.runQuery(internal.acp.own_tools_workers.workerPlace, { threadId: threadId as Id<"threads">, userId })) !== null,
+        isOffered: isOwnersChat,
         name: "start_worker",
         title: "Start worker",
     },
@@ -275,7 +285,20 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
             await ctx.runQuery(internal.chat.follow_ups.followUpOfferedOnComputer, { threadId: threadId as Id<"threads"> | null, userId }),
         isOnlyForPerson: true,
         name: "schedule_follow_up",
+        needsOwnWords: true,
         title: "Schedule follow-up",
+    },
+    {
+        annotations: WATCH_ANNOTATIONS,
+        asks: "always",
+        builtin: "requestSecret",
+        description: `Ask the person for an API key or a token you need, instead of asking them to paste it here. use says where it goes, and it can go nowhere else: { kind: "provider_key", provider } saves it as their own API key for that provider, { kind: "mcp_header", server, header } as a header of one of their saved MCP servers; fields asks for up to ${String(SECRET_FIELDS_MAX)} at once. They are asked first, then type it on a card in this chat in Neore on the web or in the desktop app, and it is saved there. You never get the value, nor a word of when it was saved: do not wait or ask again. Go on with what you can, and ask them to tell you once it is saved. Not for a password or a key that a command on this computer needs: they set that up themselves.`,
+        input: requestSecretInputSchema,
+        inputSchema: schemaOf(requestSecretInputSchema),
+        isOffered: isOwnersChat,
+        isOnlyForPerson: true,
+        name: "request_secret",
+        title: "Request secret",
     },
 ];
 
@@ -578,6 +601,24 @@ const scheduleFollowUp = async (ctx: ShardContext, scope: CallScope, input: z.in
     );
 };
 
+/** Opens the card the person types the secret on. Nothing of it is ever in an answer to the agent. */
+const requestSecret = async (ctx: ShardContext, scope: CallScope, input: z.infer<typeof requestSecretInputSchema>): Promise<OwnAnswer> => {
+    const opened = await ctx.runMutation(internal.acp.secret_requests.openSecretRequest, {
+        asked: input,
+        id: scope.callId,
+        threadId: scope.threadId as Id<"threads">,
+        turnId: scope.turnId,
+        userId: scope.userId,
+    });
+
+    return opened.status === "refused"
+        ? ran({ message: opened.reason, status: "refused" }, true)
+        : ran({
+              message: "The person can type it now, on a card in this chat in Neore. You are not told when they did: go on, and ask them to tell you.",
+              status: "waiting",
+          });
+};
+
 interface CallScope {
     /** One signed call, which runs once: what it starts carries this id. */
     callId: string;
@@ -665,7 +706,7 @@ export const answerOwnTools = async (
     }
 
     // Refused before anybody is asked: a yes would not make it.
-    if (tool.isOnlyForPerson === true && !who.isOwnWords) {
+    if (tool.needsOwnWords === true && !who.isOwnWords) {
         return ran({ message: NOT_OWN_WORDS, status: "refused" }, true);
     }
 
@@ -708,7 +749,10 @@ export const answerOwnTools = async (
         case "read_failing_checks": {
             return await readPullRequest(ctx, scope, input, true);
         }
-        // `problemWithChange` held the input of both against these very schemas.
+        // `problemWithChange` held the input of these against their very schemas.
+        case "request_secret": {
+            return await refusalOr(async () => await requestSecret(ctx, scope, requestSecretInputSchema.parse(input)));
+        }
         case "schedule_follow_up": {
             return await refusalOr(async () => await scheduleFollowUp(ctx, scope, scheduleFollowUpInputSchema.parse(input)));
         }

@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/thread/ask-about-lines.tsx
-msgid "Ask about lines {lines}"
-msgstr "{lines} 行について質問"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -1206,6 +1202,10 @@ msgstr "{address}: {reason}"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "{address}/group/name"
 msgstr "{address}/group/name"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
+msgstr "{agent} がこれを求めています。あなたのアカウントに保存され、コンピューターには送信されません。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -2494,7 +2494,7 @@ msgstr "{providerName} は {modelId} を提供しなくなりました。現在�
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 個のリンクを、リポジトリが一覧に示したファイルまでたどれませんでした。}}読み込まなかったファイル：{refusedNames}。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "{refusedLabel} does not have the format this request asks for, so nothing was saved. Enter it again."
 msgstr "{refusedLabel} はこのリクエストの形式に合っていないため、何も保存されませんでした。もう一度入力してください。"
 
@@ -4069,7 +4069,7 @@ msgstr "このトリガーを作成すると、固有の Webhook URL とシー�
 msgid "A usage alert was triggered"
 msgstr "使用量アラートが発生したとき"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "A value does not have the format this request asks for, so nothing was saved. Check it and enter it again."
 msgstr "値がこのリクエストの求める形式に合っていないため、何も保存されませんでした。確認してもう一度入力してください。"
 
@@ -7040,6 +7040,10 @@ msgstr "サイドクエスチョンをする"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "返信を中断せずにサイドクエスチョンをする"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "{lines} 行について質問"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "すべてのモデルに何でも質問..."
@@ -7231,7 +7235,7 @@ msgstr "チェックの間隔は最低 {EVENT_MIN_INTERVAL_MINUTES} 分です。
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "At least {minLength} characters"
 msgstr "{minLength} 文字以上"
 
@@ -10634,6 +10638,10 @@ msgstr "対応予定なしとしてクローズ"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。"
 
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Closed, and nothing was saved. Have the agent ask again."
+msgstr "終了しました。何も保存されていません。エージェントにもう一度依頼させてください。"
+
 #: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
@@ -12737,7 +12745,7 @@ msgstr "チャットに追加できませんでした。もう一度お試しく
 msgid "Could not answer the question. Try again."
 msgstr "質問に回答できませんでした。もう一度お試しください。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Could not answer. Please try again."
 msgstr "回答できませんでした。もう一度お試しください。"
 
@@ -14500,10 +14508,11 @@ msgstr "決定事項"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Decline"
 msgstr "拒否"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
@@ -22330,7 +22339,7 @@ msgstr "非表示：{label}。表示"
 msgid "Hide"
 msgstr "非表示"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Hide {fieldLabel}"
 msgstr "{fieldLabel}を隠す"
 
@@ -24526,7 +24535,7 @@ msgstr "時間がかかりすぎました。このチャットは今の場所に
 msgid "It was merged."
 msgstr "マージされました。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "保存されませんでした。もう一度貼り付けて保存してください。"
 
@@ -26594,7 +26603,7 @@ msgstr "読み込んでいます..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-popover.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
@@ -28842,7 +28851,7 @@ msgstr "ステップ数が多い = 高品質、生成に時間がかかる"
 msgid "More than 5 minutes left to answer."
 msgstr "回答の残り時間は 5 分以上です。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "{serverName} という名前の MCP サーバーが複数あります。先に設定でどちらかの名前を変更するか、拒否してください。"
 
@@ -34268,7 +34277,7 @@ msgstr "画像 URL を貼り付け"
 msgid "Paste image URL..."
 msgstr "画像 URL を貼り付け..."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Paste it here — it is not shown in the chat"
 msgstr "ここに貼り付けてください。チャットには表示されません"
 
@@ -37798,6 +37807,7 @@ msgid "Remove: {address}"
 msgstr "削除: {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
+#: src/features/chat/thread/ask-about-lines.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
@@ -38547,8 +38557,8 @@ msgstr "再試行"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/run-failed-notice.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -39351,7 +39361,7 @@ msgstr "サウジアラビア"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -39651,6 +39661,7 @@ msgid "Saving..."
 msgstr "保存しています..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
@@ -40226,8 +40237,8 @@ msgid "secret"
 msgstr "シークレット"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -41035,11 +41046,11 @@ msgstr "タスクを繰り返しのスケジュールとともに一度設定す
 msgid "Set a tool to Ask, and the agent stops there. You see exactly what it will send, then you decide. Try it."
 msgstr "ツールを「確認」にすると、エージェントはそこで止まります。送信される内容をそのまま確認してから決められます。お試しください。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server"
 msgstr "{serverName} MCP サーバーの {header} ヘッダーとして設定してください"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server ({address})"
 msgstr "{serverName} MCP サーバー（{address}）の {header} ヘッダーとして設定してください"
 
@@ -41428,7 +41439,7 @@ msgstr "これを送信しますか？"
 msgid "Show"
 msgstr "表示"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Show {fieldLabel}"
 msgstr "{fieldLabel}を表示"
 
@@ -43653,11 +43664,11 @@ msgstr "{onlyProject} で開始します。このコンピューターを使用�
 msgid "starts with"
 msgstr "で始まる"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}"
 msgstr "{prefix} で始まる"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "{prefix} で始まり、{minLength} 文字以上"
 
@@ -46317,7 +46328,7 @@ msgstr "アシスタントから質問があります"
 msgid "The assistant is asking for a secret"
 msgstr "アシスタントがシークレットを求めています"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "The assistant needs a secret"
 msgstr "アシスタントにシークレットが必要です"
 
@@ -48644,6 +48655,10 @@ msgid "They are attached; nothing is sent until you send it."
 msgstr "ファイルは添付されます。送信するまで何も送られません。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also ask you for an API key or a token. You are asked first, then type it on a card in Neore. It is saved in your account, where the card says, and the agent never gets it."
+msgstr "API キーやトークンの入力を求めることもできます。まず確認があり、その後 Neore のカードに入力します。カードに示された場所としてあなたのアカウントに保存され、エージェントには渡りません。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
 msgstr "ワーカー(自分専用のチャットで 1 つのタスクを行う別のエージェント)を起動することもできます。クラウドでは公開ウェブの検索と閲覧だけができ、このコンピューターでは同じフォルダーで動作します。設定でアシスタントのフォローアップがオンの場合は、リマインダーや定期タスクも提案できます。フォローアップとコンピューター上のワーカーは毎回確認されます。クラウドのワーカーも、Delegate To Sub Agent を自動に設定していて、作業中のメッセージがあなた自身のものである場合を除き、確認されます。"
 
@@ -49496,7 +49511,7 @@ msgstr "このドキュメントはページ数が多すぎて読み取れませ
 msgid "This document is too large to be read."
 msgstr "このドキュメントは大きすぎて読み取れません。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "正しくないようです。{prefix}で始まる必要があります。"
 
@@ -49748,11 +49763,11 @@ msgstr "これは既定のブランチです。先にこの作業用のブラン
 msgid "This is the newer version, without your changes. Saving now leaves them out."
 msgstr "自分の変更を含まない新しいバージョンです。今保存すると変更は含まれません。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "長すぎます。{valueMax} 文字以内にしてください。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "短すぎます。{minLength}文字以上にしてください。"
 
@@ -50203,7 +50218,7 @@ msgstr "このサーバーには共有フォルダーの上限数がすでに設
 msgid "This server requires sign-in. Save it, then choose Sign in."
 msgstr "このサーバーにはサインインが必要です。保存してから「サインイン」を選択してください。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "このサーバーのアドレスが変更されました。以下のアドレスを確認して、もう一度保存してください。"
 
@@ -54896,7 +54911,7 @@ msgstr "オフの状態で追加されます"
 msgid "Will be deleted"
 msgstr "削除予定"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Will be saved as your {provider} API key"
 msgstr "{provider} の API キーとして保存されます"
 
@@ -55723,7 +55738,7 @@ msgstr "まだ Neore アカウントがありません。作成には招待が�
 msgid "You have no projects yet."
 msgstr "プロジェクトはまだありません。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "You have no saved MCP server named {serverName}. Add it in Settings first, or decline."
 msgstr "{serverName} という名前の保存済み MCP サーバーがありません。先に設定で追加するか、拒否してください。"
 
@@ -56614,7 +56629,7 @@ msgstr "ルールファイルはまだ保存中です。"
 msgid "Your saved logins could not be loaded."
 msgstr "保存済みのログインを読み込めませんでした。"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "保存済みの MCP サーバーを読み込めなかったため、まだ保存できません。"
 

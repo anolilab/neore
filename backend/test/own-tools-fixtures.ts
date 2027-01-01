@@ -18,6 +18,7 @@ export const ownToolsFixtures = async () => {
         acp_connected_servers: connectedServers,
         acp_own_tools_reads: await import("../lunora/acp/own-tools-reads"),
         acp_own_tools_workers: await import("../lunora/acp/own-tools-workers"),
+        acp_secret_requests: await import("../lunora/acp/secret-requests"),
         agent_threads: await import("../lunora/agent/threads"),
         auth_functions: await import("../lunora/auth/functions"),
         auth_organization_policy: await import("../lunora/auth/organization-policy"),

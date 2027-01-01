@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/thread/ask-about-lines.tsx
-msgid "Ask about lines {lines}"
-msgstr "Perguntar sobre as linhas {lines}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -1206,6 +1202,10 @@ msgstr "{address}: {reason}"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "{address}/group/name"
 msgstr "{address}/grupo/nome"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
+msgstr "{agent} pede isto. Fica guardado na tua conta e nunca é enviado para o teu computador."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -2494,7 +2494,7 @@ msgstr "{providerName} não oferece mais {modelId}. Escolha um modelo disponíve
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, one {# link não pôde ser seguido até um arquivo listado pelo repositório.} other {# links não puderam ser seguidos até um arquivo listado pelo repositório.}} Não lidos: {refusedNames}."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "{refusedLabel} does not have the format this request asks for, so nothing was saved. Enter it again."
 msgstr "{refusedLabel} não tem o formato pedido por este pedido, por isso nada foi guardado. Introduza-o novamente."
 
@@ -4069,7 +4069,7 @@ msgstr "Uma URL de webhook e um segredo exclusivos serão gerados quando você c
 msgid "A usage alert was triggered"
 msgstr "Um alerta de uso foi acionado"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "A value does not have the format this request asks for, so nothing was saved. Check it and enter it again."
 msgstr "Um valor não tem o formato que esta solicitação pede, então nada foi salvo. Confira e digite novamente."
 
@@ -7040,6 +7040,10 @@ msgstr "Fazer uma pergunta paralela"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "Faça uma pergunta paralela sem interromper a resposta"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Perguntar sobre as linhas {lines}"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "Pergunte qualquer coisa a todos os modelos..."
@@ -7231,7 +7235,7 @@ msgstr "Pelo menos {EVENT_MIN_INTERVAL_MINUTES} minutos entre as verificações.
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "At least {minLength} characters"
 msgstr "Pelo menos {minLength} caracteres"
 
@@ -10634,6 +10638,10 @@ msgstr "Fechada como não planejada"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "A aba “{title}” foi fechada para abrir espaço."
 
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Closed, and nothing was saved. Have the agent ask again."
+msgstr "Fechado, nada foi guardado. Pede ao agente que pergunte de novo."
+
 #: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
@@ -12737,7 +12745,7 @@ msgstr "Não foi possível adicionar isto ao chat. Tente novamente."
 msgid "Could not answer the question. Try again."
 msgstr "Não foi possível responder à pergunta. Tente novamente."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Could not answer. Please try again."
 msgstr "Não foi possível responder. Tente novamente."
 
@@ -14500,10 +14508,11 @@ msgstr "Decisão"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Decline"
 msgstr "Recusar"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
@@ -22330,7 +22339,7 @@ msgstr "Oculto: {label}. Mostrar"
 msgid "Hide"
 msgstr "Ocultar"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Ocultar {fieldLabel}"
 
@@ -24526,7 +24535,7 @@ msgstr "Demorou demais. Este chat fica onde está. Tente novamente."
 msgid "It was merged."
 msgstr "Foi mesclada."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "Não foi salvo. Cole novamente e salve."
 
@@ -26594,7 +26603,7 @@ msgstr "Carregando..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-popover.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
@@ -28842,7 +28851,7 @@ msgstr "Mais passos = mais qualidade, geração mais demorada"
 msgid "More than 5 minutes left to answer."
 msgstr "Restam mais de 5 minutos para responder."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "Mais de um dos seus servidores MCP se chama {serverName}. Renomeie um deles em Configurações primeiro, ou recuse."
 
@@ -34268,7 +34277,7 @@ msgstr "Colar URL da imagem"
 msgid "Paste image URL..."
 msgstr "Cole a URL da imagem..."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Paste it here — it is not shown in the chat"
 msgstr "Cole aqui — ele não é exibido no chat"
 
@@ -37798,6 +37807,7 @@ msgid "Remove: {address}"
 msgstr "Remover: {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
+#: src/features/chat/thread/ask-about-lines.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
@@ -38547,8 +38557,8 @@ msgstr "tentar novamente"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/run-failed-notice.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -39351,7 +39361,7 @@ msgstr "Arábia Saudita"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -39651,6 +39661,7 @@ msgid "Saving..."
 msgstr "Salvando..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
@@ -40226,8 +40237,8 @@ msgid "secret"
 msgstr "segredo"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -41035,11 +41046,11 @@ msgstr "Defina uma tarefa uma vez com uma programação de repetição, e o agen
 msgid "Set a tool to Ask, and the agent stops there. You see exactly what it will send, then you decide. Try it."
 msgstr "Coloque uma ferramenta em Perguntar, e o agente para ali. Você vê exatamente o que ele vai enviar e então decide. Experimente."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server"
 msgstr "Definido como o cabeçalho {header} no seu servidor MCP {serverName}"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server ({address})"
 msgstr "Definido como o cabeçalho {header} no seu servidor MCP {serverName} ({address})"
 
@@ -41428,7 +41439,7 @@ msgstr "Isto deve ser enviado?"
 msgid "Show"
 msgstr "Mostrar"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Show {fieldLabel}"
 msgstr "Mostrar {fieldLabel}"
 
@@ -43653,11 +43664,11 @@ msgstr "Inicia em {onlyProject}, o único projeto em que este computador pode se
 msgid "starts with"
 msgstr "começa com"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}"
 msgstr "Começa com {prefix}"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "Começa com {prefix}, pelo menos {minLength} caracteres"
 
@@ -46317,7 +46328,7 @@ msgstr "O assistente tem uma pergunta"
 msgid "The assistant is asking for a secret"
 msgstr "O assistente está pedindo um segredo"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "The assistant needs a secret"
 msgstr "O assistente precisa de um segredo"
 
@@ -48644,6 +48655,10 @@ msgid "They are attached; nothing is sent until you send it."
 msgstr "Eles são anexados; nada é enviado até você enviar."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also ask you for an API key or a token. You are asked first, then type it on a card in Neore. It is saved in your account, where the card says, and the agent never gets it."
+msgstr "Também te podem pedir uma chave de API ou um token. És consultado primeiro e depois escreves num cartão no Neore. Fica guardado na tua conta, onde o cartão indica, e o agente nunca o recebe."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
 msgstr "Também podem iniciar workers, outros agentes que fazem uma única tarefa num chat próprio: na nuvem, onde um worker só pode pesquisar e ler a web pública, ou neste computador, na mesma pasta. Com os acompanhamentos do assistente ativados nas tuas definições, também podem propor lembretes e tarefas recorrentes. És consultado antes de cada acompanhamento e de cada worker num computador, e antes de um worker na nuvem, a menos que tenhas definido Delegate To Sub Agent como Auto e a mensagem em que trabalham seja tua."
 
@@ -49496,7 +49511,7 @@ msgstr "Este documento tem páginas demais para ser lido. Divida-o em arquivos m
 msgid "This document is too large to be read."
 msgstr "Este documento é grande demais para ser lido."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "Isto não parece certo: deve começar com {prefix}."
 
@@ -49748,11 +49763,11 @@ msgstr "Esta é a branch padrão; crie primeiro uma branch para este trabalho."
 msgid "This is the newer version, without your changes. Saving now leaves them out."
 msgstr "Esta é a versão mais recente, sem as suas alterações. Salvar agora as deixa de fora."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "Isto é longo demais: até {valueMax} caracteres."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "Muito curto: pelo menos {minLength} caracteres."
 
@@ -50203,7 +50218,7 @@ msgstr "Este servidor já tem o máximo de pastas compartilhadas. Compartilhe um
 msgid "This server requires sign-in. Save it, then choose Sign in."
 msgstr "Este servidor exige login. Salve e depois escolha Entrar."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "O endereço deste servidor mudou. Confira o endereço abaixo e salve novamente."
 
@@ -54896,7 +54911,7 @@ msgstr "Será adicionado desativado"
 msgid "Will be deleted"
 msgstr "Serão excluídas"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Will be saved as your {provider} API key"
 msgstr "Será salvo como sua chave de API de {provider}"
 
@@ -55723,7 +55738,7 @@ msgstr "Você ainda não tem uma conta Neore, e criar uma exige convite. Peça a
 msgid "You have no projects yet."
 msgstr "Você ainda não tem projetos."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "You have no saved MCP server named {serverName}. Add it in Settings first, or decline."
 msgstr "Você não tem nenhum servidor MCP salvo chamado {serverName}. Adicione-o em Configurações primeiro, ou recuse."
 
@@ -56614,7 +56629,7 @@ msgstr "Seus arquivos de regras ainda estão sendo salvos."
 msgid "Your saved logins could not be loaded."
 msgstr "Não foi possível carregar seus logins salvos."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Não foi possível carregar seus servidores MCP salvos, então isto ainda não pode ser salvo."
 
