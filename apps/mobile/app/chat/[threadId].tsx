@@ -1273,7 +1273,7 @@ const Chat = () => {
             // saves that text as a message of its own.
             let activeId = assistantId;
             let steerCount = 0;
-            // Deltas land at most once a frame, each batch in one update that replaces only the streaming row.
+            // Deltas land in batches, about ten a second, each in one update that replaces only the streaming row.
             const chunks = createChunkBatcher({
                 apply: (texts) => {
                     writeRows((current) => appendTexts(current, texts));
@@ -1307,7 +1307,7 @@ const Chat = () => {
 
                 chunks.add(activeId, text);
             };
-            // The batcher stops listening to the send once the stream has settled, however it ended.
+            // Once the stream has settled, however it ended (an error included), the batcher applies what it holds and stops listening to the send.
             const outcome = await withFinally(
                 async () =>
                     await relayReply({
@@ -1326,9 +1326,6 @@ const Chat = () => {
 
                 return;
             }
-
-            // The last deltas are on screen before the reply is marked finished or confirmed.
-            chunks.flush();
 
             if (outcome === "failed") {
                 throw new ChatError("The reply did not finish. Try again.");
