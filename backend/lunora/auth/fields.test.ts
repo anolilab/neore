@@ -40,3 +40,11 @@ describe("userSettings.keyboardShortcuts.sendAndNextThread", () => {
         expect(validate(settings, { keyboardShortcuts: { sendAndNextThread: 5 } })).toBe(false);
     });
 });
+
+describe("userSettings.chatWidth", () => {
+    it("takes the two widths and nothing else", () => {
+        expect(settings.parse({ chatWidth: "wide" })).toStrictEqual({ chatWidth: "wide" });
+        expect(validate(settings, { chatWidth: "standard" })).toBe(true);
+        expect(validate(settings, { chatWidth: "full" })).toBe(false);
+    });
+});
