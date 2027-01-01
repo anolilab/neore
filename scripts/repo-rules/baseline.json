@@ -27,9 +27,7 @@
         "backend/lunora/voice/speech.ts": 1,
         "backend/lunora/workflow/fork.ts": 2
     },
-    "cached-rejection": {
-        "backend/lunora/source-control/pr-watch-poll.ts": 1
-    },
+    "cached-rejection": {},
     "date-now-in-transaction": {
         "backend/lunora/acp/functions.ts": 1,
         "backend/lunora/acp/switch.ts": 2,
@@ -147,10 +145,7 @@
         "services/llm-gateway/src/routes/v1/music-render.ts": 1,
         "services/llm-gateway/src/routes/v1/video-render.ts": 1
     },
-    "endless-mutation-loop": {
-        "backend/lunora/acp/lib/finish.ts": 1,
-        "backend/lunora/acp/lib/thread-removed.ts": 1
-    },
+    "endless-mutation-loop": {},
     "enter-without-composition-check": {
         "apps/web/src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx": 1
     },
@@ -444,9 +439,7 @@
         "apps/web/src/features/workflow/components/run-inputs-dialog.render.test.tsx": 5,
         "apps/web/src/features/workflow/components/run/run-step.render.test.tsx": 1
     },
-    "host-matched-as-text": {
-        "scripts/repo-rules/client-rules.mjs": 1
-    },
+    "host-matched-as-text": {},
     "live-region-mounted-with-its-message": {
         "apps/web/src/features/develop/components/review-panel.tsx": 1,
         "apps/web/src/features/develop/components/watched-repositories.tsx": 3,
@@ -601,22 +594,6 @@
         "apps/web/src/features/tasks/components/goal-list.tsx": 2,
         "apps/web/src/features/tasks/components/task-card.tsx": 2
     },
-    "unmasked-token-argument": {
-        "backend/lunora/acp/checkpoints.ts": 1,
-        "backend/lunora/acp/move.ts": 1,
-        "backend/lunora/auth/email-canonical-backfill.ts": 2,
-        "backend/lunora/chat/aside.ts": 1,
-        "backend/lunora/memory/vector-scope-verify.ts": 6,
-        "backend/lunora/messenger/functions.ts": 2,
-        "backend/lunora/messenger/respond.ts": 3,
-        "backend/lunora/notifications/native-push.ts": 1,
-        "backend/lunora/source-control/host-connections-internal.ts": 1,
-        "backend/lunora/triggers/precheck.ts": 2
-    },
-    "unpinned-base-image": {
-        "evals/coding/head-to-head/Dockerfile": 2,
-        "evals/coding/head-to-head/Dockerfile.check": 2,
-        "services/document-parser/Dockerfile": 2,
-        "services/document-parser/Dockerfile.ocr": 2
-    }
+    "unmasked-token-argument": {},
+    "unpinned-base-image": {}
 }

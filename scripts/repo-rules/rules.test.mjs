@@ -419,9 +419,14 @@ const cases = {
         ],
     },
     "unmasked-token-argument": {
-        bad: [`q.input({ token: v.string().max(5) }).query(() => 1);`, `q.input({ linkToken: v.optional(v.string()) }).query(() => 1);`],
+        bad: [
+            `q.input({ token: v.string().max(5) }).query(() => 1);`,
+            `q.input({ linkToken: v.optional(v.string()) }).query(() => 1);`,
+            `q.input({ answer: v.object({ replyToken: v.optional(v.string()) }) }).query(() => 1);`,
+        ],
         good: [
             `q.input({ token: v.sensitive(v.string().max(5)) }).query(() => 1);`,
+            `q.input({ answer: v.sensitive(v.object({ replyToken: v.optional(v.string()) })) }).query(() => 1);`,
             `q.input({ maxTokens: v.number() }).query(() => 1);`,
             `q.output(v.object({ token: v.string() }));`,
         ],
