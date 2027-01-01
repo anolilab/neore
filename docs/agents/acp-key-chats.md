@@ -105,8 +105,8 @@ own name, on the text the agent would get, a handoff included.
 
 ### Names anywhere in the text
 
-Claude Code takes more than a command for the person's word, wherever it stands, and also in text that is quoted as JSON, in a content block of its own and in an embedded
-resource. Measured with 2.1.355 by way of claude-agent-acp 0.120.1, which stamps every prompt as a person's:
+Claude Code takes more than a command for the person's word, wherever it stands, and also in text that is quoted as JSON, in the last content block and in an embedded
+resource (in a block before the last, such as guidance beside the prompt, a name did nothing). Measured with 2.1.355 by way of claude-agent-acp 0.120.1, which stamps every prompt as a person's:
 
 | In the text | What Claude Code does before its model decides anything |
 | --- | --- |
@@ -123,7 +123,8 @@ text the person did not write, not a key's alone:
   is switched for such a prompt and back for the person's next one, whose names keep their meaning. The request says the model, the mode and the effort again, or the new process would
   start with its defaults. An agent whose program once did not start has forgotten the session, and took an older and wider mode from its history (measured), so no prompt goes to
   one that came back in another mode than it was in. **What the agent left running in the background ends with the switch.** A prompt that is refused anyway switches nothing,
-  and one whose switch failed is not sent. The field is ignored by a Claude Code before 2.1.248.
+  and one whose switch failed is not sent. The field is ignored by a Claude Code before 2.1.248. The version asked about is the adapter's, which
+  brings its own Claude Code: a person who points it at an older one (`CLAUDE_CODE_EXECUTABLE`) goes without this.
   **The switch starts Claude Code's own program again**, which reads the project's servers and runs its start hooks, as a start does (measured: a `.mcp.json` and a `SessionStart`
   hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
   did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
