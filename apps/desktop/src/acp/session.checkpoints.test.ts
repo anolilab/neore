@@ -154,6 +154,7 @@ describe("a session that records the folder around its turns", () => {
         await expect.poll(() => seen.length).toBe(1);
         session.cancel();
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the session must stay busy longer than the grace period after a Stop: only time shows that no grace timer ended it
             setTimeout(resolve, 150);
         });
 

@@ -248,16 +248,8 @@
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,
-        "apps/desktop/src/acp/commands.test.ts": 1,
         "apps/desktop/src/acp/hooks/watch-tree.test.ts": 1,
-        "apps/desktop/src/acp/process.runs.test.ts": 1,
-        "apps/desktop/src/acp/process.secrets.test.ts": 1,
-        "apps/desktop/src/acp/session.changes.test.ts": 1,
-        "apps/desktop/src/acp/session.checkpoints.test.ts": 1,
-        "apps/desktop/src/acp/sign-in.test.ts": 2,
-        "apps/desktop/src/dictation/model-store.test.ts": 3,
         "apps/desktop/src/inference/door.test.ts": 2,
-        "apps/desktop/src/terminal/host.test.ts": 1,
         "apps/web/src/features/auth/components/auth/forms/sign-in-form.render.test.tsx": 2,
         "apps/web/src/features/billing/hooks/use-billing-options.test.tsx": 1,
         "apps/web/src/features/chat/compaction/compaction-chip.render.test.tsx": 1,
@@ -271,12 +263,7 @@
         "apps/web/src/features/onboarding/components/setup-checklist.render.test.tsx": 1,
         "apps/web/src/features/settings/components/chat/sub-agent-roles-settings.render.test.tsx": 2,
         "apps/web/src/lib/analytics/posthog-bearer-extensions.test.ts": 1,
-        "apps/web/src/lib/native/shell-inbox.navigate.test.ts": 1,
-        "backend/lunora/chat/lib/mcp-tools.test.ts": 1,
-        "evals/coding/head-to-head/proxy.test.mjs": 3,
-        "services/browser-renderer/src/click.browser.test.ts": 2,
-        "services/llm-gateway/src/__tests__/stream-error-usage.test.ts": 1,
-        "services/preview-relay/src/relay.test.ts": 1
+        "apps/web/src/lib/native/shell-inbox.navigate.test.ts": 1
     },
     "slice-splits-surrogate-pair": {},
     "unmasked-token-argument": {}

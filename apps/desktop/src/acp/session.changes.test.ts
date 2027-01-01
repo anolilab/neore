@@ -18,6 +18,7 @@ import { memoryAgent, readTranscript, transcriptPlayer } from "./testing/harness
 const allow: PermissionGate = {
     ask: async () => {
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- a person answers after a moment, and the file's earlier text is read while the request waits
             setTimeout(resolve, 100);
         });
 
