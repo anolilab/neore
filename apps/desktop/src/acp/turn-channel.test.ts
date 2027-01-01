@@ -112,8 +112,7 @@ describe("a turn whose events were dropped while the backend was out of reach", 
         await vi.advanceTimersByTimeAsync(600_000);
         channel.stop();
 
-        expect(posts.flat().find((event) => event.kind === "turn_end")).toHaveProperty("kind", "turn_end");
-        expect((posts.flat().find((event) => event.kind === "turn_end") as { dropped?: boolean }).dropped).toBe(dropped);
+        expect(posts.flat().find((event) => event.kind === "turn_end")).toStrictEqual({ kind: "turn_end", reason: "finished", ...(dropped && { dropped }) });
     });
 });
 

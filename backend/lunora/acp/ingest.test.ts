@@ -1373,7 +1373,7 @@ describe("a host turn", () => {
         const tool = (id: string, title: string, toolKind: string) => {
             return { id, kind: "tool", status: "completed", title, toolKind };
         };
-        const ran = (id: string, code: number, exitOfTitle: boolean | undefined = true) => {
+        const ran = (id: string, code: number, exitOfTitle = true) => {
             return { exit: { code }, exitOfTitle, id, kind: "tool_output", output: "" };
         };
         const ended = { kind: "turn_end", reason: "finished", summary: { files: [{ added: 1, path: "a.ts", removed: 0 }] } };

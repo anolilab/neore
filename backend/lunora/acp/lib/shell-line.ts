@@ -51,10 +51,6 @@ const endOfLine = (line: string, at: number): number => {
 const afterHeredocs = (line: string, from: number, closing: string[]): number => {
     let at = from;
 
-    if (closing.length === 0) {
-        return at;
-    }
-
     while (closing.length > 0 && at < line.length) {
         const end = endOfLine(line, at);
 
