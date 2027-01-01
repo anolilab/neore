@@ -67,6 +67,8 @@ export const heartbeat = authMutation
             // for an `undefined` value, which a plain patch would refuse.
             await patchRow(context.db, "workflowPresence", existing, {
                 lastHeartbeat: now,
+                // A tab that switches workflows without mounting again moves rooms; the access check above covers the new one.
+                projectId: projectId as Id<"projects">,
                 ...(cursorPosition !== undefined && { cursorPosition }),
                 ...(viewportCenter !== undefined && { viewportCenter }),
                 ...(selectedNodeId !== undefined && { selectedNodeId: selectedNodeId ?? undefined }),

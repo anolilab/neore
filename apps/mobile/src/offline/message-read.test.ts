@@ -118,6 +118,25 @@ describe("a refused read", () => {
     });
 });
 
+describe("a page the caller does not want kept", () => {
+    it("is returned to the caller and not saved", async () => {
+        const scoped = await setup();
+
+        const result = await readThreadMessages({
+            cache: scoped,
+            fetchRows: async (startedAt) => {
+                return { olderCursor: null, rows: [row("m1", 1, startedAt)] };
+            },
+            gate: createMessageReadGate(),
+            mayKeep: () => false,
+            threadId: "t1",
+        });
+
+        expect(result.kind).toBe("rows");
+        expect(await scoped.loadMessages("t1")).toEqual([]);
+    });
+});
+
 describe("overlapping reads", () => {
     it("drops a slow older read that ends after a newer one, on screen and in the cache", async () => {
         const scoped = await setup();

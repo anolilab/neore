@@ -53,7 +53,7 @@ const menuListeners = (): number => electron.listeners.get(CHANNEL.menuCommand)?
 
 describe("onMenuCommand", () => {
     beforeAll(async () => {
-        process.argv.push(`${SITE_ORIGIN_ARG}${SITE}`, `${CAPABILITIES_ARG}menu-commands`);
+        process.argv.push(`${SITE_ORIGIN_ARG}${SITE}`, `${CAPABILITIES_ARG}menu-commands,wake`);
         vi.stubGlobal("document", { location: { origin: SITE } });
 
         await import("./preload.js");
@@ -77,6 +77,38 @@ describe("onMenuCommand", () => {
 
         onMenuCommand()(() => {});
         expect(electron.sent.at(-1)).toBe(CHANNEL.menuCommandsReady);
+    });
+});
+
+describe("onWake", () => {
+    const onWake = () => (electron.exposed.neoreNative as { onWake?: (handler: () => void) => () => void }).onWake;
+
+    it("calls the handler with nothing for each wake, and stops when unsubscribed", () => {
+        const handler = vi.fn();
+        const stop = onWake()?.(handler);
+
+        expect(electron.listeners.get(CHANNEL.wake)?.size).toBe(1);
+
+        const [listener] = [...(electron.listeners.get(CHANNEL.wake) ?? [])] as ((event: unknown, payload: unknown) => void)[];
+
+        listener?.({}, "anything the sender adds");
+
+        expect(handler).toHaveBeenCalledExactlyOnceWith();
+
+        stop?.();
+        expect(electron.listeners.get(CHANNEL.wake)?.size).toBe(0);
+    });
+
+    it("is not exposed by a shell that does not advertise `wake`", async () => {
+        const argument = process.argv.findIndex((value) => value.startsWith(CAPABILITIES_ARG));
+        const kept = process.argv[argument] as string;
+
+        process.argv[argument] = `${CAPABILITIES_ARG}menu-commands`;
+        vi.resetModules();
+        await import("./preload.js");
+        process.argv[argument] = kept;
+
+        expect(onWake()).toBeUndefined();
     });
 });
 
