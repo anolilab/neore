@@ -25,9 +25,13 @@ import { returnedPrompts } from "@/chat/returned-prompts";
 import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 import { giveBack } from "@/chat/test-returned-prompt";
+import { toRow } from "@/chat/thread-messages";
 import { unsentKeeper } from "@/chat/unsent-keeper";
 import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
+import { createOfflineCache } from "@/offline/cache";
+import { createReadAhead } from "@/offline/read-ahead";
 import { ResumeContext } from "@/offline/resume-tick";
+import { createTestDatabase } from "@/offline/test-database";
 import { incomingShares } from "@/share-in/share-store";
 
 import { documentTextPart } from "../../../../backend/lunora/chat/lib/attached-text";
@@ -1753,6 +1757,43 @@ describe("the chat screen's composer", () => {
         });
 
         expect(mounted.container?.textContent).not.toContain("Cached secret");
+    });
+
+    it("shows the text a read ahead saved on its first paint, while the server has not answered", async () => {
+        const database = createTestDatabase();
+        const cache = createOfflineCache(database);
+
+        await cache.bindOwner("u1");
+
+        const scoped = cache.forOwner("u1");
+        const thread = { id: "t1", lastReplyAt: 500, lastViewedAt: 100, status: "finish", syncedAt: 1000, title: "Chat", updatedAt: 500 };
+
+        await scoped.saveThreads([thread], { syncedAt: 1000 });
+        await createReadAhead({
+            cache: scoped,
+            canRead: () => true,
+            fetchRows: async (threadId, startedAt) => {
+                return {
+                    olderCursor: null,
+                    rows: [toRow({ _creationTime: 5, id: "m9", parts: [{ text: "Finished on the web", type: "text" }], role: "assistant", status: "success" }, threadId, startedAt, "u1")],
+                };
+            },
+        }).afterListRead([thread], 1000);
+
+        stable.offline.cache = scoped as never;
+        // The live read stays out: whatever is shown comes from the saved copy.
+        harness.newestPageGate = async () => {
+            await new Promise(() => {});
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("Finished on the web");
+        });
+
+        expect(harness.newestPageServed).toBe(false);
+        database.close();
     });
 
     it("never shows or saves a deleted chat's message page, though the server still answers the read", async () => {
