@@ -12,6 +12,7 @@ import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
 import { Private } from "@/features/hiding/components/private";
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 import env from "@/lib/env";
 
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
@@ -74,6 +75,7 @@ const WebhookSetup = ({ watched }: { watched: Watched }) => {
 
 const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, number: number) => void; watched: Watched; webhooks: boolean }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const { unwatch } = useWatchMutations();
     const problems: Record<Exclude<Watched["lastStatus"], "ok">, string> = {
         forbidden: t`No access to this repository.`,
@@ -118,7 +120,7 @@ const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, 
                             >
                                 <span className="block truncate font-medium">{request.title}</span>
                                 <span className="text-muted-foreground">
-                                    #{request.number} · {request.authorLogin}
+                                    #{request.number} · {shownLogin(request.authorLogin)}
                                 </span>
                             </button>
                         </li>

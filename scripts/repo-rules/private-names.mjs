@@ -24,3 +24,6 @@ export const PRIVATE_NAMES = new Set([
     "webhookSecret",
     "webhookUrl",
 ]);
+
+/** Names of an account on a git host: a handle on most, an email address on Azure DevOps. The rule asks for `shownLogin(…)`; the test goes by the value. */
+export const LOGIN_NAMES = new Set(["authorLogin"]);

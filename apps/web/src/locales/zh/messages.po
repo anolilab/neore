@@ -1113,7 +1113,7 @@ msgstr "{0} 条未读"
 msgid "{0} uses"
 msgstr "{0} 次使用"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1133,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}，{1} 位参与者。其参与者将作为技能一并包含。"
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}，身份为 {1}"
@@ -22189,6 +22189,7 @@ msgstr "已从你的消息中移除隐藏字符。"
 #: src/features/auth/components/team/team-member-cell.tsx
 #: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
@@ -33097,7 +33098,7 @@ msgstr "已打开{tabLabel}：{label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "已在 {hostLabel} 上打开撤销{requestNoun}。"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -41833,7 +41834,7 @@ msgstr "签名"
 msgid "Signed in"
 msgstr "已登录"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "已登录 · {0}"

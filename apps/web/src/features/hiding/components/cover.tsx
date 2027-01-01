@@ -85,7 +85,7 @@ export const InlineCover: FC<PrivateProps> = ({ children, isInert = false, label
         // its line too, without making the line taller.
         <button
             aria-label={isShown ? undefined : t`${label}, hidden. Show it for a moment`}
-            className="focus-visible:ring-ring relative max-w-full cursor-pointer rounded-[0.25em] text-start text-inherit outline-none select-text [font:inherit] focus-visible:ring-2 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3.5"
+            className="focus-visible:ring-ring relative max-w-full cursor-pointer rounded-[0.25em] text-start text-inherit outline-none select-text [font:inherit] focus-visible:ring-2 focus-visible:ring-inset pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3.5"
             onClick={(event) => {
                 event.stopPropagation();
                 setIsShown((shown) => !shown);
@@ -111,13 +111,13 @@ export const BlockCover: FC<PrivateProps> = ({ children, label }) => {
     );
 };
 
-export const FieldCover: FC<PrivateProps & { value?: string }> = ({ children, label, value = "" }) => {
+export const FieldCover: FC<PrivateProps & { leftAt?: number; value?: string }> = ({ children, label, leftAt, value = "" }) => {
     const { t } = useLingui();
     const [isOpen, setIsOpen] = useState(false);
     const fieldRef = useRef<HTMLDivElement>(null);
     const wasPressed = useRef(false);
     /** The field's height as it was left: a cover of another height would move a button below from under the press that left it. */
-    const [height, setHeight] = useState<number>();
+    const [height, setHeight] = useState(leftAt);
     // An empty field has nothing to cover, and one being typed in must not go away under the person's hands.
     const isCovered = value !== "" && !isOpen;
 

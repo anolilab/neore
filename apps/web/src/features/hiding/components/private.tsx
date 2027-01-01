@@ -2,7 +2,7 @@
 
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import type { FC, ReactNode } from "react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { useHiding } from "../lib/hiding";
 
@@ -19,7 +19,7 @@ export interface PrivateProps {
 export const PlainCover: FC = () => <span className="bg-muted-foreground/70 inline-block h-[1em] w-[6em] max-w-full rounded-[0.25em] align-[-0.125em]" />;
 
 type CoverModule = typeof import("./cover");
-type CoverProps = PrivateProps & { value?: string };
+type CoverProps = PrivateProps & { leftAt?: number; value?: string };
 
 const load = (name: keyof CoverModule) =>
     lazy<FC<CoverProps>>(async () => {
@@ -59,17 +59,51 @@ export const PrivateBlock: FC<Omit<PrivateProps, "isInert">> = ({ children, labe
     );
 
 /**
+ * An empty field the server drew stays as it is, with the focus and what is typed in it, until it is left with something in it. `isKept` says so;
+ * `leftAt` is the height it had then. Nothing tells which element is the field: it is the one that has the focus and the value.
+ */
+const useServerField = (isHiding: boolean, value: string) => {
+    const isHydrated = useIsHydrated();
+    const [isKept, setIsKept] = useState(!isHydrated && value === "");
+    const [leftAt, setLeftAt] = useState<number>();
+
+    useEffect(() => {
+        if (!isKept || (isHiding && value === "")) {
+            return undefined;
+        }
+
+        const active = document.activeElement;
+
+        if (!(isHiding && active instanceof HTMLInputElement && active.value === value)) {
+            setIsKept(false);
+
+            return undefined;
+        }
+
+        const leave = () => {
+            setLeftAt((active.closest("[data-slot=input-control]") ?? active).getBoundingClientRect().height || undefined);
+            setIsKept(false);
+        };
+
+        active.addEventListener("blur", leave, { once: true });
+
+        return () => active.removeEventListener("blur", leave);
+    }, [isHiding, isKept, value]);
+
+    return { isKept, leftAt };
+};
+
+/**
  * A text field with a private value. While hiding, a filled field is not in the page unless it has the focus: a button stands in its
  * place and brings it back. The form keeps the value all along, so a save never writes a cover.
  */
 export const PrivateField: FC<Omit<PrivateProps, "isInert"> & { value: string | null | undefined }> = ({ children, label, value }) => {
     const isHiding = useHiding();
-    const isHydrated = useIsHydrated();
+    const { isKept, leftAt } = useServerField(isHiding, value ?? "");
 
-    // The server drew an empty field as it is, and somebody may have typed in it before the page came to life: it stays until then.
-    return isHiding && (isHydrated || Boolean(value)) ? (
+    return isHiding && !isKept ? (
         <Suspense fallback={<PlainCover />}>
-            <FieldCover label={label} value={value ?? ""}>
+            <FieldCover label={label} leftAt={leftAt} value={value ?? ""}>
                 {children}
             </FieldCover>
         </Suspense>

@@ -27,8 +27,8 @@ const COVERED_FIELD = "Email, hidden. Show it to read or edit it";
 
 const page = (): string => document.documentElement.outerHTML;
 
-const AddressForm = ({ onSave }: { onSave: (value: string) => void }) => {
-    const [value, setValue] = useState(ADDRESS);
+const AddressForm = ({ address = ADDRESS, onSave }: { address?: string; onSave: (value: string) => void }) => {
+    const [value, setValue] = useState(address);
 
     return (
         <form
@@ -154,24 +154,30 @@ describe("hiding private details", () => {
         expect(screen.queryByRole("textbox")).toBeNull();
     });
 
-    it("leaves an empty field the server drew as it is until the page is live, so a form can take what was typed in it", async () => {
-        const field = (
-            <PrivateField label="Email" value="">
-                <input aria-label="Email" defaultValue="" />
-            </PrivateField>
-        );
+    it("leaves an empty field the server drew in place, focus and all, and covers it once it is left", async () => {
+        const user = userEvent.setup();
         const container = document.createElement("div");
         const onRecoverableError = vi.fn();
 
-        container.innerHTML = renderToString(field);
+        container.innerHTML = renderToString(<AddressForm address="" onSave={vi.fn()} />);
 
         document.body.appendChild(container);
+
+        const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Email" });
+
+        field.focus();
         setHiding(true);
 
-        const root = await act(async () => hydrateRoot(container, field, { onRecoverableError }));
+        const root = await act(async () => hydrateRoot(container, <AddressForm address="" onSave={vi.fn()} />, { onRecoverableError }));
 
+        await user.keyboard(ADDRESS);
         expect(onRecoverableError).not.toHaveBeenCalled();
-        expect(screen.getByRole("textbox", { name: "Email" })).toBeDefined();
+        expect(screen.getByRole("textbox", { name: "Email" })).toBe(field);
+        expect(field.value).toBe(ADDRESS);
+
+        await user.tab();
+        expect(await screen.findByRole("button", { name: COVERED_FIELD })).toBeDefined();
+        expect(page()).not.toContain(ADDRESS);
         act(() => root.unmount());
         container.remove();
     });

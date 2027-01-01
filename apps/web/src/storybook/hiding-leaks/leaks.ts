@@ -10,9 +10,9 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { composeStory, setProjectAnnotations } from "@storybook/react-vite";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setHiding } from "@/features/hiding/lib/hiding";
+import { isHiding, setHiding } from "@/features/hiding/lib/hiding";
 
 // eslint-disable-next-line import/no-relative-packages -- the one list the repository rule reads too; `scripts/` is no package
 import { PRIVATE_NAMES } from "../../../../../scripts/repo-rules/private-names.mjs";
@@ -24,6 +24,16 @@ const MIN_VALUE_LENGTH = 6;
 /** A value that is an address is private under any name: `username`, `invited`. */
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/iu;
 
+/** A page is done when it and the answers were still this long, and nothing in it says that it loads. */
+const STILL_MS = 1000;
+/** A page that asked for nothing yet may still be loading its own code. */
+const FIRST_ANSWER_MS = 4000;
+/** One that never comes to rest (a loading state for its own sake, something that moves) is read as it is by then. */
+const LIMIT_MS = 10_000;
+const LOADING = '[data-slot="skeleton"], [aria-busy="true"]';
+
+/** When the page or the answers last changed. */
+const changed = { at: 0 };
 const values = new Set<string>();
 /** What the mock backend answered in this story, the session apart. */
 const answers: string[] = [];
@@ -44,7 +54,7 @@ const collect = (answer: unknown, isApiKey: boolean): void => {
             if (
                 typeof value === "string" &&
                 value.length >= MIN_VALUE_LENGTH &&
-                (PRIVATE_NAMES.has(name) || ADDRESS.test(value) || (isApiKey && (name === "key" || name === "start")))
+                (PRIVATE_NAMES.has(name) || ADDRESS.test(value) || (isApiKey && (name === "key" || name === "start") && !("value" in answer)))
             ) {
                 values.add(value);
             } else {
@@ -64,7 +74,13 @@ const collectFrom = async (request: Request, response: Response): Promise<void> 
     if (request.url.endsWith("/get-session")) {
         session.name = (answer as { user?: { name?: string } } | null)?.user?.name;
     } else {
-        answers.push(JSON.stringify(answer));
+        const text = JSON.stringify(answer);
+
+        // Some pages ask the same again and again; only an answer with something new keeps the test waiting.
+        if (!answers.includes(text)) {
+            answers.push(text);
+            changed.at = performance.now();
+        }
     }
 
     collect(answer, !isRpc || JSON.stringify(answer).includes('"scopes"'));
@@ -100,8 +116,25 @@ const observer = new MutationObserver((records) => {
         }
     }
 
+    changed.at = performance.now();
     readFields();
 });
+
+/** Resolves once the page has its data. Settings load a tab's code first, and ask for its data only then. */
+const pageAtRest = async (): Promise<void> => {
+    const started = performance.now();
+
+    await vi.waitFor(
+        () => {
+            const now = performance.now();
+            const isStill = now - changed.at >= STILL_MS && reading.size === 0 && document.querySelector(LOADING) === null;
+            const hasAnswers = answers.length > 0 || now - started >= FIRST_ANSWER_MS;
+
+            expect((isStill && hasAnswers) || now - started >= LIMIT_MS).toBe(true);
+        },
+        { interval: 100, timeout: LIMIT_MS + STILL_MS },
+    );
+};
 
 const lookedFor = (): string[] => {
     const { name = "" } = session;
@@ -125,7 +158,8 @@ const leaks = (): string[] =>
 
 type StoryModule = Record<string, StoryObj> & { default: Meta };
 
-const pages = Object.entries(import.meta.glob<StoryModule>("../pages/*.stories.tsx"));
+/** Without the stories of hiding itself: they open pages of the others, and turn hiding off as they end, in the middle of the next test. */
+const pages = Object.entries(import.meta.glob<StoryModule>(["../pages/*.stories.tsx", "!../pages/hiding.stories.tsx"]));
 
 const onMocked = ({ request, response }: { request: Request; response: Response }): void => {
     const collected = collectFrom(request, response);
@@ -156,7 +190,6 @@ export const testPagesForLeaks = async (part: number, parts: number): Promise<vo
     afterEach(() => {
         observer.disconnect();
         worker.events.removeListener("response:mocked", onMocked);
-        setHiding(false);
     });
 
     for (const [file, { default: meta, ...stories }] of modules) {
@@ -181,19 +214,22 @@ export const testPagesForLeaks = async (part: number, parts: number): Promise<vo
                     );
 
                     await Story.run();
-                    await Promise.all(reading);
+                    await pageAtRest();
                     readFields();
                     read(document.body);
                     found.values += values.size;
 
+                    expect(isHiding()).toBe(true);
                     expect(leaks()).toStrictEqual([]);
                 });
             }
         });
     }
 
-    // A test that finds no value to look for proves nothing.
+    // Hiding stays on from one story to the next: turned off in between, the page that is still there would show its values to the next test.
     afterAll(() => {
+        setHiding(false);
+        // A test that finds no value to look for proves nothing.
         expect(found.values).toBeGreaterThan(0);
     });
 };

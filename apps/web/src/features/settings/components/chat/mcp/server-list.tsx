@@ -10,6 +10,7 @@ import { CircleNotchIcon, KeyIcon, PencilSimpleIcon, PlugChargingIcon, SignOutIc
 import type { FC } from "react";
 
 import { getServerFaviconUrl, getServerInitials } from "@/features/chat/core/utils/mcp";
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import { CodingAgentSwitch } from "../coding-agent-switch";
 import { TrustServerSwitch } from "../trust-server-switch";
@@ -57,6 +58,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
     statuses,
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
 
     if (servers.length === 0) {
         return (
@@ -104,7 +106,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                         {statusInfo && <StatusIndicator info={statusInfo} />}
                                         {isSignedIn && (
                                             <Badge className="px-1.5 py-0" variant="secondary">
-                                                {ownSignIn.accountLabel ? t`Signed in · ${ownSignIn.accountLabel}` : t`Signed in`}
+                                                {ownSignIn.accountLabel ? t`Signed in · ${shownLogin(ownSignIn.accountLabel)}` : t`Signed in`}
                                             </Badge>
                                         )}
                                         {ownSignIn && !isSignedIn && (

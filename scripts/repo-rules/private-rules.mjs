@@ -2,12 +2,13 @@
 import { calleeName, chain, contains, isCall, isFunction, memberName, unwrap } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isSource } from "./general-rules.mjs";
-import { PRIVATE_NAMES } from "./private-names.mjs";
+import { LOGIN_NAMES, PRIVATE_NAMES } from "./private-names.mjs";
 
 const WEB_COMPONENT = /^apps\/web\/src\/.*\.tsx$/u;
 const NOT_PRODUCT = /(?:^|\/)(?:storybook|stories|e2e|marketing)\/|\.stories\./u;
 const COVERS = new Set(["Private", "PrivateBlock", "PrivateField"]);
-const STAND_INS = new Set(["standIn"]);
+const STAND_INS = new Set(["shownLogin", "standIn"]);
+const NAMES = [...PRIVATE_NAMES, ...LOGIN_NAMES];
 /** The attributes that end in the page, as text or as an attribute of it. Any other one is judged in the component it goes to. */
 const DRAWN_ATTRIBUTE = /^(?:alt|aria-\w+|content|description|label|name|placeholder|title|userName|value)$/u;
 const COMPARISONS = new Set(["!=", "!==", "<", "<=", "==", "===", ">", ">="]);
@@ -119,11 +120,11 @@ const givesPrivate = (init, names) => {
 export const privateValueInMarkup = {
     check: (file) => {
         // Cheap first: most components name none of these.
-        if (![...PRIVATE_NAMES].some((name) => file.text.includes(name)) && !file.text.includes('type="email"')) {
+        if (!NAMES.some((name) => file.text.includes(name)) && !file.text.includes('type="email"')) {
             return;
         }
 
-        const names = new Set(PRIVATE_NAMES);
+        const names = new Set(NAMES);
         /** `const email = standIn(ownEmail, …)`: safe under that name. */
         const covered = new Set();
 
@@ -161,5 +162,5 @@ export const privateValueInMarkup = {
     files: (path) => isSource(path) && WEB_COMPONENT.test(path) && !NOT_PRODUCT.test(path),
     id: "private-value-in-markup",
     message:
-        "This value is private: draw it in `Private`, `PrivateBlock` or `PrivateField`, or give a label `standIn(value, …)` (`@/features/hiding`), so it is covered while the screen is shared.",
+        "This value is private: draw it in `Private`, `PrivateBlock` or `PrivateField`, or give a label `standIn(value, …)` and a git login `shownLogin(login)` (`@/features/hiding`), so it is covered while the screen is shared.",
 };

@@ -1113,7 +1113,7 @@ msgstr "未読 {0} 件"
 msgid "{0} uses"
 msgstr "{0} 回使用"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1133,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}、参加者 {1} 人。参加者はスキルとして含まれます。"
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}（{1} として）"
@@ -22189,6 +22189,7 @@ msgstr "メッセージから非表示の文字を削除しました。"
 #: src/features/auth/components/team/team-member-cell.tsx
 #: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
@@ -33097,7 +33098,7 @@ msgstr "{tabLabel} を開きました: {label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} 上でリバートの{requestNoun}を開きました。"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -41833,7 +41834,7 @@ msgstr "署名"
 msgid "Signed in"
 msgstr "サインイン済み"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "サインイン済み · {0}"

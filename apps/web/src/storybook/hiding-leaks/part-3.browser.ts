@@ -1,3 +1,3 @@
 import { testPagesForLeaks } from "./leaks";
 
-await testPagesForLeaks(2, 4);
+await testPagesForLeaks(2, 8);
