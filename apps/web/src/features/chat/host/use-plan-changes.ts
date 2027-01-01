@@ -160,7 +160,8 @@ const usePlanChangeCards = ({
             },
             onOpen: () => openPlanChanges(threadId, request),
             onSend: (answer: PermissionAnswer) => {
-                void send(requestId, answer);
+                // A send that is out holds the box's own Send back, so the mark is taken off whatever fails.
+                send(requestId, answer).catch(() => updatePlanChanges(threadId, requestId, { isSending: false }));
             },
             onText: (words: string) => updatePlanChanges(threadId, requestId, { text: words }),
         };

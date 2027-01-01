@@ -6287,7 +6287,7 @@ describe("asking for changes to a plan", () => {
             .filter((input) => input.text === words)
             .map((input) => input.requestId);
 
-    // Claude Code's adapter ends the turn of a declined plan as cancelled, and so does a Stop in the window on the computer: the web cannot tell them apart.
+    // An agent can end the turn of a declined plan as cancelled, and so does a Stop in the window on the computer: the web cannot tell them apart.
     it("holds the words when the turn ends as cancelled, and offers Send next", async () => {
         const user = userEvent.setup();
 
@@ -6301,12 +6301,19 @@ describe("asking for changes to a plan", () => {
         expect(sendCalls()).toHaveLength(0);
     });
 
-    it.each(["cancelled", "failed"])("holds the words when the turn ends as %s while the decline is out", async (reason) => {
+    // With an agent that takes words into its turn, and with one that does not: after a Stop or a failure neither gets them on their own.
+    it.each([
+        ["cancelled", {}],
+        ["cancelled", STEERS],
+        ["failed", {}],
+        ["failed", STEERS],
+    ])("holds the words when the turn ends as %s while the decline is out (%j)", async (reason, agent) => {
         const user = userEvent.setup();
         const decline = gate();
 
         harness.answerGate = decline.promise;
-        mount(withPlan());
+        mount(withPlan(agent));
+        await settled();
         await ask(user, "Keep the old cookie");
         // Nothing is queued yet, so this end pauses no queue by itself.
         await act(async () => await endTurn(reason));
@@ -6322,12 +6329,13 @@ describe("asking for changes to a plan", () => {
         expect(sendCalls()).toHaveLength(0);
     });
 
-    it("holds the words when Stop was pressed while the decline was out", async () => {
+    it.each([{}, STEERS])("holds the words when Stop was pressed while the decline was out (%j)", async (agent) => {
         const user = userEvent.setup();
         const decline = gate();
 
         harness.answerGate = decline.promise;
-        mount(withPlan());
+        mount(withPlan(agent));
+        await settled();
         await ask(user, "Keep the old cookie");
         act(() => {
             holdHostQueue("thread-1");
