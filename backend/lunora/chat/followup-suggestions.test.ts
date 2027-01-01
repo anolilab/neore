@@ -778,27 +778,24 @@ describe("the request's lease is a claim, and every guard reads it", () => {
     describe.each([
         {
             guard: "the lock",
-            refused: { code: "CONFLICT" },
             run: async () => await lock(),
             unchanged: (thread: any) => thread.lockedAt === undefined,
         },
         {
             guard: "the trash",
-            refused: { code: "CONFLICT" },
             run: async () => await trash(),
             unchanged: (thread: any) => thread.deleted === undefined && thread.deletedAt === undefined,
         },
         {
             guard: "a hard delete",
-            refused: { code: "CONFLICT" },
             run: async () => await hardDelete(),
             unchanged: (thread: any) => thread.deletingAt === undefined,
         },
-    ])("$guard and a request, in both orders", ({ refused, run, unchanged }) => {
+    ])("$guard and a request, in both orders", ({ run, unchanged }) => {
         it("the request begun first holds the guard back, and the guard lands once it has ended", async () => {
             const claimedAt = (await begin("reply-1")) as number;
 
-            await expect(run()).rejects.toMatchObject(refused);
+            await expect(run()).rejects.toMatchObject({ code: "CONFLICT" });
             expect(unchanged(await row())).toBe(true);
 
             await end("reply-1", claimedAt);
