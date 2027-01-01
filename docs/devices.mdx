@@ -66,7 +66,7 @@ line under the header shows where the action is:
 | **Waiting for approval on _device_**       | The approval window is showing the request on your computer            |
 | **Running on _device_…**                   | You allowed it (or an "Always allow" rule did), and it is running      |
 | **Done on _device_**                       | It finished. A shell command that exits with an error still counts as done; the error is in the output |
-| **Denied on _device_**                     | You clicked **Deny**, let the countdown run out, or closed the approval window |
+| **Denied on _device_**                     | You clicked **Decline**, let the countdown run out, or closed the approval window |
 | **Expired — _device_ didn't answer**       | The desktop app did not pick it up within 20 seconds (for example because it was closed), no result came back within five minutes, you pressed Stop, or the device was removed |
 | **Failed on _device_**                     | The action could not run — for example a path outside your shared folders, a shell command that ran out of time, or the device was busy |
 
@@ -295,7 +295,7 @@ resumed session.
 - **When the app was restarted, or the agent ended by itself**, and the agent goes
   on with its own session, you can allow the requests on the computer, on the web
   and in the phone app, one at a time. The phone's notification offers only
-  **Deny**: open the chat to allow.
+  **Decline**: open the chat to allow.
 - **In every other case** the requests can be allowed only in Neore on that
   computer, and you can decline them on the web and on the phone. This is so when
   Neore knows that the session was given content from outside your own words, when
@@ -692,7 +692,7 @@ You then choose one of:
 
 | Button                     | Effect                                                 |
 | -------------------------- | ------------------------------------------------------ |
-| **Deny**                   | The action does not run; the assistant is told so      |
+| **Decline**                | The action does not run; the assistant is told so      |
 | **Allow once**             | This one action runs                                   |
 | **Always allow this tool** | This action runs, and future calls of this tool on this device run without asking |
 
@@ -753,7 +753,7 @@ a warning.
 
 A request with hidden characters never offers **Always allow**, it asks
 **even if you already always-allowed the tool**, and a coding agent's
-request with them is never part of "Approve all".
+request with them is never part of "Allow all once".
 
 ### A request longer than its box
 
@@ -1321,7 +1321,7 @@ or write something in the home folder
   [Trust a project's agent settings](#trust-a-projects-agent-settings).
 
 **Issue:** The assistant says the device is busy
-- **Solution:** Answer or deny the requests waiting in the approval
+- **Solution:** Answer or decline the requests waiting in the approval
   window. A device holds at most three at a time.
 
 **Issue:** An action was denied although I did not click anything

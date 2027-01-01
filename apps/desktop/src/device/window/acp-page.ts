@@ -1333,6 +1333,11 @@ const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HT
     for (const { label, optionId } of buttons) {
         const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, optionId)));
 
+        // The one way to allow is filled. Of several, none is: a fill would pick one of the agent's options for the person.
+        if (buttons.length === 1) {
+            allow.classList.add("primary");
+        }
+
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
         describeWith(allow, warning.id, request.hidesText);
         actions.append(allow);
@@ -1342,7 +1347,7 @@ const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HT
     details.append(summary, full, scrollBox(full, summary.textContent, allows).note);
 
     // As in a question of this computer: no comes first.
-    actions.prepend(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
+    actions.prepend(button("Decline", `Decline: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
     if (request.options.length === 0 && !request.detailsComplete && (request.plan !== null || request.toolKind === "switch_mode")) {
         unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
@@ -1385,7 +1390,7 @@ const renderRequests = (): void => {
             const all
                 = ids === undefined
                     ? undefined
-                    : button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
+                    : button(`Allow all once (${String(ids.length)})`, `Allow all once (${String(ids.length)}): each request from ${group.agentLabel}`, () =>
                         answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
 
             section.append(heading, ...group.requests.map((request) => requestLine(request, all !== undefined && ids?.includes(request.id) ? [all] : [])));
