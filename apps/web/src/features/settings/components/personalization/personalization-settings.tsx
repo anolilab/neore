@@ -223,7 +223,7 @@ const PersonalizationSettings: FC = () => {
         <div className="space-y-6">
             <SettingsCard
                 description={t`Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks.`}
-                title={t`About You`}
+                title={t`About you`}
             >
                 {userSettings?.personalizationByImpersonator && (
                     // One mark for every field the system prompt carries (`auth/lib/personalization.ts`): language and location
@@ -298,11 +298,11 @@ const PersonalizationSettings: FC = () => {
                 <SettingsRow
                     description={t`Your background, preferences, or location to help the AI understand you better`}
                     htmlFor="about-me"
-                    title={t`More About You`}
+                    title={t`More about you`}
                 >
                     <Textarea
                         expandable
-                        expandableDialogTitle={t`More About You`}
+                        expandableDialogTitle={t`More about you`}
                         id="about-me"
                         maxLength={MAX_ABOUT_ME_LENGTH}
                         onBlur={handleAboutMeBlur}
@@ -316,7 +316,7 @@ const PersonalizationSettings: FC = () => {
                 </SettingsRow>
             </SettingsCard>
 
-            <SettingsCard description={t`Define how you want the AI to respond. These instructions apply to all conversations.`} title={t`Custom Instructions`}>
+            <SettingsCard description={t`Define how you want the AI to respond. These instructions apply to all conversations.`} title={t`Custom instructions`}>
                 <SettingsRow
                     control={
                         <Button onClick={() => setIsOptimizerOpen(true)} size="sm" type="button" variant="outline">
@@ -330,7 +330,7 @@ const PersonalizationSettings: FC = () => {
                 >
                     <Textarea
                         expandable
-                        expandableDialogTitle={t`Custom Instructions`}
+                        expandableDialogTitle={t`Custom instructions`}
                         id="custom-instructions"
                         maxLength={MAX_CUSTOM_INSTRUCTIONS_LENGTH}
                         onBlur={handleCustomInstructionsBlur}
@@ -346,7 +346,7 @@ const PersonalizationSettings: FC = () => {
 
             <SettingsCard
                 description={t`Tell the AI how to word the titles it gives new conversations. This adds to the default title style.`}
-                title={t`Chat Titles`}
+                title={t`Chat titles`}
             >
                 <SettingsRow
                     description={t`For example: "Keep titles under four words", "Write titles in German", or "Start with a verb".`}
@@ -391,7 +391,7 @@ const PersonalizationSettings: FC = () => {
                         void setOnboardingCompleted(false);
                         toast.success(t`Onboarding will restart on your next visit to chat.`);
                     }}
-                    actionLabel={t`Replay Onboarding`}
+                    actionLabel={t`Replay onboarding`}
                     description={t`Replay the welcome tour to review the core features of Neore.`}
                     title={t`Onboarding`}
                 />

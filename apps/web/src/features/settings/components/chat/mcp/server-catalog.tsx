@@ -116,7 +116,7 @@ export interface MCPServerCatalogProps {
 }
 
 /**
- * Browse the official MCP Registry (remote servers only) with search and paging.
+ * Browse the official MCP registry (remote servers only) with search and paging.
  * Falls back to a curated list when the registry cannot be reached.
  */
 export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, disabled, onInstall }) => {
@@ -158,7 +158,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
     return (
         <SettingsCard
             description={t`One-click setup for remote servers from the official MCP Registry. Only servers reachable over HTTP or SSE are listed.`}
-            title={t`MCP Registry`}
+            title={t`MCP registry`}
         >
             <div className="relative py-3">
                 <Label className="sr-only" htmlFor="mcp-registry-search">

@@ -39,7 +39,7 @@ const ModelPickerPopup: FC = () => {
             <Drawer onOpenChange={handleOpenChange} open={isOpen}>
                 <DrawerContent>
                     <DrawerHeader className="shrink-0">
-                        <DrawerTitle>{t`Select Model`}</DrawerTitle>
+                        <DrawerTitle>{t`Select model`}</DrawerTitle>
                     </DrawerHeader>
                     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
                         <ModelPicker

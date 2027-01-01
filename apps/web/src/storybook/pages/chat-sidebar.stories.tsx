@@ -251,9 +251,7 @@ export const RecentSearches: Story = {
 
         // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
-            const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
-
-            await userEvent.click(toggles[0] as HTMLElement);
+            await userEvent.click(await root.findByRole("button", { name: "Toggle left sidebar" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
             await expect(root.getByRole("combobox")).toHaveValue("refund policy");
@@ -297,7 +295,7 @@ export const SearchAboveTheChat: Story = {
         }
 
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
-        await userEvent.click(root.getAllByRole("button", { name: "Toggle Sidebar" }).at(-1) as HTMLElement);
+        await userEvent.click(root.getByRole("button", { name: "Toggle right sidebar" }));
         await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
     },
@@ -996,9 +994,8 @@ export const EmptySection: Story = {
 export const DetailsPanel: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
-        const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
-        await userEvent.click(toggles.at(-1) as HTMLElement);
+        await userEvent.click(await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT));
         await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
         await expect(root.getByText("Chat summary")).toBeVisible();
     },
@@ -1086,12 +1083,12 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
  */
 const setDetailsPanel = async (canvasElement: HTMLElement, open: boolean) => {
     const root = await sidebar(canvasElement);
-    const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
+    const toggle = await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT);
     // The sidebar marks its state on its root; no role carries it.
     const isOpen = () => canvasElement.querySelector<HTMLElement>(":scope [data-sidebar-right-wrapper] [data-state]")?.dataset["state"] === "expanded";
 
     if (isOpen() !== open) {
-        await userEvent.click(toggles.at(-1) as HTMLElement);
+        await userEvent.click(toggle);
     }
 
     await waitFor(() => expect(isOpen()).toBe(open));

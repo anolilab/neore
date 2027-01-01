@@ -53,7 +53,7 @@ const RecentChats: FC<{ onOpened: () => void }> = ({ onOpened }) => {
                             search={{}}
                             to="/chat/$threadId"
                         >
-                            <span className="min-w-0 flex-1 truncate">{title || t`New Chat`}</span>
+                            <span className="min-w-0 flex-1 truncate">{title || t`New chat`}</span>
                             <time className="text-muted-foreground shrink-0 text-xs tabular-nums" dateTime={new Date(at).toISOString()}>
                                 {formatElapsed(describeElapsed(at, clock))}
                             </time>

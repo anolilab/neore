@@ -10,7 +10,7 @@ import { toCustomGatewayModels } from "@/features/settings/lib/custom-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /**
- * Models from the user's own endpoints (Settings → API Keys → Custom
+ * Models from the user's own endpoints (Settings → Provider keys → Custom
  * endpoints), shaped as picker entries with `custom:<providerId>/<modelId>` ids.
  * Pass `enabled: false` to skip the query entirely.
  */

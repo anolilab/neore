@@ -131,7 +131,7 @@ describe("BillingSettingsCard", () => {
         expect(screen.queryByText("100")).toBeNull();
         expect(screen.getByText("Only organization owners can manage billing settings")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-        expect(screen.queryByLabelText("Billing Email")).toBeNull();
+        expect(screen.queryByLabelText("Billing email")).toBeNull();
         expect(screen.queryByRole("button", { name: "Upgrade organization to Team" })).toBeNull();
     });
 
@@ -144,7 +144,7 @@ describe("BillingSettingsCard", () => {
         expect(await screen.findByText("pro")).toBeTruthy();
         expect(screen.getByText("1000")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-        expect(screen.queryByLabelText("Billing Email")).toBeNull();
+        expect(screen.queryByLabelText("Billing email")).toBeNull();
     });
 
     it("shows the error, not the earlier plan, when a refetch after an organization switch fails", async () => {
@@ -167,7 +167,7 @@ describe("BillingSettingsCard", () => {
         harness.billingInfo = { baseTier: "free", billingEmail: "billing@acme.test" };
         mount();
 
-        expect(await screen.findByLabelText("Billing Email")).toHaveProperty("value", "billing@acme.test");
+        expect(await screen.findByLabelText("Billing email")).toHaveProperty("value", "billing@acme.test");
     });
 
     it("shows the new organization's billing email after a switch, not the previous organization's", async () => {
@@ -175,13 +175,13 @@ describe("BillingSettingsCard", () => {
         harness.billingInfo = { baseTier: "free", billingEmail: "old@acme.test" };
         const { queryClient } = mount();
 
-        expect(await screen.findByLabelText("Billing Email")).toHaveProperty("value", "old@acme.test");
+        expect(await screen.findByLabelText("Billing email")).toHaveProperty("value", "old@acme.test");
 
         harness.billingInfo = { baseTier: "pro", billingEmail: "new@beta.test" };
         await queryClient.resetQueries({ queryKey: ["billing-info"] });
 
         await waitFor(() => {
-            expect(screen.getByLabelText("Billing Email")).toHaveProperty("value", "new@beta.test");
+            expect(screen.getByLabelText("Billing email")).toHaveProperty("value", "new@beta.test");
         });
     });
 
@@ -220,7 +220,7 @@ describe("BillingSettingsCard", () => {
         mount();
 
         // The field is found by its label, so this also checks that the label is linked to the input.
-        await user.type(await screen.findByLabelText("Billing Email"), "billing@acme.test");
+        await user.type(await screen.findByLabelText("Billing email"), "billing@acme.test");
         await user.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
@@ -237,11 +237,11 @@ describe("BillingSettingsCard", () => {
         harness.billingInfo = { baseTier: "free" };
         mount();
 
-        const field = await screen.findByRole("textbox", { name: "Billing Email" });
+        const field = await screen.findByRole("textbox", { name: "Billing email" });
 
         await user.type(field, "billing");
 
-        expect(await screen.findByRole("textbox", { description: "Ungültige E-Mail-Adresse", name: "Billing Email" })).toBe(field);
+        expect(await screen.findByRole("textbox", { description: "Ungültige E-Mail-Adresse", name: "Billing email" })).toBe(field);
 
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(harness.updateBillingSettings).not.toHaveBeenCalled();

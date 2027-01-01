@@ -74,7 +74,7 @@ describe("OrganizationMembersCard", () => {
         plan({ isOwner: true });
         render(<OrganizationMembersCard />);
 
-        expect(screen.getByRole("button", { name: "Send Invitation" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Send invitation" })).toBeDefined();
         expect(screen.queryByText("Work with others")).toBeNull();
         expect(screen.getByText("Ada Lovelace")).toBeDefined();
     });
@@ -83,7 +83,7 @@ describe("OrganizationMembersCard", () => {
         plan({ isOwner: false, isTeamPlan: true });
         render(<OrganizationMembersCard />);
 
-        expect(screen.getByRole("button", { name: "Send Invitation" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Send invitation" })).toBeDefined();
         expect(screen.queryByText("Work with others")).toBeNull();
         expect(screen.queryByText("Team has ended")).toBeNull();
     });
@@ -92,7 +92,7 @@ describe("OrganizationMembersCard", () => {
         plan({ isOwner: true, isTeamPlan: false });
         render(<OrganizationMembersCard />);
 
-        expect(screen.queryByRole("button", { name: "Send Invitation" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Send invitation" })).toBeNull();
         expect(screen.getByText("Work with others")).toBeDefined();
         expect(screen.getByRole("button", { name: "Get Team" })).toBeDefined();
         expect(screen.getByText("Ada Lovelace")).toBeDefined();
@@ -124,7 +124,7 @@ describe("OrganizationMembersCard", () => {
         expect(screen.getByText("Team ended on date:2026-01-12")).toBeDefined();
         expect(screen.getByRole("button", { name: "Get Team again" })).toBeDefined();
         expect(screen.queryByText("Work with others")).toBeNull();
-        expect(screen.queryByRole("button", { name: "Send Invitation" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Send invitation" })).toBeNull();
         expect(screen.getByText("Ada Lovelace")).toBeDefined();
     });
 

@@ -190,7 +190,7 @@ describe("saving an edited MCP server", () => {
 
         await openEditor(user);
         await typeUrl(user, WITH_LOGIN);
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.error).toHaveBeenCalledWith("Put the login in a header, not in the server URL");
@@ -204,7 +204,7 @@ describe("saving an edited MCP server", () => {
 
         await openEditor(user);
         await typeUrl(user, "https://other.example/mcp");
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.signOut).toHaveBeenCalledTimes(1);
@@ -220,7 +220,7 @@ describe("saving an edited MCP server", () => {
         calls.save.mockResolvedValueOnce({ endedAllows: tools });
         await openEditor(user);
         await typeUrl(user, "https://other.example/mcp");
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.warning).toHaveBeenCalledWith(
@@ -240,7 +240,7 @@ describe("saving an edited MCP server", () => {
         calls.save.mockResolvedValueOnce(null as never);
         await openEditor(user);
         await typeUrl(user, "https://other.example/mcp");
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.success).toHaveBeenCalledWith("MCP server updated");
@@ -248,19 +248,19 @@ describe("saving an edited MCP server", () => {
         expect(calls.error).not.toHaveBeenCalled();
     });
 
-    it("points to Tool Permissions when the answer to a move is lost: the save may have been made", async () => {
+    it("points to Tool permissions when the answer to a move is lost: the save may have been made", async () => {
         const user = userEvent.setup();
 
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         calls.save.mockRejectedValueOnce(new Error("connection lost"));
         await openEditor(user);
         await typeUrl(user, "https://other.example/mcp");
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.error).toHaveBeenCalledWith(
                 "Failed to save MCP server",
-                expect.objectContaining({ description: expect.stringContaining("Check Tool Permissions") }),
+                expect.objectContaining({ description: expect.stringContaining("Check Tool permissions") }),
             );
         });
     });
@@ -275,7 +275,7 @@ describe("saving an edited MCP server", () => {
             </QueryClientProvider>,
         );
         await user.click(await screen.findByRole("button", { name: DOCS_ROW }));
-        await user.click(screen.getByRole("button", { name: "Update Server" }));
+        await user.click(screen.getByRole("button", { name: "Update server" }));
 
         await waitFor(() => {
             expect(calls.save).toHaveBeenCalledTimes(1);

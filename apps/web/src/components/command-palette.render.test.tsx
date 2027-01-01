@@ -1136,7 +1136,7 @@ describe("command palette filters and meaning search", () => {
 
         expect(screen.getByText("Billing")).toBeTruthy();
         expect(screen.queryByText("Refund flow")).toBeNull();
-        expect(screen.queryByText("Go to Chat")).toBeNull();
+        expect(screen.queryByText("Go to chat")).toBeNull();
 
         await user.click(screen.getByText("Billing"));
 

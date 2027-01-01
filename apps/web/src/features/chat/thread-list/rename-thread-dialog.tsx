@@ -157,7 +157,7 @@ const RenameThreadDialog = ({ onOpenChange, open, restoreFocus, storedTitle, thr
                                 setTitle(event.target.value);
                                 setSaveError(null);
                             }}
-                            placeholder={t`New Chat`}
+                            placeholder={t`New chat`}
                             ref={titleInput}
                             // The title is prose: the desktop shell turns spellcheck off page-wide.
                             spellCheck

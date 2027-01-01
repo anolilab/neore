@@ -39,7 +39,7 @@ const ProvidersCardContent = ({ accounts, className, classNames, isPending, refe
             classNames={classNames}
             description={t`Manage your connected social accounts and third-party providers`}
             isPending={isPending}
-            title={t`Connected Accounts`}
+            title={t`Connected accounts`}
         >
             <CardContent className={cn("grid gap-1.5", classNames?.content)}>
                 {isPending ? (

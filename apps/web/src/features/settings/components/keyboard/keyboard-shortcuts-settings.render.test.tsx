@@ -84,8 +84,8 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
     it("refuses one chord for both effort commands", async () => {
         renderForm();
-        record("Decrease Reasoning Effort", { altKey: true, key: "e" });
-        record("Increase Reasoning Effort", { altKey: true, key: "e" });
+        record("Decrease reasoning effort", { altKey: true, key: "e" });
+        record("Increase reasoning effort", { altKey: true, key: "e" });
 
         await waitFor(() => {
             expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE, DUPLICATE_MESSAGE]);
@@ -94,7 +94,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
     it("refuses a chord another command already has", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "n" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "n" });
 
         await waitFor(() => {
             expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE, DUPLICATE_MESSAGE]);
@@ -103,7 +103,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
     it("refuses a chord a fixed binding the form does not edit already has", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "r", shiftKey: true });
+        record("Increase reasoning effort", { ctrlKey: true, key: "r", shiftKey: true });
 
         await waitFor(() => {
             expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE]);
@@ -112,7 +112,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
     it("refuses the chords of the split view's tab keys, digits 1 to 9 included, whatever the Control spelling", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { altKey: true, ctrlKey: true, key: "7" });
+        record("Increase reasoning effort", { altKey: true, ctrlKey: true, key: "7" });
 
         await waitFor(() => {
             expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE]);
@@ -127,7 +127,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
         try {
             renderForm();
-            record("Increase Reasoning Effort", { ctrlKey: true, key: "j" });
+            record("Increase reasoning effort", { ctrlKey: true, key: "j" });
 
             await waitFor(() => {
                 expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE]);
@@ -139,8 +139,8 @@ describe("KeyboardShortcutsSettings effort commands", () => {
 
     it("saves a free chord", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { altKey: true, key: "ArrowUp" });
-        const save = screen.getByRole("button", { name: "Save Shortcuts" });
+        record("Increase reasoning effort", { altKey: true, key: "ArrowUp" });
+        const save = screen.getByRole("button", { name: "Save shortcuts" });
 
         await waitFor(() => {
             expect((save as HTMLButtonElement).disabled).toBe(false);

@@ -177,16 +177,16 @@ afterEach(() => {
 
 describe("a form that refuses input", () => {
     it.each<[string, ReactElement, string, string, string]>([
-        ["organization name", <OrganizationNameCard key="a" />, "Organization Name", "", "Organization name is required"],
-        ["organization slug", <OrganizationSlugCard key="a" />, "Organization Slug", "No Spaces", "Organization slug is invalid"],
+        ["organization name", <OrganizationNameCard key="a" />, "Organization name", "", "Organization name is required"],
+        ["organization slug", <OrganizationSlugCard key="a" />, "Organization slug", "No Spaces", "Organization slug is invalid"],
         ["delete organization", <DeleteOrganizationDialog key="a" open />, "Please type acme to confirm", "acm", "Slug does not match"],
-        ["change email", <ChangeEmailCard key="a" />, "Email Address", "me", INVALID_EMAIL],
+        ["change email", <ChangeEmailCard key="a" />, "Email address", "me", INVALID_EMAIL],
         ["a required profile field", <UpdateFieldCard key="a" label="Name" name="name" required value="Ada" />, "Name", "", "Name is required"],
         ["two-factor password", <TwoFactorPasswordDialog isTwoFactorEnabled={false} key="a" open />, "Password", "", "Password is required"],
         ["magic link", <MagicLinkForm key="a" />, "Email", "me", INVALID_EMAIL],
         ["forgotten password", <ForgotPasswordForm key="a" />, "Email", "me", INVALID_EMAIL],
         ["reset password", <ResetPasswordForm key="a" />, "New password", "short", "Password is too short"],
-        ["backup code", <RecoverAccountForm key="a" />, "Backup Code", "abc", "Backup code is invalid"],
+        ["backup code", <RecoverAccountForm key="a" />, "Backup code", "abc", "Backup code is invalid"],
         ["email code", <EmailOTPForm key="a" />, "Email", "me", INVALID_EMAIL],
         ["guest account", <ConvertAnonymousAccount key="a" />, "Email", "me", INVALID_EMAIL],
         ["API key", <CreateAPIKeyDialog key="a" onSuccess={vi.fn()} open />, "Name*", "", "Name is required"],
@@ -220,7 +220,7 @@ describe("a form that refuses input", () => {
         mount(<EmailOTPForm />);
         await user.type(screen.getByLabelText("Email"), "ada@acme.test{Enter}");
 
-        const code = await screen.findByLabelText("Verification Code");
+        const code = await screen.findByLabelText("Verification code");
 
         await user.type(code, "12");
         await waitFor(() => {
@@ -277,7 +277,7 @@ describe("ConvertAnonymousAccount", () => {
         mount(<ConvertAnonymousAccount />);
         await user.type(screen.getByLabelText("Email"), "ada@acme.test");
         await user.type(screen.getByLabelText("Password"), spaced);
-        await user.type(screen.getByLabelText("Confirm Password"), spaced);
+        await user.type(screen.getByLabelText("Confirm password"), spaced);
         await user.keyboard("{Enter}");
 
         await waitFor(() => {
@@ -293,7 +293,7 @@ describe("RecoverAccountForm", () => {
         const code = "aB3dE-fG7hJ";
 
         mount(<RecoverAccountForm />);
-        await user.click(screen.getByLabelText("Backup Code"));
+        await user.click(screen.getByLabelText("Backup code"));
         await user.paste(` ${code} `);
         await user.click(screen.getByRole("button", { name: "Recover account" }));
 
@@ -307,7 +307,7 @@ describe("RecoverAccountForm", () => {
 
         mount(<RecoverAccountForm />);
 
-        const field = screen.getByLabelText("Backup Code");
+        const field = screen.getByLabelText("Backup code");
 
         await user.type(field, " abc  {Enter}");
         expect(describedBy(field)).toContain("Backup code is invalid");
@@ -323,7 +323,7 @@ describe("RecoverAccountForm", () => {
 
         mount(<RecoverAccountForm />);
 
-        const field = screen.getByLabelText<HTMLInputElement>("Backup Code");
+        const field = screen.getByLabelText<HTMLInputElement>("Backup code");
 
         await user.type(field, "aB3dE-fG7hJ{Enter}");
         await waitFor(() => {

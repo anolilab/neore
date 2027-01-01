@@ -75,9 +75,9 @@ const mount = (providerId: string) => {
 const fill = async (values: { confirm: string; next: string }) => {
     const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText("Current Password"), CURRENT);
-    await user.type(screen.getByLabelText("New Password"), values.next);
-    await user.type(screen.getByLabelText("Confirm Password"), values.confirm);
+    await user.type(screen.getByLabelText("Current password"), CURRENT);
+    await user.type(screen.getByLabelText("New password"), values.next);
+    await user.type(screen.getByLabelText("Confirm password"), values.confirm);
     await user.click(screen.getByRole("button", { name: "Save" }));
 };
 
@@ -98,7 +98,7 @@ describe("ChangePasswordCard", () => {
         expect(harness.changePassword).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ currentPassword: CURRENT, newPassword: NEXT, revokeOtherSessions: true }),
         );
-        expect(screen.getByLabelText("Current Password")).toHaveProperty("value", "");
+        expect(screen.getByLabelText("Current password")).toHaveProperty("value", "");
         expect(queryClient.getQueryState(["list-sessions"])?.isInvalidated).toBe(true);
     });
 
@@ -119,7 +119,7 @@ describe("ChangePasswordCard", () => {
         const user = userEvent.setup();
 
         mount("google");
-        await user.click(screen.getByRole("button", { name: "Set Password" }));
+        await user.click(screen.getByRole("button", { name: "Set password" }));
 
         await waitFor(() => {
             expect(harness.toast).toHaveBeenCalledWith({ message: "Password reset email sent", variant: "success" });
