@@ -30,7 +30,7 @@ export interface DraftStore {
 
 const SEVERAL_WORDS = /\S\s+\S/u;
 const SPACE = /\s+/u;
-const CLOSING_MARKS = /[!,.:;?]+$/u;
+const CLOSING_MARKS = /[!,.:;?]{1,3}$/u;
 /** A word with no sign in it. The keyboard puts those in at once as well, so one that the app's text held too says little. */
 const PLAIN_WORD = /^[\p{L}\p{M}\p{N}'’]+$/u;
 /** The longest plain word that is let through: what an agent reads in a plain word is longer (`ultracode`, `docs/agents/acp-key-chats.md`). */
@@ -75,10 +75,11 @@ const hasBroughtBack = (before: string, after: string, filled: ReadonlySet<strin
     }
 
     const known = new Set(wordsOf(before));
+    const named = wordsOf(after).filter((word) => !known.has(word) && !PLAIN_WORD.test(word));
 
-    // The sign of a name can be the person's own, typed before the undo, and the piece only a part of the app's word.
-    if (wordsOf(after).some((word) => !known.has(word) && !PLAIN_WORD.test(word))) {
-        return [...filled].some((word) => word.includes(piece));
+    if (named.length > 0) {
+        // The sign can be the person's own, typed before the undo, and the piece only a part of the app's word. Beside the same sign, where the piece begins is not known.
+        return [...filled].some((own) => own.includes(piece) || (own.length > 1 && !PLAIN_WORD.test(own) && named.some((word) => word.includes(own))));
     }
 
     return piece.length > MAX_PLAIN_LENGTH && filled.has(piece);
