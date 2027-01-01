@@ -106,7 +106,7 @@ export const finishRun = async (
     patch: Partial<Spend> & { error?: string; nextIndex?: number } = {},
 ): Promise<void> => {
     const results = await loadRunResults(ctx, run._id);
-    const now = Date.now();
+    const { now } = ctx;
 
     await ctx.db.patch(
         "evalRuns",
@@ -157,7 +157,7 @@ const advance = async (ctx: MutationCtx, run: Doc<"evalRuns">, nextIndex: number
         return;
     }
 
-    await ctx.db.patch("evalRuns", run._id, { ...spend, nextIndex, updatedAt: Date.now() });
+    await ctx.db.patch("evalRuns", run._id, { ...spend, nextIndex, updatedAt: ctx.now });
     // Jobs queue (`lib/job-queue.ts`); a redelivery is refused by `claimCase`.
     await enqueueJob(internal.evals.execute.runEvalCase, { index: nextIndex, runId: run._id });
 };
@@ -376,7 +376,7 @@ export const vCaseOutcome = v.union(
 type CaseOutcome = Infer<typeof vCaseOutcome>;
 
 const recordOutcome = async (ctx: MutationCtx, result: Doc<"evalResults">, outcome: CaseOutcome): Promise<void> => {
-    const now = Date.now();
+    const { now } = ctx;
 
     if (outcome.kind === "error") {
         await ctx.db.patch(

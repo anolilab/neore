@@ -1,7 +1,7 @@
 "use client";
 
 import type { DiffLineKind, TextRange } from "@neore/client-runtime";
-import { changedWordsOfLines, diffLineTarget, diffRows, numberDiffLines, pairDiffLines } from "@neore/client-runtime";
+import { diffLineTarget, numberDiffLines, pairDiffLines } from "@neore/client-runtime";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
@@ -13,9 +13,11 @@ import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
 import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
+import { useQuietDiff } from "../lib/use-quiet-diff";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
+import { FoldedHunkRow, WhitespaceNote } from "./whitespace-notes";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-success/10",
@@ -85,7 +87,7 @@ const DiffRow = memo(
         );
 
         return (
-            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} data-side={side} {...handlers} {...hunkRow}>
+            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} data-line-row={index} data-side={side} {...handlers} {...hunkRow}>
                 <DiffLineLink
                     copiedUrl={copiedUrl}
                     fileLink={fileLink}
@@ -95,7 +97,10 @@ const DiffRow = memo(
                     rowActs
                     target={row.target}
                 />
-                <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                <span
+                    className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap"
+                    data-line-text=""
+                >
                     {row.text === "" ? " " : <DiffLineContent changed={row.changed} text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
@@ -110,6 +115,7 @@ const DiffRow = memo(
 const DiffView = ({
     baseBranch,
     baseSha,
+    foundAt,
     headSha,
     isSideBySide = false,
     onLinkFocusLost,
@@ -126,6 +132,9 @@ const DiffView = ({
     /** The base branch's current commit, when the pull request detail names it. */
     // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
     baseSha?: string | undefined;
+    /** A line a search went to, by position in the patch: shown whatever is hidden around it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    foundAt?: number | undefined;
     /** The pull request's current head: a line links to the host's page only while the patch is this head's. */
     headSha: string;
     isSideBySide?: boolean;
@@ -158,8 +167,9 @@ const DiffView = ({
     const tokens = useDiffHighlight(patch, path);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
-    const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
-    const rows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
+    const kept = useMemo(() => (foundAt === undefined ? undefined : new Set([foundAt])), [foundAt]);
+    const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
+    const { changed, rows } = quiet;
     const drawn = useMemo(
         () =>
             lines.map((line, index): Line => {
@@ -167,10 +177,13 @@ const DiffView = ({
             }),
         [changed, lines, tokens],
     );
-    const { setStop, stop } = useRowStop(drawn.length, (index) => fileLink !== undefined && (drawn[index]?.target ?? null) !== null);
+    const { setStop, stop } = useRowStop(drawn.length, (index) => fileLink !== undefined && quiet.isDrawn(index) && (drawn[index]?.target ?? null) !== null);
 
     const drawLine = (index: number, side?: SplitSide) => {
-        const row = drawn[index] as Line;
+        const unchanged = quiet.lineAt(index);
+        const patchLine = drawn[index] as Line;
+        // As the row draws it; what it is the line of stays as it is.
+        const row = unchanged.kind === patchLine.kind ? patchLine : { ...patchLine, kind: unchanged.kind, text: unchanged.text };
         const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 
         return (
@@ -195,6 +208,7 @@ const DiffView = ({
 
     return (
         <>
+            <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             <pre
                 className="group/diff overflow-x-auto font-mono text-xs leading-5"
                 data-copy-rows=""
@@ -204,10 +218,14 @@ const DiffView = ({
             >
                 {/* As wide as the longest line, so a tint does not end where the panel does. */}
                 <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
-                    <DiffBlocks as="span" className="block" gutter={3.25} lines={lines} total={lines.length}>
+                    <DiffBlocks as="span" className="block" gutter={3.25} lines={lines} rowPlaces={quiet.placesOf(rows)} total={lines.length}>
                         {drawRows({
                             as: "span",
-                            copy: (index) => <SplitCopy as="span" gutter="w-9 any-pointer-coarse:w-14" text={lines[index]?.text} tokens={tokens[index]} />,
+                            copy: (index) => (
+                                <SplitCopy as="span" gutter="w-9 any-pointer-coarse:w-14" text={quiet.lineAt(index).text} tokens={tokens[index]} />
+                            ),
+                            folded: (at) => <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
+                            isSideBySide,
                             line: drawLine,
                             rows,
                         })}

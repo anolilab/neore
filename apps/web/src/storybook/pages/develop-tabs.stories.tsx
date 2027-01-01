@@ -24,6 +24,7 @@ import {
     MERGE_STACKED,
     RICH_PULL,
     SEVERAL_HOSTS,
+    SPACED_FILES,
     THREADS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -371,6 +372,34 @@ export const FilesRangeComment: Story = {
     },
 };
 
+/** Changes that are only whitespace drawn as unchanged lines, a hunk and a file with nothing else in one line, and each of them shown on request. */
+export const FilesWhitespaceHidden: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    beforeEach: () => {
+        useDiffViewStore.setState({ hideWhitespace: true });
+
+        return () => {
+            useDiffViewStore.setState({ hideWhitespace: false });
+        };
+    },
+    parameters: { msw: { handlers: handlers({ files: SPACED_FILES, threads: [] }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: /rename-thread\.ts/ }, PAGE_WAIT));
+        await expect(await canvas.findByText("4 whitespace changes are hidden.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByText("Only whitespace has changed in lines 42 to 44.")).toBeVisible();
+
+        await userEvent.click(canvas.getByRole("button", { name: /thread\.css/ }));
+        await expect(await canvas.findByText(/Only whitespace has changed in this file/)).toBeVisible();
+
+        const [, css] = canvas.getAllByRole("button", { name: "Show whitespace changes" });
+
+        await userEvent.click(css as HTMLElement);
+        await expect(await canvas.findByRole("button", { name: "Hide whitespace changes" })).toHaveFocus();
+        await userEvent.click(canvas.getByRole("button", { name: "Hide whitespace changes" }));
+        await showTabs(canvas);
+    },
+};
+
 /** Lines of the file around its changes: twenty of a long gap at a time, a short one whole, with their numbers and without comment buttons. */
 export const FilesMoreContext: Story = {
     args: { levels: LEVELS, url: at("files") },
@@ -399,6 +428,40 @@ export const FilesMoreContextMoved: Story = {
         await expect(await canvas.findByText(/has been updated since/, undefined, PAGE_WAIT)).toBeVisible();
         await expect(within(canvas.getByRole("group", { name: /^Some lines between 1 and 9/ })).getByRole("button", { name: "Refresh" })).toBeVisible();
         await showTabs(canvas);
+    },
+};
+
+/** A text in the diffs of all files, the current match marked stronger than the others, with what could not be searched. Escape stays at its line. */
+export const FilesSearch: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Search in the diffs" }, PAGE_WAIT));
+
+        const box = canvas.getByRole("textbox", { name: "Search in the diffs" });
+
+        await expect(box).toHaveFocus();
+        await userEvent.type(box, "fetchtitle");
+        await expect(await canvas.findByText("3 matches in 1 file")).toBeVisible();
+        await userEvent.keyboard("{Enter}{Enter}");
+        await expect(await canvas.findByText("2 of 3 matches in 1 file")).toBeVisible();
+        await expect(canvas.getByText(/thread-titles\.ts, old file, line 15/)).toBeVisible();
+        await expect(canvas.getByText(/2 files have no diff to search/)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+        await expect(CSS.highlights.get("diff-find-match")?.size).toBe(3);
+        await expect(box).toHaveFocus();
+    },
+};
+
+/** A file by a part of its path. */
+export const FilesFindFile: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("combobox", { name: "Find a file" }, PAGE_WAIT));
+        await userEvent.keyboard("titles");
+        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+        await userEvent.keyboard("{Enter}");
+        await waitFor(() => expect(canvas.getByRole("button", FILE_ROW)).toHaveFocus());
+        await expect(canvas.getByRole("button", FILE_ROW)).toHaveAttribute("aria-expanded", "true");
     },
 };
 

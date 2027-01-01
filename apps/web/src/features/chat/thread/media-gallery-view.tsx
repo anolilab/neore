@@ -26,6 +26,7 @@ import {
     MediaPreviewPanel,
     MediaPreviewSettingsPanel,
 } from "@neore/ui/components/media-preview-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
 import { ImageIcon, SparkleIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
@@ -538,11 +539,9 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             )}
 
             {/* The last run was stopped by its person: a finished state, not an error */}
-            {runStopped && !showPending && (
-                <p className="text-muted-foreground mb-2 text-center text-xs font-medium tracking-wider uppercase" data-testid="run-stopped" role="status">
-                    {isImage ? t`Image generation stopped` : t`Generation stopped`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground mb-2 text-center text-xs font-medium tracking-wider uppercase" data-testid="run-stopped">
+                {runStopped && !showPending && (isImage ? t`Image generation stopped` : t`Generation stopped`)}
+            </StatusMessage>
 
             {/* The last run failed (or was refused after its prompt was saved) and the chat's own error is not showing it: the reason, and Retry */}
             {runFailed !== undefined && !showPending && !chatError && (

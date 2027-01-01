@@ -11,6 +11,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf, staticUnsupportedModels } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
@@ -92,11 +93,9 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                     onChange({ model, searchMode: picked });
                 }}
             />
-            {skillNotice !== undefined && (
-                <span className="text-muted-foreground text-xs" id={noticeId} role="status">
-                    {skillNotice}
-                </span>
-            )}
+            <StatusMessage as="span" className="text-muted-foreground text-xs" id={noticeId}>
+                {skillNotice}
+            </StatusMessage>
             {skill.state === "failed" && (
                 <Button className="h-6 px-2 text-xs" onClick={skill.retry} size="sm" type="button" variant="ghost">
                     {t`Try again`}

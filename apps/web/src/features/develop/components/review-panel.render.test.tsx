@@ -961,11 +961,11 @@ describe("ReviewPanel", () => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
         // A submit with newer, unsaved text waits behind that save, and the panel it began in is then left.
-        await user.clear(screen.getByRole("textbox"));
-        await user.type(screen.getByRole("textbox"), "Text of the abandoned submit");
-        // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
-        // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        // The text is in the box without the box holding the focus (dictation, autofill), so no blur saves it before the submit does, and this is the
+        // submit that finds it unsaved. A box that kept the focus would be blurred by the next frame once the submit locks it, and that blur saves it again.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot set a text without focusing the box
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Text of the abandoned submit" } });
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await act(async () => {
             await Promise.resolve();
         });
@@ -1021,11 +1021,11 @@ describe("ReviewPanel", () => {
 
             const { rerender: rerenderLater, unmount: leaveLater } = render(panelOf(26));
 
-            await user.clear(screen.getByRole("textbox"));
-            await user.type(screen.getByRole("textbox"), "Typed after returning");
-            // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
-            // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
-            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+            // The text is in the box without the box holding the focus (dictation, autofill), so no blur saves it before the submit does, and this is the
+            // submit that finds it unsaved. A box that kept the focus would be blurred by the next frame once the submit locks it, and that blur saves it again.
+            // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot set a text without focusing the box
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after returning" } });
+            await user.click(screen.getByRole("button", { name: "Submit review" }));
             await act(async () => {
                 await Promise.resolve();
             });
@@ -1399,11 +1399,11 @@ describe("ReviewPanel", () => {
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
-        await user.clear(screen.getByRole("textbox"));
-        await user.type(screen.getByRole("textbox"), "Typed with the verdict");
-        // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
-        // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        // The text is in the box without the box holding the focus (dictation, autofill), so no blur saves it before the submit does, and this is the
+        // submit that finds it unsaved. A box that kept the focus would be blurred by the next frame once the submit locks it, and that blur saves it again.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot set a text without focusing the box
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed with the verdict" } });
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await act(async () => {
             await Promise.resolve();
         });

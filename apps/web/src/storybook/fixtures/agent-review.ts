@@ -160,6 +160,25 @@ export const CHANGED_WORDS = agentReply(
     ]),
 );
 
+/** Lines moved in by a new condition, one of them changed as well, and a hunk with nothing but whitespace. */
+export const MOVED_IN = agentReply(
+    "An empty invoice is no longer rounded.",
+    1,
+    filePatch(INVOICE, [
+        hunk(21, [
+            " export const totalOf = (invoice: Invoice): string => {",
+            "-    const amount = Math.round(invoice.net * 100) / 100;",
+            '-    return format(amount, "EUR");',
+            "+    if (invoice.lines.length > 0) {",
+            "+        const amount = Math.round(invoice.net * 100) / 100;",
+            "+        return format(amount, invoice.currency);",
+            "+    }",
+            " };",
+        ]),
+        hunk(61, [" const rounded = (amount: number): number => {", "-  return Math.round(amount);", "+    return Math.round(amount);", " };"]),
+    ]),
+);
+
 export const LONG_LINES = agentReply(
     "The error now names the invoice, the customer and the currency.",
     1,

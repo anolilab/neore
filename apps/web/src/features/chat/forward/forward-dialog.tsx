@@ -122,11 +122,7 @@ const ForwardDialog: FC<ForwardDialogProps> = ({ messages, onDone, onOpenChange 
                                     <Input id={filterId} onChange={(event) => setFilter(event.target.value)} placeholder={t`Filter skills`} value={filter} />
                                 </div>
                             )}
-                            {isPending && (
-                                <p className="text-muted-foreground text-sm" role="status">
-                                    {t`Loading skills…`}
-                                </p>
-                            )}
+                            {isPending && <p className="text-muted-foreground text-sm">{t`Loading skills…`}</p>}
                             {isError && <p className="text-muted-foreground text-sm">{t`Skills could not be loaded. You can still forward without one.`}</p>}
                             <RadioGroup
                                 className="flex max-h-64 flex-col gap-2 overflow-y-auto"

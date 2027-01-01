@@ -54,7 +54,7 @@ const Frame: FC<RailFrameProperties> = ({ children, hasTabs }) => {
 
     return (
         <div className="flex h-dvh w-full">
-            <SidebarShortcut userDropdown />
+            <SidebarShortcut />
             <SidebarInset className="bg-surface-main surface-edge overflow-hidden md:m-2 md:rounded-2xl">
                 <PageBar hasMenu={hasMenu} hasTabs={hasTabs} />
                 {/* A flex column, as the panel is: some pages fill it with `h-full`, others with `flex-1`. */}

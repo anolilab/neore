@@ -303,6 +303,33 @@ export const SearchAboveTheChat: Story = {
     },
 };
 
+/** The account's picture at the foot of the rail opens its menu while the chat list, which carries the account too, is folded away. */
+export const AccountFromTheRail: Story = {
+    play: async ({ canvasElement }) => {
+        // A phone has no rail: its menu carries the account.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            return;
+        }
+
+        // Not on the signed-out page that stands in while the chat loads: it has a button of the same name.
+        const root = await sidebar(canvasElement);
+        const page = within(canvasElement.ownerDocument.body);
+        const [toggle] = root.getAllByRole("button", { name: /^Toggle (left )?sidebar$/iu });
+
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
+        // The menu fades in.
+        await waitFor(() => expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible(), PAGE_WAIT);
+
+        // The app keeps the list folded for the next visit, and so for the next story.
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    },
+};
+
 /** Hovering a card shows Pin, Snooze, Archive and the options menu. */
 export const RowActions: Story = {
     play: async ({ canvasElement }) => {

@@ -34,6 +34,9 @@ pub enum WriteError {
     Changed,
     /// The old file is still aside: neither the new one nor it could take the name. What had been made ready is kept beside it.
     Aside,
+    /// The old file was found aside, and the permissions of the folder do not allow to put it back. Unlike `Denied` it is no answer about the
+    /// path: the file is still to be put back, so the caller stops.
+    AsideDenied,
     /// The permissions of the folder or the file do not allow it. It says something about this path alone, and waiting does not help.
     Denied,
     /// Something else failed (a full disk, a permission, a folder where a file is).
@@ -56,6 +59,7 @@ impl WriteError {
         match self {
             // A fault that can pass, like any other: the caller stops, and `put_back_cut_off` has all it needs.
             WriteError::Aside => "io",
+            WriteError::AsideDenied => "aside_denied",
             WriteError::Changed => "changed",
             WriteError::Denied => "denied",
             WriteError::Io => "io",
@@ -997,6 +1001,7 @@ mod unix {
             }
             // A file took the name meanwhile: it stays, and so does the one aside.
             Err(WriteError::Changed) => Ok(false),
+            Err(WriteError::Denied) => Err(WriteError::AsideDenied),
             Err(error) => Err(error),
         }
     }

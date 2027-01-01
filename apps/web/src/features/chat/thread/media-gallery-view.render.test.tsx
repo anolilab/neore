@@ -461,7 +461,7 @@ describe("MediaGalleryView", () => {
             harness.messages = [...stoppedRun, { id: "u3", parts: [{ text: "A green boat", type: "text" }], role: "user" }];
             render(<MediaGalleryView />);
 
-            expect(screen.queryByTestId("run-stopped")).toBeNull();
+            expect(screen.getByTestId("run-stopped").textContent).toBe("");
         });
     });
 
