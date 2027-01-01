@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Sharing a chat with its organization (`org-share.ts`, whose state table these tests walk) and ending the share: every refusal, and
  * every path that makes the chat or the membership go. Procedures run as the caller (`withIdentity`, no active organization in the

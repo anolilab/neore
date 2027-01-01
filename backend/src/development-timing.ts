@@ -156,9 +156,7 @@ export const installFetchTiming = (): void => {
 
     const original = fetch.bind(globalThis);
 
-    // Patching the isolate's `fetch` IS the instrument: it is the one seam every
-    // outbound call passes through. Dev-only, installed once, behind SHARD_TIMING.
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- Patching the isolate's `fetch` IS the instrument: it is the one seam every outbound call passes through. Dev-only, installed once, behind SHARD_TIMING
     globalThis.fetch = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> => {
         const started = Date.now();
         const frame = frames.getStore();
