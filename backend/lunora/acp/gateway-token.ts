@@ -188,7 +188,8 @@ export const prepareHostGatewayMint = internalMutation
             return refused("replayed");
         }
 
-        const held = await heldTokensOf(ctx, judged.userId, judged.organizationId, ctx.now);
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        const held = await heldTokensOf(ctx, judged.userId, judged.organizationId, Date.now());
 
         if (held.length > MAX_HELD_TOKENS_PER_USER) {
             return refused("too_many");
@@ -197,7 +198,8 @@ export const prepareHostGatewayMint = internalMutation
         const session = { deviceId: judged.device._id, hostSessionId: args.sessionId, userId: judged.userId };
         const earlier = held.filter((row) => row.state === "active" && row.deviceId === session.deviceId && row.hostSessionId === session.hostSessionId);
 
-        await revokeTokensOfSession(ctx, session, ctx.now);
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        await revokeTokensOfSession(ctx, session, Date.now());
 
         return { hashes: held.map((row) => row.keyHash), outcome: "ready" as const, sessionHashes: earlier.map((row) => row.keyHash) };
     });
@@ -226,7 +228,8 @@ export const recordHostGatewayMint = internalMutation
         }
 
         const { credits, device, organizationId, thread, userId } = judged;
-        const { now } = ctx;
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        const now = Date.now();
         const settings = await getUserEffectiveSettings(ctx, userId, organizationId);
         const held = await heldTokensOf(ctx, userId, organizationId, now);
 
@@ -283,7 +286,8 @@ export const confirmHostGatewayMint = internalMutation
 
         if (row?.state !== "pending") {
             if (row) {
-                await oweGatewayRevoke(ctx, [row], ctx.now);
+                // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+                await oweGatewayRevoke(ctx, [row], Date.now());
             }
 
             return { outcome: "revoked" as const };
@@ -303,7 +307,8 @@ export const abandonHostGatewayMint = internalMutation
         const row = await ctx.db.acpGatewayTokens.findFirst({ where: { _id: args.tokenId } });
 
         if (row) {
-            await revokeAll(ctx, [row], ctx.now);
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+            await revokeAll(ctx, [row], Date.now());
         }
 
         return null;
@@ -412,7 +417,8 @@ export const markGatewayRevoked = internalMutation
         const row = await ctx.db.acpGatewayTokens.findFirst({ where: { _id: args.tokenId } });
 
         if (row) {
-            await settleGatewayRevoke(ctx, row, ctx.now);
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+            await settleGatewayRevoke(ctx, row, Date.now());
         }
 
         return null;
@@ -457,7 +463,8 @@ export const revokeHostGatewaySession = internalMutation
             return { revoked: 0 };
         }
 
-        return { revoked: await revokeTokensOfSession(ctx, { deviceId: device._id, hostSessionId: args.sessionId, userId: device.userId }, ctx.now) };
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
+        return { revoked: await revokeTokensOfSession(ctx, { deviceId: device._id, hostSessionId: args.sessionId, userId: device.userId }, Date.now()) };
     });
 
 /**
