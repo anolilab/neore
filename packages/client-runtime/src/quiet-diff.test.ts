@@ -64,7 +64,7 @@ describe("what counts as whitespace", () => {
     });
 
     it.each<QuietRule>(["indentation", "ends"])("shows what ends or begins a line that goes on in the next (%s)", (rule) => {
-        const blank = ["-run a \\", "+run a \\ "];
+        const blank = ["-run a \\", String.raw`+run a \ `];
 
         expect(shownOf(rule, ...blank)).toEqual(blank);
         // Blanks after other blanks change nothing of it, nor does a line end.
@@ -115,8 +115,18 @@ describe("quietDiff", () => {
     const WRAPPED = [
         "@@ -1,5 +1,7 @@",
         " start",
-        ...["-one();", "-two();", "-}", "-old();", "-}"],
-        ...["+if (x) {", "+  one();", "+  two();", "+  }", "+  next();", "+  }", "+}"],
+        "-one();",
+        "-two();",
+        "-}",
+        "-old();",
+        "-}",
+        "+if (x) {",
+        "+  one();",
+        "+  two();",
+        "+  }",
+        "+  next();",
+        "+  }",
+        "+}",
         " end",
     ];
 
@@ -189,7 +199,13 @@ describe("quietDiff", () => {
 
     it("loses no line: each is drawn once, or is what a drawn line stands for, or is a blank one that is gone", () => {
         const { lines, pairs } = quiet(WRAPPED);
-        const held = pairs.flatMap((pair) => ("full" in pair ? [pair.full] : "folded" in pair ? [] : [pair.old, pair.new]));
+        const held = pairs.flatMap((pair) => {
+            if ("folded" in pair) {
+                return [];
+            }
+
+            return "full" in pair ? [pair.full] : [pair.old, pair.new];
+        });
 
         expect([...new Set(held.filter((at) => at !== null))].toSorted((a, b) => a - b)).toEqual(lines.map((_, at) => at));
     });

@@ -322,7 +322,7 @@ const useThreadGroups = (
                 tagIds: thread.tagIds,
                 tags: resolveThreadTags(thread.tagIds, userTags),
                 threadId: thread._id,
-                title: screenTitle || t`New Chat`,
+                title: screenTitle || t`New chat`,
                 updatedAt: thread.updatedAt,
             };
         };

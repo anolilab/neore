@@ -11,9 +11,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AccountSettings from "./account-settings";
 
-const HIDE_PERSONAL_INFO = /Hide Personal Information/;
-const SCROLLING_PANES = /Scrolling Panes/;
-const NEEDS_SPLIT_VIEW = /Turn on Split View above/;
+const HIDE_PERSONAL_INFO = /Hide personal information/;
+const SCROLLING_PANES = /Scrolling panes/;
+const NEEDS_SPLIT_VIEW = /Turn on Split view above/;
 const VIM_KEYS = /Vim keys in the composer/;
 const RESUME_AFTER_LIMIT = /Resume after a usage limit/;
 const MANAGED_NOTE = /Managed by your organization/;
@@ -163,7 +163,7 @@ describe("AccountSettings", () => {
         expect(screen.getByRole("switch", { name: CONTINUE_INTERRUPTED }).getAttribute("aria-checked")).toBe("false");
     });
 
-    it("offers scrolling panes under Labs, off, and only with Split View on", async () => {
+    it("offers scrolling panes under Labs, off, and only with Split view on", async () => {
         const { unmount } = render(<AccountSettings />);
 
         expect(screen.getByRole("switch", { name: SCROLLING_PANES }).matches(":disabled, [data-disabled]")).toBe(true);
@@ -197,12 +197,12 @@ describe("AccountSettings", () => {
         render(<AccountSettings />);
 
         for (const label of [
-            "Hide Personal Information",
-            "Text Direction",
-            "Send Message Behavior",
+            "Hide personal information",
+            "Text direction",
+            "Send message behavior",
             "Accept the suggested next prompt with Tab",
-            "Show Timestamps",
-            "Sound Effects",
+            "Show timestamps",
+            "Sound effects",
             "Vim keys in the composer",
         ]) {
             expect(screen.getByText(label)).toBeTruthy();

@@ -42,7 +42,7 @@ const SubAgentOpenPlaceSettings: FC = () => {
                     </SelectContent>
                 </Select>
             }
-            description={t`Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings.`}
+            description={t`Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split view, turned on in Account settings.`}
             descriptionId="sub-agent-open-place-description"
             htmlFor="sub-agent-open-place"
             title={t`Where a sub-agent or side chat opens`}

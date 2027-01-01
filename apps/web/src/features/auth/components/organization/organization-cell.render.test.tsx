@@ -1,5 +1,5 @@
 /**
- * `<OrganizationCell>`: "Manage Organization" on a non-active organization makes it the
+ * `<OrganizationCell>`: "Manage organization" on a non-active organization makes it the
  * active one, and drops the cached billing read so the next read is the new organization's.
  */
 
@@ -110,7 +110,7 @@ describe("OrganizationCell", () => {
 
         // The ellipsis menu is the cell's only button.
         await user.click(screen.getByRole("button"));
-        await user.click(await screen.findByRole("menuitem", { name: "Manage Organization" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Manage organization" }));
 
         await waitFor(() => {
             expect(queryClient.getQueryData(["billing-info"])).toBeUndefined();

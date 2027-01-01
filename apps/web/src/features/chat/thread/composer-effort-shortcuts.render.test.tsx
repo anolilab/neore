@@ -26,9 +26,9 @@ vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
     return {
         EFFORT_LABEL_MESSAGES: {
             0: { message: "Low" },
-            25: { message: "Medium-Low" },
+            25: { message: "Medium-low" },
             50: { message: "Medium" },
-            75: { message: "Medium-High" },
+            75: { message: "Medium-high" },
             100: { message: "High" },
         },
     };
@@ -89,7 +89,7 @@ describe("composer effort shortcuts", () => {
 
         press("decreaseEffort");
         expect(pendingEffort()).toBe(75);
-        expect(toast.info).toHaveBeenLastCalledWith("Reasoning effort: Medium-High");
+        expect(toast.info).toHaveBeenLastCalledWith("Reasoning effort: Medium-high");
     });
 
     it("clamps at the highest and the lowest stop", () => {

@@ -26,6 +26,7 @@ With the setting `namespaces = true` and authentication on (`tokens_file` is set
 Keys that start with `token:` hold API tokens, and the API never serves them, with or without `namespaces`, for every owner, `admin` included.
 
 - `GET` and `HEAD` answer `404` as if there were no such key; `PUT` and `DELETE` answer `403`. In a batch, a `get` of such a key gets `404` and a `set` or `delete` gets `403`.
+- A `403` for a reserved key is a refusal like any other: it adds one to the counter `forbidden` of `/metrics`.
 - `GET /scan` never lists them, whatever the `prefix`.
 - When the namespace rules refuse a request, that answer comes first: `alice` reading `token:x` is `403`.
 

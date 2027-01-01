@@ -60,7 +60,7 @@ const DeleteAccountCardView = ({ className, classNames, isPending }: Omit<Delete
                             size="sm"
                             variant="destructive"
                         >
-                            {t`Delete Account`}
+                            {t`Delete account`}
                         </Button>
                     }
                     description={
@@ -73,7 +73,7 @@ const DeleteAccountCardView = ({ className, classNames, isPending }: Omit<Delete
                             )}
                         </>
                     }
-                    title={t`Delete Account`}
+                    title={t`Delete account`}
                 />
             </SettingsCard>
 

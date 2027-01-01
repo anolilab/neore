@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -101,11 +102,9 @@ const NewCommentCard = ({
 
     return (
         <>
-            {!online && (
-                <p className="text-muted-foreground mb-1 text-xs" role="status">
-                    {t`You are offline. This comment is kept only until you reload the page.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground mb-1 text-xs">
+                {!online && t`You are offline. This comment is kept only until you reload the page.`}
+            </StatusMessage>
             <ComposerForm
                 body={session.text}
                 error={session.error}

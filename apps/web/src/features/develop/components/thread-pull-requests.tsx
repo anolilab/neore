@@ -359,11 +359,7 @@ const ThreadPullRequests = ({
 
     return (
         <div className={cn("flex items-center gap-2", compact ? ["flex-nowrap", compactMinWidth] : "flex-wrap")}>
-            {links.isPending && links.fetchStatus === "fetching" && (
-                <span className="sr-only" role="status">
-                    {t`Loading the linked ${requestNouns}…`}
-                </span>
-            )}
+            {links.isPending && links.fetchStatus === "fetching" && <span className="sr-only">{t`Loading the linked ${requestNouns}…`}</span>}
             {links.isError && (
                 <p className="text-destructive inline-flex items-center gap-2 text-xs" role="alert">
                     {t`Could not load the linked ${requestNouns}.`}

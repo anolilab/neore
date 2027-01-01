@@ -268,7 +268,7 @@ const KnowledgeBaseSettings: FC = () => {
     return (
         <SettingsCard
             description={t`Upload documents to your knowledge base and group them into collections. The AI searches them for relevant context and cites the passages it used.`}
-            title={t`Knowledge Base`}
+            title={t`Knowledge base`}
         >
             <CollectionPicker
                 collections={collections}
@@ -400,7 +400,7 @@ const KnowledgeBaseSettings: FC = () => {
                             ) : (
                                 <TrashIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                             )}
-                            {scope === "all" ? t`Remove All Files` : t`Remove These Files`}
+                            {scope === "all" ? t`Remove all files` : t`Remove these files`}
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                             <AlertDialogHeader>
@@ -411,7 +411,7 @@ const KnowledgeBaseSettings: FC = () => {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction onClick={handleRemoveAll} variant="destructive">{t`Remove All`}</AlertDialogAction>
+                                <AlertDialogAction onClick={handleRemoveAll} variant="destructive">{t`Remove all`}</AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>

@@ -642,7 +642,7 @@ const AddServer: FC<{ desktopId: string; onAdded: () => void }> = ({ desktopId, 
 };
 
 /**
- * Settings → Chat → Devices: computers the agent may use through the desktop
+ * Settings → Connections → Devices: computers the agent may use through the desktop
  * app. Pairing happens here; approving calls,
  * shared folders and local MCP servers are managed in the desktop app's own
  * window, which the web page cannot reach.

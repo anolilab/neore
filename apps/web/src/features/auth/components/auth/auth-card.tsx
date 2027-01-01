@@ -334,7 +334,7 @@ const AuthCard: FC<AuthCardProperties> = ({
             case "EMAIL_OTP": {
                 return {
                     description: t`Enter your email to receive a code`,
-                    title: t`Email Code`,
+                    title: t`Email code`,
                 };
             }
             case "FORGOT_PASSWORD": {
@@ -346,7 +346,7 @@ const AuthCard: FC<AuthCardProperties> = ({
             case "MAGIC_LINK": {
                 return {
                     description: t`Enter your email to receive a magic link`,
-                    title: t`Magic Link`,
+                    title: t`Magic link`,
                 };
             }
             case "RECOVER_ACCOUNT": {

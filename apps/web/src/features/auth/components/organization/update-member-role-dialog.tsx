@@ -102,7 +102,7 @@ const UpdateMemberRoleDialog = ({ classNames, member, onOpenChange, ...propertie
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Update Role`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Update role`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>{t`Update the role for this member`}</DialogDescription>
                 </DialogHeader>
@@ -145,7 +145,7 @@ const UpdateMemberRoleDialog = ({ classNames, member, onOpenChange, ...propertie
                     <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={isUpdating} onClick={updateMemberRole} type="button">
                         {isUpdating && <CircleNotchIcon className="animate-spin" />}
 
-                        {t`Update Role`}
+                        {t`Update role`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

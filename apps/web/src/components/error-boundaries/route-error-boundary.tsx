@@ -57,10 +57,10 @@ const ErrorContent: FC<{
     let primaryAction: ReactNode;
 
     if (isAuth) {
-        title = t`Authentication Required`;
+        title = t`Authentication required`;
         explanation = t`You need to sign in to access this page.`;
     } else if (isNetwork) {
-        title = t`Connection Problem`;
+        title = t`Connection problem`;
         explanation = t`There's a problem with your internet connection or our servers.`;
     } else {
         title = t`Error on ${routeName}`;
@@ -70,21 +70,21 @@ const ErrorContent: FC<{
     if (isAuth) {
         primaryAction = (
             <Button className="w-full" onClick={() => globalThis.location.assign("/auth/sign-in")}>
-                {t`Sign In`}
+                {t`Sign in`}
             </Button>
         );
     } else if (ErrorUtilities.isRetryable(error)) {
         primaryAction = (
             <Button className="w-full" onClick={retry}>
                 <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
-                {t`Try Again`}
+                {t`Try again`}
             </Button>
         );
     } else {
         primaryAction = (
             <Button className="w-full" onClick={handleReload}>
                 <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
-                {t`Reload Page`}
+                {t`Reload page`}
             </Button>
         );
     }
@@ -111,7 +111,7 @@ const ErrorContent: FC<{
                         <div className="grid grid-cols-2 gap-2">
                             <Button onClick={handleGoBack} variant="outline">
                                 <ArrowLeftIcon className="mr-2 h-4 w-4" />
-                                {t`Go Back`}
+                                {t`Go back`}
                             </Button>
                             <Button onClick={handleGoHome} variant="outline">
                                 <HouseIcon className="mr-2 h-4 w-4" />

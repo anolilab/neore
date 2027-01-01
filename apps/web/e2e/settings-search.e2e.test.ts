@@ -21,7 +21,7 @@ const SEARCH_FIELD = "Search settings";
 const SETTINGS = [
     { focusName: "Image to video", row: "Image to video", tab: "Default models", title: "Models" },
     { focusName: SEARCH_FIELD, row: "Onboarding", tab: "Personalization", title: "Personalization" },
-    { focusName: SEARCH_FIELD, row: "Data Export", tab: "Privacy & Data", title: "Privacy & Data" },
+    { focusName: SEARCH_FIELD, row: "Data export", tab: "Privacy & data", title: "Privacy & data" },
 ] as const;
 
 const HIGHLIGHT_SELECTOR = ".outline-primary";

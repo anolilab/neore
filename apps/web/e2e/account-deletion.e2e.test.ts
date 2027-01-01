@@ -30,13 +30,13 @@ test.describe("Account deletion", () => {
         await expect(page).toHaveURL(ACCOUNT_TAB_URL_RE, { timeout: 60_000 });
 
         const settings = page.getByRole("dialog", { name: "Settings" });
-        const dialog = page.getByRole("dialog", { name: "Delete Account" });
+        const dialog = page.getByRole("dialog", { name: "Delete account" });
 
         await expect(settings).toBeVisible({ timeout: 60_000 });
-        await clickUntilVisible(settings.getByRole("button", { name: "Delete Account" }).first(), dialog);
+        await clickUntilVisible(settings.getByRole("button", { name: "Delete account" }).first(), dialog);
 
         await expect(dialog.getByText("This permanently deletes your account")).toBeVisible();
-        await dialog.getByRole("button", { name: "Delete Account" }).click();
+        await dialog.getByRole("button", { name: "Delete account" }).click();
 
         // Signed out: the sign-out view ends the session and lands on sign-in.
         await expect(page).toHaveURL(SIGN_IN_URL_RE, { timeout: 60_000 });

@@ -31,7 +31,7 @@ describe("searchDiffs", () => {
     it.each([
         ["a sign of a line", "-return"],
         ["nothing", ""],
-        ["blanks alone", "   "],
+        ["blanks alone", " ".repeat(3)],
     ])("finds nothing for %s", (_name, query) => {
         expect(places(query)).toEqual([]);
     });

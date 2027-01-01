@@ -103,7 +103,7 @@ export const OTPForm = ({
                 <form.AppField name="code">
                     {(field) => (
                         <field.FormItem>
-                            <field.FormLabel className={classNames?.label}>{t`Verification Code`}</field.FormLabel>
+                            <field.FormLabel className={classNames?.label}>{t`Verification code`}</field.FormLabel>
 
                             <field.FormControl>
                                 <InputOTP
@@ -134,7 +134,7 @@ export const OTPForm = ({
                         {({ canSubmit, isSubmitting: isFormSubmitting }) => (
                             <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
                                 {(isFormSubmitting || isSubmitting) && <CircleNotchIcon className="animate-spin" />}
-                                {t`Verify Code`}
+                                {t`Verify code`}
                             </Button>
                         )}
                     </form.Subscribe>
@@ -239,7 +239,7 @@ const EmailForm = ({
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send Verification Code`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send verification code`}
                         </Button>
                     )}
                 </form.Subscribe>
