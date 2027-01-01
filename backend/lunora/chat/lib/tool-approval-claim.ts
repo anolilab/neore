@@ -155,15 +155,22 @@ export const openRequestsOfLatestTurn = (recent: ReadonlyArray<Doc<"messages">>)
     return new Map();
 };
 
+/** The open requests of a thread's latest turn as they stand now: for a caller that looks up several approval ids in one loop, with no write in between. */
+export const openRequestsOfThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Map<string, PendingToolRequest>> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    return openRequestsOfLatestTurn(await latestTurnRows(ctx, threadId, thread?.activeLeafMessageId));
+};
+
 /** The same lookup as `findPendingApprovalOnLatestTurn`, with the call's id and arguments too: what a pending request shows a reader. */
 export const findPendingRequestOnLatestTurn = async (
     ctx: Pick<QueryCtx, "db">,
     threadId: Id<"threads">,
     approvalId: string,
 ): Promise<PendingToolRequest | undefined> => {
-    const thread = await ctx.db.get("threads", threadId);
+    const open = await openRequestsOfThread(ctx, threadId);
 
-    return openRequestsOfLatestTurn(await latestTurnRows(ctx, threadId, thread?.activeLeafMessageId)).get(approvalId);
+    return open.get(approvalId);
 };
 
 /** Owner, or a non-expired `write`/`admin` grant. */

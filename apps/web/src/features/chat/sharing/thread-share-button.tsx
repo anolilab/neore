@@ -97,8 +97,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
 
     const handleTabChange = useCallback((value: string) => setTab(value), []);
     const handleInviteEmailChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => setInviteEmail(event.target.value), []);
-    const permissionItems = { admin: t`Admin`, read: t`Read Only`, write: t`Read & Write` };
-    const expirationItems = { "1_day": t`1 Day`, "7_days": t`7 Days`, custom: t`Custom` };
+    const permissionItems = { admin: t`Admin`, read: t`Read only`, write: t`Read & write` };
+    const expirationItems = { "1_day": t`1 day`, "7_days": t`7 days`, custom: t`Custom` };
 
     const handleInvitePermissionChange = useCallback((value: Permission | null) => {
         if (value) {
@@ -222,7 +222,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
         return (
             <Button className={cn(classes?.button, "cursor-not-allowed", "group")} disabled size="icon" variant="ghost">
                 <ShareNetworkIcon className={cn(classes?.icon, "h-4 w-4 animate-pulse", "transition-opacity duration-200", "group-hover:opacity-50")} />
-                <span className="sr-only">{t`Share Chat`}</span>
+                <span className="sr-only">{t`Share chat`}</span>
             </Button>
         );
     }
@@ -235,10 +235,10 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 return t`Admin`;
             }
             case "read": {
-                return t`Read Only`;
+                return t`Read only`;
             }
             case "write": {
-                return t`Read & Write`;
+                return t`Read & write`;
             }
             default: {
                 return permission;
@@ -271,12 +271,12 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 render={
                     <Button className={cn("text-muted-foreground hover:text-foreground", classes?.button)} size="icon" variant="ghost">
                         <ShareNetworkIcon className={cn(classes?.icon, "h-4 w-4")} />
-                        <span className="sr-only">{t`Share Chat`}</span>
+                        <span className="sr-only">{t`Share chat`}</span>
                     </Button>
                 }
             />
             {/* A popover, not a menu: it holds tabs and a form, which a `role="menu"` may not contain. Full width in the phone drawer. */}
-            <PopoverContent align="end" aria-label={t`Share Chat`} className="w-full p-0 md:w-[420px]">
+            <PopoverContent align="end" aria-label={t`Share chat`} className="w-full p-0 md:w-[420px]">
                 <Tabs className="w-full" onValueChange={handleTabChange} value={shownTab}>
                     <TabsList className={cn("grid w-full", showGuests ? "grid-cols-4" : "grid-cols-3")}>
                         <TabsTrigger value="access">{t`Access`}</TabsTrigger>
@@ -332,18 +332,18 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                     </TabsContent>
                     <TabsContent className="flex flex-col gap-2 px-4 py-2" value="invites">
                         <Field.Root className="space-y-2">
-                            <Label htmlFor="email">{t`Email Address`}</Label>
+                            <Label htmlFor="email">{t`Email address`}</Label>
                             <Input id="email" onChange={handleInviteEmailChange} placeholder={t`Enter email address`} type="email" value={inviteEmail} />
                         </Field.Root>
                         <Field.Root className="space-y-2">
-                            <Label htmlFor="permission">{t`Permission Level`}</Label>
+                            <Label htmlFor="permission">{t`Permission level`}</Label>
                             <Select items={permissionItems} onValueChange={handleInvitePermissionChange} value={invitePermission}>
                                 <SelectTrigger>
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="read">{t`Read Only`}</SelectItem>
-                                    <SelectItem value="write">{t`Read & Write`}</SelectItem>
+                                    <SelectItem value="read">{t`Read only`}</SelectItem>
+                                    <SelectItem value="write">{t`Read & write`}</SelectItem>
                                     <SelectItem value="admin">{t`Admin`}</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -355,8 +355,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="1_day">{t`1 Day`}</SelectItem>
-                                    <SelectItem value="7_days">{t`7 Days`}</SelectItem>
+                                    <SelectItem value="1_day">{t`1 day`}</SelectItem>
+                                    <SelectItem value="7_days">{t`7 days`}</SelectItem>
                                     <SelectItem value="custom">{t`Custom`}</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -368,12 +368,12 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                             </Field.Root>
                         )}
                         <Button className="w-full" onClick={handleCreateInvite}>
-                            {t`Create Invite`}
+                            {t`Create invite`}
                         </Button>
                         {pendingInvites.length > 0 && (
                             <>
                                 <hr className="my-2" />
-                                <h2>{t`Pending Invites`}</h2>
+                                <h2>{t`Pending invites`}</h2>
                                 {pendingInvites.map((invite) => (
                                     <div className="flex items-center justify-between rounded-lg border p-3" key={invite._id}>
                                         <div className="flex items-center gap-3">
@@ -404,11 +404,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                     <TabsContent className="flex flex-col gap-3 px-4 py-2" value="public">
                         <div className="flex items-center justify-between">
                             <div>
-                                <p className="font-medium">{t`Public Access`}</p>
+                                <p className="font-medium">{t`Public access`}</p>
                                 <p className="text-muted-foreground text-sm">{t`Anyone with the link can view this chat`}</p>
                             </div>
                             <Switch
-                                aria-label={t`Public Access`}
+                                aria-label={t`Public access`}
                                 checked={threadAccess.isPublic}
                                 disabled={!threadAccess.isOwner}
                                 onCheckedChange={handleToggleVisibility}
@@ -416,7 +416,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         </div>
                         {threadAccess.isPublic && threadAccess.publicAccessToken && (
                             <Field.Root className="space-y-2">
-                                <Label>{t`Public Link`}</Label>
+                                <Label>{t`Public link`}</Label>
                                 <div className="flex gap-2">
                                     <Input readOnly value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`} />
                                     <Button onClick={copyPublicLink} variant="outline">
@@ -459,7 +459,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                     }
                 }}
                 open={!!userToRemove}
-                title={t`Remove User`}
+                title={t`Remove user`}
             />
             {guestRevokeDialog}
             {historyFor !== null && historyFor === actualThreadId && (

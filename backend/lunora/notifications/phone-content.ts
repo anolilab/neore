@@ -5,7 +5,7 @@
 import { v } from "lunorash/server";
 
 import { inputHidesText } from "../chat/lib/input-hides-text";
-import { findPendingRequestOnLatestTurn } from "../chat/lib/tool-approval-claim";
+import { latestTurnRows, openRequestsOfLatestTurn } from "../chat/lib/tool-approval-claim";
 import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../chat/tools/request-secret-constants";
 import type { Id } from "../_generated/dataModel";
@@ -209,7 +209,7 @@ const PAUSE_SIBLING_LIMIT = 50;
  */
 const answerableOfPause = async (
     ctx: Pick<QueryCtx, "db">,
-    thread: { _id: Id<"threads">; status?: string },
+    thread: { _id: Id<"threads">; activeLeafMessageId?: string; status?: string },
     run: { approvalId: string; pauseId?: string; status: string; threadId: string },
 ): Promise<{ approvalId: string; hidesText: boolean; tool: string | null } | undefined> => {
     const pending =
@@ -222,8 +222,14 @@ const answerableOfPause = async (
     const siblings = pending.filter((row) => row.pauseId === run.pauseId);
     const candidates = [...(run.status === "pending" ? [run] : []), ...siblings.filter((row) => row.approvalId !== run.approvalId)];
 
+    if (candidates.length === 0) {
+        return undefined;
+    }
+
+    const open = openRequestsOfLatestTurn(await latestTurnRows(ctx, thread._id, thread.activeLeafMessageId));
+
     for (const candidate of candidates) {
-        const request = await findPendingRequestOnLatestTurn(ctx, thread._id, candidate.approvalId);
+        const request = open.get(candidate.approvalId);
 
         if (request && request.toolName !== ASK_USER_TOOL_NAME && request.toolName !== REQUEST_SECRET_TOOL_NAME) {
             // `respondToToolApproval` refuses the phone's Approve for a call whose arguments hide text, so its alert offers Deny alone.

@@ -121,7 +121,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                         <DropdownMenuItem onClick={handleSetActiveSession}>
                             <RepeatIcon className={classNames?.icon} />
 
-                            {t`Switch Account`}
+                            {t`Switch account`}
                         </DropdownMenuItem>
                     )}
 
@@ -138,7 +138,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                     >
                         <SignOutIcon className={classNames?.icon} />
 
-                        {isCurrentSession ? t`Sign Out` : t`Revoke`}
+                        {isCurrentSession ? t`Sign out` : t`Revoke`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>

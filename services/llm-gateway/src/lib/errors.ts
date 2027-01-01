@@ -120,7 +120,7 @@ const USER_FACING_CATALOG: Partial<Record<ErrorCode, UserFacingErrorEntry>> = {
     },
     PROVIDER_NOT_CONFIGURED: {
         actions: [{ label: "Add API key", path: "/dashboard/settings/api-keys?provider={provider}" }],
-        messageTemplate: "{provider} isn't configured. Add an API key in Settings → API Keys, or pick a model from a provider you've already connected.",
+        messageTemplate: "{provider} isn't configured. Add an API key in Settings → Provider keys, or pick a model from a provider you've already connected.",
         userFacingCode: "E_NO_PROVIDER_KEY",
     },
     PROVIDER_UNAVAILABLE: {

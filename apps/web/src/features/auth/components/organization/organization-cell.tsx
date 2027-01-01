@@ -92,7 +92,7 @@ const OrganizationCell = ({ className, classNames, organization }: OrganizationC
                         <DropdownMenuItem disabled={isManagingOrganization} onClick={handleManageOrganization}>
                             <GearSixIcon className={classNames?.icon} />
 
-                            {t`Manage Organization`}
+                            {t`Manage organization`}
                         </DropdownMenuItem>
 
                         <DropdownMenuItem
@@ -103,7 +103,7 @@ const OrganizationCell = ({ className, classNames, organization }: OrganizationC
                         >
                             <SignOutIcon className={classNames?.icon} />
 
-                            {t`Leave Organization`}
+                            {t`Leave organization`}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>

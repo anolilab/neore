@@ -233,14 +233,14 @@ const ChangePasswordCardContent = ({
                     }}
                 >
                     <SettingsCard
-                        actionLabel={t`Set Password`}
+                        actionLabel={t`Set password`}
                         className={className}
                         classNames={classNames}
                         description={t`Set a password for your account`}
                         disabled={credentialBlock.blocked}
                         instructions={credentialBlock.reason}
                         isPending={isPending}
-                        title={t`Set Password`}
+                        title={t`Set password`}
                     />
                     <Captcha action="/request-password-reset" ref={captchaRef} />
                 </form>
@@ -265,7 +265,7 @@ const ChangePasswordCardContent = ({
                     disabled={credentialBlock.blocked}
                     instructions={credentialBlock.reason ?? t`Enter your current password and choose a new one`}
                     isPending={isPending}
-                    title={t`Change Password`}
+                    title={t`Change password`}
                 >
                     <CardContent className={classNames?.content}>
                         {isPending || !accounts ? (
@@ -284,7 +284,7 @@ const ChangePasswordCardContent = ({
                                                 <field.FormItem className="w-full @lg/settings-row:w-72">
                                                     <field.FormControl>
                                                         <PasswordInput
-                                                            aria-label={t`Current Password`}
+                                                            aria-label={t`Current password`}
                                                             autoComplete="current-password"
                                                             className={classNames?.input}
                                                             onBlur={field.handleBlur}
@@ -299,7 +299,7 @@ const ChangePasswordCardContent = ({
                                                     <field.FormMessage className={classNames?.error} />
                                                 </field.FormItem>
                                             }
-                                            title={t`Current Password`}
+                                            title={t`Current password`}
                                         />
                                     )}
                                 </form.AppField>
@@ -311,7 +311,7 @@ const ChangePasswordCardContent = ({
                                                 <field.FormItem className="w-full @lg/settings-row:w-72">
                                                     <field.FormControl>
                                                         <PasswordInput
-                                                            aria-label={t`New Password`}
+                                                            aria-label={t`New password`}
                                                             autoComplete="new-password"
                                                             className={classNames?.input}
                                                             enableToggle
@@ -327,7 +327,7 @@ const ChangePasswordCardContent = ({
                                                     <field.FormMessage className={classNames?.error} />
                                                 </field.FormItem>
                                             }
-                                            title={t`New Password`}
+                                            title={t`New password`}
                                         />
                                     )}
                                 </form.AppField>
@@ -340,7 +340,7 @@ const ChangePasswordCardContent = ({
                                                     <field.FormItem className="w-full @lg/settings-row:w-72">
                                                         <field.FormControl>
                                                             <PasswordInput
-                                                                aria-label={t`Confirm Password`}
+                                                                aria-label={t`Confirm password`}
                                                                 autoComplete="new-password"
                                                                 className={classNames?.input}
                                                                 enableToggle
@@ -356,7 +356,7 @@ const ChangePasswordCardContent = ({
                                                         <field.FormMessage className={classNames?.error} />
                                                     </field.FormItem>
                                                 }
-                                                title={t`Confirm Password`}
+                                                title={t`Confirm password`}
                                             />
                                         )}
                                     </form.AppField>

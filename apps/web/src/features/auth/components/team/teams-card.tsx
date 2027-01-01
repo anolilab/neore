@@ -59,7 +59,7 @@ const TeamsCard = ({ className, classNames, ...properties }: SettingsCardPropert
                           }
                         : undefined
                 }
-                actionLabel={isTeamPlan ? t`Create Team` : undefined}
+                actionLabel={isTeamPlan ? t`Create team` : undefined}
                 className={className}
                 classNames={classNames}
                 description={t`Manage teams within your organization`}

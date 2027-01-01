@@ -453,13 +453,13 @@ const SignUpForm = ({
                                             <DropdownMenuContent align="start">
                                                 <DropdownMenuItem disabled={uploadingAvatar} onClick={openFileDialog}>
                                                     <CloudArrowUpIcon />
-                                                    {t`Upload Avatar`}
+                                                    {t`Upload avatar`}
                                                 </DropdownMenuItem>
 
                                                 {avatarImage && (
                                                     <DropdownMenuItem disabled={uploadingAvatar} onClick={handleDeleteAvatar} variant="destructive">
                                                         <TrashIcon />
-                                                        {t`Delete Avatar`}
+                                                        {t`Delete avatar`}
                                                     </DropdownMenuItem>
                                                 )}
                                             </DropdownMenuContent>
@@ -585,7 +585,7 @@ const SignUpForm = ({
                     <form.AppField name="confirmPassword">
                         {(field) => (
                             <field.FormItem>
-                                <field.FormLabel className={classNames?.label}>{t`Confirm Password`}</field.FormLabel>
+                                <field.FormLabel className={classNames?.label}>{t`Confirm password`}</field.FormLabel>
 
                                 <field.FormControl>
                                     <PasswordInput

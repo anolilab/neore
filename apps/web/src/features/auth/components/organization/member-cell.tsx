@@ -74,7 +74,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                 }}
                             >
                                 <UserGearIcon className={classNames?.icon} />
-                                {t`Update Role`}
+                                {t`Update role`}
                             </DropdownMenuItem>
 
                             <DropdownMenuItem
@@ -84,7 +84,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                 variant="destructive"
                             >
                                 <UserMinusIcon className={classNames?.icon} />
-                                {t`Remove Member`}
+                                {t`Remove member`}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>

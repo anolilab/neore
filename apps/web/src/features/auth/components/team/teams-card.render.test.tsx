@@ -81,7 +81,7 @@ describe("TeamsCard", () => {
     it("keeps the button that makes a team on Team, or where the limit is off", async () => {
         renderCard();
 
-        expect(await screen.findByRole("button", { name: "Create Team" })).toBeDefined();
+        expect(await screen.findByRole("button", { name: "Create team" })).toBeDefined();
         expect(screen.queryByText("Work with others")).toBeNull();
     });
 
@@ -90,7 +90,7 @@ describe("TeamsCard", () => {
         renderCard();
 
         expect(await screen.findByText("Design")).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Create Team" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Create team" })).toBeNull();
         expect(screen.getByText("Work with others")).toBeDefined();
         expect(screen.getByRole("button", { name: "Get Team" })).toBeDefined();
     });

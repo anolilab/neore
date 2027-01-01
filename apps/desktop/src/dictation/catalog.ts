@@ -1,8 +1,10 @@
 /**
  * The speech models the desktop can download, pinned. The checksum ships in the build and is never
  * fetched: a model is used only if its bytes hash to the value here (desktop-dictation.md §3, §5).
- * Sizes and checksums are from the benchmark in the plan's Appendix A.
+ * The pins are in `whisper-models.json`, which the benchmark (`tools/dictation-bench`) downloads the same files by.
  */
+import whisperModels from "./whisper-models.json" with { type: "json" };
+
 export interface ModelSpec {
     /** Exact size in bytes; a download that passes it is aborted. */
     bytes: number;
@@ -17,29 +19,22 @@ export interface ModelSpec {
     version: string;
 }
 
-// ggerganov/whisper.cpp on Hugging Face at one commit, so `main` moving cannot change what is fetched.
-const MODEL_REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1";
-const modelUrl = (file: string): string => `https://huggingface.co/ggerganov/whisper.cpp/resolve/${MODEL_REVISION}/${file}`;
+const whisperModel = (id: keyof typeof whisperModels.models, label: string): ModelSpec => {
+    const pin = whisperModels.models[id];
 
-export const LARGE_V3_TURBO_Q5: ModelSpec = {
-    bytes: 574_041_195,
-    file: "ggml-large-v3-turbo-q5_0.bin",
-    id: "large-v3-turbo-q5_0",
-    label: "Large v3 turbo (quantised)",
-    sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
-    url: modelUrl("ggml-large-v3-turbo-q5_0.bin"),
-    version: MODEL_REVISION,
+    return {
+        ...pin,
+        id,
+        label,
+        // One commit of the repository, so `main` moving cannot change what is fetched.
+        url: `${whisperModels.repository}/resolve/${whisperModels.revision}/${pin.file}`,
+        version: whisperModels.revision,
+    };
 };
 
-export const SMALL: ModelSpec = {
-    bytes: 487_601_967,
-    file: "ggml-small.bin",
-    id: "small",
-    label: "Small",
-    sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-    url: modelUrl("ggml-small.bin"),
-    version: MODEL_REVISION,
-};
+export const LARGE_V3_TURBO_Q5: ModelSpec = whisperModel("large-v3-turbo-q5_0", "Large v3 turbo (quantised)");
+
+export const SMALL: ModelSpec = whisperModel("small", "Small");
 
 /**
  * Where on-device dictation is offered: the platforms whose speech helper is built, packaged and tested in CI (S2 to S4).

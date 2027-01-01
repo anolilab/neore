@@ -34,12 +34,12 @@ const DeleteOrganizationCard = ({ className, classNames }: SettingsCardPropertie
                 action={() => {
                     setShowDialog(true);
                 }}
-                actionLabel={t`Delete Organization`}
+                actionLabel={t`Delete organization`}
                 className={className}
                 classNames={classNames}
                 description={t`Permanently delete this organization and all its data`}
                 isPending={isPending}
-                title={t`Delete Organization`}
+                title={t`Delete organization`}
                 variant="destructive"
             />
 

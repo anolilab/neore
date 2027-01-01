@@ -13,9 +13,9 @@ can carry on a conversation without opening the web app.
 
 ## Quick start
 
-1. Navigate to **Settings > API Keys** and add your bot tokens
-   under the **Messenger Bot Keys** section
-2. Navigate to **Settings > Chat > Messenger**
+1. Navigate to **Settings > Provider keys** and add your bot tokens
+   under the **Messenger bot keys** section
+2. Navigate to **Settings > Connections > Messenger**
 3. Click **Connect** on the platform you want to use
 4. Copy the webhook URL shown on the connected card
 5. Register the webhook URL with your platform (BotFather,
@@ -33,7 +33,7 @@ rest using AES-256-GCM and never exposed to the client after being
 saved.
 
 Your bot tokens are managed from a single page:
-**Settings > API Keys > Messenger Bot Keys**
+**Settings > Provider keys > Messenger bot keys**
 
 | Key                      | Platform | Where to get it                    |
 | ------------------------ | -------- | ---------------------------------- |
@@ -83,10 +83,10 @@ Telegram uses a bot created through
 
 1. Message @BotFather and send `/newbot` to create a bot
 2. Copy the bot token
-3. In Neore, go to **Settings > API Keys** and add the
+3. In Neore, go to **Settings > Provider keys** and add the
    **Telegram Bot Token** and a **Telegram Webhook Secret**
    (any random string)
-4. Go to **Settings > Chat > Messenger** and click **Connect**
+4. Go to **Settings > Connections > Messenger** and click **Connect**
    on Telegram
 5. Copy the webhook URL from the card
 6. Register the webhook with Telegram:
@@ -119,8 +119,8 @@ Slack uses a Slack App with the Events API.
 3. Install the app to your workspace
 4. Copy the **Bot User OAuth Token** and the **Signing Secret**
    (from Basic Information)
-5. In Neore, go to **Settings > API Keys** and add both keys
-6. Go to **Settings > Chat > Messenger** and click **Connect**
+5. In Neore, go to **Settings > Provider keys** and add both keys
+6. Go to **Settings > Connections > Messenger** and click **Connect**
    on Slack
 7. Copy the webhook URL from the card
 8. Under **Event Subscriptions** in your Slack App, enable
@@ -146,8 +146,8 @@ Discord uses a Bot Application.
    and create a new application
 2. Under **Bot**, create a bot and copy the token
 3. Under **General Information**, copy the public key
-4. In Neore, go to **Settings > API Keys** and add both keys
-5. Go to **Settings > Chat > Messenger** and click **Connect**
+4. In Neore, go to **Settings > Provider keys** and add both keys
+5. Go to **Settings > Connections > Messenger** and click **Connect**
    on Discord
 6. Copy the webhook URL from the card
 7. Set the **Interactions Endpoint URL** in your Discord app
@@ -270,7 +270,7 @@ separately for each connection.
 
 **Turning them on:**
 
-1. Go to **Settings > Chat > Messenger**
+1. Go to **Settings > Connections > Messenger**
 2. On a connected platform card, switch on **Let replies use tools**
 3. Tick the tool groups the bot may use
 
@@ -357,7 +357,7 @@ after the sender's last message).
 - **Solution:** Verify that the connection status is **Connected**
   (not paused or disconnected) on the Messenger settings page
 - **Solution:** Verify your bot tokens are configured in
-  **Settings > API Keys > Messenger Bot Keys**
+  **Settings > Provider keys > Messenger bot keys**
 - **Solution:** Verify the webhook URL is correctly registered with
   the platform
 
@@ -369,13 +369,13 @@ after the sender's last message).
   created
 
 **Issue:** "Telegram/Slack/Discord not configured" error
-- **Solution:** Add your bot tokens in **Settings > API Keys**
-  under the Messenger Bot Keys section
+- **Solution:** Add your bot tokens in **Settings > Provider keys**
+  under the Messenger bot keys section
 - **Solution:** Make sure the connection is active (not paused)
 
 **Issue:** Webhook signature validation fails
 - **Solution:** Verify that the webhook secret or signing key
-  in **Settings > API Keys** matches what you configured on the
+  in **Settings > Provider keys** matches what you configured on the
   platform
 - **Solution:** For Slack, verify the request timestamp is within
   five minutes (clock skew can cause failures)

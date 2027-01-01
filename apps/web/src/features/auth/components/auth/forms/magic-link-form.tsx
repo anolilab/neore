@@ -142,7 +142,7 @@ const MagicLinkForm = ({
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send Magic Link`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send magic link`}
                         </Button>
                     )}
                 </form.Subscribe>

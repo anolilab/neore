@@ -2555,12 +2555,11 @@ describe("the coding-agent composer", () => {
     ])("says of a chat that a program started what it goes without, and of no other: %s", async (isSaid, shown) => {
         mount(shown);
 
-        // The session was read: the box takes a message.
-        await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false));
-        await act(async () => {
-            await Promise.resolve();
-        });
-        expect(screen.queryAllByText("so it does not use the project's own agent settings", { exact: false })).toHaveLength(isSaid ? 1 : 0);
+        // The box is open while the session still loads, so only the read itself says that the sentence could be there.
+        await waitFor(() => expect(harness.client?.getQueryState(["acp.functions.getHostSession", { threadId: "thread-1" }])?.status).toBe("success"));
+        await waitFor(() =>
+            expect(screen.queryAllByText("so it does not use the project's own agent settings", { exact: false })).toHaveLength(isSaid ? 1 : 0),
+        );
     });
 
     it("says that the project is not trusted on that computer and where to trust it, and keeps the box open for the next message", async () => {

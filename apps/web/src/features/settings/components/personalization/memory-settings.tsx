@@ -394,7 +394,7 @@ const MemorySettings: FC = () => {
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
                 <ConfirmDeleteDialog
                     busy={isClearingAll || isErasingRetired}
-                    confirmLabel={t`Delete All`}
+                    confirmLabel={t`Delete all`}
                     description={
                         <>
                             {/* With no count read, the confirmation names none. */}
@@ -407,7 +407,7 @@ const MemorySettings: FC = () => {
                     }
                     onConfirm={() => startBulk(() => clearAll({}))}
                     title={t`Clear all memories?`}
-                    triggerLabel={t`Clear All Memories`}
+                    triggerLabel={t`Clear all memories`}
                     visible={somethingStored}
                 />
                 <ConfirmDeleteDialog
@@ -420,7 +420,7 @@ const MemorySettings: FC = () => {
                     }
                     onConfirm={() => startBulk(() => eraseRetired({ cursor: eraseFrom }))}
                     title={t`Erase retired memories?`}
-                    triggerLabel={t`Erase Retired Memories`}
+                    triggerLabel={t`Erase retired memories`}
                     visible={retiredStored}
                 />
                 {/* A server error shows as one, never as an empty state. */}

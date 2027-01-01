@@ -59,7 +59,7 @@ const { default: MagicLinkForm } = await import("./magic-link-form");
 const send = async () => {
     render(<MagicLinkForm />);
     fireEvent.change(screen.getByPlaceholderText("Enter your email"), { target: { value: "ada@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send Magic Link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send magic link" }));
 
     await waitFor(() => {
         expect(harness.signInMagicLink).toHaveBeenCalledTimes(1);

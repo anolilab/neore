@@ -263,7 +263,7 @@ const UsageSettings: FC = () => {
         <div className="space-y-6">
             <div className="flex items-center justify-between gap-3 px-1">
                 <div>
-                    <Heading className="text-sm font-semibold">{t`Usage & Cost`}</Heading>
+                    <Heading className="text-sm font-semibold">{t`Usage & cost`}</Heading>
                     <p className="text-muted-foreground text-sm">{t`Track your LLM token usage, cost, and set budget alerts`}</p>
                     <Link className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4" to="/usage">
                         {t`See your usage over time`}
@@ -315,22 +315,22 @@ const UsageSettings: FC = () => {
                         />
                         <OverviewCard
                             icon={<CurrencyDollarIcon aria-hidden="true" className="size-4" />}
-                            label={t`Total Cost`}
+                            label={t`Total cost`}
                             value={usagePending ? null : formatCost(usage?.totalCostMicrodollars ?? 0)}
                         />
                         <OverviewCard
                             icon={<PulseIcon aria-hidden="true" className="size-4" />}
-                            label={t`Prompt Tokens`}
+                            label={t`Prompt tokens`}
                             value={usagePending ? null : formatTokens(usage?.totalPromptTokens ?? 0)}
                         />
                         <OverviewCard
                             icon={<LightningIcon aria-hidden="true" className="size-4" />}
-                            label={t`Completion Tokens`}
+                            label={t`Completion tokens`}
                             value={usagePending ? null : formatTokens(usage?.totalCompletionTokens ?? 0)}
                         />
                         <OverviewCard
                             icon={<BrainIcon aria-hidden="true" className="size-4" />}
-                            label={t`Thinking Tokens`}
+                            label={t`Thinking tokens`}
                             value={activityPending && !daysFailed ? null : thinkingLabel}
                         />
                     </div>
@@ -345,7 +345,7 @@ const UsageSettings: FC = () => {
                 <UsageActivityHeatmap backfilling={backfilling} />
 
                 {/* Model breakdown */}
-                <SettingsCard description={t`Token usage and cost breakdown per model for the selected period`} title={t`Cost by Model`}>
+                <SettingsCard description={t`Token usage and cost breakdown per model for the selected period`} title={t`Cost by model`}>
                     <div className="py-3">
                         {usagePending && (
                             <div className="space-y-2">
@@ -389,7 +389,7 @@ const UsageSettings: FC = () => {
                 <UsageProjectBreakdown backfilling={backfilling} days={days} />
 
                 {/* Daily cost trend */}
-                <SettingsCard description={t`Daily spend and request volume`} title={t`Daily Cost Trend`}>
+                <SettingsCard description={t`Daily spend and request volume`} title={t`Daily cost trend`}>
                     <div className="flex justify-end pt-3">
                         <Button
                             aria-expanded={showDailyBreakdown}
@@ -445,15 +445,15 @@ const UsageSettings: FC = () => {
                 {/* Budget Alerts */}
                 <SettingsCard
                     action={() => setShowCreateForm((v) => !v)}
-                    actionLabel={t`Add Alert`}
+                    actionLabel={t`Add alert`}
                     description={t`Get notified or block requests when usage thresholds are reached`}
-                    title={t`Budget Alerts`}
+                    title={t`Budget alerts`}
                 >
                     {/* Create form */}
                     {showCreateForm && (
                         <div className="space-y-4 py-3">
                             <div>
-                                <Heading className="text-sm font-medium" fallbackLevel={3}>{t`New Budget Alert`}</Heading>
+                                <Heading className="text-sm font-medium" fallbackLevel={3}>{t`New budget alert`}</Heading>
                                 <p className="text-muted-foreground text-xs">{t`Trigger a notification or block when a usage metric exceeds a threshold`}</p>
                             </div>
                             <div className="space-y-1.5">
@@ -603,7 +603,7 @@ const UsageSettings: FC = () => {
                                     size="sm"
                                 >
                                     {creatingRule && <CircleNotchIcon aria-hidden="true" className="mr-1.5 size-3.5 animate-spin" />}
-                                    {t`Save Alert`}
+                                    {t`Save alert`}
                                 </Button>
                                 <Button
                                     aria-label={t`Cancel`}

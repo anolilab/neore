@@ -273,7 +273,7 @@ const SystemPromptPresetSettings: FC = () => {
                 }
                 actionLabel={canCreate ? t`New preset` : undefined}
                 description={t`Save reusable system prompts and tie them to specific models. Use the Optimize button to refine each preset with the prompt-optimizer.`}
-                title={t`System Prompt Presets`}
+                title={t`System prompt presets`}
             >
                 {showCreateForm && renderForm("create")}
 

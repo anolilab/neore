@@ -381,14 +381,14 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
             </SettingsRow>
 
             {/* Type */}
-            <SettingsRow title={t`Trigger Type`}>
+            <SettingsRow title={t`Trigger type`}>
                 <TriggerTypePicker disabled={isExisting} onSelect={(type) => onChange(withBotOptions({ ...formData, type }))} value={formData.type} />
             </SettingsRow>
 
             {/* Schedule config */}
             {formData.type === "schedule" && (
                 <>
-                    <SettingsRow htmlFor="trigger-cron" title={t`Cron Expression`}>
+                    <SettingsRow htmlFor="trigger-cron" title={t`Cron expression`}>
                         <Input
                             id="trigger-cron"
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...formData, cronExpression: e.target.value })}
@@ -459,7 +459,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
             {/* Agent config */}
             {!startsWorkflow && (
                 <>
-                    <SettingsRow htmlFor="trigger-prompt" title={t`System Prompt (optional)`}>
+                    <SettingsRow htmlFor="trigger-prompt" title={t`System prompt (optional)`}>
                         <Textarea
                             id="trigger-prompt"
                             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
@@ -469,7 +469,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                         />
                     </SettingsRow>
 
-                    <SettingsRow htmlFor="trigger-input" title={t`Input Template`}>
+                    <SettingsRow htmlFor="trigger-input" title={t`Input template`}>
                         <Textarea
                             aria-describedby={formData.type === "webhook" ? "trigger-input-hint" : undefined}
                             id="trigger-input"
@@ -896,7 +896,7 @@ const TriggerSettings: FC = () => {
                     }}
                     onChange={setFormData}
                     onSubmit={handleCreate}
-                    title={t`Create Trigger`}
+                    title={t`Create trigger`}
                 />
             )}
 
@@ -932,7 +932,7 @@ const TriggerSettings: FC = () => {
                     showCreateForm ? undefined : (
                         <>
                             <PlusIcon aria-hidden="true" className="mr-1.5 size-4" />
-                            {t`New Trigger`}
+                            {t`New trigger`}
                         </>
                     )
                 }
@@ -960,7 +960,7 @@ const TriggerSettings: FC = () => {
                                         onCancel={() => setEditingTriggerId(null)}
                                         onChange={setEditFormData}
                                         onSubmit={handleUpdate}
-                                        title={t`Edit Trigger`}
+                                        title={t`Edit trigger`}
                                     />
                                 );
                             }
@@ -1123,7 +1123,7 @@ const TriggerSettings: FC = () => {
                                         ) : (
                                             <CaretRightIcon aria-hidden="true" className="size-3" />
                                         )}
-                                        {t`Execution History`}
+                                        {t`Execution history`}
                                     </button>
 
                                     {isExpanded && (
@@ -1213,7 +1213,7 @@ const TriggerSettings: FC = () => {
                 )}
             </SettingsCard>
 
-            <SettingsCard title={t`How Triggers Work`}>
+            <SettingsCard title={t`How triggers work`}>
                 <div className="text-muted-foreground space-y-3 py-3 text-sm">
                     <div className="flex items-start gap-2">
                         <CalendarBlankIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

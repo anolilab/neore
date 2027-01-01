@@ -162,7 +162,7 @@ describe("SignedOutChat header", () => {
     it("offers one sidebar toggle, the real one, and no right panel that opens a sign-in prompt instead", () => {
         render(<SignedOutChat />);
 
-        expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+        expect(screen.getAllByRole("button", { name: "Toggle left sidebar" })).toHaveLength(1);
     });
 });
 

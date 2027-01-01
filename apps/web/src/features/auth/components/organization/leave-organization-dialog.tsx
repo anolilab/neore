@@ -70,7 +70,7 @@ const LeaveOrganizationDialog = ({ className, classNames, onOpenChange, organiza
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Leave Organization`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Leave organization`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Are you sure you want to leave this organization?`}
@@ -101,7 +101,7 @@ const LeaveOrganizationDialog = ({ className, classNames, onOpenChange, organiza
                     >
                         {isLeaving && <CircleNotchIcon className="animate-spin" />}
 
-                        {t`Leave Organization`}
+                        {t`Leave organization`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

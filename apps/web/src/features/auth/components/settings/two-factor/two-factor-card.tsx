@@ -53,7 +53,7 @@ const TwoFactorCard = ({ hasPassword = true, onShowBackupCodes, ...properties }:
                         ) : (
                             <ShieldSlashIcon className="text-muted-foreground size-4" />
                         )}
-                        {t`Two-Factor Authentication`}
+                        {t`Two-factor authentication`}
                         <Badge variant={isEnabled ? "default" : "secondary"}>{isEnabled ? t`Enabled` : t`Disabled`}</Badge>
                     </div>
                 }
@@ -63,7 +63,7 @@ const TwoFactorCard = ({ hasPassword = true, onShowBackupCodes, ...properties }:
                         <>
                             {isEnabled && onShowBackupCodes && (
                                 <Button onClick={onShowBackupCodes} size="sm" variant="outline">
-                                    {t`View Backup Codes`}
+                                    {t`View backup codes`}
                                 </Button>
                             )}
                             <Button disabled={isPending} onClick={handleToggle} size="sm" variant={isEnabled ? "destructive" : "default"}>

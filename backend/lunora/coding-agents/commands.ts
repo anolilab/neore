@@ -62,7 +62,7 @@ export const RUN_TIMEOUT_MS = 20 * 60 * 1000;
 export const missingKeyMessage = (agent: CodingAgentId): string => {
     const { label, providerLabel } = CODING_AGENTS[agent];
 
-    return `${label} runs on your own ${providerLabel} API key. Add it in Settings → API keys, then try again.`;
+    return `${label} runs on your own ${providerLabel} API key. Add it in Settings → Provider keys, then try again.`;
 };
 
 export const isCodingAgentId = (value: unknown): value is CodingAgentId => value === "claude_code" || value === "codex";

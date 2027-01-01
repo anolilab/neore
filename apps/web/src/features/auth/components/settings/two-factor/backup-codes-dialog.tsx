@@ -57,7 +57,7 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={cn("max-w-md", classNames?.dialog?.content)}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Backup Codes`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Backup codes`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device.`}

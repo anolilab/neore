@@ -81,7 +81,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Add Team Member`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Add team member`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         <Trans>
@@ -148,7 +148,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
                         type="button"
                     >
                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                        {t`Add Member`}
+                        {t`Add member`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>
