@@ -52,6 +52,14 @@ Checked and not a surface: a host chat's title is the agent and folder (`acp/rem
 only at `/chat/start`; a host chat cannot be shared; the saved prompt history is written by cloud chats only. A selection from such a
 prompt quoted into a reply goes only to a coding-agent composer (`isFileQuoteRequest`).
 
+## Lines of a diff: masked, and stored
+
+An agent's diff is on the server already, so a message that holds lines of one (a review, or lines asked about) is kept out of analytics capture
+only. `isMaskedMessage` asks that wherever a message is shown; `carriesFileQuote` alone still decides what is not stored and not pinned, so a queued
+question survives a reload. The diffs themselves, the lists of changed files, the comments and the texts from a host carry `ph-no-capture` too, each
+dialog and popup for itself, since those are drawn elsewhere on the page. `lib/analytics/masked-code.render.test.tsx` walks through the places: add a
+new one there.
+
 ## Known limits
 
 - A queued prompt that quotes a file is not mirrored to `sessionStorage`, so it is gone after a reload. Its `tried` bit (a send whose
