@@ -241,7 +241,7 @@ const onEnd = (state: HostQueueState, end: HostTurnEnd): HostQueueStep => {
         return { effects: unfinished(end.reason) ? [{ type: "pause" }] : [], state: { ...next, phase: waiting } };
     }
 
-    // A released message waits for no end that pauses, except the one the person's own "no" to a plan brought about.
+    // A pausing end drops a release, except the cancelled end that the person's own "no" to a plan brought about.
     const holdsReleased = pauses && !(end.streamId === state.declined && end.reason === "cancelled");
 
     if (

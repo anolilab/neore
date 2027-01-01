@@ -1678,7 +1678,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             },
             onOpen: () => openPlanChanges(threadId, request),
             onSend: (decline: PermissionAnswer) => {
-                sendPlanChanges(requestId, decline).catch(() => updatePlanChanges(threadId, requestId, { isSending: false }));
+                void sendPlanChanges(requestId, decline);
             },
             onText: (words: string) => updatePlanChanges(threadId, requestId, { text: words }),
         };
