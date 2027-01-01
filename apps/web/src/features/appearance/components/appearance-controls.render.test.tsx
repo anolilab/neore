@@ -4,7 +4,8 @@
  * In the desktop shell an untouched accent is the OS accent and an untouched font the system face
  * (`effectiveAccent` / `effectiveMainFont`), so those options carry "(default)" there, not Ink and Sans.
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const shell = vi.hoisted(() => {
@@ -21,6 +22,8 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
+const widthSpy = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/native/use-native-capability", () => {
     return {
         useIsNativeShell: () => shell.native,
@@ -37,11 +40,13 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
         useAppearanceSettings: () => {
             return {
                 accentColor: "default",
+                chatWidth: "standard",
                 density: "comfortable",
                 explicit: {},
                 mainFont: "inter",
                 setAccentColor: noop,
                 setCapLongCodeBlocks: noop,
+                setChatWidth: widthSpy,
                 setCodeHighlightTheme: noop,
                 setCodeLineNumbers: noop,
                 setContrast: noop,
@@ -93,5 +98,19 @@ describe("AppearanceControls default labels", () => {
 
         expect(screen.getByText("Ink (default)")).toBeDefined();
         expect(screen.getByText("System UI (default)")).toBeDefined();
+    });
+});
+
+describe("AppearanceControls chat width", () => {
+    it("offers the standard and the wide column, and saves the choice", async () => {
+        render(<AppearanceControls />);
+
+        const group = screen.getByRole("radiogroup", { name: "Chat width" });
+
+        expect(within(group).getByRole("radio", { name: "Standard (default)" }).getAttribute("aria-checked")).toBe("true");
+
+        await userEvent.click(within(group).getByRole("radio", { name: "Wide" }));
+
+        expect(widthSpy).toHaveBeenCalledWith("wide");
     });
 });

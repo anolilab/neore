@@ -9608,6 +9608,15 @@ msgstr "Chat riattivata"
 msgid "Chat Variables"
 msgstr "Variabili della chat"
 
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Larghezza della chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Larghezza della chat aggiornata"
+
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Chat will auto-delete in {0}"
@@ -10943,6 +10952,10 @@ msgstr "Colora"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Colora i giorni per"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "colonna"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -22765,6 +22778,10 @@ msgstr "Come passare"
 msgid "How triggers work"
 msgstr "Come funzionano i trigger"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "Quanto sono larghi i messaggi e la casella dei messaggi su uno schermo grande. Uno schermo piccolo viene sempre riempito."
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -25850,6 +25867,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "lunghezza della riga"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -43249,6 +43270,10 @@ msgstr "Standard"
 msgid "Standard — fast & efficient"
 msgstr "Standard: veloce ed efficiente"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Standard (predefinito)"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "Scheda standard"
@@ -54774,6 +54799,14 @@ msgstr "Perché: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "Perché?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "largo"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Ampia"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"
