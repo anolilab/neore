@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Preguntar por las líneas {lines}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -9813,6 +9817,15 @@ msgstr "Chat reactivado"
 msgid "Chat Variables"
 msgstr "Variables del chat"
 
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Ancho del chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Ancho del chat actualizado"
+
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Chat will auto-delete in {0}"
@@ -11156,6 +11169,10 @@ msgstr "Colorear"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Colorear días por"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "columna"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -23150,6 +23167,10 @@ msgstr "Cómo cambiar"
 msgid "How triggers work"
 msgstr "Cómo funcionan los disparadores"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "El ancho de los mensajes y del cuadro de mensaje en una pantalla grande. Una pantalla pequeña siempre se llena."
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -26275,6 +26296,10 @@ msgstr "Channel Access Token de LINE"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "Channel Secret de LINE"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "longitud de línea"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -44053,6 +44078,10 @@ msgstr "Estándar"
 msgid "Standard — fast & efficient"
 msgstr "Estándar: rápida y eficiente"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Estándar (predeterminado)"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "Tarjeta estándar"
@@ -55768,6 +55797,14 @@ msgstr "Por qué: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "¿Por qué?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "ancho"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Amplio"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"

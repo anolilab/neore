@@ -150,9 +150,6 @@
         "backend/lunora/acp/lib/finish.ts": 1,
         "backend/lunora/acp/lib/thread-removed.ts": 1
     },
-    "enter-without-composition-check": {
-        "apps/web/src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx": 1
-    },
     "eslint-disable-without-reason": {
         "apps/cli/src/commands.ts": 1,
         "apps/desktop/src/acp/ingest.test.ts": 1,
@@ -540,16 +537,6 @@
         "backend/lunora/sub-agents/functions.ts": 4
     },
     "small-icon-button-without-coarse-area": {
-        "apps/web/src/features/chat/aside/aside-panel.tsx": 1,
-        "apps/web/src/features/chat/host/diff-comments-draft.tsx": 1,
-        "apps/web/src/features/chat/tags/manage-thread-tags-dialog.tsx": 3,
-        "apps/web/src/features/chat/tags/thread-tags-menu.tsx": 1,
-        "apps/web/src/features/chat/thread-list/thread-node.tsx": 4,
-        "apps/web/src/features/chat/thread-list/thread-options-menu.tsx": 1,
-        "apps/web/src/features/chat/thread/host-changes.tsx": 1,
-        "apps/web/src/features/chat/thread/queue-chip-options.tsx": 1,
-        "apps/web/src/features/chat/thread/secret-destination.tsx": 1,
-        "apps/web/src/features/chat/translation/message-translation.tsx": 1,
         "apps/web/src/features/code/components/code-workspace.tsx": 3,
         "apps/web/src/features/develop/components/issue-list.tsx": 1,
         "apps/web/src/features/home/components/home-page.tsx": 1,

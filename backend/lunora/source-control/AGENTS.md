@@ -83,7 +83,7 @@
   thread no longer waits. It uses the watch's reader and give-up rule, never its columns. A new trigger is a reason in `chat/snooze-validators.ts`, a rule in
   `pr-snooze-logic.ts` (what came between the snooze and the first look must count), and words on web and phone. [Whole rule](../../../docs/agents/backend-source-control.md#snoozed-until-its-pull-request-changes).
 - **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
-  a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads
+  a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses, nor an address in a fenced code block. It reads
   nothing without a link and never fails the message. `url` is BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links
   only what the message did not hold before, so a removed issue stays removed. A comparison links its parent, a copy or fork carries none. No copy of
   the thread's state: search asks the thread. The export stores the links as one object. An agent links through `linkIssue` (`issue-agent.ts`): the

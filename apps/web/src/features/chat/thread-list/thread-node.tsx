@@ -101,6 +101,7 @@ import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { usePendingAnswerOf } from "./lib/pending-answers";
+import { ROW_TOUCH_TARGET } from "./lib/row-touch-target";
 import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
 import ProjectTile from "./project-tile";
 import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
@@ -794,7 +795,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         render={
                             <Button
                                 aria-label={named(t`Stop generating`)}
-                                className="text-muted-foreground hover:text-foreground size-[22px] p-0"
+                                className={cn("text-muted-foreground hover:text-foreground size-[22px] p-0", ROW_TOUCH_TARGET)}
                                 disabled={isStopping}
                                 onClick={(e) => {
                                     e.preventDefault();
@@ -1206,6 +1207,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     <Tooltip>
                         <TooltipTrigger
                             render={
+                                // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                 <Button
                                     aria-label={named(i18n._(getPinTooltip(isPinning, node.isPinned)))}
                                     className="text-muted-foreground hover:text-foreground size-[22px] p-0"
@@ -1256,6 +1258,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 render={
                                     <DropdownMenuTrigger
                                         render={
+                                            // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                             <Button
                                                 aria-label={named(t`Snooze chat`)}
                                                 className="text-muted-foreground hover:text-foreground size-[22px] p-0"
@@ -1292,6 +1295,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     <Tooltip>
                         <TooltipTrigger
                             render={
+                                // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                 <Button
                                     aria-label={named(i18n._(getArchiveTooltip(isArchiving, node.status)))}
                                     className="text-muted-foreground hover:text-foreground size-[22px] p-0"

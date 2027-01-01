@@ -164,6 +164,10 @@ both. An edit, and a prompt run again word for word, go by what the row says of 
 - **The device window**'s draft that it does not call typed is taken as written, like every prompt handed over on the computer without that word (`manager.ts#sendLocal`): one that words from the web or the phone were given back into. An undo ends the claim there for
   good once any draft held such words: the window has one undo history.
 
+- **Words added to a running turn** (steering) carry no such claim, and need none: only Neore's own agent in a folder on that computer is ever given them
+  (`apps/desktop/src/acp/capabilities.ts`, `steers`), and it reads no names. The backend asks for the same report (`/hosts/send`, `followUp: steer`), so the phone and an old
+  tab are held to it too. Whoever lets another agent take such words has to say of them what a prompt says. Read from the source, not measured.
+
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
 leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's
 goes without guidance of others, which then comes with their next message. An `@file` of theirs does not hold it back: in a message that brings such
