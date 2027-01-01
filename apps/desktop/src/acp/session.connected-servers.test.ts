@@ -176,6 +176,26 @@ describe("the person's servers in a session", () => {
         expect(told).toEqual(["Tracker: create_ticket", "cancelled"]);
     });
 
+    it("does not vouch for words sent into a turn that is over, nor for Continue or a typed prompt after them", async () => {
+        const id = await start();
+        const vouched: (string | undefined)[] = [];
+        const during = async (send: () => Promise<unknown> | unknown): Promise<void> => {
+            await send();
+            await expect.poll(() => caller.isRunning(), { timeout: 20_000 }).toBe(true);
+            await expect.poll(() => scratch.log().filter((entry) => entry.prompt !== undefined).length, { timeout: 20_000 }).toBe(vouched.length + 1);
+            vouched.push(caller.ownWordsTurnId({}));
+            manager.cancel(id);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 20_000 }).toBe("idle");
+        };
+
+        await during(() => manager.sendLocal(id, "tool", { typed: true }));
+        await during(() => manager.steerRemote(id, "tool", "turn-gone"));
+        await during(() => manager.send(id, "tool", { keepStanding: true, origin: undefined, turnId: "turn-2" }));
+        await during(() => manager.sendLocal(id, "tool", { typed: true }));
+
+        expect(vouched).toEqual([manager.snapshot(id).turns[0]?.id, undefined, undefined, undefined]);
+    });
+
     it("asks nothing about a call that holds a secret of the agent's, which a question would show masked", async () => {
         const id = await start();
 

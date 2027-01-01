@@ -90,9 +90,13 @@ const namedTarget = {
     repository: target.repository,
 };
 
+/** The cloud tools' words name the cloud tools: here two of them have another name. */
+const inOwnNames = (words: string): string => words.replaceAll("readPullRequest", "read_pull_request").replaceAll("readFailingChecks", "read_failing_checks");
+
 /** The cloud tool's own input, with the pull request named in full. */
 const changeSchema = (builtin: keyof typeof pullRequestChanges): Record<string, unknown> => {
-    const { properties, required = [], ...rest } = z.toJSONSchema(pullRequestChanges[builtin].inputSchema);
+    const schema = inOwnNames(JSON.stringify(z.toJSONSchema(pullRequestChanges[builtin].inputSchema)));
+    const { properties, required = [], ...rest } = JSON.parse(schema) as { properties: Record<string, unknown>; required?: string[] };
 
     // No dialect is named, as for the other tools: an agent's validator may refuse one it does not know.
     return { ...rest, $schema: undefined, properties: { ...properties, ...namedTarget }, required: ["repository", "number", ...required] };
@@ -420,8 +424,9 @@ const changePullRequest = async (
     input: Record<string, unknown>,
 ): Promise<OwnAnswer> => {
     const outcome = await pullRequestChanges[name].run(agentReadDependenciesFor(ctx, scope.userId, scope.threadId), input as never);
+    const { message, ...explained } = explainPullRequestOutcome(outcome);
 
-    return ran(explainPullRequestOutcome(outcome) as Record<string, unknown>, outcome.status !== "ok");
+    return ran({ ...explained, ...(message !== undefined && { message: inOwnNames(message) }) }, outcome.status !== "ok");
 };
 
 /** Starts the watch for the verified owner, in the agent's own chat, on a pull request linked to it: the cloud tool's code and refusals. */

@@ -53,6 +53,8 @@ export const queueHostTurn = async (
         handoff?: string;
         /** An admin acting as the person began the turn. A prompt the app wrote carries no mark that says so. */
         impersonated?: boolean;
+        /** A job sends it, with nobody there. */
+        isUnwatched?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
@@ -184,7 +186,7 @@ export const queueHostTurn = async (
             messageId: prompt._id,
             origin: origin && { marksSession, of: origin },
             // A "Continue" counts here: whose work it goes on with is known on the computer alone, which says so at each call.
-            ownWords: isOwn && !isAsWritten && carried?.tainted !== true,
+            ownWords: isOwn && !isAsWritten && carried?.tainted !== true && args.isUnwatched !== true,
             threadId,
             turnId,
             userId,

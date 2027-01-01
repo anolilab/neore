@@ -358,6 +358,8 @@ describe("the first send and the ones after", () => {
             await sendText(threadId, CONTINUE, { own: true });
             // To an app that does not know the key this is a prompt of the person's own, as before.
             expect(inputOf(await lastCall())).toEqual({ keepStanding: true, sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+            // As far as can be told here: whose work it goes on with, the computer says at each call.
+            await expect(isOwnWords()).resolves.toBe(true);
         });
 
         it.each([
@@ -445,6 +447,7 @@ describe("the first send and the ones after", () => {
 
             expect(input.asWritten).toBe(true);
             expect(input).not.toHaveProperty("keepStanding");
+            await expect(isOwnWords()).resolves.toBe(false);
         });
     });
 

@@ -85,7 +85,7 @@
 - **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): only while the window shows the site. The open actions (browser, mail app) need the CLICKED frame to pass `isTrustedUrl`; a link in a sandboxed preview can only be copied. The openers keep their own scheme checks.
 - **Copy file** (`copy-file.ts`, capability `copy-file`): the page's URL and name are untrusted: site or backend origin only, no cookies, no redirect. The folder is emptied at the start and quit of the lock holder alone, and a copy is marked as downloaded (`docs/agents/desktop-copy-file.md`).
 
-- **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): only the window's own says `typed` (posted once, on the turn's first post); a new caller leaves it out unless the person typed all of the text there, and says `asWritten` then. It asks the backend
+- **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): only the window's own says `typed` (posted once, on the turn's first post); a new caller leaves it out unless the person typed all of the text there: without it the agent takes the prompt as written. It asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a
   turn for the whole question, so a fork start cannot copy it meanwhile. A hook hands `send` a `prepare` step, not a prompt: it re-reads and
   re-hashes the hooks file and judges the trigger (turn generation, 2-minute deadline, approval, event kind, glob) AFTER the answer, with no

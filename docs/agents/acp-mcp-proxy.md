@@ -102,7 +102,8 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 2. The input is judged first, by the cloud tool's own schema, and has to name `repository` and `number`, so a question always shows the pull request.
 3. **Ask** is the default. The fingerprint is a hash of the tool as described and of every argument, so an approval runs the one call the person was shown. Input
    the computer's window would cut (16 KiB) is refused: nobody can approve what they did not see.
-4. **Auto** runs unasked only where the person set it for that tool, and only in a turn their own words began. `full` mode, a time-boxed allow and "Always allow" count
+4. **Auto** runs unasked only where the person set it for that tool, and only in a turn their own words began. An admin acting as them, or an extension's sign-in,
+   cannot set it (`allowsSuchToolAnew`). `full` mode, a time-boxed allow and "Always allow" count
    for nothing: the first two were said to a chat, and the third is refused for these tools there too. Text that hides something from a reader asks.
 5. `asks: "always"` asks whatever the setting. A tool that needs a person every time in a cloud chat takes that.
 
@@ -114,9 +115,10 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | Holds text of others: a quote, a link's draft, guidance or notes others wrote, a hook's prompt | no, taken as written | no |
 | Brings another chat's conversation along | no | no, and the session's taint says no from then on |
 | From an API key, a webhook, a schedule | no | no, and `originPrompted` makes every call of the session ask until a `/clear` |
+| The person's own prompt, sent again by the job they asked to go on at a usage limit's reset | vouches: the words are theirs | no: nobody is there |
 | "Continue" | as the prompt before it | yes: it cannot tell, so here the computer alone decides |
 | The agent began it itself, between two prompts | no | no |
-| Words steered into it | no, from then on in the session: nobody said whose they are | not asked: it stores no such words |
+| Words steered into it, and the turn they become when they come back untaken | no, from then on in the session: nobody said whose they are | not asked; a turn they become is not noted |
 | Began by an admin acting as the person | not told | the call is refused, asked about or not |
 | Over, not the chat's newest, or another one than the computer names | names the running one | no |
 

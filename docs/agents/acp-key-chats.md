@@ -161,7 +161,7 @@ both. An edit, and a prompt run again word for word, go by what the row says of 
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
   the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
   type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
-- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into. An undo ends the claim there for
+- **The device window**'s draft that it does not call typed is taken as written, like every prompt handed over on the computer without that word (`manager.ts#sendLocal`): one that words from the web or the phone were given back into. An undo ends the claim there for
   good once any draft held such words: the window has one undo history.
 
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
