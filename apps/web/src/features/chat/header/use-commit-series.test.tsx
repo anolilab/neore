@@ -221,7 +221,6 @@ describe(useCommitSeries, () => {
     it("stops the commit whose send has not answered yet, once its call has an id, and starts no later one", async () => {
         let answerSend = (): void => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
         backend.sending = new Promise<void>((resolve) => {
             answerSend = resolve;
         });
