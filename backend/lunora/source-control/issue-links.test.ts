@@ -131,6 +131,11 @@ describe("linking the issues pasted into a message", () => {
     it.each([
         ["another person's message", issue(1), { userId: B }, {}],
         ["a quoted line", `> ${issue(1)}\n\nwhat is this?`, {}, {}],
+        ["a code block", `\`\`\`json\n{ "body": "${issue(1)}" }\n\`\`\``, {}, {}],
+        ["a longer fence around a shorter one", `\`\`\`\`json\n\`\`\`\n${issue(1)}\n\`\`\`\n${issue(1)}\n\`\`\`\``, {}, {}],
+        ["a fence of tildes around one of backticks", `~~~\n\`\`\`\n\`\`\`\n${issue(1)}\n~~~`, {}, {}],
+        ["a fence that is never closed", `\`\`\`\nlog\n\n${issue(1)}`, {}, {}],
+        ["a code block in a chat on a computer", `\`\`\`json\n${issue(1)}\n\`\`\``, {}, { runner: "host" }],
         ["the app's text", [appWrittenTextPart(issue(1))], {}, {}],
         ["a draft from a prompt link", [withNotTypedMarks({ text: issue(1), type: "text" }, { draft: "promptLink" })], {}, {}],
         ["a message nobody is sending", issue(1), { fromUser: false }, {}],
@@ -186,6 +191,31 @@ describe("linking the issues pasted into a message", () => {
         });
 
         expect(await links()).toMatchObject([{ threadId, url: issue(2) }]);
+    });
+
+    it("links an address typed right before a code block and one after it, not the one in it", async () => {
+        await say(await thread("Work", { runner: "host" }), `see ${issue(1)}\n\`\`\`json\n${issue(2)}\n\`\`\`\nFixes ${issue(3)}`);
+
+        expect(await links()).toMatchObject([{ url: issue(1) }, { url: issue(3) }]);
+    });
+
+    it("links an address an edit moves out of a code block, and keeps the link of one it moves into it", async () => {
+        const threadId = await thread("Work");
+
+        await say(threadId, `${issue(1)}\n\`\`\`\n${issue(2)}\n\`\`\``);
+        expect(await links()).toMatchObject([{ url: issue(1) }]);
+
+        await harness.run(async (ctx: any) => {
+            const original = await ctx.db.query("messages").first();
+
+            await saveEditedSiblingHandler(ctx, {
+                message: { content: `${issue(2)}\n\`\`\`\n${issue(1)}\n${issue(3)}\n\`\`\``, role: "user" },
+                originalMessageId: original._id,
+                userId: A,
+            });
+        });
+
+        expect(await links()).toMatchObject([{ url: issue(1) }, { url: issue(2) }]);
     });
 
     it("links a model comparison once, on the chat that holds its columns", async () => {
