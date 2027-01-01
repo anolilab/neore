@@ -87,6 +87,7 @@ import { LOAD_MARKS, useLoadMarkWhenVisible } from "@/lib/analytics/load-marks";
 import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc";
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import AgentMark from "./agent-mark";
 import ReviewApproval from "./components/review-approval";
@@ -794,7 +795,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         render={
                             <Button
                                 aria-label={named(t`Stop generating`)}
-                                className="text-muted-foreground hover:text-foreground size-[22px] p-0"
+                                className={cn("text-muted-foreground hover:text-foreground size-[22px] p-0", TOUCH_TARGET)}
                                 disabled={isStopping}
                                 onClick={(e) => {
                                     e.preventDefault();
@@ -1206,6 +1207,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     <Tooltip>
                         <TooltipTrigger
                             render={
+                                // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                 <Button
                                     aria-label={named(i18n._(getPinTooltip(isPinning, node.isPinned)))}
                                     className="text-muted-foreground hover:text-foreground size-[22px] p-0"
@@ -1256,6 +1258,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 render={
                                     <DropdownMenuTrigger
                                         render={
+                                            // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                             <Button
                                                 aria-label={named(t`Snooze chat`)}
                                                 className="text-muted-foreground hover:text-foreground size-[22px] p-0"
@@ -1292,6 +1295,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     <Tooltip>
                         <TooltipTrigger
                             render={
+                                // repo-rule-disable-next-line small-icon-button-without-coarse-area -- this strip shows only while a pointer hovers the row; a touch screen never shows it (its row has its own controls), so a finger never reaches it
                                 <Button
                                     aria-label={named(i18n._(getArchiveTooltip(isArchiving, node.status)))}
                                     className="text-muted-foreground hover:text-foreground size-[22px] p-0"
