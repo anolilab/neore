@@ -56,7 +56,8 @@ if (taskDir === undefined || taskDir === "") {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SHOWN = 3000;
+// Kept equal to `CHECK_OUTPUT_KEPT` in `apps/desktop/src/acp/eval/workspace.ts`: the harness keeps no more of this output than it is shown.
+const SHOWN = 60_000;
 const TAIL_BYTES = 4 * 1024 * 1024;
 // Folders no source lives in: always left out; `target` and `node_modules` too, unless a vendored tree holds them.
 const ALWAYS_SKIPPED = new Set([".git", "__pycache__", ".mypy_cache", ".pytest_cache"]);

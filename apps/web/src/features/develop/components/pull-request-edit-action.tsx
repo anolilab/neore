@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -348,11 +349,9 @@ const EditPullRequestAction = ({
                             )}
                         </div>
                     </div>
-                    {stale && (
-                        <p className="text-muted-foreground mx-6 text-xs" id={`${titleId}-stale`} role="status">
-                            {t`Saving waits for the latest state of this ${requestNoun}.`}
-                        </p>
-                    )}
+                    <StatusMessage className="text-muted-foreground mx-6 text-xs" id={`${titleId}-stale`}>
+                        {stale && t`Saving waits for the latest state of this ${requestNoun}.`}
+                    </StatusMessage>
                     {changedOnHost && (
                         <Alert className="mx-6" id={`${titleId}-changed`} role="alert" variant="destructive">
                             <AlertTitle>{t`Changed on ${hostLabel}`}</AlertTitle>

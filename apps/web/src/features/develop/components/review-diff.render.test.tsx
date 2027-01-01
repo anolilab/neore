@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { said } from "@/lib/status-regions-test-kit";
+
 import ReviewDiff, { DraftComment } from "./review-diff";
 
 const { saveComment } = vi.hoisted(() => {
@@ -186,7 +188,8 @@ describe("ReviewDiff: line controls", () => {
         render(reviewDiff());
 
         expect(screen.queryAllByRole("button", { name: COPY_LINK })).toHaveLength(0);
-        expect(screen.getAllByRole("status")).toHaveLength(1);
+        // The regions of the whole diff (the copy result, a refused second comment), not one per line.
+        expect(screen.getAllByRole("status")).toHaveLength(2);
 
         // Keyboard entry: focus on a line's comment control reveals that line's copy control beside it.
         act(() => {
@@ -375,7 +378,7 @@ describe("ReviewDiff: copying a line link", () => {
             await Promise.resolve();
         });
 
-        expect(screen.getByRole("status").textContent).toBe("Link copied");
+        expect(said()).toEqual(["Link copied"]);
         expect(writeText).toHaveBeenCalledTimes(1);
         expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toMatch(NEW_SIDE_LINE_2_LINK);
     });
