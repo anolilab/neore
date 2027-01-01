@@ -291,6 +291,14 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
     const providerWarnings = warnings.filter((warning) => warning === "workers-ai-provider-missing");
     const modelsId = policyId("models");
     const providersId = policyId("providers");
+    // What the lists point to while the warning is shown: a person in the field hears it, without a live region that would speak at every keystroke.
+    const unknownId = `${modelsId}-unknown`;
+    const modelsDescribedBy = [
+        `${modelsId}-hint`,
+        ...(problems.unknownModels.length > 0 ? [unknownId] : []),
+        ...modelsWarnings.map((warning) => `${modelsId}-${warning}`),
+    ].join(" ");
+    const providersDescribedBy = providerWarnings.map((warning) => `${providersId}-${warning}`).join(" ");
 
     return (
         <>
@@ -382,7 +390,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                             {draft.modelsEnabled && (
                                 <div className="space-y-2">
                                     <Textarea
-                                        aria-describedby={`${modelsId}-hint`}
+                                        aria-describedby={modelsDescribedBy}
                                         aria-label={t`Allowed model ids, one per line`}
                                         className="font-mono text-xs"
                                         onChange={(event) => update({ modelsText: event.target.value })}
@@ -394,9 +402,13 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                                     <p className="text-muted-foreground text-xs" id={`${modelsId}-hint`}>
                                         {t`One model id per line.`}
                                     </p>
-                                    {problems.unknownModels.length > 0 && <p className="text-warning-foreground text-xs">{unknownText}</p>}
+                                    {problems.unknownModels.length > 0 && (
+                                        <p className="text-warning-foreground text-xs" id={unknownId}>
+                                            {unknownText}
+                                        </p>
+                                    )}
                                     {modelsWarnings.map((warning) => (
-                                        <p className="text-warning-foreground text-xs" key={warning} role="status">
+                                        <p className="text-warning-foreground text-xs" id={`${modelsId}-${warning}`} key={warning}>
                                             {warningText(warning)}
                                         </p>
                                     ))}
@@ -424,7 +436,12 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                         >
                             {draft.providersEnabled && (
                                 <div className="space-y-2">
-                                    <div aria-labelledby={`${providersId}-title`} className="grid grid-cols-2 gap-2 @lg/settings-row:grid-cols-3" role="group">
+                                    <div
+                                        aria-describedby={providersDescribedBy === "" ? undefined : providersDescribedBy}
+                                        aria-labelledby={`${providersId}-title`}
+                                        className="grid grid-cols-2 gap-2 @lg/settings-row:grid-cols-3"
+                                        role="group"
+                                    >
                                         {providerOptions(draft.providers).map((provider) => (
                                             <div className="flex items-center gap-2 text-xs" key={provider}>
                                                 <Checkbox
@@ -446,7 +463,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                                         ))}
                                     </div>
                                     {providerWarnings.map((warning) => (
-                                        <p className="text-warning-foreground text-xs" key={warning} role="status">
+                                        <p className="text-warning-foreground text-xs" id={`${providersId}-${warning}`} key={warning}>
                                             {warningText(warning)}
                                         </p>
                                     ))}

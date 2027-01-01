@@ -28,6 +28,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { extractVariables } from "../lib/prompt-variables";
 
@@ -201,7 +202,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                         <DropdownMenu>
                             <DropdownMenuTrigger
                                 render={
-                                    <Button aria-label={t`More actions for ${prompt.name}`} size="icon-sm" variant="ghost">
+                                    <Button aria-label={t`More actions for ${prompt.name}`} className={TOUCH_TARGET} size="icon-sm" variant="ghost">
                                         <DotsThreeVerticalIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
