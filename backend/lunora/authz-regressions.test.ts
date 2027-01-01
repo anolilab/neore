@@ -845,6 +845,103 @@ describe("public projects are served as a projection only", () => {
     });
 });
 
+describe("a workflow's steps stay with its owner", () => {
+    const MARKER = "marker-step-prompt";
+    const OUTSIDER = "user-outsider";
+    const FIRST_PAGE = { cursor: null, numItems: 100 };
+    const graph = { edges: [], nodes: [{ data: { prompt: MARKER }, id: "n1", position: { x: 0, y: 0 }, type: "text" }] };
+
+    const seed = async (extra: Record<string, unknown> = {}) =>
+        await run(
+            async (context) =>
+                await context.db.insert("projects", {
+                    createdAt: 0,
+                    description: "what it does",
+                    organizationId: ORG,
+                    pinnedAt: 5,
+                    projectType: "workflow",
+                    publicAccessToken: "owner-share-token",
+                    title: "Shared flow",
+                    userId: OWNER,
+                    workflowContent: graph,
+                    ...extra,
+                }),
+        );
+
+    /** The entries each read of `projects` gives `userId` (their own, or the organization's), and what `getProject` gives for the one project. */
+    const readsAs = async (userId: string, projectId: string, { own }: { own: boolean }) => {
+        const org = { organizationId: ORG };
+        const paged = own ? { paginationOpts: FIRST_PAGE } : { ...org, paginationOpts: FIRST_PAGE };
+        const entries = async (query: Promise<unknown>) => ((await query) as { page: unknown[] }).page;
+        const reads: Record<string, unknown[]> = {
+            agentList: await entries(as(userId).query(procedureAt("agent_projects", "listProjects"), (own ? { userId } : org) as never)),
+            agentPinned: (await as(userId).query(procedureAt("agent_projects", "listPinnedProjects"), (own ? { userId } : org) as never)) as unknown[],
+            list: await entries(as(userId).query(procedureAt("projects_functions", "listProjects"), paged as never)),
+            pinned: (await as(userId).query(procedureAt("projects_functions", "listPinnedProjects"), (own ? {} : org) as never)) as unknown[],
+            workflows: await entries(as(userId).query(procedureAt("workflow_functions", "listWorkflows"), paged as never)),
+        };
+        const opened = await as(userId).query(procedureAt("projects_functions", "getProject"), { projectId } as never);
+
+        return { opened, reads };
+    };
+
+    it("a member gets the entry with its name and details, without the steps or the share token", async () => {
+        const projectId = await seed();
+        const { opened, reads } = await readsAs(STRANGER, projectId, { own: false });
+
+        for (const [name, entries] of Object.entries(reads)) {
+            expect(entries, name).toHaveLength(1);
+            expect(entries[0], name).toMatchObject({ description: "what it does", projectType: "workflow", title: "Shared flow" });
+            expect(entries[0], name).not.toHaveProperty("workflowContent");
+            expect(entries[0], name).not.toHaveProperty("publicAccessToken");
+        }
+
+        expect(opened).toMatchObject({ title: "Shared flow" });
+        expect(JSON.stringify([opened, reads])).not.toContain(MARKER);
+        expect(JSON.stringify([opened, reads])).not.toContain("owner-share-token");
+        // A workflow is its owner's alone: opening it answers "not found", as before.
+        expect(await as(STRANGER).query(procedureAt("workflow_functions", "getWorkflow"), { projectId } as never)).toBeNull();
+    });
+
+    it("the owner still gets the whole entry from every read", async () => {
+        const projectId = await seed();
+        const { opened, reads } = await readsAs(OWNER, projectId, { own: true });
+
+        for (const [name, entries] of Object.entries(reads)) {
+            expect(entries, name).toHaveLength(1);
+            expect(entries[0], name).toMatchObject({ publicAccessToken: "owner-share-token", workflowContent: graph });
+        }
+
+        expect(opened).toMatchObject({ publicAccessToken: "owner-share-token", workflowContent: graph });
+        expect(await as(OWNER).query(procedureAt("workflow_functions", "getWorkflow"), { projectId } as never)).toMatchObject({ workflowContent: graph });
+    });
+
+    it("a person outside the organization gets nothing", async () => {
+        const projectId = await seed();
+        const { opened, reads } = await readsAs(OUTSIDER, projectId, { own: false });
+
+        expect(opened).toBeNull();
+
+        for (const [name, entries] of Object.entries(reads)) {
+            expect(entries, name).toEqual([]);
+        }
+    });
+
+    it("a published workflow still opens, steps and all, from the gallery", async () => {
+        await seed({ galleryPublishedAt: 1, isPublic: true });
+
+        for (const userId of [STRANGER, OUTSIDER]) {
+            const shared = (await as(userId).action(procedureAt("workflow_gallery", "getPublicWorkflow"), {
+                publicAccessToken: "owner-share-token",
+            } as never)) as {
+                workflowContent: typeof graph;
+            };
+
+            expect(shared.workflowContent.nodes[0]?.data).toEqual({ prompt: MARKER });
+        }
+    });
+});
+
 describe("billing tier is a platform-admin operation", () => {
     it("a non-admin cannot set an organization's tier or a member's credit override", async () => {
         await expect(

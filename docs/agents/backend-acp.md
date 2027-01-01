@@ -230,3 +230,19 @@ The one send nobody clicks at the moment it happens. The owner asks for it on th
 - A computer that looks online but sleeps: the prompt and the call are written and the marker is gone. The call then ends through `onAcpCallEnded`, and the failed reply says why, as for any send.
 - `createHostStream` (every new host turn), `writeSwitch` (a move and a handoff included) and `/clear` cancel the job, the last two only once the new session's start is taken: a refused one leaves the wish. A delete and an ended session do not: the job then finds nothing to send into.
 - The phone draws no usage-limit offer, so it shows none of this.
+
+## Checks under a reply
+
+A reply of a coding agent that changed files says whether a check (test, typecheck, lint, build) ran after the last change (`acp/lib/reply-check.ts`). It is worked out when the reply is built, from the turn's stored tool events, and kept at `providerMetadata.neore.hostCheck`: `failed`, `unknown`, `passed` or `none` (the worst of the checks that ran after the last edit, in that order), with up to three labels.
+
+Both sides are allowlists (`check-command.ts`). A new program or flag is added there when it is known, never a list of bad ones: "result not known" costs little, a wrong "passed" costs the line its meaning.
+
+- **The change** is the newest `edit`, `delete` or `move` call that did not fail. One that never reached a final status is later than every check.
+- **After it**, every command must be a recognised check with recognised arguments, or a known read-only command with no redirect to a file, and every other call of a reading kind. One that is not leaves every result `unknown`.
+- **Passed** needs that, and an exit code of 0 that is the check's own: one line of checks and read-only commands, joined by `&&` alone. A pipe, a `;`, a `||`, a cut title, anything `shell-line.ts` does not understand, a signal, and the exits 124 and 126 and above are `unknown`.
+- **The exit and the title** come from different places: the title is the agent's text, the exit the terminal's. The desktop says whether the terminal ran the title (`tool_output.exitOfTitle`); absent, as from an older build, or false, the exit is not read. Only an agent that runs commands in a terminal of the computer sends one. For one that runs its own shell, `completed` says nothing and `failed` is taken at its word.
+- **Nothing is kept** when the claim could be wrong: no file changed, no edit call among the events, the stream not read whole (`readHostTranscript`), an `interrupted` turn, a turn whose computer dropped events (`turn_end.dropped`, or `error` on a finished one), or a failure to work it out.
+- **Labels** are built from the fixed words of `check-command.ts` alone, a script's name included: no word of a command is stored otherwise. `…` says arguments chose part of the project.
+- **Who reads it**: the chat's owner. `rowsForViewer` takes it off rows another person wrote, the organization reader's projection drops it, and the public page, snapshots and copies list what they keep. A new reader of message rows goes through one of these.
+- **Not seen**: what a check's own script does (a `test` script that rewrites snapshots), a terminal the agent ran and showed in no call, and a change made from outside the turn. Order is judged by a call's first report, not by when its terminal started: a terminal begun before the last edit and shown by a later call counts as run after it. A check behind a script that is not recognised (`./scripts/ci.sh`) reads "no check seen".
+- **Older desktop**: it sends neither mark, so nothing reads "passed"; deploy the backend before the desktop release.

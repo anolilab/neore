@@ -761,6 +761,8 @@ export const vHostEvent = v.union(
                 signal: v.optional(v.string().max(32)),
             }),
         ),
+        // Beside `exit`: the terminal ran what the call's title says. Absent or false, the exit says nothing of the title.
+        exitOfTitle: v.optional(v.boolean()),
         id: v.string().max(128),
         kind: v.literal("tool_output"),
         output: v.string().max(2000),
@@ -915,6 +917,8 @@ export const vHostEvent = v.union(
     v.object({
         // Beside the stop `agent_mode`: the name of the mode the person is to choose, from the computer's own table (`apps/desktop/src/acp/asking-mode.ts`).
         askingMode: v.optional(v.string().max(40)),
+        // Events of the turn were dropped while the backend was out of reach.
+        dropped: v.optional(v.boolean()),
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),

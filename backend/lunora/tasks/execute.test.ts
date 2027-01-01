@@ -167,6 +167,8 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]!.freshContext).toBeUndefined();
         expect(names()).not.toContain("appendContextReset");
         expect(state.mutations.find((mutation) => mutation.name === "completeRound")?.args).toMatchObject({ threadId: "thread-run-1" });
+        // Noted while the run is under way, so its chat can name the task before the end.
+        expect(state.mutations.find((mutation) => mutation.name === "recordRunThread")?.args).toStrictEqual({ runId: "run-2", threadId: "thread-run-1" });
     });
 
     it("offers a continued thread for compaction once its round is complete, and no other thread", async () => {
