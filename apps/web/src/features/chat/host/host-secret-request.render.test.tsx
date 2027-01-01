@@ -139,6 +139,7 @@ describe("a secret a coding agent asks for", () => {
 
         const { container } = draw();
 
-        await waitFor(() => expect(container.childElementCount).toBe(0));
+        await waitFor(() => expect(client.getQueryState(["request"])?.status).toBe("success"));
+        expect(container.textContent).toBe("");
     });
 });

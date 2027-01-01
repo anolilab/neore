@@ -51,7 +51,7 @@ const HostSecretRequest: FC<{ agent: string; threadId: string; unlockProof: stri
             return undefined;
         }
 
-        const timer = setTimeout(() => setEndedId(id), leftMs);
+        const timer = setTimeout(setEndedId, leftMs, id);
 
         return () => clearTimeout(timer);
     }, [id, leftMs]);

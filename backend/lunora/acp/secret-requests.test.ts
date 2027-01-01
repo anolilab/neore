@@ -326,7 +326,7 @@ describe("answering", () => {
 
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
         await expect(waiting(threadId)).resolves.toBeNull();
-        await expect(signedIn(state.harness, state.owner).mutation(answerHostSecretRequest as never, args as never)).rejects.toThrow();
+        await expect(signedIn(state.harness, state.owner).mutation(answerHostSecretRequest as never, args as never)).rejects.toThrow(/locked/iu);
         await expect(savedKeys()).resolves.toBeUndefined();
     });
 
