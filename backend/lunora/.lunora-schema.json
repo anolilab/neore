@@ -34,6 +34,7 @@
     "add-pull-request-watch-notes",
     "add-pull-request-watch-repeats",
     "add-purchase-look-browser",
+    "add-recorded-file-persistent-chunks",
     "add-role-instructions-by-others-sub-agent-runs",
     "add-role-instructions-by-others-user-settings",
     "add-run-args-impersonated",
@@ -28337,6 +28338,13 @@
                             "optional": false,
                             "unique": false,
                             "refined": true
+                          },
+                          "recorded": {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": true,
+                            "unique": false,
+                            "literal": "true"
                           },
                           "removed": {
                             "kind": "number",

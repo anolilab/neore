@@ -25,6 +25,7 @@ import type { Change } from "./as-written";
 import { AsWritten } from "./as-written";
 import { modeChoiceOf } from "./asking-mode";
 import { reportFromHandshake, withCheckpointCapabilities, withOptionCapabilities } from "./capabilities";
+import type { RecordedReader } from "./changes";
 import { TurnChanges } from "./changes";
 import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
@@ -297,10 +298,12 @@ const startupReadOf = (update: Record<string, unknown>, scrub: (text: string) =>
     return undefined;
 };
 
-/** What a session needs of the file checkpoints of its root: a state before the prompt reaches the agent and one when the turn ended. Neither throws. */
+/** What a session needs of the file checkpoints of its root: a state before the prompt reaches the agent, one when the turn ended, and their files. */
 export interface SessionCheckpoints {
     afterTurn: (turnId: string) => Promise<CheckpointEvent | undefined>;
     beforeTurn: (turn: { sessionId: string; turnId: string }) => Promise<CheckpointEvent>;
+    /** The turn's files as both states have them, for its change summary (`changes.ts`). */
+    turnFiles: (turnId: string, ...asked: Parameters<RecordedReader>) => ReturnType<RecordedReader>;
 }
 
 /** A state the toggle or the platform leaves unrecorded has nothing to say: no event is posted for it, and the turn has no `after`. */
@@ -3360,7 +3363,11 @@ export class AgentSession {
         let summary: Awaited<ReturnType<TurnChanges["summary"]>> | undefined;
 
         try {
-            summary = await changes?.summary();
+            const { checkpoints } = this.options;
+
+            summary = await changes?.summary(
+                recorded && checkpoints !== undefined ? async (paths, limits) => await checkpoints.turnFiles(turn.id, paths, limits) : undefined,
+            );
         } catch {
             // What the turn changed is a courtesy; the turn's end is not.
             summary = undefined;

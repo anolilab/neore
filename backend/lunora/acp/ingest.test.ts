@@ -3611,6 +3611,19 @@ describe("what a turn changed", () => {
         expect(reply?.text).toBe("Done.");
     });
 
+    it("keeps the mark of a file the computer diffed from its recorded states, and nothing else it adds to a file", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const [first, second] = SUMMARY.files;
+        const files = [{ ...first, extra: "dropped", recorded: true }, second];
+
+        await turn(device, threadId, "t1", 0, [START("edit"), { kind: "turn_end", reason: "finished", summary: { files, patch: SUMMARY.patch } }]);
+
+        const reply = await replyFor(threadId);
+
+        expect(reply?.hostChanges?.files).toStrictEqual([{ ...first, recorded: true }, second]);
+    });
+
     it("saves a reply for a turn that only changed files, and for a cancelled one", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

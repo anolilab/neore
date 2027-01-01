@@ -1204,3 +1204,14 @@ export const addSessionFileOverlap = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A file of a stored `turn_end` summary gained the optional `recorded` (the computer diffed it from its recorded states). A chunk written
+ * before it has none, which reads as not recorded: nothing is rewritten, so the migration only records the added key in the baseline.
+ */
+export const addRecordedFileToHostEventChunks = defineMigration({
+    id: "add-recorded-file-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

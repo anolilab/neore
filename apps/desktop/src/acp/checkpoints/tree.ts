@@ -59,8 +59,44 @@ export const listTree = async (run: RunGit, tree: string, timeoutMs?: number): P
     return entries;
 };
 
-/** The bytes of some blobs, read from the store without checking anything out. A blob the store lacks throws. */
-export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number): Promise<Map<string, Buffer>> => {
+/** The columns of `ls-tree -l`: the size is padded with spaces. */
+const COLUMNS = / +/u;
+
+/** What a tree holds at exactly these paths, with each blob's size. A path it lacks has no entry. Only these paths are looked up. */
+export const statPaths = async (run: RunGit, tree: string, files: ReadonlyArray<string>, timeoutMs?: number): Promise<Map<string, { mode: string; oid: string; size: number }>> => {
+    if (!isOid(tree)) {
+        throw new Error("not a tree id");
+    }
+
+    const found = new Map<string, { mode: string; oid: string; size: number }>();
+
+    // With no path after `--`, ls-tree lists the whole tree.
+    if (files.length === 0) {
+        return found;
+    }
+
+    const out = await run(["--literal-pathspecs", "ls-tree", "-l", "-z", "--full-tree", tree, "--", ...files], { timeoutMs });
+
+    for (const record of out.toString("utf8").split("\0")) {
+        const tab = record.indexOf("\t");
+
+        if (tab === -1) {
+            continue;
+        }
+
+        const [mode = "", , oid = "", size = ""] = record.slice(0, tab).split(COLUMNS, 4);
+
+        found.set(record.slice(tab + 1), { mode, oid, size: Number(size) });
+    }
+
+    return found;
+};
+
+/**
+ * The bytes of some blobs, read from the store without checking anything out. A blob the store lacks throws. A `timeoutMs` that is a function
+ * is asked before each group, for one deadline over all of them.
+ */
+export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number | (() => number)): Promise<Map<string, Buffer>> => {
     const found = new Map<string, Buffer>();
     const wanted = [...new Set(oids)];
 
@@ -72,7 +108,11 @@ export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeou
         }
 
         // eslint-disable-next-line no-await-in-loop -- sixteen blobs at a time keeps one answer small
-        const out = await run(["cat-file", "--batch"], { input: `${group.join("\n")}\n`, maxBytes: 96 * 1024 * 1024, timeoutMs });
+        const out = await run(["cat-file", "--batch"], {
+            input: `${group.join("\n")}\n`,
+            maxBytes: 96 * 1024 * 1024,
+            timeoutMs: typeof timeoutMs === "function" ? timeoutMs() : timeoutMs,
+        });
         let at = 0;
 
         for (const oid of group) {

@@ -100,6 +100,75 @@ describe("a unified diff", () => {
     });
 });
 
+const HUNK_AT = /^@@ -(\d+),(\d+) /u;
+
+/** The text `patch` makes of `before`: its hunks applied at the line numbers they name, each removed and kept line checked. */
+const applied = (before: string, patch: string): string => {
+    const old = before.split("\n").slice(0, -1);
+    const out: string[] = [];
+    let at = 0;
+
+    const lines = patch.split("\n").slice(2, -1);
+
+    for (const line of lines) {
+        const hunk = HUNK_AT.exec(line);
+
+        if (hunk) {
+            const start = Number(hunk[1]) - (hunk[2] === "0" ? 0 : 1);
+
+            out.push(...old.slice(at, start));
+            at = start;
+        } else if (line.startsWith("+")) {
+            out.push(line.slice(1));
+        } else {
+            expect(old[at]).toBe(line.slice(1));
+
+            if (line.startsWith(" ")) {
+                out.push(line.slice(1));
+            }
+
+            at += 1;
+        }
+    }
+
+    out.push(...old.slice(at));
+
+    return `${out.join("\n")}\n`;
+};
+
+describe("two texts too long for the line table", () => {
+    it.each([1, 2, 3, 4, 5])("are matched by the shortest edit script, which gives the second text back (%i)", (seed) => {
+        let state = seed;
+        const below = (limit: number): number => {
+            state = (state * 48_271) % 2_147_483_647;
+
+            return state % limit;
+        };
+        // Few distinct lines, so the search meets many equal ones.
+        const old = Array.from({ length: 2500 }, () => `line ${String(below(40))}`);
+        const changed = [...old];
+
+        changed.splice(3, 1);
+        changed.splice(-2, 0, "near the end");
+
+        for (let edit = 0; edit < 120; edit += 1) {
+            const where = below(changed.length);
+
+            changed.splice(where, below(3), ...Array.from({ length: below(3) }, () => `line ${String(below(40))}`));
+        }
+
+        const before = `${old.join("\n")}\n`;
+        const after = `${changed.join("\n")}\n`;
+        const diff = unifiedDiff("a.txt", before, after, undefined, { isExactOnly: true });
+
+        expect(diff.coarse).toBeUndefined();
+        expect(applied(before, diff.patch)).toBe(after);
+        expect(changed.length - old.length).toBe(diff.added - diff.removed);
+        // Each edit adds or removes at most two lines.
+        expect(diff.added + diff.removed).toBeLessThanOrEqual(2 * 2 * 122);
+    });
+});
+
 describe("the files a turn wrote", () => {
     it("lists every file a completed diff names, with its line counts, in path order", async () => {
         const changes = recorder();

@@ -95,6 +95,7 @@ const gated = () => {
 
             return before("ckpt_a");
         },
+        turnFiles: async () => undefined,
     };
 
     return { checkpoints, release, seen };
@@ -130,6 +131,7 @@ describe("a session that records the folder around its turns", () => {
 
                 return before(`ckpt_${String(ids.length)}`);
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -211,6 +213,7 @@ describe("a session that records the folder around its turns", () => {
                 return undefined;
             },
             beforeTurn: async () => before("ckpt_off", { reason: "disabled", status: "not_recorded" }),
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -226,6 +229,7 @@ describe("a session that records the folder around its turns", () => {
         const checkpoints: SessionCheckpoints = {
             afterTurn: async () => after("ckpt_big"),
             beforeTurn: async () => before("ckpt_big", { reason: "too_large", status: "not_recorded" }),
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -244,6 +248,7 @@ describe("a session that records the folder around its turns", () => {
             beforeTurn: async () => {
                 throw new Error("disk full");
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -267,6 +272,7 @@ describe("a session that records the folder around its turns", () => {
 
                 return before("ckpt_remote");
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints, folderIsRemote: true });
 

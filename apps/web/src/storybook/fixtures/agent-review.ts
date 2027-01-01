@@ -268,6 +268,15 @@ export const SEVERAL_FILES = agentReply(
         filePatch(DOCS, [hunk(20, [" ## Reconciliation", " ", "+A retry goes on from the last saved page."])]),
 );
 
+/** An agent that reported the edited passages alone: each hunk counts its lines within the passage, and says so. */
+export const EDITED_PASSAGES = agentReply(
+    "Raised both limits.",
+    1,
+    `--- a/${INVOICE}\n+++ b/${INVOICE}\n` +
+        "@@ -1,1 +1,1 @@ excerpt 1: line numbers are not the file's\n-const maxLines = 100;\n+const maxLines = 200;\n" +
+        "@@ -1,1 +1,1 @@ excerpt 2: line numbers are not the file's\n-const maxRefunds = 5;\n+const maxRefunds = 10;\n",
+);
+
 const checked = (text: string, order: number, hostCheck: ChatMessage["hostCheck"]): ChatMessage =>
     assistantMessage(text, order, {
         hostChanges: { files: [{ added: 12, path: "src/billing/invoice.ts", removed: 3 }], patch: { tooLarge: true } },
