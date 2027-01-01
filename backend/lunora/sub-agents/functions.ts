@@ -871,7 +871,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
     }
 
     // Only a tool call of the agent on the computer has a call's id there: no cloud agent runs in such a chat.
-    const computerStart = parent.runner === "host" && args.toolCallId !== undefined;
+    const computerStart = args.fromComputer !== undefined || (parent.runner === "host" && args.toolCallId !== undefined);
     const computerProblem = computerStart ? await computerLeadProblem(ctx, parent, args) : undefined;
 
     if (computerProblem !== undefined) {
@@ -1698,10 +1698,13 @@ const stopHostTurnOf = async (ctx: MutationCtx, run: RunDoc, now: number): Promi
 export type SubAgentOutcome = { error: string; kind: "failed"; result?: string } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
 
 /** The first check of a nested result held for its parent's one-shot run; later checks back off, up to an hour apart. */
+const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
+
 /** The longest between two looks at a turn on a computer: a later turn that is short is seen while it runs, and releases the result as it ends. */
 const HOST_TURN_LOOK_MS = 10 * 60_000;
 
-const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
+/** How long after a turn on a computer timed out a result still waits for it to be taken up again. */
+const TAKEN_UP_WAIT_MS = 30 * 60_000;
 
 /** Whether `threadId` is the child thread of a one-shot run that still goes (running, or waiting on an approval). */
 const oneShotRunGoesOn = async (ctx: Pick<QueryCtx, "db">, threadId: string): Promise<boolean> => {
@@ -1893,7 +1896,8 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     // looked at (`acp/lib/finish.ts#endHostTurn`); the checks are for an end that did not.
     const hostTurn = parent?.runner === "host" ? await newestHostTurn(ctx, parent._id) : null;
 
-    if (hostTurn !== null && (isLiveStream(hostTurn) || mayBeTakenUp(hostTurn, ctx.now))) {
+    // One that timed out may be taken up again, as by a laptop that wakes. Not waited for longer than {@link TAKEN_UP_WAIT_MS}: the computer may be gone.
+    if (hostTurn !== null && (isLiveStream(hostTurn) || (mayBeTakenUp(hostTurn, ctx.now) && ctx.now < hostTurn.expiresAt + TAKEN_UP_WAIT_MS))) {
         if (hostTurn.hostHoldsResults !== true) {
             await ctx.db.patch("persistentStreams", hostTurn._id, { hostHoldsResults: true });
         }

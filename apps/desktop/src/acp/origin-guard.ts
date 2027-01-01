@@ -49,6 +49,9 @@ export class OriginGuard {
     /** An agent asked for the session (`SessionOptions.hasToAsk`): all its agent does is held to asking, whoever sends the prompt, unless the person chose another mode in the device window. */
     private readonly hasToAsk: boolean;
 
+    /** The turns of such a session that were cut because its agent left the mode, with what the person is told. */
+    private readonly cut = new WeakMap<Turn, string>();
+
     public constructor(
         private readonly session: GuardedSession,
         { firstParty, hasToAsk }: { firstParty: boolean; hasToAsk: boolean },
@@ -63,7 +66,7 @@ export class OriginGuard {
             return this.takesPrompt(turn, turn.origin, found);
         }
 
-        if (!this.hasToAsk || this.mode.isPermitted) {
+        if (!this.hasToAsk || (this.mode.isPermitted && !this.mode.needsChoice)) {
             return true;
         }
 
@@ -177,7 +180,7 @@ export class OriginGuard {
         }
 
         if (this.hasToAsk && turn.heldTo === undefined) {
-            turn.appendWhole(`\n\n${this.session.agentLabel} left the mode in which it asks you first, so it was stopped. What it did until then stays.\n`);
+            this.cut.set(turn, `${this.session.agentLabel} left the mode in which it asks you first, so it was stopped. What it did until then stays.`);
             this.session.stopTurn();
 
             return;
@@ -202,6 +205,11 @@ export class OriginGuard {
     /** Why a turn was cut here (its agent left the mode, or nobody answered), which is a failure and no Stop of the person's; undefined for any other. */
     public cutReasonOf(turn: Turn): string | undefined {
         const { originRefusal } = turn;
+        const reason = this.cut.get(turn);
+
+        if (reason !== undefined) {
+            return reason;
+        }
 
         return originRefusal === "agent_mode_left" || originRefusal === "unattended_unanswered" ? this.wordsOf(turn, originRefusal) : undefined;
     }

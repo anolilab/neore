@@ -583,7 +583,9 @@ describe("a session that an agent asked for", () => {
         await settle();
 
         expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
-        expect(rig.ended).toMatchObject([{ reason: "cancelled", turnId: "u1" }]);
+        // A failure and no Stop of the person's: the chat that asked is told so.
+        expect(rig.ended).toMatchObject([{ reason: "failed", turnId: "u1" }]);
+        expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
 
         send(rig.session, "u2");
         await expect.poll(() => rig.ended.length).toBe(2);

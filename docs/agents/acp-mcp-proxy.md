@@ -157,7 +157,7 @@ limits, the daily limit) and the person's Off hold. On top of them:
 - **The write decides again** (`computerLeadProblem`): only in the very turn the call was admitted in, while it runs, and for a start on Auto only if that is one of
   the person's own words. A call that names no turn starts nothing.
 - **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. A turn that timed out may be taken up again by its computer
-  (`lib/revive.ts`), so the result waits for that too. The agent is not told it.
+  (`lib/revive.ts`), so the result waits half an hour for that too. The agent is not told it.
 
 **A follow-up** (`schedule_follow_up`, the cloud's `scheduleFollowUp`) is made by the cloud's one write (`chat/follow-ups.ts`): the person's setting for
 follow-ups, their own private chat, text stored as it was shown, no secret, at most ten. Two rules differ:

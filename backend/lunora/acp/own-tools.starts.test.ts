@@ -537,7 +537,6 @@ describe("a worker", () => {
         });
         expect(await posted()).toEqual([]);
 
-        const waiting = await onlyRow("subAgentRuns");
         const live = await onlyRow("persistentStreams");
 
         expect(live.hostHoldsResults).toBe(true);
@@ -549,9 +548,37 @@ describe("a worker", () => {
         });
         expect(await posted()).toEqual([]);
 
+        // Not for good: the computer may be gone.
+        await run(async (ctx) => {
+            await ctx.db.patch("persistentStreams", live._id, { expiresAt: Date.now() - 31 * 60_000 });
+            await expect(postRunResult({ ...ctx, scheduler: ctx.scheduler }, runId as Id<"subAgentRuns">, 1000)).resolves.toBe(true);
+        });
+        expect(await posted()).toHaveLength(1);
+    });
+
+    it("has its result looked at as soon as the turn that held it ends", async () => {
+        const { device, threadId } = await begun();
+
+        await approve(device, "start_worker", WORKER);
+
+        const { _id: runId } = await onlyRow("subAgentRuns");
+        const live = await onlyRow("persistentStreams");
+        const posted = async (): Promise<number> => {
+            const messages = await rows("messages");
+
+            return messages.filter((row) => row.threadId === threadId && JSON.stringify(row.message.content).includes("The second one.")).length;
+        };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("subAgentRuns", runId, { startedAt: 2, status: "running" });
+            await finishRun(ctx, runId as Id<"subAgentRuns">, { kind: "succeeded", result: "The second one." });
+            await postRunResult(ctx, runId as Id<"subAgentRuns">, 1000);
+        });
+
+        const waiting = await onlyRow("subAgentRuns");
+
         // The end of the turn has it looked at right away.
         await run(async (ctx) => {
-            await ctx.db.patch("persistentStreams", live._id, { hostEndReason: null, status: "streaming" });
             await finishHostTurn(ctx, await ctx.db.get("persistentStreams", live._id), { reason: "finished" }, Date.now());
         });
 
@@ -560,7 +587,7 @@ describe("a worker", () => {
         expect(released.postCheckAt).toBeLessThan(waiting.postCheckAt);
 
         await run(async (ctx) => await postRunResult(ctx, runId as Id<"subAgentRuns">, 1));
-        expect(await posted()).toEqual([expect.stringContaining("The second one.")]);
+        expect(await posted()).toBe(1);
     });
 });
 

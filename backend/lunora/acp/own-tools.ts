@@ -256,7 +256,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         // A start on a computer asks in every mode, as in a cloud chat (`delegate-to-sub-agent.ts#needsApproval`).
         asks: ({ where }) => (where === "cloud" ? "unless_auto" : "always"),
         builtin: "delegateToSubAgent",
-        description: `Start a worker: another agent that does one self-contained task in a chat of its own, which the person can open and message. It sees nothing of this chat, so task has to say everything it needs. Its result is posted in this chat for the PERSON: you are not told it and cannot wait for it, so never say what it found. At most ${String(SUB_AGENT_MAX_PER_RUN)} can be started in one turn, and a worker starts none. ${ASKED} One on this computer is asked about every time.`,
+        description: `Start a worker: another agent that does one self-contained task in a chat of its own, which the person can open and message. It sees nothing of this chat, so task has to say everything it needs. Its result is posted in this chat for the PERSON: you are not told it and cannot wait for it, so never say what it found. At most ${String(SUB_AGENT_MAX_PER_RUN)} can be started in one turn, and a worker starts none. ${ASKED} One on this computer is asked about every time, and only Claude Code, Codex and Neore's own agent can start one there.`,
         input: startWorkerInputSchema,
         inputSchema: schemaOf(startWorkerInputSchema),
         isOffered: async (ctx, { threadId, userId }) =>
