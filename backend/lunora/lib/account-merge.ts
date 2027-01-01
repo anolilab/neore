@@ -1970,6 +1970,7 @@ export const importShardRows = internalMutation
                 const sentLease = reowned["followupDispatch"] as { expiresAt: number } | undefined;
                 const copiedLease = existing["followupDispatch"] as { expiresAt: number } | undefined;
 
+                // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
                 if (sentLease !== undefined && sentLease.expiresAt > Date.now() && sentLease.expiresAt > (copiedLease?.expiresAt ?? 0)) {
                     await db.patch("threads", id, { followupDispatch: sentLease });
                 }
