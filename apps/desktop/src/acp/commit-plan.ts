@@ -28,7 +28,8 @@ export const statusEntries = (output: string): StatusEntry[] => {
 
     for (let index = 0; index < fields.length; index += 1) {
         const field = fields[index] ?? "";
-        const isMove = field[0] === "R" || field[0] === "C";
+        // Either column: a file added with `git add -N` is paired with a deletion in the working copy (` R`), whose old path follows too.
+        const isMove = field[0] === "R" || field[0] === "C" || field[1] === "R" || field[1] === "C";
         const source = isMove ? fields[index + 1] : undefined;
 
         entries.push({
@@ -75,7 +76,10 @@ export const statesOf = (paths: ReadonlyArray<string>, entries: ReadonlyArray<St
 /** The whole tree's changes by name, to tell whether one appeared, went or changed its kind. */
 export const treeOf = (entries: ReadonlyArray<StatusEntry>): Map<string, string> => new Map(entries.map(({ name, source, xy }) => [name, `${xy}\0${source ?? ""}`]));
 
-/** What one file holds now: its kind, its mode bit and a hash of its bytes or of where a link points. Only a regular file is opened. */
+/**
+ * What one file holds now: its kind, its mode bit and a hash of its bytes or of where a link points. Only a regular file is opened. A path under
+ * what is now a file is as gone as a missing one. Any other failure is thrown as it is, with the computer's path in it: the caller words it.
+ */
 export const printOf = async (folder: string, name: string): Promise<string> => {
     const target = path.join(folder, name);
 
@@ -99,7 +103,7 @@ export const printOf = async (folder: string, name: string): Promise<string> => 
         // eslint-disable-next-line no-bitwise -- the executable bit, which git commits
         return `file ${found.mode & 0o111 ? "x" : "-"} ${hash.digest("hex")}`;
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
             return "gone";
         }
 
@@ -119,6 +123,8 @@ export interface HeldPlan {
     prints: Map<string, string>;
     /** Set once a commit of this plan was pushed: `head` is then on the remote, even where no tracking ref says so. */
     pushed: boolean;
+    /** The address the person's commits are pushed to. */
+    remote: string;
     tree: Map<string, string>;
 }
 

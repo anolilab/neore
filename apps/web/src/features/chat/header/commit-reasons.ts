@@ -6,6 +6,7 @@ import { msg } from "@lingui/core/macro";
  * capitalised, with a full stop), each with its translation. A phrase this list does not know is shown as it came.
  */
 const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
+    ["A merge or cherry-pick is in progress; finish or abort it first.", msg`A merge or cherry-pick is in progress; finish or abort it first.`],
     ["A commit has a message.", msg`A commit has a message.`],
     ["A commit message is plain text.", msg`A commit message is plain text.`],
     ["A commit names a folder.", msg`A commit names a folder.`],

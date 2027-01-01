@@ -66,6 +66,7 @@ export const CANCELLED = "the commit was cancelled";
 export const FOLDER_NOT_APPROVED = "not approved on this computer";
 export const PAIRING_CHANGED = "the pairing changed before the commit started, so it was not made";
 export const TREE_CHANGED = "the files changed since this was proposed, so nothing more was committed";
+export const MERGE_IN_PROGRESS = "a merge or cherry-pick is in progress; finish or abort it first";
 
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
 const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
@@ -855,7 +856,8 @@ const stageAndCommit = async (
             throw new Error(STAGE_FAILED);
         }
 
-        staged = changes.toAdd.length > 0 ? await indexEntries((args) => run(args), changes.toAdd) : undefined;
+        // Of every file of the commit: what `add` put there, and what the person had staged already.
+        staged = await indexEntries((args) => run(args), changes.all);
 
         const before = await run(["rev-parse", "HEAD"]);
 
@@ -873,6 +875,9 @@ const stageAndCommit = async (
 
         sha = after.stdout.trim();
         await requireOnlyTheseFiles(run, { expected: changes.all, parent: before.stdout.trim(), paths: request.paths, sha });
+        // A hook that formats the files and adds them again (`--only` gives it an index of its own) commits the formatted bytes and leaves the
+        // older ones staged here. Only an entry that is still what it was before the commit goes: one staged since is the person's.
+        await unstage(changes.all, staged);
     } catch (error) {
         // Whatever stopped it (a refusal, a cancel, the deadline, a commit a hook changed): what `add` staged goes back, and a commit that was
         // made stays here and is not pushed. None of it was staged before, since a file staged in part is refused.
@@ -1032,9 +1037,14 @@ const printsOf = async (run: Run, folder: string, paths: ReadonlyArray<string>):
     const index = await indexEntries(async (args) => await run(args), paths);
     const prints = new Map<string, string>();
 
-    for (const name of paths) {
-        // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
-        prints.set(name, `${await printOf(folder, name)} ${index.get(name) ?? ""}`);
+    try {
+        for (const name of paths) {
+            // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
+            prints.set(name, `${await printOf(folder, name)} ${index.get(name) ?? ""}`);
+        }
+    } catch (error) {
+        // The system's words name the file by its path on this computer, and a refusal is signed and stored: only the fixed phrase leaves.
+        throw new Error(STAGE_FAILED, { cause: error });
     }
 
     return prints;
@@ -1044,9 +1054,14 @@ const isSameMap = (one: ReadonlyMap<string, string>, other: ReadonlyMap<string, 
     one.size === other.size && [...one].every(([key, value]) => other.get(key) === value);
 
 /** Refuses a commit of a plan unless it takes only the plan's files and everything not yet committed stands as the plan found it. */
-const requirePlanned = async (session: Session, plan: HeldPlan, asked: { branch: string; head: string; paths: ReadonlyArray<string> }): Promise<void> => {
+const requirePlanned = async (
+    session: Session,
+    plan: HeldPlan,
+    asked: { branch: string; head: string; paths: ReadonlyArray<string>; remote: string },
+): Promise<void> => {
     if (
         plan.folder !== session.folder ||
+        plan.remote !== asked.remote ||
         plan.branch !== asked.branch ||
         plan.head !== asked.head ||
         asked.paths.some((name) => !plan.paths.includes(name)) ||
@@ -1088,8 +1103,15 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
     await requireRepo(run, folder, request.worktree === undefined ? undefined : approved);
 
     const branch = await requireBranch(run);
+    const { remote } = await requireRemote(run);
 
-    await requireRemote(run);
+    // Git makes no commit of chosen files while one of these is under way, and would say so only after the person had written the messages.
+    for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD"]) {
+        // eslint-disable-next-line no-await-in-loop -- two refs
+        if ((await exitOf(run, ["rev-parse", "--verify", "-q", ref])) === 0) {
+            throw new Error(MERGE_IN_PROGRESS);
+        }
+    }
 
     const head = await requireOnlyThisChat(run, request.paths);
     const entries = await readTree(run);
@@ -1117,7 +1139,7 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
     }
 
     const prints = await printsOf(run, folder, changed);
-    const token = holdPlan({ branch, folder, head, paths: changed, prints, pushed: false, tree: treeOf(entries) }, now());
+    const token = holdPlan({ branch, folder, head, paths: changed, prints, pushed: false, remote, tree: treeOf(entries) }, now());
 
     return { states, token };
 };
@@ -1143,7 +1165,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const checkedHead = await requireOnlyThisChat(run, plan === undefined ? request.paths : [...plan.paths, ...request.paths], plan?.pushed ? plan.head : undefined);
 
     if (plan !== undefined) {
-        await requirePlanned(session, plan, { branch, head: checkedHead, paths: request.paths });
+        await requirePlanned(session, plan, { branch, head: checkedHead, paths: request.paths, remote });
     }
 
     const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(git, { cwd: folder, env }, paths, staged));

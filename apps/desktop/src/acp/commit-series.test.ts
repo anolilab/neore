@@ -1,13 +1,26 @@
 /** Several commits from one set of changes, on a real repository: a plan, then one `commitAndPush` for each commit of it. */
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Git, GitResult } from "./commit";
-import { COMMIT_FAILED, commitAndPush, DETACHED, LOCAL_COMMITS, NOTHING_TO_COMMIT, OTHER_STAGED, planCommit, planDetailOf, runGitCommand, TREE_CHANGED } from "./commit";
+import {
+    COMMIT_FAILED,
+    commitAndPush,
+    DETACHED,
+    LOCAL_COMMITS,
+    MERGE_IN_PROGRESS,
+    NOTHING_TO_COMMIT,
+    OTHER_STAGED,
+    planCommit,
+    planDetailOf,
+    runGitCommand,
+    STAGE_FAILED,
+    TREE_CHANGED,
+} from "./commit";
 
 const REMOTE = "https://github.com/acme/app.git";
 const TOKEN = /^[0-9a-f]{32}$/u;
@@ -287,5 +300,162 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
 
         await expect(commit(folder, token, "feat: b", ["b.txt"])).rejects.toThrow(TREE_CHANGED);
         expect(subjects(folder)).toStrictEqual([]);
+    });
+
+    it("reports a rename's old path where something new stands there, and commits both", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "mv", "old.txt", "renamed.txt");
+        await write(folder, "old.txt", "written afresh\n");
+
+        const { states, token } = await plan(folder, ["old.txt", "renamed.txt"]);
+
+        expect(states).toStrictEqual(["A", "R0"]);
+        await commit(folder, token, "refactor: move", ["old.txt", "renamed.txt"]);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["M\told.txt", "A\trenamed.txt"]);
+        expect(git(folder, "status", "--porcelain")).toBe("");
+    });
+
+    it("reports an edited copy source beside its copy, for a person whose git detects copies", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(home, ".gitconfig"), "[status]\n\trenames = copies\n");
+
+        try {
+            await write(folder, "copy.txt", "a file that will get a new name\nwith a second line\n");
+            await write(folder, "old.txt", "a file that will get a new name\nwith a second line\nand a third\n");
+            git(folder, "add", "copy.txt", "old.txt");
+
+            await expect(plan(folder, ["old.txt", "copy.txt"])).resolves.toMatchObject({ states: ["M", "R0"] });
+        } finally {
+            await rm(path.join(home, ".gitconfig"), { force: true });
+        }
+    });
+
+    it("shows and commits the deletion git pairs with a file added by intent", async () => {
+        const folder = await makeRepo();
+
+        await rename(path.join(folder, "old.txt"), path.join(folder, "renamed.txt"));
+        git(folder, "add", "-N", "renamed.txt");
+
+        const { states, token } = await plan(folder, ["old.txt", "renamed.txt"]);
+
+        expect(states).toStrictEqual(["", "R0"]);
+        await commit(folder, token, "refactor: move", ["old.txt", "renamed.txt"]);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["D\told.txt", "A\trenamed.txt"]);
+        expect(git(folder, "status", "--porcelain")).toBe("");
+    });
+
+    it("reads a deleted file whose folder is now a file as gone", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "dir/inner.txt", "inner\n");
+        git(folder, "add", "-A");
+        git(folder, "commit", "-q", "-m", "second");
+        git(folder, "update-ref", "refs/remotes/origin/feature", "HEAD");
+        await rm(path.join(folder, "dir"), { recursive: true });
+        await write(folder, "dir", "now a file\n");
+
+        const { states, token } = await plan(folder, ["dir/inner.txt", "dir"]);
+
+        expect(states).toStrictEqual(["D", "A"]);
+        await commit(folder, token, "refactor: flatten", ["dir/inner.txt", "dir"]);
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["A\tdir", "D\tdir/inner.txt"]);
+    });
+
+    // Root reads a file whatever its mode.
+    it.skipIf(process.getuid?.() === 0)("refuses a file it cannot read with a fixed phrase, never the system's words", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+        await chmod(path.join(folder, "a.txt"), 0o000);
+
+        try {
+            // The whole message: the system's own names the file by its path on this computer.
+            await expect(plan(folder, ["a.txt"])).rejects.toThrow(new Error(STAGE_FAILED));
+        } finally {
+            await chmod(path.join(folder, "a.txt"), 0o644);
+        }
+    });
+
+    it("goes on after a hook that formats the files and adds them again, whether or not they were staged before", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+        await write(folder, "b.txt", "two changed\n");
+        await write(folder, "c.txt", "three\n");
+        git(folder, "add", "b.txt");
+        await hook(folder, "pre-commit", 'for f in $(git diff --cached --name-only); do echo formatted >> "$f"; git add "$f"; done');
+
+        const { token } = await plan(folder, ["a.txt", "b.txt", "c.txt"]);
+
+        await commit(folder, token, "feat: a and b", ["a.txt", "b.txt"]);
+        expect(git(folder, "status", "--porcelain")).toBe("?? c.txt\n");
+
+        await commit(folder, token, "feat: c", ["c.txt"]);
+        expect(git(folder, "status", "--porcelain")).toBe("");
+        expect(git(folder, "show", "HEAD~1:b.txt")).toBe("two changed\nformatted\n");
+    });
+
+    it("keeps what was staged while the commit ran", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+        await hook(folder, "post-commit", 'echo "staged since" > a.txt\nenv -u GIT_INDEX_FILE git add a.txt');
+
+        const { token } = await plan(folder, ["a.txt"]);
+
+        await commit(folder, token, "feat: a", ["a.txt"]);
+
+        expect(git(folder, "show", ":a.txt")).toBe("staged since\n");
+    });
+
+    it("offers no plan while a merge is under way", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "checkout", "-q", "-b", "other");
+        await write(folder, "b.txt", "from the other branch\n");
+        git(folder, "commit", "-q", "-am", "other");
+        git(folder, "update-ref", "refs/remotes/origin/other", "HEAD");
+        git(folder, "checkout", "-q", "feature");
+        git(folder, "merge", "-q", "--no-ff", "--no-commit", "other");
+
+        await expect(plan(folder, ["b.txt"])).rejects.toThrow(MERGE_IN_PROGRESS);
+    });
+
+    it("commits nothing once the tip or the push address moved, though the files did not", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+
+        const first = await plan(folder, ["a.txt"]);
+
+        // A commit already on a remote: only the tip tells it from the one the plan read.
+        git(folder, "commit", "-q", "--allow-empty", "-m", "elsewhere");
+        git(folder, "update-ref", "refs/remotes/origin/feature", "HEAD");
+        await expect(commit(folder, first.token, "feat: a", ["a.txt"])).rejects.toThrow(TREE_CHANGED);
+
+        const second = await plan(folder, ["a.txt"]);
+
+        git(folder, "remote", "set-url", "--push", "origin", "https://github.com/acme/other.git");
+        await expect(commit(folder, second.token, "feat: a", ["a.txt"])).rejects.toThrow(TREE_CHANGED);
+    });
+
+    it("commits nothing in another folder than the one the plan read, even one that stands the same", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+
+        const copy = `${folder}-copy`;
+
+        folders.push(copy);
+        await cp(folder, copy, { preserveTimestamps: true, recursive: true });
+
+        const { token } = await plan(folder, ["a.txt"]);
+
+        await expect(commit(copy, token, "feat: a", ["a.txt"])).rejects.toThrow(TREE_CHANGED);
+        expect(git(copy, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
     });
 });

@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type useHostCommit from "./use-host-commit";
+import { useCommitNotice } from "./use-host-commit";
 
 /** What was sent to the computer to plan, and what came of sending it. */
 interface Asked {
@@ -30,8 +31,12 @@ export type Proposal =
 export interface SeriesRun {
     commits: ProposedCommit[];
     files: PlannedFile[];
+    /** Set by Stop while the commit under way had no call id yet: it is asked to stop when the id arrives. */
+    isCancelWanted: boolean;
     /** Set by Stop: the commit under way is asked to stop, and no later one is started. */
     isHalted: boolean;
+    /** Set once a commit did not succeed, or nothing said whether it did: nothing more is started, whatever is heard afterwards. */
+    isOver: boolean;
     /** The commits that were made and pushed, in the order of {@link SeriesRun.commits}. */
     made: { callId: string; commit: MadeCommit }[];
     token: string;
@@ -41,7 +46,8 @@ const STOPPED: ReadonlySet<string> = new Set(["failed", "refused", "unknown", "u
 
 /**
  * Several commits from one set of changes: the computer's plan of the chat's files, the commits the person edits, and then each of them through
- * the same commit as a single one ({@link useHostCommit}), one after the other. The first that does not succeed ends it.
+ * the same commit as a single one ({@link useHostCommit}), one after the other. The first that does not succeed ends it for good: only a press of
+ * the button starts a commit again.
  */
 const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostCommit>) => {
     const crpc = useCRPC();
@@ -137,7 +143,7 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
         const next = series.commits[index];
 
         if (next) {
-            commit.start({ message: next.message, paths: commitPathsOf(next, series.files), planToken: series.token });
+            commit.start({ message: next.message, paths: commitPathsOf(next, series.files), planToken: series.token }, { isQuiet: true });
         }
     };
 
@@ -147,41 +153,92 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
             return;
         }
 
-        const series: SeriesRun = { commits: proposal.commits, files: proposal.files, isHalted: false, made: [], token: proposal.token };
+        const series: SeriesRun = {
+            commits: proposal.commits,
+            files: proposal.files,
+            isCancelWanted: false,
+            isHalted: false,
+            isOver: false,
+            made: [],
+            token: proposal.token,
+        };
 
         setRun(series);
         startOne(series, 0);
     };
 
+    const { callId, state } = commit;
+
     const halt = () => {
-        setRun((series) => series && { ...series, isHalted: true });
+        setRun((series) => series && { ...series, isCancelWanted: callId === undefined, isHalted: true });
+        // Does nothing while there is no call id.
         commit.cancel();
     };
 
-    const { callId, state } = commit;
-
     // The next commit starts only once the computer says the one before it was made and pushed.
-    const onDone = useEffectEvent(() => {
-        if (run === undefined || state.kind !== "done" || callId === undefined || run.made.some((made) => made.callId === callId)) {
+    const follow = useEffectEvent(() => {
+        if (run === undefined) {
             return;
         }
 
-        const series = { ...run, made: [...run.made, { callId, commit: state.commit }] };
+        if (STOPPED.has(state.kind)) {
+            setRun({ ...run, isCancelWanted: false, isOver: true });
+
+            return;
+        }
+
+        if (run.isCancelWanted && state.kind === "running") {
+            setRun({ ...run, isCancelWanted: false });
+            commit.cancel();
+
+            return;
+        }
+
+        if (state.kind !== "done" || callId === undefined || run.made.some((made) => made.callId === callId)) {
+            return;
+        }
+
+        const series = { ...run, isCancelWanted: false, made: [...run.made, { callId, commit: state.commit }] };
 
         setRun(series);
 
-        if (!series.isHalted) {
+        if (!series.isHalted && !series.isOver) {
             startOne(series, series.made.length);
         }
     });
 
     useEffect(() => {
-        onDone();
+        follow();
     }, [callId, state.kind]);
 
     const isRecorded = run?.made.some((made) => made.callId === callId) === true;
     const isRunning =
-        run !== undefined && run.made.length < run.commits.length && !STOPPED.has(state.kind) && !(run.isHalted && state.kind === "done" && isRecorded);
+        run !== undefined &&
+        !run.isOver &&
+        !STOPPED.has(state.kind) &&
+        run.made.length < run.commits.length &&
+        !(run.isHalted && state.kind === "done" && isRecorded);
+
+    // One notice for the whole run, when no more of it is coming.
+    const notice = useCommitNotice();
+    const announced = useRef<string | undefined>(undefined);
+    const announce = useEffectEvent(() => {
+        if (run === undefined || isRunning || announced.current === run.token) {
+            return;
+        }
+
+        announced.current = run.token;
+
+        if (run.made.length === run.commits.length) {
+            notice("done");
+        } else {
+            notice(state.kind === "unknown" || state.kind === "unreachable" ? "unknown" : "failed");
+        }
+    });
+
+    useEffect(() => {
+        announce();
+    }, [isRunning, run?.token]);
 
     return { edit, halt, isOn: asked !== undefined, isRunning, leave, proposal, read, run, start, state };
 };

@@ -5,6 +5,7 @@ import type { PlannedFile, ProposedCommit } from "@neore/client-runtime";
 import {
     addCommit,
     commitMessageFits,
+    commitPathsOf,
     commitsFromAnswer,
     dropCommit,
     isCommittable,
@@ -40,7 +41,10 @@ const GROUP_TOKENS = 2000;
 const useFileState = (): ((file: PlannedFile) => string) => {
     const { t } = useLingui();
 
-    return ({ from, state }) => {
+    return ({ alongside, from, fromState, state }) => {
+        const others = alongside?.join(", ");
+        const movedWith = others === undefined ? "" : `, ${t`together with ${others}`}`;
+
         switch (state) {
             case "added": {
                 return t`new`;
@@ -52,7 +56,10 @@ const useFileState = (): ((file: PlannedFile) => string) => {
                 return t`staged in part, so no commit takes it`;
             }
             case "renamed": {
-                return t`renamed from ${from ?? ""}`;
+                const source = from ?? "";
+
+                // A change at the old path goes in the same commit, so the row says so.
+                return `${fromState === undefined ? t`renamed from ${source}` : t`moved or copied from ${source}, which also has changes of its own`}${movedWith}`;
             }
             default: {
                 return t`changed`;
@@ -341,7 +348,7 @@ export const CommitSeriesRun: FC<{ isRunning: boolean; run: SeriesRun; state: Ho
             {run.commits.map((commit, index) => (
                 <li className="border-border rounded-md border p-3 text-sm" key={commit.id}>
                     <p className="font-medium break-words">{commit.message.split("\n", 1)[0]}</p>
-                    <p className="text-muted-foreground font-mono text-xs break-all">{commit.files.join(", ")}</p>
+                    <p className="text-muted-foreground font-mono text-xs break-all">{commitPathsOf(commit, run.files).join(", ")}</p>
                     <p>{statusOf(index)}</p>
                 </li>
             ))}

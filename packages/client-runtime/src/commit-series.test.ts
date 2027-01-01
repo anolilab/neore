@@ -31,8 +31,24 @@ describe(plannedFilesOf, () => {
         expect(plannedFilesOf(PATHS, ["M"])).toBeUndefined();
     });
 
-    it("keeps the old path of a rename with it, even where something new stands there", () => {
-        expect(plannedFilesOf(["old.ts", "renamed.ts"], ["A", "R0"])).toStrictEqual([{ from: "old.ts", path: "renamed.ts", state: "renamed" }]);
+    it("keeps the old path of a rename in its row, and says when that path holds a change of its own", () => {
+        const planned = plannedFilesOf(["old.ts", "renamed.ts"], ["A", "R0"]) ?? [];
+
+        expect(planned).toStrictEqual([{ from: "old.ts", fromState: "added", path: "renamed.ts", state: "renamed" }]);
+        expect(commitPathsOf({ files: ["renamed.ts"], id: 1, message: "x" }, planned)).toStrictEqual(["old.ts", "renamed.ts"]);
+    });
+
+    it("makes one row of several files moved or copied from one path, which one commit takes", () => {
+        const planned = plannedFilesOf(["src.ts", "one.ts", "two.ts"], ["M", "R0", "R0"]) ?? [];
+
+        expect(planned).toStrictEqual([{ alongside: ["two.ts"], from: "src.ts", fromState: "changed", path: "one.ts", state: "renamed" }]);
+        expect(commitPathsOf({ files: ["one.ts"], id: 1, message: "x" }, planned)).toStrictEqual(["src.ts", "one.ts", "two.ts"]);
+    });
+
+    it("offers no commit for a rename whose old path is staged in part", () => {
+        expect(plannedFilesOf(["old.ts", "renamed.ts"], ["P", "R0"])).toStrictEqual([
+            { from: "old.ts", fromState: "partly_staged", path: "renamed.ts", state: "partly_staged" },
+        ]);
     });
 });
 

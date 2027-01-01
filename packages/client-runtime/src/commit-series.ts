@@ -11,8 +11,12 @@ export const SERIES_COMMITS_MAX = 10;
 export type PlannedState = "added" | "changed" | "deleted" | "partly_staged" | "renamed";
 
 export interface PlannedFile {
-    /** The path a renamed file had: the same commit takes both. */
+    /** Other files renamed or copied from {@link PlannedFile.from}: the same commit takes them too. */
+    alongside?: string[];
+    /** The path a renamed or copied file came from: the same commit takes both. */
     from?: string;
+    /** What the old path itself holds to commit, when it has a change of its own (something new stands there, or a copy's source was edited). */
+    fromState?: PlannedState;
     path: string;
     state: PlannedState;
 }
@@ -22,20 +26,44 @@ const STATES: Record<string, PlannedState> = { A: "added", D: "deleted", M: "cha
 /** The index a rename's state names its old path by: `R<index>`. */
 const renamedFrom = (state: string): number | undefined => (state.startsWith("R") ? Number(state.slice(1)) : undefined);
 
+/** A row for every path renamed or copied from `source`, which travel with it and with each other. */
+const movedFileOf = (paths: ReadonlyArray<string>, states: ReadonlyArray<string>, source: number, targets: ReadonlyArray<string>): PlannedFile => {
+    const from = paths[source];
+    const fromState = STATES[states[source] ?? ""];
+    const [path = "", ...alongside] = targets;
+
+    return {
+        path,
+        // An old path staged in part holds the whole row back: its commit would have to take it.
+        state: fromState === "partly_staged" ? "partly_staged" : "renamed",
+        ...(from !== undefined && { from }),
+        ...(fromState !== undefined && { fromState }),
+        ...(alongside.length > 0 && { alongside }),
+    };
+};
+
 /**
- * The files with something to commit, from the paths that were sent and the computer's state for each, by index. The old path of a renamed file is
- * no file of its own, even where something new stands there: the commit that takes the rename takes both. `undefined` when the answer is not one
- * for these paths.
+ * The files with something to commit, from the paths that were sent and the computer's state for each, by index. The old path of a renamed or copied
+ * file is no row of its own: the commit that takes the new one takes it too, and the row says when it holds a change of its own. `undefined` when the
+ * answer is not one for these paths.
  */
 export const plannedFilesOf = (paths: ReadonlyArray<string>, states: ReadonlyArray<string>): PlannedFile[] | undefined => {
     if (paths.length !== states.length) {
         return undefined;
     }
 
-    const sources = new Set(states.map((state) => renamedFrom(state)));
+    const moved = new Map<number, string[]>();
+
+    for (const [index, path] of paths.entries()) {
+        const source = renamedFrom(states[index] ?? "");
+
+        if (source !== undefined) {
+            moved.set(source, [...(moved.get(source) ?? []), path]);
+        }
+    }
 
     return paths.flatMap((path, index): PlannedFile[] => {
-        if (sources.has(index)) {
+        if (moved.has(index)) {
             return [];
         }
 
@@ -43,9 +71,10 @@ export const plannedFilesOf = (paths: ReadonlyArray<string>, states: ReadonlyArr
         const source = renamedFrom(state);
 
         if (source !== undefined) {
-            const from = paths[source];
+            const targets = moved.get(source) ?? [];
 
-            return [{ path, state: "renamed", ...(from !== undefined && { from }) }];
+            // One row, at the first of them.
+            return targets[0] === path ? [movedFileOf(paths, states, source, targets)] : [];
         }
 
         const known = STATES[state];
@@ -83,11 +112,13 @@ export const addCommit = (commits: ReadonlyArray<ProposedCommit>): ProposedCommi
 /** Its files become uncommitted ones. */
 export const dropCommit = (commits: ReadonlyArray<ProposedCommit>, id: number): ProposedCommit[] => commits.filter((commit) => commit.id !== id);
 
-/** What the commit names to the computer: its files, and the old path of each renamed one. */
+/** What the commit names to the computer: its files, and with each moved one its old path and what moved with it. */
 export const commitPathsOf = (commit: ProposedCommit, files: ReadonlyArray<PlannedFile>): string[] => {
     const chosen = new Set(commit.files);
 
-    return files.filter((file) => chosen.has(file.path)).flatMap((file) => (file.from === undefined ? [file.path] : [file.from, file.path]));
+    return files
+        .filter((file) => chosen.has(file.path))
+        .flatMap(({ alongside = [], from, path }) => [...(from === undefined ? [] : [from]), path, ...alongside]);
 };
 
 /** Every commit shown has a file and a message the computer takes: what is committed is exactly what is shown, so none is skipped. */

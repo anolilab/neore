@@ -6,6 +6,7 @@
 import { pickByLocale } from "@/notifications/approval-category";
 
 export const COMMIT_PHRASES = [
+    "A merge or cherry-pick is in progress; finish or abort it first.",
     "A commit has a message.",
     "A commit message is plain text.",
     "A commit names a folder.",
@@ -70,6 +71,7 @@ const de: Table = {
         "Eine Datei dieses Chats ist teilweise hinzugefügt, und sie erneut hinzuzufügen würde ersetzen, was schon hinzugefügt war.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Ein Hook hat verändert, was der Commit enthält, deshalb wurde nicht gepusht; der Commit bleibt auf diesem Computer.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Ein Merge oder Cherry-Pick läuft gerade; schließe ihn ab oder brich ihn zuerst ab.",
     "A pull request needs a title.": "Ein Pull Request braucht einen Titel.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git konnte den Commit nicht erstellen (vielleicht hat ein Hook oder das Signieren ihn abgelehnt).",
     "Git could not stage this chat's files.": "Git konnte die Dateien dieses Chats nicht hinzufügen.",
@@ -117,6 +119,7 @@ const es: Table = {
         "Un archivo de este chat está preparado en parte, y volver a prepararlo reemplazaría lo que ya estaba preparado.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook cambió lo que contiene el commit, así que no se subió; el commit se queda en este ordenador.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Hay un merge o un cherry-pick en curso; termínalo o cancélalo primero.",
     "A pull request needs a title.": "Un pull request necesita un título.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git no pudo hacer el commit (puede que un hook o la firma lo rechazaran).",
     "Git could not stage this chat's files.": "Git no pudo preparar los archivos de este chat.",
@@ -164,6 +167,7 @@ const fr: Table = {
         "Un fichier de cette discussion est ajouté en partie, et l’ajouter de nouveau remplacerait ce qui l’était.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook a modifié le contenu du commit, il n’a donc pas été poussé ; le commit reste sur cet ordinateur.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Un merge ou un cherry-pick est en cours ; terminez-le ou abandonnez-le d’abord.",
     "A pull request needs a title.": "Une pull request a besoin d’un titre.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git n’a pas pu créer le commit (un hook ou la signature l’a peut-être refusé).",
     "Git could not stage this chat's files.": "Git n’a pas pu ajouter les fichiers de cette discussion.",
@@ -211,6 +215,7 @@ const it: Table = {
         "Un file di questa chat è in staging solo in parte, e rimetterlo in staging sostituirebbe ciò che era già in staging.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook ha cambiato il contenuto del commit, quindi non è stato inviato; il commit resta su questo computer.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "È in corso un merge o un cherry-pick; concludilo o annullalo prima.",
     "A pull request needs a title.": "Una pull request ha bisogno di un titolo.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git non ha potuto creare il commit (forse un hook o la firma lo hanno rifiutato).",
     "Git could not stage this chat's files.": "Git non ha potuto mettere in staging i file di questa chat.",
@@ -258,6 +263,7 @@ const ja: Table = {
         "このチャットのファイルは一部だけステージされており、もう一度ステージするとステージ済みの内容が置き換わります。",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "フックがコミットの内容を変更したため、プッシュしませんでした。コミットはこのコンピューターに残っています。",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "マージまたはチェリーピックが進行中です。先に完了するか中止してください。",
     "A pull request needs a title.": "プルリクエストにはタイトルが必要です。",
     "Git could not make the commit (a hook or signing may have refused it).": "Git がコミットを作成できませんでした（フックまたは署名が拒否した可能性があります）。",
     "Git could not stage this chat's files.": "Git がこのチャットのファイルをステージできませんでした。",
@@ -305,6 +311,7 @@ const pl: Table = {
         "Plik z tego czatu jest dodany do poczekalni częściowo, a ponowne dodanie zastąpiłoby to, co już tam jest.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Hook zmienił zawartość commita, więc nie został wypchnięty; commit pozostaje na tym komputerze.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Trwa merge lub cherry-pick; najpierw go dokończ albo przerwij.",
     "A pull request needs a title.": "Pull request wymaga tytułu.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git nie mógł utworzyć commita (być może odrzucił go hook lub podpisywanie).",
     "Git could not stage this chat's files.": "Git nie mógł dodać do poczekalni plików z tego czatu.",
@@ -352,6 +359,7 @@ const pt: Table = {
         "Um arquivo deste chat está preparado em parte, e prepará-lo de novo substituiria o que já estava preparado.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Um hook alterou o conteúdo do commit, então ele não foi enviado; o commit fica neste computador.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Há um merge ou cherry-pick em andamento; conclua-o ou aborte-o primeiro.",
     "A pull request needs a title.": "Um pull request precisa de um título.",
     "Git could not make the commit (a hook or signing may have refused it).": "O Git não conseguiu fazer o commit (um hook ou a assinatura pode tê-lo recusado).",
     "Git could not stage this chat's files.": "O Git não conseguiu preparar os arquivos deste chat.",
@@ -397,6 +405,7 @@ const zh: Table = {
     "A commit stages plain paths inside the repository.": "提交只暂存仓库内的普通路径。",
     "A file of this chat is staged in part, and staging it again would replace what was staged.": "此聊天的某个文件已被部分暂存，再次暂存会替换已暂存的内容。",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.": "某个钩子更改了提交的内容，因此没有推送；该提交保留在这台电脑上。",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "正在进行合并或拣选；请先完成或中止。",
     "A pull request needs a title.": "拉取请求需要标题。",
     "Git could not make the commit (a hook or signing may have refused it).": "Git 无法完成提交（可能被钩子或签名拒绝）。",
     "Git could not stage this chat's files.": "Git 无法暂存此聊天的文件。",

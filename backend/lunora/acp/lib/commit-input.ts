@@ -128,6 +128,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit stages plain paths inside the repository",
     "a file of this chat is staged in part, and staging it again would replace what was staged",
     "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer",
+    "a merge or cherry-pick is in progress; finish or abort it first",
     COMMIT_CANCELLED_REASON,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,

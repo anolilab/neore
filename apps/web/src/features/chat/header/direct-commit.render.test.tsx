@@ -118,7 +118,7 @@ const hook = vi.hoisted(() => {
 });
 
 vi.mock("./use-host-commit", () => {
-    return { default: () => hook };
+    return { default: () => hook, useCommitNotice: () => () => {} };
 });
 
 const small = vi.hoisted(() => {
@@ -779,7 +779,7 @@ describe("several commits from one set of changes", () => {
 
         await user.click(inOrder(2));
 
-        expect(hook.start).toHaveBeenCalledExactlyOnceWith({ message: "feat: a", paths: ["src/a.ts"], planToken: TOKEN });
+        expect(hook.start).toHaveBeenCalledExactlyOnceWith({ message: "feat: a", paths: ["src/a.ts"], planToken: TOKEN }, { isQuiet: true });
 
         setState(FIRST, IDLE, "c1");
         dialog.redraw();
@@ -873,6 +873,19 @@ describe("several commits from one set of changes", () => {
         await user.click(screen.getByRole("button", { name: "Read the changes again" }));
 
         expect(await screen.findByLabelText("Message of commit 1")).toBeTruthy();
+    });
+
+    it("says in a rename's row that the old path has changes of its own, which its commit takes", async () => {
+        plan.status = { state: "done", states: ["A", "R0"], token: TOKEN };
+
+        const { user } = await openSplit();
+
+        expect(screen.getByText("moved or copied from src/a.ts, which also has changes of its own")).toBeTruthy();
+
+        await user.type(messageOf(1), "refactor: move");
+        await user.click(inOrder(1));
+
+        expect(hook.start.mock.calls[0]?.[0]).toStrictEqual({ message: "refactor: move", paths: ["src/a.ts", "README.md"], planToken: TOKEN });
     });
 
     it("takes the grouping of the agent's reply only when asked, and asks for one through the composer", async () => {

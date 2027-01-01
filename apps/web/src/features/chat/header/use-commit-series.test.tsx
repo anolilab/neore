@@ -14,9 +14,15 @@ import useHostCommit from "./use-host-commit";
 
 const backend = vi.hoisted(() => {
     return {
+        cancels: [] as { callId: string }[],
         /** What the computer says became of each commit, by its call id; absent while it runs. */
         ends: new Map<string, Record<string, unknown>>(),
+        notices: [] as unknown[],
+        /** Held until the test lets the send answer, when set. */
+        sending: undefined as Promise<void> | undefined,
         sent: [] as { message: string; paths: string[]; planToken?: string }[],
+        /** Call ids whose status cannot be read now. */
+        unread: new Set<string>(),
     };
 });
 
@@ -33,7 +39,11 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@/lib/native/bridge", () => {
-    return { notifyNative: async () => {} };
+    return {
+        notifyNative: async (notice: unknown) => {
+            backend.notices.push(notice);
+        },
+    };
 });
 
 vi.mock("@neore/backend/api", () => {
@@ -59,7 +69,9 @@ vi.mock("@/lib/lunora/crpc", async () => {
                         cancelHostCommit: {
                             mutationOptions: () => {
                                 return {
-                                    mutationFn: async () => {
+                                    mutationFn: async (args: { callId: string }) => {
+                                        backend.cancels.push(args);
+
                                         return { sent: true };
                                     },
                                 };
@@ -71,7 +83,11 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                     mutationFn: async (args: (typeof backend.sent)[number]) => {
                                         backend.sent.push(args);
 
-                                        return { callId: `c${backend.sent.length}`, sent: true };
+                                        const callId = `c${backend.sent.length}`;
+
+                                        await backend.sending;
+
+                                        return { callId, sent: true };
                                     },
                                 };
                             },
@@ -79,7 +95,13 @@ vi.mock("@/lib/lunora/crpc", async () => {
                         getCommitPlan: query("plan", () => {
                             return { state: "done", states: ["M", "A", "M"], token: TOKEN };
                         }),
-                        getHostCommit: query("commit", (callId) => backend.ends.get(callId) ?? { state: "running" }),
+                        getHostCommit: query("commit", (callId) => {
+                            if (backend.unread.has(callId)) {
+                                throw new Error("offline");
+                            }
+
+                            return backend.ends.get(callId) ?? { state: "running" };
+                        }),
                         planCommit: {
                             mutationOptions: () => {
                                 return {
@@ -101,7 +123,7 @@ const made = (digit: string) => {
 };
 
 const setup = async () => {
-    const client = new QueryClient();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = renderHook(
         () => {
             const commit = useHostCommit("thread-1");
@@ -122,19 +144,25 @@ const setup = async () => {
     );
     act(() => view.result.current.start());
 
+    const readAgain = async (callId: string) => await act(async () => await client.invalidateQueries({ queryKey: ["commit", callId] }));
+
     /** The computer answers a call, and the status is asked again at once. */
     const end = async (callId: string, status: Record<string, unknown>) => {
         await waitFor(() => expect(backend.sent.length).toBeGreaterThanOrEqual(Number(callId.slice(1))));
         backend.ends.set(callId, status);
-        await act(async () => await client.invalidateQueries({ queryKey: ["commit", callId] }));
+        await readAgain(callId);
     };
 
-    return { end, view };
+    return { end, readAgain, view };
 };
 
 beforeEach(() => {
+    backend.cancels.length = 0;
     backend.ends.clear();
+    backend.notices.length = 0;
+    backend.sending = undefined;
     backend.sent.length = 0;
+    backend.unread.clear();
 });
 
 describe(useCommitSeries, () => {
@@ -157,6 +185,8 @@ describe(useCommitSeries, () => {
             ["three", ["c"], TOKEN],
         ]);
         expect(view.result.current.run?.made.map((one) => one.callId)).toStrictEqual(["c1", "c2", "c3"]);
+        // One notice for the three commits.
+        expect(backend.notices).toStrictEqual([{ title: "Commit finished" }]);
     });
 
     it("sends nothing after a commit that failed", async () => {
@@ -168,5 +198,46 @@ describe(useCommitSeries, () => {
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(backend.sent).toHaveLength(2);
         expect(view.result.current.run?.made).toHaveLength(1);
+    });
+
+    it("starts nothing more once it could not say what became of a commit, though it hears later that it was made", async () => {
+        backend.unread.add("c1");
+
+        const { readAgain, view } = await setup();
+
+        await waitFor(() => expect(view.result.current.state.kind).toBe("unknown"));
+        expect(view.result.current.isRunning).toBe(false);
+
+        backend.unread.delete("c1");
+        backend.ends.set("c1", made("1"));
+        await readAgain("c1");
+
+        await waitFor(() => expect(view.result.current.run?.made).toHaveLength(1));
+        expect(view.result.current.isRunning).toBe(false);
+        expect(backend.sent).toHaveLength(1);
+        expect(backend.notices).toStrictEqual([{ title: "Commit outcome not known" }]);
+    });
+
+    it("stops the commit whose send has not answered yet, once its call has an id, and starts no later one", async () => {
+        let answerSend = (): void => undefined;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
+        backend.sending = new Promise<void>((resolve) => {
+            answerSend = resolve;
+        });
+
+        const { end, view } = await setup();
+
+        await waitFor(() => expect(view.result.current.state.kind).toBe("sending"));
+        act(() => view.result.current.halt());
+        expect(backend.cancels).toHaveLength(0);
+
+        answerSend();
+        await waitFor(() => expect(backend.cancels).toStrictEqual([{ callId: "c1", threadId: "thread-1" }]));
+
+        await end("c1", made("1"));
+        await waitFor(() => expect(view.result.current.isRunning).toBe(false));
+        expect(backend.sent).toHaveLength(1);
+        expect(backend.cancels).toHaveLength(1);
     });
 });
