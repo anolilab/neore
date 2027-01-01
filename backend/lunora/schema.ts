@@ -3531,6 +3531,9 @@ export const schema = defineSchema({
         hostOrigin: v.optional(vPromptOrigin),
         // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
         hostOriginMarked: v.optional(v.literal(true)),
+        // The prompt is the person's own words as far as the backend can tell: their client vouched for it, and nothing of anybody else went with it. The computer
+        // says the rest (`acp/connected-servers.ts#admitHostMcpRequest`): only with both does their Auto count for a tool that changes something.
+        hostOwnWords: v.optional(v.literal(true)),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),

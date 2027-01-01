@@ -205,6 +205,12 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
 export const isAlwaysAllowRefused = (key: string): boolean =>
     key.startsWith("builtin:") ? ALWAYS_ALLOW_REFUSED_BUILTINS.has(key.slice("builtin:".length)) : isSendOrPayKey(key);
 
+/** Whether `next` sets one of those tools to Auto that `stored` did not. That is the person's own to do, in a sign-in of theirs. */
+export const allowsSuchToolAnew = (stored: ToolPermissionOverrides | null | undefined, next: ToolPermissionOverrides): boolean =>
+    Object.entries(next).some(([key, mode]) => mode === "auto" && stored?.[key] !== "auto" && isAlwaysAllowRefused(key));
+
+export const NOT_YOURS_TO_ALLOW = "This tool acts as the person, so only they can set it to Auto, in their own sign-in";
+
 export { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
 
 /**

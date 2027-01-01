@@ -12,7 +12,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 interface CodingAgentSwitchProps {
-    /** `neoreTools`: Neore's own read-only tools (the person's chats, the chat's linked pull requests), not a server of theirs. */
+    /** `neoreTools`: Neore's own tools (the person's chats, the chat's linked pull requests), not a server of theirs. */
     server: { connectorSlug: string } | { neoreTools: true } | { url: string };
     /** Another saved server has the same address: neither can be allowed, since an allowed address could not say which one it means. */
     sharesAddress?: boolean;
@@ -52,7 +52,7 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
         : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`;
 
     if (isNeoreTools) {
-        details = t`Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the ${requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
+        details = t`Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the ${requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
     }
 
     const handleChange = (next: boolean) => {
@@ -71,7 +71,7 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
         <div className="mt-2 flex items-start justify-between gap-4 border-t pt-2">
             <div className="space-y-0.5">
                 <Label htmlFor={switchId}>
-                    {isNeoreTools ? t`Let coding agents read my chats and ${requestNouns}` : t`Use in coding agents on my computers`}
+                    {isNeoreTools ? t`Let coding agents read my chats and work on ${requestNouns}` : t`Use in coding agents on my computers`}
                 </Label>
                 <p className="text-muted-foreground text-xs" id={detailsId}>
                     {details}

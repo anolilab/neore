@@ -11,6 +11,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "../../test/acp-host-fixtures";
+import { signedIn } from "../../test/signed-in";
 import { MIN_DEVICE_PROTOCOL, MIN_RESUMED_ALLOW_PROTOCOL, MIN_START_MODEL_PROTOCOL } from "../devices/lib/constants";
 import { checkRateLimit } from "../lib/rate-limiter";
 
@@ -932,7 +933,10 @@ describe("the permission requests of a chat that was resumed after the app resta
     };
     const kindsOf = (request: Row): string[] => request.options.map((option: Row) => option.kind);
     const allow = async (threadId: string, said: Row = SAID) =>
-        await as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId, ...said } as never);
+        await signedIn(harness, ownerId).mutation(
+            remote.answerHostPermission as never,
+            { optionId: "r1-allow_once", requestId: "r1", threadId, ...said } as never,
+        );
     const answers = async () => await rows("deviceCalls", { toolName: "acp_permission_answer" });
     const lastStart = async () => (await startCalls()).at(-1) as Row;
 

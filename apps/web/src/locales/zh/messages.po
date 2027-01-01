@@ -10392,8 +10392,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们只能更改一件事：对链接到其聊天的{requestNouns}之一启动监视。每次都会询问你，有变化时监视通知的是你，而不是它们。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们还可以以你的身份更改链接到其聊天的{requestNouns}：回复评论、解决讨论串、重新运行检查、编辑标题和描述，以及启动在有变化时通知你的监视。每次都会询问你，除非你已将该工具设为“自动”，并且它们正在处理的消息是你自己写的。启动监视始终会询问，而且它们永远不能合并。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -26057,8 +26057,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "允许编程代理读取我的聊天和{requestNouns}"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "允许编程代理读取我的聊天并处理{requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

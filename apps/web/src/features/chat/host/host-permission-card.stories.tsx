@@ -46,6 +46,7 @@ export const Command: Story = {
     play: async ({ canvas }) => {
         await waitFor(() => expect(canvas.queryByText(NOT_ALL_SHOWN)).toBeNull());
         await expect(canvas.getByRole("button", { name: "Allow once" })).not.toHaveAccessibleDescription();
+        await expect(canvas.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Decline", "Allow once"]);
     },
 };
 
