@@ -39,7 +39,7 @@ import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
-import { blankerOf } from "./lib/blank-secrets";
+import { blankerOf, TooManyEscapesError } from "./lib/blank-secrets";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
 import { NEORE_TOOLS_KEY, NEORE_TOOLS_SERVER_ID } from "./lib/own-tools-key";
 import { answerOwnTools, OWN_SERVER } from "./own-tools";
@@ -269,12 +269,14 @@ const keysInAddress = (address: string): string[] => {
           ];
 };
 
+type Connection = Pick<MCPServerConfig, "headers"> & { url?: string };
+
 /**
- * `answer` with every credential of the connection blanked, in its strings, its keys and its numbers: a server's words can echo a header. What is looked for is
+ * Blanks every credential of a connection in what one answer of its server holds, in its strings, its keys and its numbers: a server's words can echo a header. What is looked for is
  * `lib/blank-secrets.ts`'s. One a server cuts in two or encodes in its own way is not found: a server the person signed in to can always tell what it was sent, which is
  * why it is the person who allows it.
  */
-export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
+const credentialsOut = (used: Connection): (<Answer>(answer: Answer) => Answer) => {
     const { blank, isSecretNumber } = blankerOf([
         // What the person gave as a secret is one whatever its header is called: an agent may have chosen the name.
         ...(used.headers ?? []).flatMap(({ isSecret, key, value }) =>
@@ -298,8 +300,10 @@ export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerC
         return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [blank(key), walk(item)])) : value;
     };
 
-    return walk(answer) as Answer;
+    return <Answer>(answer: Answer) => walk(answer) as Answer;
 };
+
+export const withoutCredentials = <Answer>(answer: Answer, used: Connection): Answer => credentialsOut(used)(answer);
 
 /** Whether a secret the person saved for a server could reach the agent in its answers: one from before such a value was refused, which blanking would tell. */
 const holdsWeakSecret = ({ headers }: MCPServerConfig): boolean =>
@@ -416,12 +420,18 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
             if (asked.request === "tools") {
                 const offered = tools.filter((tool) => modeOf(tool, server, thread, rules) !== "off");
 
+                if (JSON.stringify(offered).length > MAX_ANSWER_CHARS) {
+                    return undefined;
+                }
+
+                const clean = credentialsOut(used);
+
                 // The agent calls a tool by its name and its input's keys, so those are never rewritten: a tool that holds a credential there is left out.
                 const listed = offered.flatMap((tool) => {
                     const { description, title, ...contract } = describeTool(tool);
-                    const isClean = JSON.stringify(withoutCredentials(contract, used)) === JSON.stringify(contract);
+                    const isClean = JSON.stringify(clean(contract)) === JSON.stringify(contract);
 
-                    return isClean ? [{ ...contract, ...withoutCredentials({ ...(description && { description }), ...(title && { title }) }, used) }] : [];
+                    return isClean ? [{ ...contract, ...clean({ ...(description && { description }), ...(title && { title }) }) }] : [];
                 });
 
                 return { cut: listed.length > MAX_LISTED_TOOLS, tools: listed.slice(0, MAX_LISTED_TOOLS) };
@@ -455,7 +465,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
 
         return json(answer, 200);
     } catch (error: unknown) {
-        return failure(error, server);
+        return error instanceof TooManyEscapesError ? refusal("too_large", 502) : failure(error, server);
     }
 };
 
