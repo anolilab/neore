@@ -217,7 +217,7 @@ const AccessRefusedScreen = () => {
                 >
                     {data.address === null
                         ? t`${organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again.`
-                        : t`${organizationName} allows access only from its own network, and you are at ${data.address}. Connect to it, for example with the company's VPN, and try again.`}
+                        : t`${organizationName} allows access only from its own network, and you are at ${standIn(data.address, t`Hidden IP address`)}. Connect to it, for example with the company's VPN, and try again.`}
                 </PlainMessage>
                 <div className="mt-8 flex flex-col gap-10">
                     {acceptsSecondFactor && (

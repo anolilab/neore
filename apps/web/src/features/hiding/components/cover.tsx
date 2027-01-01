@@ -116,6 +116,8 @@ export const FieldCover: FC<PrivateProps & { value?: string }> = ({ children, la
     const [isOpen, setIsOpen] = useState(false);
     const fieldRef = useRef<HTMLDivElement>(null);
     const wasPressed = useRef(false);
+    /** The field's height as it was left: a cover of another height would move a button below from under the press that left it. */
+    const [height, setHeight] = useState<number>();
     // An empty field has nothing to cover, and one being typed in must not go away under the person's hands.
     const isCovered = value !== "" && !isOpen;
 
@@ -137,6 +139,7 @@ export const FieldCover: FC<PrivateProps & { value?: string }> = ({ children, la
                     wasPressed.current = true;
                     setIsOpen(true);
                 }}
+                style={{ height }}
                 type="button"
             >
                 <Bar text={value} />
@@ -145,9 +148,13 @@ export const FieldCover: FC<PrivateProps & { value?: string }> = ({ children, la
     }
 
     const onBlur = ({ currentTarget, relatedTarget }: FocusEvent<HTMLDivElement>) => {
-        if (!currentTarget.contains(relatedTarget)) {
-            setIsOpen(false);
+        if (currentTarget.contains(relatedTarget)) {
+            return;
         }
+
+        // The wrapper has no box of its own; a layout that is not there (0) says nothing.
+        setHeight(currentTarget.firstElementChild?.getBoundingClientRect().height || undefined);
+        setIsOpen(false);
     };
 
     return (

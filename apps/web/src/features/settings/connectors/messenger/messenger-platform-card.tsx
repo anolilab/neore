@@ -224,7 +224,9 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                     {pairing && (
                                         <p aria-live="polite" className="text-xs" role="status">
                                             {t`Send this to the bot from your account:`}{" "}
-                                            <code className="bg-muted rounded px-1.5 py-0.5 font-mono">/pair {pairing.code}</code>{" "}
+                                            <code className="bg-muted rounded px-1.5 py-0.5 font-mono">
+                                                /pair <Private label={t`Code`}>{pairing.code}</Private>
+                                            </code>{" "}
                                             <span className="text-muted-foreground" suppressHydrationWarning>
                                                 {t`(valid until ${pairingValidUntil})`}
                                             </span>

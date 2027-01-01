@@ -1,5 +1,6 @@
 "use client";
 
+import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import type { FC, ReactNode } from "react";
 import { lazy, Suspense } from "react";
 
@@ -61,8 +62,12 @@ export const PrivateBlock: FC<Omit<PrivateProps, "isInert">> = ({ children, labe
  * A text field with a private value. While hiding, a filled field is not in the page unless it has the focus: a button stands in its
  * place and brings it back. The form keeps the value all along, so a save never writes a cover.
  */
-export const PrivateField: FC<Omit<PrivateProps, "isInert"> & { value: string | null | undefined }> = ({ children, label, value }) =>
-    useHiding() ? (
+export const PrivateField: FC<Omit<PrivateProps, "isInert"> & { value: string | null | undefined }> = ({ children, label, value }) => {
+    const isHiding = useHiding();
+    const isHydrated = useIsHydrated();
+
+    // The server drew an empty field as it is, and somebody may have typed in it before the page came to life: it stays until then.
+    return isHiding && (isHydrated || Boolean(value)) ? (
         <Suspense fallback={<PlainCover />}>
             <FieldCover label={label} value={value ?? ""}>
                 {children}
@@ -71,3 +76,4 @@ export const PrivateField: FC<Omit<PrivateProps, "isInert"> & { value: string | 
     ) : (
         children
     );
+};

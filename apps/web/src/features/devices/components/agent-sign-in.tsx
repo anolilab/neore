@@ -9,6 +9,7 @@ import type { FC } from "react";
 import { toast } from "sonner";
 
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
+import { Private } from "@/features/hiding/components/private";
 import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -132,7 +133,10 @@ const SignInLink: FC<{ busy: boolean; link: { host: string; href: string } | und
             )}
             {message !== undefined && (
                 <div className="flex items-center gap-2">
-                    <p className="min-w-0 flex-1 text-sm break-words">{message}</p>
+                    <p className="min-w-0 flex-1 text-sm break-words">
+                        {/* The agent's words, with the code to enter on that page. */}
+                        <Private label={t`Code`}>{message}</Private>
+                    </p>
                     <Button
                         onClick={() => {
                             void copySignInText(message);

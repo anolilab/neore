@@ -5,7 +5,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { setHiding } from "@/features/hiding/lib/hiding";
 
 import AgentSignIn from "./agent-sign-in";
 
@@ -199,6 +201,15 @@ describe("the sign-in rows", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
         await waitFor(() => expect(calls).toStrictEqual([{ name: "cancel", variables: { agentKey: "a1", deviceId: "d1" } }]));
+    });
+
+    it("cover the agent's words, which hold the code, while private details are hidden", async () => {
+        setHiding(true);
+        onTestFinished(() => setHiding(false));
+        show({ attempts: [attempt({ link: "https://login.example.com/device?state=s3", message: "Enter ABCD-1234" })] });
+
+        expect(await screen.findByRole("button", { name: "Code, hidden. Show it for a moment" })).toBeDefined();
+        expect(document.documentElement.outerHTML).not.toContain("ABCD-1234");
     });
 
     it("make no link of an address that is not a plain https one", async () => {

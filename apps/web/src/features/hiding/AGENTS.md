@@ -9,7 +9,12 @@ One switch per device covers private details on screen (`lib/hiding.ts`). A pers
   name in `scripts/repo-rules/private-names.mjs`, which the leak test reads too. The rule cannot see a value under a harmless name
   (`secret`, `text`): cover it by hand.
 - **The leak test** (`src/storybook/hiding-leaks/`, Vitest project `storybook:hiding`) opens every page story with hiding on and fails when a
-  value the mock backend answered under a private name is in the document at any moment. A new page story is in it by itself.
+  value the mock backend answered under a private name, or an email address under any name, is in the document at any moment. A new page story is in it by
+  itself. What comes with a press has its test in `covered-places.render.test.tsx`.
+- **The person's own name is covered, other people's are not**: give `UserView` of somebody else `isOther`. The accounts one person switches between are
+  all theirs.
+- **A covered field keeps the height it was left at** (`FieldCover`): a smaller cover would move the button below from under the press that left the field.
+  An empty one stays as the server drew it until the page is live (`PrivateField`).
 - **Never put the value in the page and hide it by style**: it is read by a screen reader, found by a search and shown by a tooltip.
 - **Off costs nothing**: `Private` gives its children back with nothing around them. Only `lib/hiding.ts`, `private.tsx` and `hiding-gate.tsx`
   are in the first load; covers, sign, shortcut and copy rule load while hiding is on.

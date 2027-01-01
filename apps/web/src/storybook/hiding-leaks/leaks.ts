@@ -21,6 +21,8 @@ import preview from "../../../.storybook/preview";
 
 /** Shorter values ("app_", "1") stand in half the page's own words. */
 const MIN_VALUE_LENGTH = 6;
+/** A value that is an address is private under any name: `username`, `invited`. */
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/iu;
 
 const values = new Set<string>();
 /** What the mock backend answered in this story, the session apart. */
@@ -42,7 +44,7 @@ const collect = (answer: unknown, isApiKey: boolean): void => {
             if (
                 typeof value === "string" &&
                 value.length >= MIN_VALUE_LENGTH &&
-                (PRIVATE_NAMES.has(name) || (isApiKey && (name === "key" || name === "start")))
+                (PRIVATE_NAMES.has(name) || ADDRESS.test(value) || (isApiKey && (name === "key" || name === "start")))
             ) {
                 values.add(value);
             } else {

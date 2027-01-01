@@ -2,6 +2,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -150,6 +152,28 @@ describe("hiding private details", () => {
 
         expect(onSave).toHaveBeenLastCalledWith("grace@example.test");
         expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
+    it("leaves an empty field the server drew as it is until the page is live, so a form can take what was typed in it", async () => {
+        const field = (
+            <PrivateField label="Email" value="">
+                <input aria-label="Email" defaultValue="" />
+            </PrivateField>
+        );
+        const container = document.createElement("div");
+        const onRecoverableError = vi.fn();
+
+        container.innerHTML = renderToString(field);
+
+        document.body.appendChild(container);
+        setHiding(true);
+
+        const root = await act(async () => hydrateRoot(container, field, { onRecoverableError }));
+
+        expect(onRecoverableError).not.toHaveBeenCalled();
+        expect(screen.getByRole("textbox", { name: "Email" })).toBeDefined();
+        act(() => root.unmount());
+        container.remove();
     });
 
     it("only turns on by the shortcut, however often it is pressed, and off by the sign", async () => {

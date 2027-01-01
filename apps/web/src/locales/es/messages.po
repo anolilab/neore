@@ -2348,7 +2348,7 @@ msgstr "{open, plural, one {Al menos # hilo sin resolver.} other {Al menos # hil
 msgid "{openCount} open comments"
 msgstr "{openCount} comentarios abiertos"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "{organizationName} solo permite el acceso desde su propia red, y tú estás en {0}. Conéctate a ella, por ejemplo con la VPN de la empresa, e inténtalo de nuevo."
@@ -6386,6 +6386,7 @@ msgstr "Formato de API"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -10588,10 +10589,12 @@ msgstr "Cuentas de proveedores en la nube"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -16945,6 +16948,7 @@ msgstr "Correo electrónico"
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/settings/components/privacy/data-access.tsx
@@ -22183,9 +22187,11 @@ msgstr "Se quitaron caracteres ocultos de tu mensaje."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/projects/components/team-note-sharing.tsx
@@ -22209,6 +22215,10 @@ msgstr "Oculto para git"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Hidden in the model picker"
 msgstr "Ocultos en el selector de modelos"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "Dirección IP oculta"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
@@ -24074,7 +24084,7 @@ msgstr "Invitado por {0}"
 msgid "Invited to join"
 msgstr "Te han invitado a unirte"
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "Invitado: {0}"
@@ -52606,6 +52616,7 @@ msgid "user"
 msgstr "usuario"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx

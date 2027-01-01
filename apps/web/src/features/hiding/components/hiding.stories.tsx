@@ -1,6 +1,7 @@
 import { Input } from "@neore/ui/components/input";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
 import { expect, userEvent, waitFor } from "storybook/test";
 
 import ChangeEmailCard from "@/features/auth/components/settings/security/change-email-card";
@@ -99,6 +100,34 @@ export const LargeTextAndOwnFont: Story = {
 
         await expect(cover?.height).toBe(32);
         await expect(cover?.right).toBeLessThanOrEqual(line?.right ?? 0);
+    },
+};
+
+const TallForm = () => {
+    const [value, setValue] = useState("");
+
+    return (
+        <div className="flex w-80 flex-col gap-4 p-4">
+            <PrivateField label="Email" value={value}>
+                <Input aria-label="Email" className="text-base [&_input]:h-10.5" onChange={(event) => setValue(event.target.value)} value={value} />
+            </PrivateField>
+            <button type="button">Send</button>
+        </div>
+    );
+};
+
+/** Leaving a field covers it at its own height: the button below stays where the press that left the field went down. */
+export const TallField: Story = {
+    render: () => <TallForm />,
+    play: async ({ canvas }) => {
+        const button = canvas.getByRole("button", { name: "Send" });
+        const before = button.getBoundingClientRect().top;
+
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Email" }), ADDRESS);
+        await userEvent.click(button);
+        await canvas.findByRole("button", { name: "Email, hidden. Show it to read or edit it" });
+
+        await expect(button.getBoundingClientRect().top).toBe(before);
     },
 };
 

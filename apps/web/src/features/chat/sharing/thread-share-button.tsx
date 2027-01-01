@@ -437,7 +437,9 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                             <Field.Root className="space-y-2">
                                 <Label>{t`Public link`}</Label>
                                 <div className="flex gap-2">
-                                    <Input readOnly value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`} />
+                                    <PrivateField label={t`Public link`} value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`}>
+                                        <Input readOnly value={`${globalThis.location.origin}/thread/${threadAccess.publicAccessToken}`} />
+                                    </PrivateField>
                                     <Button onClick={copyPublicLink} variant="outline">
                                         {t`Copy`}
                                     </Button>

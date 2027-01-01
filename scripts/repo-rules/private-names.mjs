@@ -16,6 +16,7 @@ export const PRIVATE_NAMES = new Set([
     "invitedEmail",
     "inviteLink",
     "ipAddress",
+    "publicAccessToken",
     "publicLink",
     "targetUserEmail",
     "totpURI",
