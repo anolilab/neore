@@ -8,6 +8,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
+import type { QueryCtx } from "../_generated/server";
 import { callOnShard } from "../lib/cross-shard";
 import { authMutation, publicAction, publicQuery, rateLimit } from "../lib/crpc";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
@@ -17,6 +18,65 @@ import { MAX_LENGTH } from "../lib/validators";
 const generateToken = (): string => crypto.randomUUID();
 
 // ── Public Gallery Queries ───────────────────────────────────────────────────
+
+/** Starts a cursor that is past every workflow with a count above zero (the database's own cursors start with `~`). */
+const REST_OF_GALLERY = "0:";
+
+type Order = Record<string, "asc" | "desc">[];
+type Category = "audio" | "automation" | "image" | "text" | "video";
+type Projects = QueryCtx["db"]["projects"];
+type Where = NonNullable<NonNullable<Parameters<Projects["findMany"]>[0]>["where"]>;
+
+interface GalleryRead {
+    category?: Category;
+    cursor: string | null;
+    pageSize: number;
+    sort: "most-forked" | "popular" | "recent";
+}
+
+/** Newest first, ties newest first too: the indexes `by_public` and `by_public_category` then serve it read backwards, with no sort. */
+const RECENT_FIRST: Order = [{ galleryPublishedAt: "desc" }, { _creationTime: "desc" }, { _id: "desc" }];
+
+/**
+ * One page of the published workflows, sorted by the database. Rows that tie on a count keep the order the old index walks gave them
+ * (by `_creationTime` within a category, by `galleryPublishedAt` then `_creationTime` in the whole gallery); `_id` makes it total.
+ * A count that is not set counts as zero: the rows above zero come first by their count and the rest follow in tie order, where the
+ * database alone would put the unset ones after every row whose count is zero.
+ */
+const readGalleryPage = async (projects: Projects, { category, cursor, pageSize, sort }: GalleryRead) => {
+    const where = category === undefined ? { isPublic: true, projectType: "workflow" } : { galleryCategory: category, isPublic: true, projectType: "workflow" };
+    const read = async (clause: Where, orderBy: Order, after: string | null, size: number) =>
+        await projects.findMany({ cursor: after, limit: size, orderBy: orderBy as never, where: { ...where, ...clause } as never });
+
+    if (sort === "recent") {
+        const result = await read({}, RECENT_FIRST, cursor, pageSize);
+
+        return { nextCursor: result.continueCursor, rows: result.page };
+    }
+
+    const ties: Order =
+        category === undefined ? [{ galleryPublishedAt: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] : [{ _creationTime: "asc" }, { _id: "asc" }];
+    const field = sort === "popular" ? "galleryViewCount" : "galleryForkCount";
+    const inRest = cursor?.startsWith(REST_OF_GALLERY) === true;
+    const after = (inRest ? cursor.slice(REST_OF_GALLERY.length) : cursor) || null;
+    const counted = inRest ? undefined : await read({ [field]: { gt: 0 } }, [{ [field]: "desc" }, ...ties], after, pageSize);
+
+    if (counted && !counted.isDone) {
+        return { nextCursor: counted.continueCursor, rows: counted.page };
+    }
+
+    const rest = await read(
+        { OR: [{ [field]: { isNull: true } }, { [field]: { lte: 0 } }] },
+        ties,
+        inRest ? after : null,
+        pageSize - (counted?.page.length ?? 0),
+    );
+
+    return {
+        nextCursor: rest.isDone ? null : `${REST_OF_GALLERY}${rest.continueCursor ?? ""}`,
+        rows: [...(counted?.page ?? []), ...rest.page],
+    };
+};
 
 /**
  * Browse the community gallery - publicly accessible, no auth required.
@@ -36,57 +96,26 @@ export const browseGallery = publicQuery
     })
     .output(v.from(vBrowseGalleryOutput))
     .query(async ({ args: { category, cursor, limit = 20, sort = "recent" }, ctx: context }): Promise<Infer<typeof vBrowseGalleryOutput>> => {
-        // `projects` is `.global()` (D1): ORM facade, no legacy reader. The base
-        // order mirrors the old index walks (`by_public_category` ties on
-        // `_creationTime`, `by_public` on `galleryPublishedAt`), which the stable
-        // sorts below keep for equal keys. Only workflow projects are listed.
-        const { page: workflows } = category
-            ? await context.db.projects.findMany({
-                  orderBy: [{ _creationTime: "asc" }],
-                  where: { galleryCategory: category, isPublic: true, projectType: "workflow" },
-              })
-            : await context.db.projects.findMany({
-                  orderBy: [{ galleryPublishedAt: "asc" }, { _creationTime: "asc" }],
-                  where: { isPublic: true, projectType: "workflow" },
-              });
-
-        // Sort based on preference
-        const sorted = [...workflows];
-
-        switch (sort) {
-            case "most-forked": {
-                sorted.sort((a, b) => (b.galleryForkCount ?? 0) - (a.galleryForkCount ?? 0));
-                break;
-            }
-            case "popular": {
-                sorted.sort((a, b) => (b.galleryViewCount ?? 0) - (a.galleryViewCount ?? 0));
-                break;
-            }
-            default: {
-                sorted.sort((a, b) => (b.galleryPublishedAt ?? 0) - (a.galleryPublishedAt ?? 0));
-                break;
-            }
-        }
-
-        // Apply cursor-based pagination
-        let startIndex = 0;
-
-        if (cursor) {
-            const cursorIndex = sorted.findIndex((p) => p._id === cursor);
-
-            if (cursorIndex !== -1) {
-                startIndex = cursorIndex + 1;
-            }
-        }
-
         // Public and unauthenticated: the page size is the caller's, so clamp it.
         const pageSize = Math.min(50, Math.max(1, Math.trunc(limit) || 20));
-        const page = sorted.slice(startIndex, startIndex + pageSize);
-        const nextCursor = page.length === pageSize ? (page[page.length - 1]?._id ?? null) : null;
+        let result: Awaited<ReturnType<typeof readGalleryPage>>;
+
+        try {
+            result = await readGalleryPage(context.db.projects, { category, cursor: cursor ?? null, pageSize, sort });
+        } catch (error) {
+            // A cursor this query did not hand out (an old one was a row id): the end of the list, never an error.
+            if ((error as { code?: string }).code === "INVALID_CURSOR") {
+                return { nextCursor: null, page: [] };
+            }
+
+            throw error;
+        }
+
+        const { nextCursor, rows } = result;
 
         return {
             nextCursor,
-            page: page.map((p) => {
+            page: rows.map((p) => {
                 return {
                     _id: p._id,
                     color: p.color,

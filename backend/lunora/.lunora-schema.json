@@ -33495,6 +33495,7 @@
         "by_public": {
           "fields": [
             "isPublic",
+            "projectType",
             "galleryPublishedAt"
           ],
           "unique": false
@@ -33508,7 +33509,35 @@
         "by_public_category": {
           "fields": [
             "isPublic",
+            "projectType",
+            "galleryCategory",
+            "galleryPublishedAt"
+          ],
+          "unique": false
+        },
+        "by_public_category_created": {
+          "fields": [
+            "isPublic",
+            "projectType",
             "galleryCategory"
+          ],
+          "unique": false
+        },
+        "by_public_category_fork_count": {
+          "fields": [
+            "isPublic",
+            "projectType",
+            "galleryCategory",
+            "galleryForkCount"
+          ],
+          "unique": false
+        },
+        "by_public_category_view_count": {
+          "fields": [
+            "isPublic",
+            "projectType",
+            "galleryCategory",
+            "galleryViewCount"
           ],
           "unique": false
         },
@@ -33522,7 +33551,16 @@
         "by_public_fork_count": {
           "fields": [
             "isPublic",
+            "projectType",
             "galleryForkCount"
+          ],
+          "unique": false
+        },
+        "by_public_view_count": {
+          "fields": [
+            "isPublic",
+            "projectType",
+            "galleryViewCount"
           ],
           "unique": false
         },
