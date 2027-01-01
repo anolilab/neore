@@ -116,3 +116,13 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
   - The `real-helper` test runs one clip with words on every OS CI covers, which is what shows the shipped binary accepts the argument file.
     CI ran it on Linux and Windows (the dictation jobs); no macOS helper run and no real microphone run was made on macOS or Windows;
     `fake-whisper-cli.mjs` reads a lone `@file` the way the pinned source does.
+
+**A second recogniser, not in the app yet** (`packages/dictation-tinyasr`; built by `scripts/build-tinyasr-helper.mjs` into `helper-tinyasr/`,
+  measured beside the whisper.cpp helper by `dictation-bench.yml`). Its README has the format it speaks, and what it checks and why.
+  - **It speaks its own format**, not the arguments and timestamps of `whisper-cli`: the request goes first on stdin, words included, so it needs no
+    argument file, and it can be sent while the person speaks.
+  - **The engine's own words are never changed**: a second pass may only add some, where their place is certain.
+  - **`missing` in its answer has to reach the person.** It is speech for which no text was found; dropping it brings the silent loss back.
+  - **Its limits are the app's** (`src/dictation/helper.limits.test.ts`): it must give up before the app stops waiting, or its answer never arrives.
+  - **Which pack knows which language** is in `upstream.json` there, which the model store has to read too. English is not in the Spanish pack's
+    place on purpose: that pack drops zeros of amounts.

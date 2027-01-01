@@ -27,7 +27,7 @@ const AccountsCard = ({ className, classNames }: AccountsCardProperties) => {
             action={() => {
                 navigate(`${basePath}/${viewPaths.SIGN_IN}`);
             }}
-            actionLabel={t`Add Account`}
+            actionLabel={t`Add account`}
             className={className}
             classNames={classNames}
             description={t`Manage your connected accounts`}

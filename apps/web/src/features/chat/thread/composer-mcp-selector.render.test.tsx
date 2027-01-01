@@ -252,8 +252,8 @@ describe("the composer's list of connected apps for this chat", () => {
         mount();
 
         expect(await screen.findByText("Connected apps")).toBeTruthy();
-        expect(screen.queryByText("MCP Servers")).toBeNull();
-        expect(screen.queryByText("All Servers")).toBeNull();
+        expect(screen.queryByText("MCP servers")).toBeNull();
+        expect(screen.queryByText("All servers")).toBeNull();
     });
 
     it("counts the apps used in this chat with the saved servers in the trigger", async () => {

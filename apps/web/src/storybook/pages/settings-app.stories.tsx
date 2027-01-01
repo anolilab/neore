@@ -88,7 +88,7 @@ export const KeyboardFiltered: Story = {
         await settingsDialog();
         await userEvent.type(await screen.findByRole("searchbox", { name: "Filter shortcuts" }, PAGE_WAIT), "split view");
         await expect(await screen.findByText("Next chat tab (split view)")).toBeVisible();
-        await expect(screen.queryByRole("button", { name: "Record New Chat" })).not.toBeInTheDocument();
+        await expect(screen.queryByRole("button", { name: "Record New chat" })).not.toBeInTheDocument();
     },
 };
 

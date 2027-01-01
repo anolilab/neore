@@ -57,7 +57,7 @@ const ScheduledChats: FC = () => {
                 <AlertDescription className="flex items-center justify-between gap-3">
                     {t`Could not load the chats that will be deleted.`}
                     <Button onClick={retry} size="sm" variant="outline">
-                        {t`Try Again`}
+                        {t`Try again`}
                     </Button>
                 </AlertDescription>
             </Alert>

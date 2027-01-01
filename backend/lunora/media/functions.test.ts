@@ -1,7 +1,33 @@
-import { describe, expect, it } from "vitest";
+import { lunoraTest } from "@lunora/testing";
+import { describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { api } from "../_generated/api";
-import { imageItemSchema, MEDIA_MAX_PAGE_SIZE, paginationOptionsSchema, parseDataUrlMime, scopeSchema, sourceSchema } from "./functions";
+import schema from "../schema";
+import { imageItemSchema, listUserImages, MEDIA_MAX_PAGE_SIZE, paginationOptionsSchema, parseDataUrlMime, scopeSchema, sourceSchema } from "./functions";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { activeOrganization: { id: "org-1" }, id: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
 
 describe("media API exports", () => {
     // Ported from the earlier api. Two things changed and both are load-bearing:
@@ -173,5 +199,146 @@ describe("parseDataUrlMime", () => {
         expect(parseDataUrlMime("data:image/png;base64,xxx")).toBe("image/png");
         // semicolons inside the payload after a comma must NOT be treated as a delimiter
         expect(parseDataUrlMime("data:image/svg+xml,<svg;foo />")).toBe("image/svg+xml");
+    });
+});
+
+describe("listUserImages thread titles", () => {
+    const OWNER = "user-owner";
+    const OTHER = "user-other";
+    const VAULT_IMAGES = 60;
+    const DOCUMENT_IMAGES = 240;
+    const PAGE = { cursor: null, numItems: 60 };
+
+    const list = async (harness: ReturnType<typeof lunoraTest>) =>
+        (await harness.withIdentity({ userId: OWNER }).query(listUserImages as never, { paginationOpts: PAGE, scope: "all" } as never)) as {
+            items: { id: string; threadId: string | null; threadTitle: string | null }[];
+        };
+
+    it("reads the titles of more threads than one batch holds in one statement per batch", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const titles = new Map<string, string>();
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < VAULT_IMAGES; index += 1) {
+                    const threadId = await context.db.insert("threads", { status: "active", title: `file-chat-${String(index)}`, userId: OWNER });
+
+                    titles.set(threadId, `file-chat-${String(index)}`);
+                    await context.db.insert("files", {
+                        chatId: threadId,
+                        name: `f${String(index)}.png`,
+                        size: 1,
+                        type: "image/png",
+                        url: `https://files.example/${String(index)}`,
+                        userId: OWNER,
+                    });
+                }
+
+                for (let index = 0; index < DOCUMENT_IMAGES; index += 1) {
+                    const threadId = await context.db.insert("threads", { status: "active", title: `doc-chat-${String(index)}`, userId: OWNER });
+
+                    titles.set(threadId, `doc-chat-${String(index)}`);
+                    await context.db.insert("documents", {
+                        content: `data:image/png;base64,${String(index)}`,
+                        kind: "image",
+                        threadId,
+                        title: "d",
+                        userId: OWNER,
+                        version: 1,
+                    });
+                }
+            });
+
+            await warmGlobalDb(harness);
+
+            const { cost, result } = await measureDb(async () => await list(harness));
+
+            // The 60 newest items are the newest documents, whose threads come after the 60 file threads in the id list: they straddle the
+            // first and second batch of 90 ids. The threads of the later batches are covered by the statement count.
+            expect(result.items).toHaveLength(60);
+            expect(result.items.every((item) => item.id.startsWith("doc:"))).toBe(true);
+
+            for (const item of result.items) {
+                expect(item.threadTitle).toBe(titles.get(item.threadId!));
+            }
+
+            // 300 distinct threads: 4 runs of at most 90 ids, one read each, and no per-id lookup.
+            expect(cost.byTable).toEqual({ documents: 1, files: 1, threads: 4 });
+            expect(cost.statements).toBe(6);
+            expect(cost.rowsRead).toBe(600);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("gives no title to a thread that is gone, untitled, someone else's or malformed", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const ids = await harness.run(async (context: any) => {
+                const titled = await context.db.insert("threads", { status: "active", title: "kept", userId: OWNER });
+                const empty = await context.db.insert("threads", { status: "active", title: "", userId: OWNER });
+                const untitled = await context.db.insert("threads", { status: "active", userId: OWNER });
+                const gone = await context.db.insert("threads", { status: "active", title: "gone", userId: OWNER });
+                const foreign = await context.db.insert("threads", { status: "active", title: "theirs", userId: OTHER });
+
+                await context.db.delete("threads", gone);
+
+                const file = async (name: string, chatId?: string) =>
+                    await context.db.insert("files", {
+                        ...(chatId !== undefined && { chatId }),
+                        name,
+                        size: 1,
+                        type: "image/png",
+                        url: `https://files.example/${name}`,
+                        userId: OWNER,
+                    });
+
+                await file("titled", titled);
+                await file("empty", empty);
+                await file("untitled", untitled);
+                await file("gone", gone);
+                await file("foreign", foreign);
+                await file("malformed", "not-a-thread-id");
+                await file("none");
+
+                return { empty, foreign, gone, titled, untitled };
+            });
+
+            const { items } = await list(harness);
+
+            expect(items).toHaveLength(7);
+
+            const titleOf = (threadId: string | null) => items.find((item) => item.threadId === threadId)?.threadTitle;
+
+            expect(titleOf(ids.titled)).toBe("kept");
+            expect(titleOf(ids.empty)).toBe("");
+            expect(titleOf(ids.untitled)).toBeNull();
+            expect(titleOf(ids.gone)).toBeNull();
+            expect(titleOf(ids.foreign)).toBeNull();
+            expect(titleOf("not-a-thread-id")).toBeNull();
+            expect(titleOf(null)).toBeNull();
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reads no thread when no image names one", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("files", { name: "a.png", size: 1, type: "image/png", url: "https://files.example/a", userId: OWNER });
+            });
+            await warmGlobalDb(harness);
+
+            const { cost, result } = await measureDb(async () => await list(harness));
+
+            expect(result.items).toHaveLength(1);
+            expect(cost.byTable["threads"] ?? 0).toBe(0);
+        } finally {
+            harness.close();
+        }
     });
 });

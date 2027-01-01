@@ -127,7 +127,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                     className={className}
                     classNames={classNames}
                     description={t`Configure the billing contact and available AI models`}
-                    title={t`Billing Settings`}
+                    title={t`Billing settings`}
                     {...properties}
                 >
                     {/* Tier and credits: read-only, managed by the platform's billing system */}
@@ -210,7 +210,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                                     </div>
                                 }
                                 htmlFor={billingEmailId}
-                                title={t`Billing Email`}
+                                title={t`Billing email`}
                             />
                         )}
                     </form.AppField>
@@ -219,7 +219,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                     <SettingsRow
                         description={t`Select which AI models organization members can use. Leave empty for enterprise to allow all models.`}
                         htmlFor={allowedModelsId}
-                        title={t`Allowed AI Models`}
+                        title={t`Allowed AI models`}
                     >
                         <div className="space-y-2">
                             <div className="flex flex-wrap gap-2">
@@ -276,7 +276,7 @@ const BillingSettingsCardSkeleton = ({ className, classNames, ...properties }: S
             classNames={classNames}
             description={t`Configure the billing contact and available AI models`}
             isPending
-            title={t`Billing Settings`}
+            title={t`Billing settings`}
             {...properties}
         >
             <CardContent className={cn("space-y-4", classNames?.content)}>
@@ -316,7 +316,7 @@ const BillingSettingsForm = ({ className, classNames, ...properties }: SettingsC
                 className={className}
                 classNames={classNames}
                 description={t`Billing details for this organization`}
-                title={t`Billing Settings`}
+                title={t`Billing settings`}
                 {...properties}
             >
                 <CardContent className={cn("space-y-4", classNames?.content)}>
@@ -339,7 +339,7 @@ const BillingSettingsForm = ({ className, classNames, ...properties }: SettingsC
                 className={className}
                 classNames={classNames}
                 description={t`Only organization owners can manage billing settings`}
-                title={t`Billing Settings`}
+                title={t`Billing settings`}
                 {...properties}
             >
                 <CardContent className={classNames?.content}>

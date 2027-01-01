@@ -1458,7 +1458,7 @@ export const runStreamingAgent = internalAction
                 let safeMessage = readableRunError(error) ?? toUserFacingError(error, { customEndpoint });
 
                 if (customEndpoint && isAgentRunError(error, "custom-endpoint")) {
-                    safeMessage = "The custom endpoint for this model was removed or disabled. Pick another model or re-enable it in Settings → API Keys.";
+                    safeMessage = "The custom endpoint for this model was removed or disabled. Pick another model or re-enable it in Settings → Provider keys.";
                 }
 
                 const failed = await failRun(ctx, { runEpoch, safeMessage, stamp: stampSavedCalls, streamId, threadId, threadStatus: "error" });

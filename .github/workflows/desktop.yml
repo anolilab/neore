@@ -292,19 +292,7 @@ jobs:
             - name: "Make sure clang-cl is installed (Windows)"
               if: "matrix.name == 'windows'"
               shell: "pwsh"
-              run: |
-                  $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-                  $path = & "$installer\vswhere.exe" -latest -products * -property installationPath
-                  $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  if (-not $clang) {
-                      Start-Process -FilePath "$installer\setup.exe" -Wait -ArgumentList @(
-                          "modify", "--installPath", "`"$path`"", "--quiet", "--norestart", "--noUpdateInstaller",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset"
-                      )
-                      $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  }
-                  if (-not $clang) { throw "clang-cl.exe is not installed" }
+              run: "./.github/scripts/ensure-clang-cl.ps1"
 
             - name: "Build the on-device speech helper (Windows x64)"
               if: "matrix.name == 'windows'"

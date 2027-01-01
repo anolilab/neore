@@ -203,7 +203,7 @@ const AppearanceControls: FC = () => {
         <>
             <div className="space-y-2">
                 <Label className="text-base font-medium" id={ACCENT_LABEL_ID}>
-                    {t`Accent Color`}
+                    {t`Accent color`}
                 </Label>
                 <p className="text-muted-foreground text-sm">{t`Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode.`}</p>
                 <RadioGroup
@@ -342,7 +342,7 @@ const AppearanceControls: FC = () => {
             </div>
             <div className="space-y-2">
                 <Label className="text-base font-medium" htmlFor="chat-text-size">
-                    {t`Chat Text Size`}
+                    {t`Chat text size`}
                 </Label>
                 <p className="text-muted-foreground text-sm">{t`Size of the text in chat messages. The sidebar and the rest of the app keep their size.`}</p>
                 <Select
@@ -370,7 +370,7 @@ const AppearanceControls: FC = () => {
             </div>
             <div className="space-y-2">
                 <Label className="text-base font-medium" htmlFor="code-highlight-theme">
-                    {t`Code Highlighting Theme`}
+                    {t`Code highlighting theme`}
                 </Label>
                 <p className="text-muted-foreground text-sm">{t`Syntax colors for code blocks in chat. Each theme has a light and a dark variant.`}</p>
                 <Select
@@ -398,7 +398,7 @@ const AppearanceControls: FC = () => {
             </div>
             <div className="space-y-2">
                 <Label className="text-base font-medium" htmlFor="mermaid-theme">
-                    {t`Diagram Theme`}
+                    {t`Diagram theme`}
                 </Label>
                 <p className="text-muted-foreground text-sm">{t`Theme for Mermaid diagrams in chat.`}</p>
                 <Select

@@ -252,7 +252,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             default: {
                 const keyProvider = assignee === "codex" ? "OpenAI" : "Anthropic";
 
-                return t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings.`;
+                return t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → Provider keys). A private repository needs its host connected in Settings.`;
             }
         }
     };

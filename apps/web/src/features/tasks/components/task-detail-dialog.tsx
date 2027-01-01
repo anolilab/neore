@@ -158,11 +158,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
             <h3 className="text-sm font-medium" id={headingId}>
                 {t`Run history`}
             </h3>
-            {isLoading && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Loading runs…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-xs">{t`Loading runs…`}</p>}
             {!isLoading && (!runs || runs.length === 0) && <p className="text-muted-foreground text-xs">{t`This task has not run yet.`}</p>}
             {runs && runs.length > 0 && (
                 <ol className="space-y-2">

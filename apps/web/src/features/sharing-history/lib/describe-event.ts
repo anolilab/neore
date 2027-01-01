@@ -13,10 +13,10 @@ const LEVEL_LABELS: Record<string, MessageDescriptor> = {
     admin: msg`Admin`,
     edit: msg`Can edit`,
     none: msg`Not set`,
-    read: msg`Read Only`,
+    read: msg`Read only`,
     suggest: msg`Can suggest changes`,
     view: msg`View only`,
-    write: msg`Read & Write`,
+    write: msg`Read & write`,
 };
 
 /** What happened, without naming who or what: those are their own lines, so no language has to agree a sentence around a name. */

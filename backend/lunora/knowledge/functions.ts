@@ -14,6 +14,7 @@ import { patchMessage } from "../agent/table-writes";
 import { requireOwnedThread, requireThreadPermission } from "../agent/thread-read-access";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { rowsByIds } from "../lib/id-batches";
 import { extractKeywordTerms, scoreKeywordCandidates } from "./hybrid";
 import { withoutUndefined } from "../lib/patch";
 import { admitKnowledgeFiles } from "../lib/rls/scope";
@@ -729,20 +730,14 @@ export const getThreadKnowledge = authQuery
             links.map((link) => link.knowledgeFileId),
         );
 
-        const files = await Promise.all(
-            links.map(async (link) => {
-                const file = await ctx.db.get("knowledgeFiles", link.knowledgeFileId);
-
-                if (!file || file.userId !== thread.userId) {
-                    return null;
-                }
-
-                return {
-                    ...file,
-                    addedAt: link.addedAt,
-                };
-            }),
+        const files = await rowsByIds(
+            links.map((link) => link.knowledgeFileId),
+            async (batch) => await ctx.db.knowledgeFiles.findMany({ limit: batch.length, where: { _id: { in: batch } } }),
         );
 
-        return files.filter(Boolean);
+        return links.flatMap((link) => {
+            const file = files.get(link.knowledgeFileId);
+
+            return file && file.userId === thread.userId ? [{ ...file, addedAt: link.addedAt }] : [];
+        });
     });

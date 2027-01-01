@@ -37,7 +37,7 @@ const OrganizationsCard = ({ className, classNames, ...properties }: SettingsCar
                 action={() => {
                     setCreateDialogOpen(true);
                 }}
-                actionLabel={t`Create Organization`}
+                actionLabel={t`Create organization`}
                 classNames={classNames}
                 description={t`Manage your organizations and memberships`}
                 instructions={t`Create new organizations or manage existing ones`}

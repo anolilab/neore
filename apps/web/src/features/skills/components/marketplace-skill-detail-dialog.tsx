@@ -95,7 +95,7 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                 </DialogHeader>
                 <DialogPanel className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto">
                     {isPending && skillId && (
-                        <div aria-busy="true" className="space-y-3" role="status">
+                        <div aria-busy="true" className="space-y-3">
                             <span className="sr-only">{t`Loading skill details…`}</span>
                             <Skeleton className="h-4 w-1/3" />
                             <Skeleton className="h-32 w-full" />

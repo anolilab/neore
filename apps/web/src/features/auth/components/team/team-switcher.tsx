@@ -117,7 +117,7 @@ const TeamSwitcher = ({ className, showAllOrganization = true, ...props }: TeamS
                     ) : (
                         <>
                             <BuildingIcon className="size-4" />
-                            <span className="truncate">{t`All Organization`}</span>
+                            <span className="truncate">{t`All organization`}</span>
                         </>
                     ))}
                 <CaretUpDownIcon className="ml-auto size-4 opacity-50" />
@@ -129,7 +129,7 @@ const TeamSwitcher = ({ className, showAllOrganization = true, ...props }: TeamS
                     <>
                         <DropdownMenuItem className="gap-2" onClick={() => handleTeamChange(null)}>
                             <BuildingIcon className="size-4" />
-                            <span className="flex-1">{t`All Organization`}</span>
+                            <span className="flex-1">{t`All organization`}</span>
                             {activeTeamId === null && <CheckIcon className="size-4" />}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />

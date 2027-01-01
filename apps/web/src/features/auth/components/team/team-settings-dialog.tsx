@@ -117,7 +117,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
             <DialogContent>
                 <DialogPanel>
                     <DialogHeader>
-                        <DialogTitle>{t`Team Settings`}</DialogTitle>
+                        <DialogTitle>{t`Team settings`}</DialogTitle>
                         <DialogDescription>{teamName ? t`Configure settings for team "${teamName}"` : t`Configure team settings`}</DialogDescription>
                     </DialogHeader>
 
@@ -130,7 +130,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                             {/* Inherit from Organization Toggle */}
                             <div className="flex items-center justify-between">
                                 <div className="space-y-0.5">
-                                    <Label>{t`Inherit from Organization`}</Label>
+                                    <Label>{t`Inherit from organization`}</Label>
                                     <p className="text-muted-foreground text-sm">{t`Use the organization's allowed models`}</p>
                                 </div>
                                 <Switch
@@ -168,7 +168,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                             {/* Custom Model Selection */}
                             {!inheritFromOrg && (
                                 <div className="space-y-2">
-                                    <Label>{t`Allowed AI Models`}</Label>
+                                    <Label>{t`Allowed AI models`}</Label>
                                     <p className="text-muted-foreground text-xs">{t`Select a subset of the organization's allowed models for this team.`}</p>
                                     <div className="flex flex-wrap gap-2">
                                         {selectedModels.map((model) => (

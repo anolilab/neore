@@ -156,6 +156,6 @@ export const LoadFails: Story = {
     },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Could not load archived chats.")).toBeVisible();
-        await expect(canvas.getByRole("button", { name: "Try Again" })).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
     },
 };

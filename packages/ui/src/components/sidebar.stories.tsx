@@ -83,7 +83,7 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
         </Sidebar>
         <SidebarInset>
             <header className="flex items-center gap-2 p-2">
-                <SidebarTrigger name="main" />
+                <SidebarTrigger name="main" side={side ?? "left"} />
                 <span className="text-sm">Page content</span>
             </header>
             {/* Positioned and stacked, as a chat's scroll area is: the rail beside it must still be above it. */}
@@ -110,8 +110,8 @@ export const Open: Story = {
 
 export const CollapseWithTrigger: Story = {
     play: async ({ canvas }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Toggle Sidebar" }));
-        await expect(canvas.getByRole("button", { name: "Toggle Sidebar" })).toBeVisible();
+        await userEvent.click(canvas.getByRole("button", { name: "Toggle left sidebar" }));
+        await expect(canvas.getByRole("button", { name: "Toggle left sidebar" })).toBeVisible();
     },
 };
 
@@ -119,7 +119,12 @@ export const Closed: Story = { args: { defaultOpen: [] } };
 
 export const IconCollapsible: Story = { args: { collapsible: "icon" } };
 
-export const RightSide: Story = { args: { side: "right" } };
+export const RightSide: Story = {
+    args: { side: "right" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Toggle right sidebar" })).toBeVisible();
+    },
+};
 
 export const Floating: Story = { args: { variant: "floating" } };
 
