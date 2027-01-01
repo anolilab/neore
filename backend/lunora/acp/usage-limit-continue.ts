@@ -192,6 +192,7 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
     const { outcome } = await sendToHostFor(ctx, {
         hostContext: true,
+        isUnwatched: true,
         notTyped: notTypedMarksOfDraftFrom(prompt.draftFrom),
         // Never a key's prompt (`promptOfTurn`).
         origin: undefined,

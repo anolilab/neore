@@ -3526,7 +3526,7 @@ describe("coding-agent channels", () => {
         await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", "true");
 
         // What it does not say that of, the agent takes as written: no name in it is the person's word.
-        expect(sent.mock.calls.map((args) => args[2])).toEqual([{ asWritten: false, typed: true }, { asWritten: true, typed: false }, { asWritten: true, typed: false }]);
+        expect(sent.mock.calls.map((args) => args[2])).toEqual([{ typed: true }, { typed: false }, { typed: false }]);
         sent.mockRestore();
     });
 

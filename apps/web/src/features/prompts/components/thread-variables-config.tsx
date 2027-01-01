@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import ChangedByAdminMark from "@/features/admin/components/changed-by-admin-mark";
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { PromptVariable } from "../lib/prompt-variables";
 import { getCommonVariableCategories, isSystemManagedVariable } from "../lib/prompt-variables";
@@ -243,7 +244,13 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                                     <Label className="text-xs" htmlFor={`var-${index}`}>
                                         <code className="bg-primary/10 text-primary-text rounded px-1">{`{{${variable.name}}}`}</code>
                                     </Label>
-                                    <Button aria-label={t`Remove ${variable.name}`} onClick={() => handleRemoveVariable(index)} size="icon-sm" variant="ghost">
+                                    <Button
+                                        aria-label={t`Remove ${variable.name}`}
+                                        className={TOUCH_TARGET}
+                                        onClick={() => handleRemoveVariable(index)}
+                                        size="icon-sm"
+                                        variant="ghost"
+                                    >
                                         <XIcon aria-hidden="true" className="size-3" />
                                     </Button>
                                 </div>

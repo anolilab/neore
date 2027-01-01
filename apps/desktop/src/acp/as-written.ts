@@ -41,6 +41,9 @@ export class AsWritten {
     /** Whether the last prompt the agent got was one to be taken as written. Undefined: it got none yet. */
     private last: boolean | undefined;
 
+    /** The agent got words that may be somebody else's, and what it does because of them may still go on beside a later prompt. */
+    private holdsOthers = false;
+
     /** `meta`: what the session was opened with, which every change of it has to say again. */
     public constructor(private readonly meta: Meta | undefined) {}
 
@@ -57,9 +60,20 @@ export class AsWritten {
         return this.last ?? true;
     }
 
+    /** Whether all that the agent can be at work on came from the person's own words. */
+    public get isAllOwn(): boolean {
+        return this.last === false && !this.holdsOthers;
+    }
+
     /** A prompt goes to the agent. */
     public leaves(isAsWritten: boolean): void {
         this.last = isAsWritten;
+        this.holdsOthers ||= isAsWritten;
+    }
+
+    /** Words go into the turn that runs. Nobody said whose they are. */
+    public addsWords(): void {
+        this.holdsOthers = true;
     }
 
     /** The agent reads names in a prompt and cannot be told not to: a version from before it could. */
@@ -100,6 +114,8 @@ export class AsWritten {
         return {
             ended: (isMade) => {
                 this.isOn = isMade ? wanted : undefined;
+                // Its program started again, which ended what it had left running.
+                this.holdsOthers &&= !isMade;
             },
             meta: wanted ? withVerbatim(this.meta) : this.meta,
         };

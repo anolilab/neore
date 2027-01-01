@@ -243,6 +243,25 @@ describe("continuing a chat when its usage limit resets", () => {
         await expect(offer(far.threadId)).resolves.not.toHaveProperty("autoContinue");
     });
 
+    it("sends the person's own words, and notes no turn of theirs: nobody is there for what an agent would do unasked", async () => {
+        const { threadId } = await stoppedThread();
+
+        await optIn(threadId);
+
+        const waiting = await session(threadId);
+        const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
+
+        await run(async (ctx) => await ctx.db.patch("messages", prompt._id, { ownHere: true }));
+        await runJob(waiting as never);
+
+        const [first, again] = await acpSends();
+
+        expect(first).toBeDefined();
+        // Theirs to the agent, or it would be taken as written.
+        expect(JSON.parse(again?.input as string)).not.toHaveProperty("asWritten");
+        expect((await rows("persistentStreams", { threadId })).map((stream) => stream.hostOwnWords)).toEqual([undefined, undefined]);
+    });
+
     it("never sends what an API key wrote by itself: it is not offered, cannot be asked for, and a job that finds it sends nothing", async () => {
         const { threadId } = await stoppedThread();
 

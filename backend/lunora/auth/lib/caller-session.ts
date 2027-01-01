@@ -83,3 +83,12 @@ export const callerSessionMarks = async (ctx: CallerCtx): Promise<NotTypedMarks>
  * The saved-login verdict refuses it.
  */
 export const callerSessionNotOwn = async (ctx: CallerCtx): Promise<boolean> => hasNotTypedMarks(await callerSessionMarks(ctx));
+
+/** Refuses, with `message`, what only the person may do in their own sign-in ({@link callerSessionNotOwn}). A sign-in that could not be read asks them to try again. */
+export const refuseNotOwnSession = async (ctx: StandingCtx, message: string): Promise<void> => {
+    const standing = await callerSignInStandingOrThrow(ctx).catch(refuseUnreadSignIn);
+
+    if (hasNotTypedMarks(notTypedMarksOfStanding(standing))) {
+        throw new LunoraError("FORBIDDEN", message);
+    }
+};

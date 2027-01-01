@@ -42,6 +42,18 @@ const cardOf = (request: Omit<PendingRequest, "hidesText">, hidesText = requestH
 const card = (command: string) => cardOf({ command, options: OPTIONS, requestId: "r1", tool: "Run" });
 
 describe("a coding agent's request", () => {
+    it("offers Decline first and Allow once last, and only Allow once is filled and takes Enter", () => {
+        card("pnpm test");
+
+        const buttons = screen.getAllByRole("button");
+
+        expect(buttons.map((button) => button.textContent)).toStrictEqual(["Decline", "Allow once"]);
+        expect(buttons.map((button) => [Object.hasOwn(button.dataset, "requestRefuse"), Object.hasOwn(button.dataset, "requestPrimary")])).toStrictEqual([
+            [true, false],
+            [false, true],
+        ]);
+    });
+
     it("shows a right-to-left override as a named mark in place, with one warning the Allow button carries", () => {
         card("ls \u{202E}evil");
 

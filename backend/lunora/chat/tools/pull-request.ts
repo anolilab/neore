@@ -29,7 +29,7 @@ import {
     resolveForAgent,
     watchPullRequestForAgent,
 } from "../../source-control/pr-agent-host";
-import type { PullRequestAgentDependencies } from "../../source-control/pr-agent-host";
+import type { PullRequestAgentDependencies, PullRequestReadDependencies } from "../../source-control/pr-agent-host";
 import { LABEL_MAX_CHARS, MAX_LABELS_PER_CHANGE } from "../../source-control/labels-reviewers";
 import { STACK_MERGE_MAX } from "../../source-control/stack-merge";
 import { MERGE_METHODS, PULL_REQUEST_BODY_MAX_CHARS, PULL_REQUEST_TITLE_MAX_CHARS } from "../../source-control/types";
@@ -127,6 +127,94 @@ const wantedOf = (input: Target): Target => {
     return { ...(input.number !== undefined && { number: input.number }), ...(input.repository !== undefined && { repository: input.repository }) };
 };
 
+/** One change an agent can make on a pull request: what it takes, and what carries it out. */
+const change = <Input extends Target>(
+    inputSchema: z.ZodType<Input>,
+    run: (dependencies: PullRequestReadDependencies, input: Input) => Promise<{ status: string }>,
+) => {
+    return { inputSchema, run };
+};
+
+/**
+ * The changes an agent can make on a linked pull request, by the name of the cloud chat's tool. Said once for both who offer them: the tools below, and Neore's own
+ * tools of a coding agent on the person's computer (`acp/own-tools.ts`).
+ */
+export const pullRequestChanges = {
+    editPullRequest: change(
+        z
+            .object({
+                ...target,
+                body: z
+                    .string()
+                    .max(PULL_REQUEST_BODY_MAX_CHARS)
+                    .optional()
+                    .meta({ description: "The new description, in Markdown, replacing the current one" }),
+                descriptionRevision: z
+                    .string()
+                    .min(1)
+                    .max(40)
+                    .optional()
+                    .meta({ description: "The descriptionRevision from readPullRequest; required with body, not allowed without it" }),
+                // Bounded untrimmed only: the title is trimmed before its own limit is checked (`editForAgent`).
+                title: z.string().max(MAX_LENGTH.short).optional().meta({ description: "The new title" }),
+            })
+            .strict()
+            .refine((input) => input.descriptionRevision === undefined || input.body !== undefined, {
+                error: "descriptionRevision goes with body: leave it out of a title-only edit",
+                path: ["descriptionRevision"],
+            }),
+        async (dependencies, input) =>
+            await editForAgent(
+                dependencies,
+                wantedOf(input),
+                { ...(input.body !== undefined && { body: input.body }), ...(input.title !== undefined && { title: input.title }) },
+                input.descriptionRevision,
+            ),
+    ),
+    replyToReviewComment: change(
+        z
+            .object({
+                ...target,
+                body: z.string().min(1).max(AGENT_REPLY_MAX_CHARS).meta({ description: "The reply, in Markdown" }),
+                commentId: z.string().regex(HOST_ID).meta({ description: "Id of the review comment to reply to" }),
+            })
+            .strict(),
+        async (dependencies, input) => await replyForAgent(dependencies, wantedOf(input), input.commentId, input.body),
+    ),
+    rerunFailedChecks: change(
+        z
+            .object({
+                ...target,
+                checkIds: z
+                    .array(z.string().regex(HOST_ID))
+                    .min(1)
+                    .max(AGENT_MAX_RERUNS)
+                    .optional()
+                    .meta({ description: "Ids of the failed checks to re-run, from readFailingChecks. Omit to re-run every failed check." }),
+            })
+            .strict(),
+        async (dependencies, input) => await rerunFailedForAgent(dependencies, wantedOf(input), input.checkIds),
+    ),
+    resolveReviewThread: change(
+        z
+            .object({
+                ...target,
+                resolved: z.boolean().optional().meta({ description: "false opens a resolved thread again. Omit to resolve." }),
+                threadId: z.string().regex(HOST_ID).meta({ description: "Id of the thread" }),
+            })
+            .strict(),
+        async (dependencies, input) => await resolveForAgent(dependencies, wantedOf(input), input.threadId, input.resolved ?? true),
+    ),
+};
+
+const executing =
+    <Input extends Target>({ run }: { run: (dependencies: PullRequestReadDependencies, input: Input) => Promise<{ status: string }> }) =>
+    async (context: ToolContext, input: Input): Promise<object> => {
+        const dependencies = dependenciesOf(context);
+
+        return dependencies ? explainPullRequestOutcome(await run(dependencies, input)) : signedOut;
+    };
+
 export const readPullRequestTool = createTool<Target & { conversationCursor?: string; reviewCursor?: string }, object, ToolContext>({
     description: `Read a pull request linked to this thread: title, description, state, branches, head commit, labels, reviewers, the submitted reviews, the review comments by file and line, and the conversation: the comments on the pull request as a whole. Each comment has an id, for a reply, and each thread a threadId, to resolve it.
 A thread of the conversation with "finding": true is a review finding like an open thread on a line: the host tracks it as something to settle, and nobody has. One with "canReply": false takes no reply.
@@ -182,18 +270,8 @@ ${UNTRUSTED}`,
 export const replyToReviewCommentTool = createTool<Target & { body: string; commentId: string }, object, ToolContext>({
     description: `Reply to a review comment on a linked pull request, or to a comment of its conversation, in that comment's thread, as the person. The person approves the reply first unless they allowed it.
 - commentId: the id of a comment in the thread, from readPullRequest. A thread with "canReply": false takes none.`,
-    execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
-
-        return dependencies ? explainPullRequestOutcome(await replyForAgent(dependencies, wantedOf(input), input.commentId, input.body)) : signedOut;
-    },
-    inputSchema: z
-        .object({
-            ...target,
-            body: z.string().min(1).max(AGENT_REPLY_MAX_CHARS).meta({ description: "The reply, in Markdown" }),
-            commentId: z.string().regex(HOST_ID).meta({ description: "Id of the review comment to reply to" }),
-        })
-        .strict(),
+    execute: executing(pullRequestChanges.replyToReviewComment),
+    inputSchema: pullRequestChanges.replyToReviewComment.inputSchema,
     title: "Reply to Review Comment",
     toModelOutput: (_context, { output }) => toonEncodeOutput(output),
 });
@@ -201,42 +279,16 @@ export const replyToReviewCommentTool = createTool<Target & { body: string; comm
 export const resolveReviewThreadTool = createTool<Target & { resolved?: boolean; threadId: string }, object, ToolContext>({
     description: `Resolve a review thread or a comment thread on a linked pull request, as the person, once what it asks for is done or answered; or open it again. The person approves it first unless they allowed it.
 - threadId: the threadId of a thread of reviewComments or of the conversation, from readPullRequest.`,
-    execute: async (context, input) => {
-        const dependencies = await dependenciesOf(context);
-
-        return dependencies
-            ? explainPullRequestOutcome(await resolveForAgent(dependencies, wantedOf(input), input.threadId, input.resolved ?? true))
-            : signedOut;
-    },
-    inputSchema: z
-        .object({
-            ...target,
-            resolved: z.boolean().optional().meta({ description: "false opens a resolved thread again. Omit to resolve." }),
-            threadId: z.string().regex(HOST_ID).meta({ description: "Id of the thread" }),
-        })
-        .strict(),
+    execute: executing(pullRequestChanges.resolveReviewThread),
+    inputSchema: pullRequestChanges.resolveReviewThread.inputSchema,
     title: "Resolve Review Thread",
     toModelOutput: (_context, { output }) => toonEncodeOutput(output),
 });
 
 export const rerunFailedChecksTool = createTool<Target & { checkIds?: string[] }, object, ToolContext>({
     description: `Re-run checks on a linked pull request's head commit: the failed ones, or the failed or cancelled ones named. A check named that is neither is skipped. At most ten run per call; the rest come back in notRerun, to ask for in another call. The person approves the re-run first unless they allowed it.`,
-    execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
-
-        return dependencies ? explainPullRequestOutcome(await rerunFailedForAgent(dependencies, wantedOf(input), input.checkIds)) : signedOut;
-    },
-    inputSchema: z
-        .object({
-            ...target,
-            checkIds: z
-                .array(z.string().regex(HOST_ID))
-                .min(1)
-                .max(AGENT_MAX_RERUNS)
-                .optional()
-                .meta({ description: "Ids of the failed checks to re-run, from readFailingChecks. Omit to re-run every failed check." }),
-        })
-        .strict(),
+    execute: executing(pullRequestChanges.rerunFailedChecks),
+    inputSchema: pullRequestChanges.rerunFailedChecks.inputSchema,
     title: "Re-run Failed Checks",
     toModelOutput: (_context, { output }) => toonEncodeOutput(output),
 });
@@ -247,41 +299,8 @@ export const editPullRequestTool = createTool<Target & { body?: string; descript
 - body: the new description in Markdown, replacing the whole current one; keep what should stay. A description longer than ${String(AGENT_PR_BODY_MAX_CHARS)} characters cannot be edited here. Omit to keep the current one.
 - descriptionRevision: required with body, and only then. Read the pull request first and pass the descriptionRevision it returned. The edit is refused when the description changed since that read.
 Name at least one of title and body.`,
-    execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
-
-        return dependencies
-            ? explainPullRequestOutcome(
-                  await editForAgent(
-                      dependencies,
-                      wantedOf(input),
-                      {
-                          ...(input.body !== undefined && { body: input.body }),
-                          ...(input.title !== undefined && { title: input.title }),
-                      },
-                      input.descriptionRevision,
-                  ),
-              )
-            : signedOut;
-    },
-    inputSchema: z
-        .object({
-            ...target,
-            body: z.string().max(PULL_REQUEST_BODY_MAX_CHARS).optional().meta({ description: "The new description, in Markdown, replacing the current one" }),
-            descriptionRevision: z
-                .string()
-                .min(1)
-                .max(40)
-                .optional()
-                .meta({ description: "The descriptionRevision from readPullRequest; required with body, not allowed without it" }),
-            // Bounded untrimmed only: the title is trimmed before its own limit is checked (`editForAgent`).
-            title: z.string().max(MAX_LENGTH.short).optional().meta({ description: "The new title" }),
-        })
-        .strict()
-        .refine((input) => input.descriptionRevision === undefined || input.body !== undefined, {
-            error: "descriptionRevision goes with body: leave it out of a title-only edit",
-            path: ["descriptionRevision"],
-        }),
+    execute: executing(pullRequestChanges.editPullRequest),
+    inputSchema: pullRequestChanges.editPullRequest.inputSchema,
     title: "Edit Pull Request",
     toModelOutput: (_context, { output }) => toonEncodeOutput(output),
 });
