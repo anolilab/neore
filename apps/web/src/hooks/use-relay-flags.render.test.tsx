@@ -142,7 +142,6 @@ describe("useRelayFlags", () => {
 
         harness.action.mockImplementation(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
                 await new Promise<typeof OFF>((resolve) => {
                     release = resolve;
                 }),

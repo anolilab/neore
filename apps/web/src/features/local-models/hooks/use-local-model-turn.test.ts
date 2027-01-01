@@ -146,7 +146,6 @@ const isGuarded = (): boolean => {
 const heldTurn = () => {
     let finish!: () => void;
     // The tsconfig lib predates `Promise.withResolvers`.
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const gate = new Promise<void>((resolve) => {
         finish = resolve;
     });

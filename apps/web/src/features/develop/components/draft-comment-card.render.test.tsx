@@ -43,7 +43,6 @@ describe("DraftCommentCard", () => {
     it("gives focus to the comment's Edit button when a save succeeds while Save holds focus", async () => {
         let finish: (failure: string | null) => void = () => {};
         const onEdit = () =>
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise<string | null>((resolve) => {
                 finish = resolve;
             });

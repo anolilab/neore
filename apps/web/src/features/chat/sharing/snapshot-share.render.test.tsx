@@ -195,7 +195,6 @@ describe("SnapshotShare", () => {
         const user = userEvent.setup();
 
         let release: (draft: ReturnType<typeof draftOf>) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
         const replacement = new Promise<ReturnType<typeof draftOf>>((resolve) => {
             release = resolve;
         });
@@ -326,7 +325,6 @@ describe("SnapshotShare", () => {
             await screen.findByRole("button", { name: "Revoke the snapshot link of First" });
 
             // The next read is slow: the list on screen is still the old one, and it must not be taken for the answer.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
             const slowRead = new Promise<ReturnType<typeof row>[]>((resolve) => {
                 finishRead = resolve;
             });

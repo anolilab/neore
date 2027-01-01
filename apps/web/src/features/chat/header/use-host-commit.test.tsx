@@ -327,7 +327,6 @@ describe("useHostCommit", () => {
         let answer: (value: unknown) => void = () => {};
 
         // The web build's lib has no `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const reply = new Promise<unknown>((resolve) => {
             answer = resolve;
         });

@@ -43,6 +43,9 @@ export default createConfig(
             // module-replacements 3.5 started flagging `jszip` (use `fflate`) and `@ungap/structured-clone` (use the native
             // `structuredClone`). Moving off them is its own change, not part of a dependency refresh.
             "e18e/ban-dependencies": ["error", { allowed: ["jszip", "@ungap/structured-clone"] }],
+            // `tsconfig.base.json` sets the `lib` to ES2023, which has no `Promise.withResolvers` (ES2024): the type check refuses what
+            // this rule asks for, so the code here builds such a promise by hand. Turn it on again when the `lib` is raised to ES2024.
+            "unicorn/prefer-promise-with-resolvers": "off",
         },
     },
     {

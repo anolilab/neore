@@ -100,7 +100,6 @@ const runWrite = async (job: WriteJob): Promise<void> => {
 
     let finish: () => void = () => {};
 
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const own = new Promise<void>((resolve) => {
         finish = resolve;
     });

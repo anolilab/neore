@@ -105,7 +105,6 @@ describe("CopySharedChatButton", () => {
     it("opens the new chat after one click, and asks for one copy only", async () => {
         // Still running when the second click lands.
         let finishCopy!: () => void;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const copying = new Promise<void>((resolve) => {
             finishCopy = resolve;
         });
@@ -230,7 +229,6 @@ describe("CopySnapshotButton", () => {
 
     it("asks for one copy on a double click", async () => {
         let finishCopy!: () => void;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const copying = new Promise<void>((resolve) => {
             finishCopy = resolve;
         });

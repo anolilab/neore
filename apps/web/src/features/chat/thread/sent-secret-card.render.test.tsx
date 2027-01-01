@@ -121,7 +121,6 @@ const deferred = () => {
     let resolve = (_value: { value: string }): void => undefined;
 
     // The web `lib` target predates `Promise.withResolvers`.
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const promise = new Promise<{ value: string }>((_resolve) => {
         resolve = _resolve;
     });

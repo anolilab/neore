@@ -297,7 +297,6 @@ describe("where a sub-agent's chat opens", () => {
 
         harness.showInSplitView.mockImplementationOnce(
             () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
                 new Promise<void>((resolve) => {
                     settle = resolve;
                 }),

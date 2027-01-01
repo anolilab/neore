@@ -754,7 +754,6 @@ describe("PullRequestActionsPanel edit dialog", () => {
 describe("PullRequestActionsPanel late answers", () => {
     it("keeps the title typed while a save was pending, and closes only the text that save sent", async () => {
         let answer: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const pendingSave = new Promise<{ status: string }>((resolve) => {
             answer = resolve;
         });

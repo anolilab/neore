@@ -122,7 +122,6 @@ describe("ProjectRepoPicker", () => {
 
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         gate.open = new Promise<void>((resolve) => {
             release = resolve;
         });

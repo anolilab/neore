@@ -294,7 +294,6 @@ const sendCalls = () => harness.calls.filter(([name]: [string, unknown]) => name
  */
 const gate = (): { promise: Promise<void>; release: () => void } => {
     let release: () => void = () => undefined;
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const promise = new Promise<void>((resolve) => {
         release = resolve;
     });

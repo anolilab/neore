@@ -76,7 +76,6 @@ describe("an answer given from the sidebar", () => {
 
         send.mockImplementationOnce(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the compiler's `lib` has no `Promise.withResolvers`
                 await new Promise<void>((resolve) => {
                     finish = resolve;
                 }),

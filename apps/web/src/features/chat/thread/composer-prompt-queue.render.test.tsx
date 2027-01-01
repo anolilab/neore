@@ -662,7 +662,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -721,7 +720,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -849,7 +847,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -881,7 +878,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -927,7 +923,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -1584,7 +1579,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -1620,7 +1614,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });

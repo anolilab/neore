@@ -147,7 +147,6 @@ describe("AnalyticsProvider", () => {
         let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
 
         loadPostHog.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise((resolve) => {
                 resolveChunk = resolve;
             }),
@@ -181,7 +180,6 @@ describe("AnalyticsProvider", () => {
         let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
 
         loadPostHog.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise((resolve) => {
                 resolveChunk = resolve;
             }),
@@ -241,7 +239,6 @@ describe("AnalyticsProvider", () => {
         let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
 
         loadPostHog.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise((resolve) => {
                 resolveChunk = resolve;
             }),
@@ -276,7 +273,6 @@ describe("AnalyticsProvider", () => {
         let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
 
         loadPostHog.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise((resolve) => {
                 resolveChunk = resolve;
             }),
@@ -368,7 +364,6 @@ describe("AnalyticsProvider", () => {
 
         let arrive: () => void = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's TypeScript lib (es2023)
         loadTimingChunk.arrived = new Promise((resolve) => {
             arrive = resolve;
         });
@@ -390,7 +385,6 @@ describe("AnalyticsProvider", () => {
 
         let arrive: () => void = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's TypeScript lib (es2023)
         loadTimingChunk.arrived = new Promise((resolve) => {
             arrive = resolve;
         });

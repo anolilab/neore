@@ -135,7 +135,6 @@ describe(ComposerFoldPlace, () => {
             // eslint-disable-next-line testing-library/no-node-access -- as above
             const place = screen.getByRole("status").parentElement as HTMLElement;
             let end = (): void => undefined;
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
             const finished = new Promise<void>((resolve) => {
                 end = resolve;
             });

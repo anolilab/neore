@@ -333,7 +333,6 @@ describe("TaskSuggestions", () => {
         let release: () => void = () => undefined;
 
         // The web tsconfig's lib has no `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         calls.holdNext = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -444,7 +443,6 @@ describe("TaskSuggestions", () => {
 
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         calls.holdNext = new Promise<void>((resolve) => {
             release = resolve;
         });
