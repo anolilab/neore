@@ -20,8 +20,8 @@ import { LunoraError, v } from "lunorash/server";
 import { commandWakeHeld } from "../devices/lib/wake-lease";
 
 /**
- * Whether a wake holds the thread at `now`: a background command's, or a lease on a link of the thread other than `exceptLinkId`. Only the links whose lease time is later
- * than `now` are read (an index on the thread and the lease time), so the answer depends on the live leases and not on how many links the
+ * Whether a wake holds the thread at `now`: a background command's, or a lease on a link of the thread other than
+ * `exceptLinkId`. Only the links whose lease time is later than `now` are read (an index on the thread and the lease time), so the answer depends on the live leases and not on how many links the
  * thread has: none live is `false`, however many links there are, and a live lease on any link of the thread is always found. Two rows
  * are enough to see past the excepted link. A read that fails throws, and the caller's lock, delete or claim does not go ahead.
  */

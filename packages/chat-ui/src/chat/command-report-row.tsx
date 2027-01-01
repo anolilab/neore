@@ -24,7 +24,7 @@ const CommandReportRow = ({ text }: { text: string }) => {
                 <span className="flex-1 text-left">{t`A command on your computer ended`}</span>
                 {isOpen ? <CaretDownIcon aria-hidden="true" className="size-3.5" /> : <CaretRightIcon aria-hidden="true" className="size-3.5" />}
             </button>
-            <div className={isOpen ? "block" : "hidden"} id={panelId}>
+            <div aria-hidden={!isOpen} className={isOpen ? "block" : "hidden"} id={panelId}>
                 <pre className="mt-2 font-mono whitespace-pre-wrap">{command}</pre>
                 <pre className="border-border mt-2 max-h-60 overflow-y-auto border-t pt-2 font-mono whitespace-pre-wrap">{output}</pre>
             </div>

@@ -27,14 +27,7 @@ const WAKE_SYSTEM =
  * strings, so no line of theirs reads as one of ours, and are named as data; the row is marked so that every later call
  * counts it as a computer's output.
  */
-export const commandWakePrompt = (ended: {
-    command: string;
-    deviceName: string;
-    exitCode?: number;
-    output: string;
-    reason?: string;
-    truncated: boolean;
-}): string => {
+const commandWakePrompt = (ended: { command: string; deviceName: string; exitCode?: number; output: string; reason?: string; truncated: boolean }): string => {
     const { command, deviceName, exitCode, output, reason, truncated } = ended;
     const code = exitCode === undefined ? "a signal ended it" : `exit code ${String(exitCode)}`;
 
