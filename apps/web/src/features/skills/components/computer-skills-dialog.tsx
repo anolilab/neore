@@ -10,6 +10,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -246,9 +247,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                             </Button>
                         </div>
                     )}
-                    <p className="text-muted-foreground text-sm empty:hidden" role="status">
-                        {status()}
-                    </p>
+                    <StatusMessage className="text-muted-foreground text-sm">{status()}</StatusMessage>
                     {failure && !busy && (
                         <p className="text-destructive text-sm" role="alert">
                             {failureText[failure]}

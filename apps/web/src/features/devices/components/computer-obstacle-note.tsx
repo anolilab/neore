@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { FC } from "react";
 
 import type { ComputerObstacle } from "../lib/computer-places";
@@ -15,9 +16,9 @@ const ComputerObstacleNote: FC<{ id: string; obstacle: ComputerObstacle | undefi
     };
 
     return (
-        <p className="text-muted-foreground text-xs empty:hidden sm:mr-auto sm:self-center" id={id} role="status">
+        <StatusMessage className="text-muted-foreground text-xs sm:mr-auto sm:self-center" id={id}>
             {obstacle && texts[obstacle]}
-        </p>
+        </StatusMessage>
     );
 };
 

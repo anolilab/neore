@@ -7,6 +7,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { CheckCircleIcon, CircleIcon, CircleNotchIcon, HardDrivesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
@@ -301,14 +302,14 @@ const LinkedServerWait: FC<{ isWaiting: boolean }> = ({ isWaiting }) => {
 
     // The region stays, so a wait that begins later is announced.
     return (
-        <p className="text-muted-foreground mb-2 flex items-center gap-2 text-sm empty:hidden" role="status">
+        <StatusMessage className="text-muted-foreground mb-2 flex items-center gap-2 text-sm">
             {isWaiting && (
                 <>
                     <HardDrivesIcon aria-hidden="true" className="size-4 shrink-0" />
                     {t`Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait.`}
                 </>
             )}
-        </p>
+        </StatusMessage>
     );
 };
 
@@ -320,9 +321,7 @@ const SilentAgent: FC<{ minutes: number | undefined }> = ({ minutes }) => {
     return (
         <p className="text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1 text-sm">
             {/* The region stays, and leaves the minutes out: it speaks once, not at each minute. */}
-            <span className="empty:hidden" role="status">
-                {minutes !== undefined && t`The agent may be stuck.`}
-            </span>
+            <StatusMessage as="span">{minutes !== undefined && t`The agent may be stuck.`}</StatusMessage>
             {minutes !== undefined && <span>{t`No sign from it for ${count} min. Stop ends its turn.`}</span>}
         </p>
     );
