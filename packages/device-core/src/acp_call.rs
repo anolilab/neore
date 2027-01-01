@@ -970,7 +970,13 @@ impl DeviceState {
                     _ => refusal("a change names a session and a value"),
                 }
             }
-            _ => self.acp_start_command(input, host),
+            _ => self.acp_start_command(
+                input,
+                host,
+                call.origin
+                    .as_ref()
+                    .is_some_and(CallOrigin::brings_others_text),
+            ),
         }
     }
 
@@ -1131,7 +1137,12 @@ impl DeviceState {
 
     /// The consent check. The pair must be one the user approved in the local window, by the ids the offers
     /// named; the folder path comes from that approval, never from the call.
-    fn acp_start_command(&self, input: &Value, host: Option<&Host>) -> Result<AcpCommand, String> {
+    fn acp_start_command(
+        &self,
+        input: &Value,
+        host: Option<&Host>,
+        brings_others_text: bool,
+    ) -> Result<AcpCommand, String> {
         let (Some(session_id), Some(thread_id), Some(agent_key), Some(folder_id)) = (
             id_of(input, "sessionId"),
             id_of(input, "threadId"),
@@ -1194,7 +1205,14 @@ impl DeviceState {
         // ignored: a start that names a worktree it cannot have fails, and nothing starts in the approved folder instead.
         let worktree = match (&agent, &consent) {
             (Some(_), Some(_)) => {
-                match start_worktree(&settings, host.is_some(), input, &folder_id, &thread_id) {
+                match start_worktree(
+                    &settings,
+                    host.is_some(),
+                    input,
+                    &folder_id,
+                    &thread_id,
+                    brings_others_text,
+                ) {
                     Ok(worktree) => worktree,
                     Err(reason) => return refusal(&reason),
                 }
@@ -1915,12 +1933,13 @@ mod tests {
                 true,
                 &json!({ "worktree": { "id": "0a1b2c3d" } }),
                 "f1",
-                "t1"
+                "t1",
+                false
             ),
             Err(crate::acp_worktree::START_ON_SERVER.to_owned())
         );
         assert_eq!(
-            crate::acp_worktree::start_worktree(&on, true, &json!({}), "f1", "t1"),
+            crate::acp_worktree::start_worktree(&on, true, &json!({}), "f1", "t1", false),
             Ok(None)
         );
 

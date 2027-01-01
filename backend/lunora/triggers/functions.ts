@@ -1,5 +1,5 @@
 import { vTaskComputerAgent, vTaskComputerAgentInput, vTaskComputerRun } from "../tasks/validators";
-import { deliveryStanding, endUnsent, nextComputerFrom } from "./computer";
+import { deliveryStanding, endUnsent, nextComputerFrom, SWITCHED_OFF_DELIVERY } from "./computer";
 import { checkedComputerAgent, requireMayUse } from "./computer-target";
 import { MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
@@ -33,13 +33,18 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import {
     CLAIM_PREFIX_BATCH,
     claimOnce,
+    claimRow,
     hasClaim,
     holdClaim,
+    holdTtlFrom,
     JOB_CLAIM_TTL_MS,
+    recordClaimResult,
     releaseClaim,
     releaseClaimsWithPrefix,
+    TRIGGER_CLAIM_TTL_MS,
     TRIGGER_DELIVERY_CLAIM_TTL_MS,
     TRIGGER_DELIVERY_SCOPE,
+    TRIGGER_RUN_CLAIM_TTL_MS,
 } from "../lib/claim-once";
 import { encryptKey } from "../lib/encryption";
 import { patchRow, withoutUndefined } from "../lib/patch";
@@ -62,7 +67,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
+import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, dailyLimitEndsAt } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
@@ -1249,7 +1254,7 @@ export const setTriggerEnabled = authMutation
 
         // Switched on as well: it can have been off by itself, after failures, and what came before that is not what the person switches on.
         if (!args.enabled || stored.enabled !== true) {
-            await endUnsent(context, trigger, "Skipped: the trigger was switched off.");
+            await endUnsent(context, trigger, SWITCHED_OFF_DELIVERY);
         }
 
         context.log.event("triggers.set_trigger_enabled", { enabled: args.enabled });
@@ -1375,8 +1380,8 @@ export const deleteTriggerRows = async (
         await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
     }
 
-    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
-    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
+    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within weeks, except a
+    // `gitlab-token` or `native` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
     const deliveryPrefix = `${triggerId}:`;
 
     if (await releaseClaimsWithPrefix(context, TRIGGER_DELIVERY_SCOPE, deliveryPrefix, CLAIM_PREFIX_BATCH)) {
@@ -1768,15 +1773,19 @@ export const recordFiltered = async (ctx: MutationCtx, triggerId: Id<"triggers">
  * Gives a delivery's replay claim back. A short-lived claim left behind only makes a redelivery read as a replay
  * until its TTL, so a failure is logged and the refusal stands. A `permanent` one lasts for years: a failed
  * release throws, undoing this admission, so `executeTrigger` retries the release durably instead of losing it.
+ *
+ * A short-lived one stays once the delivery came to its admission and was charged or refused, except for that very run (`executionId`): another try of the
+ * job would free the key of what ran, and whoever holds one signed request could spend the day's runs with it.
  */
 export const giveBackClaim = async (
     ctx: MutationCtx,
     claim: { claimedAt: number; key: string; scope: string },
     triggerId: Id<"triggers">,
     permanent: boolean,
+    executionId: string = "",
 ): Promise<void> => {
     try {
-        await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
+        await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt, permanent ? undefined : executionId);
     } catch (error) {
         if (permanent) {
             throw error;
@@ -1785,6 +1794,9 @@ export const giveBackClaim = async (
         console.error(`[Triggers] Could not release the replay claim of trigger ${triggerId}:`, error);
     }
 };
+
+/** How long a refusal holds a claim that lapses by itself: past the scheduler's last try of any other job of the same delivery (15.5 minutes after its first). */
+const REFUSED_HOLD_MS = 60 * 60 * 1000;
 
 /** The scope recording that an execution was admitted and charged, so a retry of its admission does not charge it again. */
 export const TRIGGER_ADMISSION_SCOPE = "trigger-admission";
@@ -1837,9 +1849,23 @@ export const admitRun = async (
         }
     };
 
+    /** Names this execution on the delivery's claim: another try of its job must not give it back from then on. The first one named stays. */
+    const nameClaim = async (): Promise<void> => {
+        const row = claim && (await claimRow(ctx, claim.scope, claim.key));
+
+        if (claim && executionId && row?.result === undefined) {
+            await recordClaimResult(ctx, claim.scope, claim.key, claim.claimedAt, executionId);
+        }
+    };
+
+    // A short-lived claim stays: what refuses here (the day, the model, the account) outlasts the minutes the signature counts, and whoever holds one
+    // signed request could have a failed run written each time, up to the pause of the trigger.
     const refused = async (reason: string): Promise<string> => {
         if (claim && releaseUnlessRun) {
             await giveBackClaim(ctx, claim, triggerId, true);
+        } else if (claim) {
+            await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, holdTtlFrom(claim.claimedAt, REFUSED_HOLD_MS, ctx.now), trigger?.userId);
+            await nameClaim();
         }
 
         return reason;
@@ -1880,6 +1906,25 @@ export const admitRun = async (
         }
     }
 
+    if (claim && !releaseUnlessRun) {
+        // Kept through one pause after another, it can be older than the claim of a try of it that ran: that one could be gone.
+        if (claim.claimedAt + TRIGGER_RUN_CLAIM_TTL_MS - TRIGGER_CLAIM_TTL_MS <= ctx.now) {
+            const reason = "Skipped: it was kept for too long while paused.";
+
+            await recordFiltered(ctx, triggerId, reason, undefined);
+            await dropRunning("filtered", trigger.userId);
+
+            return { filtered: reason };
+        }
+
+        // Before anything refuses: its claim can have gone back after a failure, and each delivery that took the key since would write a refusal of its own.
+        if (!(await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_CLAIM_TTL_MS, trigger.userId))) {
+            await dropRunning("duplicate", trigger.userId);
+
+            return ADMISSION_SKIPS.duplicate;
+        }
+    }
+
     const admitted = await admitAccount(ctx, trigger.userId, ANONYMOUS_TASKS_MESSAGE);
 
     if ("problem" in admitted) {
@@ -1916,6 +1961,12 @@ export const admitRun = async (
 
     if (!(await chargeRound(ctx, trigger.userId, admitted.account))) {
         return await refused(DAILY_LIMIT_MESSAGE);
+    }
+
+    if (claim && !releaseUnlessRun) {
+        // Only now: a sender goes on past the daily limit, and each refusal would leave a row for weeks.
+        await holdClaim(ctx, claim.scope, claim.key, claim.claimedAt, TRIGGER_RUN_CLAIM_TTL_MS, trigger.userId);
+        await nameClaim();
     }
 
     // Recorded in the transaction that charged, so the record exists exactly when the charge does.
@@ -2063,6 +2114,7 @@ export const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"trigge
             ...(trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
         console.info(`[Triggers] Trigger ${trigger._id} paused after ${streak} consecutive failures its owner can fix`);
+        await endUnsent(ctx, trigger, "Skipped: the trigger was paused.");
     } else if (outcome === "success") {
         await patchRow(ctx.db, "triggers", trigger, { failureStreak: streak, lastSuccessStartedAt: startedAt });
     } else if (streak !== current) {
@@ -2143,6 +2195,16 @@ export const settleWorkflowRun = internalMutation
         return null;
     });
 
+/** The scope recording that the person was told of a trigger whose deliveries their daily limit refuses. */
+const LIMIT_TOLD_SCOPE = "trigger-limit-told";
+
+const LIMIT_TOLD_BODY =
+    "You've reached your daily limit for task runs, so what is delivered to this trigger does not run until tomorrow. You are told this once a day. Its history has every delivery.";
+
+/** Whether the person is still to be told that their daily limit refuses this trigger's deliveries: once until the limit is renewed, however many arrive. */
+const isLimitNews = async (ctx: MutationCtx, trigger: Doc<"triggers">): Promise<boolean> =>
+    await claimOnce(ctx, LIMIT_TOLD_SCOPE, trigger._id, (await dailyLimitEndsAt(ctx, trigger.userId)) - ctx.now, trigger.userId);
+
 /** The write behind {@link updateExecution}, in the caller's transaction. `detail`: what the notice says, in place of the error alone. */
 export const settleExecution = async (
     ctx: MutationCtx,
@@ -2150,6 +2212,7 @@ export const settleExecution = async (
         detail,
         error,
         executionId,
+        isDelivery,
         news,
         permanent,
         prompt,
@@ -2162,6 +2225,8 @@ export const settleExecution = async (
         detail?: string;
         error?: string;
         executionId: Id<"triggerExecutions">;
+        /** A webhook's sender began it, not the person: many can come, and what stands in the way of all of them is told once. */
+        isDelivery?: boolean;
         /** Another end than the one that was told before, of a run that went on: a notice of its own. */
         news?: string;
         permanent?: boolean;
@@ -2244,8 +2309,16 @@ export const settleExecution = async (
         return;
     }
 
+    const isLimited = isDelivery === true && settled.error === DAILY_LIMIT_MESSAGE;
+
+    if (isLimited && !(await isLimitNews(ctx, trigger))) {
+        return;
+    }
+
+    const body = isLimited ? LIMIT_TOLD_BODY : (detail ?? settled.error);
+
     // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.
-    await notifyQuietly(ctx, {
+    const noticeId = await notifyQuietly(ctx, {
         // One pause per streak: the execution that tipped it names the episode, so a later run of the same
         // (already paused) trigger cannot send a second one.
         dedupeKey: [paused ? `trigger-paused:${trigger._id}:${executionId}` : `trigger:${executionId}`, news].filter(Boolean).join(":"),
@@ -2255,8 +2328,13 @@ export const settleExecution = async (
         title: trigger.name,
         type: "trigger",
         userId: trigger.userId,
-        ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : (detail ?? settled.error) && { body: detail ?? settled.error }),
+        ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : body && { body }),
     });
+
+    if (isLimited && noticeId === null) {
+        // Not written: the next delivery tells it.
+        await releaseClaim(ctx, LIMIT_TOLD_SCOPE, trigger._id);
+    }
 
     // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
     // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
@@ -2299,6 +2377,8 @@ export const updateExecution = internalMutation
     .input({
         error: v.optional(v.string()),
         executionId: v.id("triggerExecutions"),
+        // A webhook's sender began it: the daily limit is told once a day for all its trigger's deliveries.
+        isDelivery: v.optional(v.boolean()),
         permanent: v.optional(v.boolean()),
         // The prompt the run was given, for the run log. Written only by the settle that changes the row.
         prompt: v.optional(v.string().max(MAX_LENGTH.long)),
