@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { followupDispatchInFlight } from "../agent/followup-suggestions";
 import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { beginCleanupErasure } from "../admin/cleanup";
 import { deleteMergedGuest } from "../auth/hooks";
@@ -5521,6 +5522,82 @@ describe("mergeGuestInto across two real shards", () => {
         } finally {
             merge.close();
         }
+    });
+
+    // The suggestion request's claim stays on the guest's shard (`idempotencyClaims` is not moved): a chat copied while one is in flight
+    // carries its lease on the row, so the new shard's lock and deletes refuse until it lapses, as the row lease did before the claim.
+    describe("a suggestion request in flight on a guest's chat", () => {
+        const takeClaim = async (merge: ReturnType<typeof twoShards>, id: string, live = true) =>
+            await merge.shards.guest.run(async (context: any) => {
+                const claimedAt = Date.now();
+
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt,
+                    expiresAt: live ? claimedAt + 120_000 : claimedAt - 1,
+                    key: id,
+                    result: "reply-1",
+                    scope: "followup-dispatch",
+                });
+            });
+        const inFlightOn = async (merge: ReturnType<typeof twoShards>, id: string) =>
+            await merge.shards.user.run(async (context: any) => await followupDispatchInFlight(context, id));
+
+        it("holds the copy's lock and deletes back on the new shard, and the merge still ends", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("in flight")))) as string;
+
+                await takeClaim(merge, id);
+
+                const { runs } = await mergeToEnd(merge.call, "guest", "user");
+
+                expect(runs.at(-1)).not.toMatchObject({ guestKept: true });
+                expect(await inFlightOn(merge, id)).toBe(true);
+                await expect(merge.shards.user.run(async (context: any) => await context.db.get("threads", id))).resolves.toMatchObject({
+                    followupDispatch: { requestId: "reply-1" },
+                });
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("sends no lease for a request that has ended or lapsed", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("lapsed")))) as string;
+
+                await takeClaim(merge, id, false);
+                await mergeToEnd(merge.call, "guest", "user");
+
+                expect(await inFlightOn(merge, id)).toBe(false);
+                await expect(merge.shards.user.run(async (context: any) => await context.db.get("threads", id))).resolves.not.toHaveProperty(
+                    "followupDispatch",
+                );
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("a lease on the guest's own row, written by an older version, is no edit: the import marker still matches the copy", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("older version")))) as string;
+
+                await merge.shards.guest.run(
+                    async (context: any) => await context.db.patch("threads", id, { followupDispatch: { claimedAt: 0, expiresAt: 0 } }),
+                );
+
+                const { runs } = await mergeToEnd(merge.call, "guest", "user");
+
+                expect(runs.at(-1)).not.toMatchObject({ guestKept: true });
+                expect(await merge.threadsOn("guest")).toStrictEqual([]);
+            } finally {
+                merge.close();
+            }
+        });
     });
 
     describe("a thread's user-turn count, which the messages triggers keep on each shard", () => {

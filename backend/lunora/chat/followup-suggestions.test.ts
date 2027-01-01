@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import {
@@ -15,6 +16,7 @@ import {
     cacheFollowupSuggestions,
     endFollowupDispatch,
     FOLLOWUP_CACHE_ROWS,
+    FOLLOWUP_DISPATCH_TTL_MS,
     followupDispatchInFlight,
     holdFollowupClaim,
     holdFollowupRevoke,
@@ -31,7 +33,9 @@ import {
     suggestionTexts,
     withDeadline,
 } from "../agent/followup-suggestions";
-import { deleteAllForThreadIdAsync } from "../agent/threads";
+import { enableThreadLock } from "../agent/thread-lock";
+import { deleteAllForThreadIdAsync, softDeleteThread } from "../agent/threads";
+import { purgeExpiredClaims } from "../lib/claim-once";
 import schema from "../schema";
 import { generateFollowupSuggestionsForThread } from "./functions";
 
@@ -58,6 +62,23 @@ vi.mock("../lib/cross-shard", async (importOriginal) => {
 
             return await routed.run(ref, args);
         },
+    };
+});
+
+// The owner's lock attempt reads their identity from the harness.
+vi.mock("../auth/session", async (importOriginal) => {
+    const resolvedFor = (context: { auth: { userId?: string | null } }) =>
+        context.auth.userId
+            ? {
+                  identity: { subject: context.auth.userId, userId: context.auth.userId },
+                  user: { _id: context.auth.userId },
+              }
+            : null;
+
+    return {
+        ...(await importOriginal<typeof import("../auth/session")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) => resolvedFor(context)?.identity ?? null,
+        getAuthUserWithIdentity: async (context: { auth: { userId?: string | null } }) => resolvedFor(context),
     };
 });
 
@@ -452,7 +473,7 @@ describe("a model request in flight holds the chat's lock", () => {
 
     const inFlight = async () => await harness.run(async (ctx: any) => await followupDispatchInFlight(ctx, threadId));
 
-    // The lease sits on the chat's own row: one request at a time per chat, and the lock sees the same row (`agent/thread-lock.ts`).
+    // One request at a time per chat: the claim is keyed by the chat, and the lock reads it on the same shard (`agent/thread-lock.ts`).
     it("admits one request at a time on a chat, and the next waits for the lease to settle", async () => {
         const first = (await begin("reply-a")) as number;
 
@@ -692,6 +713,202 @@ describe("the newest row the composer shows", () => {
                     }),
             ),
         ).resolves.toBe(false);
+    });
+});
+
+// The request's lease is a claim on the chat's own shard, not a field of the chat's row: each write of that row re-runs every live
+// query that read it, and a claim re-runs none. The guards (lock, trash, delete, revoke) read the claim in their own mutation.
+describe("the request's lease is a claim, and every guard reads it", () => {
+    const SCOPE = "followup-dispatch";
+
+    const begin = async (requestId: string, id = threadId) =>
+        await harness.action(async (context: any) => await context.runMutation(beginFollowupDispatch, { requestId, threadId: id }));
+    const end = async (requestId: string, claimedAt: number) =>
+        await harness.action(async (context: any) => await context.runMutation(endFollowupDispatch, { claimedAt, requestId, threadId }));
+    const hold = async () => await harness.action(async (context: any) => await context.runMutation(holdFollowupRevoke, { threadId }));
+    const lease = async () =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", SCOPE).eq("key", threadId))
+                    .first(),
+        );
+    const row = async () => await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+    const inFlight = async () => await harness.run(async (ctx: any) => await followupDispatchInFlight(ctx, threadId));
+    const lock = async () =>
+        await harness.withIdentity({ userId: OWNER } as never).mutation(enableThreadLock as never, { passcode: "correct horse battery", threadId } as never);
+    const trash = async () => await harness.action(async (context: any) => await context.runMutation(softDeleteThread, { threadId: threadId as never }));
+    const hardDelete = async () =>
+        await harness.action(async (context: any) => await context.runMutation(deleteAllForThreadIdAsync, { threadId: threadId as never }));
+
+    const previousSecret = process.env.STORAGE_SIGNING_SECRET;
+
+    beforeEach(() => {
+        process.env.STORAGE_SIGNING_SECRET = "test-unlock-secret";
+        vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+
+        if (previousSecret === undefined) {
+            delete process.env.STORAGE_SIGNING_SECRET;
+        } else {
+            process.env.STORAGE_SIGNING_SECRET = previousSecret;
+        }
+    });
+
+    it("begin and end write no row of the chat: the lease is one claim, taken and removed", async () => {
+        const before = await row();
+        const { cost, result: claimedAt } = await measureDb(async () => await begin("reply-1"));
+
+        expect(claimedAt).toEqual(expect.any(Number));
+        // Nothing is written to the chat, so no live query that read it runs again (its one read is the un-hinted `get`).
+        expect(cost.byTable["threads"] ?? 0).toBe(0);
+        await expect(row()).resolves.toEqual(before);
+        await expect(lease()).resolves.toMatchObject({ claimedAt, key: threadId, scope: SCOPE });
+
+        await end("reply-1", claimedAt as number);
+
+        await expect(row()).resolves.toEqual(before);
+        await expect(lease()).resolves.toBeNull();
+    });
+
+    describe.each([
+        {
+            guard: "the lock",
+            refused: { code: "CONFLICT" },
+            run: async () => await lock(),
+            unchanged: (thread: any) => thread.lockedAt === undefined,
+        },
+        {
+            guard: "the trash",
+            refused: { code: "CONFLICT" },
+            run: async () => await trash(),
+            unchanged: (thread: any) => thread.deleted === undefined && thread.deletedAt === undefined,
+        },
+        {
+            guard: "a hard delete",
+            refused: { code: "CONFLICT" },
+            run: async () => await hardDelete(),
+            unchanged: (thread: any) => thread.deletingAt === undefined,
+        },
+    ])("$guard and a request, in both orders", ({ refused, run, unchanged }) => {
+        it("the request begun first holds the guard back, and the guard lands once it has ended", async () => {
+            const claimedAt = (await begin("reply-1")) as number;
+
+            await expect(run()).rejects.toMatchObject(refused);
+            expect(unchanged(await row())).toBe(true);
+
+            await end("reply-1", claimedAt);
+
+            await expect(run()).resolves.toBeDefined();
+        });
+
+        it("the guard landed first: no request begins, and no lease is left behind", async () => {
+            await run();
+
+            await expect(begin("reply-1")).resolves.toBeNull();
+            await expect(lease()).resolves.toBeNull();
+        });
+    });
+
+    describe("a grant's removal and a request, in both orders", () => {
+        it("the request begun first: the removal's hold is refused", async () => {
+            await begin("reply-1");
+
+            await expect(hold()).resolves.toBeNull();
+        });
+
+        it("the hold taken first: no request begins, and none is left behind", async () => {
+            await expect(hold()).resolves.toEqual(expect.any(Number));
+            await expect(begin("reply-1")).resolves.toBeNull();
+            await expect(lease()).resolves.toBeNull();
+        });
+    });
+
+    it("refuses a second request on the chat while the first holds it, and does not queue it", async () => {
+        const first = (await begin("reply-1")) as number;
+
+        await expect(begin("reply-2")).resolves.toBeNull();
+        await expect(lease()).resolves.toMatchObject({ claimedAt: first });
+
+        await end("reply-1", first);
+
+        // Nothing waited: the refused request took no place, so the chat is free for a new one.
+        await expect(inFlight()).resolves.toBe(false);
+    });
+
+    it("a release from a request whose lease lapsed leaves the lease another request has taken", async () => {
+        const stale = (await begin("reply-1")) as number;
+
+        vi.setSystemTime(Date.now() + FOLLOWUP_DISPATCH_TTL_MS + 1000);
+
+        const current = (await begin("reply-2")) as number;
+
+        expect(current).toBeGreaterThan(stale);
+
+        await end("reply-1", stale);
+
+        await expect(inFlight()).resolves.toBe(true);
+        await expect(lease()).resolves.toMatchObject({ claimedAt: current });
+        await expect(lock()).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("a release that names another request leaves the lease", async () => {
+        const claimedAt = (await begin("reply-1")) as number;
+
+        await end("reply-other", claimedAt);
+
+        await expect(inFlight()).resolves.toBe(true);
+    });
+
+    it("an expired lease frees the chat, for a lock and for the next request", async () => {
+        await begin("reply-1");
+        vi.setSystemTime(Date.now() + FOLLOWUP_DISPATCH_TTL_MS + 1000);
+
+        await expect(inFlight()).resolves.toBe(false);
+        await expect(begin("reply-2")).resolves.toEqual(expect.any(Number));
+
+        vi.setSystemTime(Date.now() + FOLLOWUP_DISPATCH_TTL_MS + 1000);
+
+        await expect(lock()).resolves.toBeDefined();
+    });
+
+    it("the purge takes an expired lease and leaves a live one", async () => {
+        await begin("reply-1");
+        await harness.action(async (context: any) => await context.runMutation(purgeExpiredClaims, {}));
+
+        await expect(lease()).resolves.not.toBeNull();
+
+        vi.setSystemTime(Date.now() + FOLLOWUP_DISPATCH_TTL_MS + 1000);
+        await harness.action(async (context: any) => await context.runMutation(purgeExpiredClaims, {}));
+
+        await expect(lease()).resolves.toBeNull();
+    });
+
+    // A version from before the claim wrote its lease on the chat's row. Until none is running, a live one still counts.
+    describe("a live lease on the chat's row, from a version that wrote it there", () => {
+        const legacy = async (expiresAt: number) =>
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { followupDispatch: { claimedAt: Date.now(), expiresAt } }));
+
+        it("holds the lock, the delete, a request and a revoke hold back", async () => {
+            await legacy(Date.now() + 60_000);
+
+            await expect(inFlight()).resolves.toBe(true);
+            await expect(lock()).rejects.toMatchObject({ code: "CONFLICT" });
+            await expect(hardDelete()).rejects.toMatchObject({ code: "CONFLICT" });
+            await expect(begin("reply-1")).resolves.toBeNull();
+            await expect(hold()).resolves.toBeNull();
+        });
+
+        it("counts for nothing once it has expired", async () => {
+            await legacy(Date.now() - 1);
+
+            await expect(inFlight()).resolves.toBe(false);
+            await expect(begin("reply-1")).resolves.toEqual(expect.any(Number));
+        });
     });
 });
 
