@@ -471,11 +471,11 @@ export const capPermissionRequest = (request: PermissionRequestEvent): Permissio
         complete: request.complete !== false && !cut,
         kind: "permission_request",
         options: request.options.slice(0, MAX_OPTIONS).map((option) => {
-            return { kind: option.kind.slice(0, 64), name: option.name.slice(0, 200), optionId: option.optionId.slice(0, 128) };
+            return { kind: option.kind.slice(0, 64), name: cutWhole(option.name, 200), optionId: option.optionId.slice(0, 128) };
         }),
         requestId: capRequestId(request.requestId),
-        tool: request.tool.slice(0, 500),
-        ...(request.folder !== undefined && { folder: request.folder.slice(0, 500) }),
+        tool: cutWhole(request.tool, 500),
+        ...(request.folder !== undefined && { folder: cutWhole(request.folder, 500) }),
         ...(request.command !== undefined && { command: cutWhole(request.command, MAX_COMMAND_CHARS) }),
         ...(request.target !== undefined && { target: cutWhole(request.target, MAX_TARGET_CHARS) }),
         ...(request.toolKind !== undefined && { toolKind: cutWhole(request.toolKind, MAX_TOOL_KIND_CHARS) }),

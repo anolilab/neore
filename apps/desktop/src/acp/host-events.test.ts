@@ -55,6 +55,20 @@ describe("capPermissionRequest", () => {
         expect(capped.complete).toBe(false);
     });
 
+    it("cuts the tool, the folder and an option's name before an emoji too", () => {
+        const capped = capPermissionRequest(
+            request({
+                folder: `${"f".repeat(499)}😀`,
+                options: [{ kind: "allow_once", name: `${"n".repeat(199)}😀`, optionId: "a" }],
+                tool: `${"t".repeat(499)}😀`,
+            }),
+        );
+
+        expect(capped.tool).toBe("t".repeat(499));
+        expect(capped.folder).toBe("f".repeat(499));
+        expect(capped.options[0]?.name).toBe("n".repeat(199));
+    });
+
     it("carries the tool kind, cut to the backend's limit, and none when the request has none", () => {
         const long = request({ toolKind: "k".repeat(100) });
 
