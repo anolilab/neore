@@ -2,6 +2,7 @@
 
 import { Trans } from "@lingui/react/macro";
 import { Button, buttonVariants } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import type { ErrorInfo, ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -183,11 +184,9 @@ const GlobalErrorBoundaryProvider = ({ children }: GlobalErrorBoundaryProviderPr
                     <p className="text-muted-foreground mt-4 text-lg text-pretty">
                         <UserErrorMessage error={error} />
                     </p>
-                    {!isOnline && (
-                        <p className="mt-4 text-lg font-medium" role="status">
-                            <Trans>You&apos;re offline. Please check your connection.</Trans>
-                        </p>
-                    )}
+                    <StatusMessage className="mt-4 text-lg font-medium">
+                        {!isOnline && <Trans>You&apos;re offline. Please check your connection.</Trans>}
+                    </StatusMessage>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <Button onClick={handleReload} size="xl">
                             <Trans>Reload the page</Trans>

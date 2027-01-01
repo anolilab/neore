@@ -5,6 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import { Link } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
@@ -171,19 +172,21 @@ const GuideTab = ({
                     {notice.text}
                 </p>
             )}
-            {generating && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {current.source === "host" ? t`The agent on your computer is reading the change…` : t`Writing the guide…`}
-                    {current.source === "host" && current.threadId !== undefined && (
-                        <>
-                            {" "}
-                            <Link className="text-primary-text underline" params={{ threadId: current.threadId }} to="/chat/$threadId">
-                                {t`Open the agent's conversation`}
-                            </Link>
-                        </>
-                    )}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-sm">
+                {generating && (
+                    <>
+                        {current.source === "host" ? t`The agent on your computer is reading the change…` : t`Writing the guide…`}
+                        {current.source === "host" && current.threadId !== undefined && (
+                            <>
+                                {" "}
+                                <Link className="text-primary-text underline" params={{ threadId: current.threadId }} to="/chat/$threadId">
+                                    {t`Open the agent's conversation`}
+                                </Link>
+                            </>
+                        )}
+                    </>
+                )}
+            </StatusMessage>
             {current?.status === "failed" && (
                 <Alert variant="destructive">
                     <AlertTitle>{t`No guide`}</AlertTitle>
@@ -192,11 +195,10 @@ const GuideTab = ({
             )}
             {current?.status === "ready" && (
                 <>
-                    {stale && (
-                        <p className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm" role="status">
-                            {t`This guide was written for an earlier commit. The ${requestNoun} has changed since: write it again to see the change as it is now.`}
-                        </p>
-                    )}
+                    <StatusMessage className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm">
+                        {stale &&
+                            t`This guide was written for an earlier commit. The ${requestNoun} has changed since: write it again to see the change as it is now.`}
+                    </StatusMessage>
                     {current.summary !== "" && <p className="text-sm break-words whitespace-pre-wrap">{current.summary}</p>}
                     {current.leftOut > 0 && (
                         <p className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm" role="note">

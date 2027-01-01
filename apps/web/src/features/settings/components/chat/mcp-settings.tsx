@@ -33,7 +33,7 @@ interface MCPTestResult {
 /** Tools a notice names before it counts the rest. */
 const MAX_NAMED_TOOLS = 10;
 
-/** What a save that ended allows tells the person. `firstStep`: what the server needs before Tool Permissions lists its tools again. */
+/** What a save that ended allows tells the person. `firstStep`: what the server needs before Tool permissions lists its tools again. */
 const useEndedAllowsText = () => {
     const { t } = useLingui();
 
@@ -42,7 +42,7 @@ const useEndedAllowsText = () => {
             const namesText = endedAllows.slice(0, MAX_NAMED_TOOLS).join(", ");
             const more = endedAllows.length - MAX_NAMED_TOOLS;
             const tools = more > 0 ? t`${namesText}, +${more} more` : namesText;
-            const text = t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions.`;
+            const text = t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool permissions.`;
 
             if (firstStep === undefined) {
                 return text;
@@ -346,7 +346,7 @@ const MCPSettings: FC = () => {
             toast.error(
                 t`Failed to save MCP server`,
                 // The answer can be lost after the save was made, and with it the names of the tools that ask again.
-                isMoved ? { description: t`If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions.` } : undefined,
+                isMoved ? { description: t`If the change was saved after all, tools you always allowed may ask again. Check Tool permissions.` } : undefined,
             );
             console.error(error);
         }
@@ -528,12 +528,12 @@ const MCPSettings: FC = () => {
                     isAdding ? undefined : (
                         <>
                             <PlusIcon aria-hidden="true" className="mr-2 size-4" />
-                            {t`Add Server`}
+                            {t`Add server`}
                         </>
                     )
                 }
                 description={t`Connect to Model Context Protocol servers to extend AI capabilities with external tools.`}
-                title={t`MCP Servers`}
+                title={t`MCP servers`}
             >
                 <div className="border-border/50 flex flex-wrap items-center justify-between gap-2 py-3 not-first:border-t">
                     <a

@@ -2365,7 +2365,7 @@ describe("coding agents on a server", () => {
             try {
                 fake.refuseReceiptWrites = true;
                 core.settingsUpdate.mockReturnValue(switches(false, true));
-                await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+                await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow("ENOSPC");
                 expect(review).toHaveBeenCalledTimes(1);
             } finally {
                 fake.refuseReceiptWrites = false;
@@ -2382,12 +2382,12 @@ describe("coding agents on a server", () => {
 
             fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
-            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow("ENOSPC");
 
             const asked = core.settingsUpdate.mock.calls.length;
 
             // The pairing is not cleared while the withdrawn message could still be replayed from the log.
-            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow("ENOSPC");
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
             // Still paired: a session goes on from its sum.
             expect(forgetCosts).not.toHaveBeenCalled();
@@ -2641,7 +2641,7 @@ describe("coding agents on a server", () => {
             // The log cannot be written: its temporary file is refused.
             fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
-            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow("ENOSPC");
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
 
             // Guidance is not switched on again while the withdrawn message could still be replayed: the core is not even asked.
@@ -4744,7 +4744,7 @@ describe("the copies kept for file checkpoints", () => {
             await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
             chmodSync(stores(), 0o000);
 
-            await expect(invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), "0123456789abcdef") as Promise<unknown>).rejects.toThrow();
+            await expect(invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), "0123456789abcdef") as Promise<unknown>).rejects.toMatchObject({ code: "EACCES" });
         });
 
         it("says so on an unpair that could not delete them, though the unpair itself is done", async () => {

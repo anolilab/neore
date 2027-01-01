@@ -130,7 +130,7 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { context?: string; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
+      | { asWritten?: boolean; context?: string; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;

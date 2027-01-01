@@ -169,7 +169,8 @@ const NOTHING = (node) => (node?.type === "Literal" && node.value === null) || (
 const isLive = (opening) => {
     const live = attributeText(opening, "aria-live");
 
-    return attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
+    // `StatusMessage` (`@neore/ui/components/status-message`) is a `role="status"` element.
+    return opening.name.name === "StatusMessage" || attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
 };
 
 /** A live region that is added to the page together with its first message is not announced. */
@@ -177,6 +178,18 @@ export const liveRegionMountedWithItsMessage = {
     enter: (node, parents, file) => {
         // `role="alert"` is announced when it appears; `role="status"` and `aria-live` are not.
         if (node.type !== "JSXElement" || !isLive(node.openingElement)) {
+            return;
+        }
+
+        // `empty:hidden` is `display: none` while the region is empty, which takes it out of the accessibility tree: it is added with its message, too.
+        const className = attribute(node.openingElement, "className");
+
+        if (className && /(?:^|\s)empty:hidden(?:\s|$)/u.test(classNames(className))) {
+            file.report(
+                node,
+                "A live region with `empty:hidden` is `display: none` while it is empty, so it is not in the accessibility tree when its text arrives. Use `StatusMessage` (`@neore/ui/components/status-message`): it stays mounted and takes no room while empty.",
+            );
+
             return;
         }
 

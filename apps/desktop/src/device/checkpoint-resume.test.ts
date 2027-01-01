@@ -256,7 +256,7 @@ describe("finishing and undoing a restore the app stopped in", () => {
         [
             { status: "stopped", why: "in_the_way" },
             {
-                message: "A link is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. The restore is still listed here.",
+                message: "A link or another file is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. The restore is still listed here.",
                 status: "refused",
             },
         ],

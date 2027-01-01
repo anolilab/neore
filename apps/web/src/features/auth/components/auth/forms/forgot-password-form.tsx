@@ -124,7 +124,7 @@ const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitti
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Forgot Password`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Forgot password`}
                         </Button>
                     )}
                 </form.Subscribe>

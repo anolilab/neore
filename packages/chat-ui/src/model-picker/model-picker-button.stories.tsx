@@ -100,7 +100,7 @@ export const MobileDrawer: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Claude Sonnet 4.5" }));
         await waitFor(() => {
-            expect(within(document.body).getByText("Select Model")).toBeVisible();
+            expect(within(document.body).getByText("Select model")).toBeVisible();
         });
     },
 };

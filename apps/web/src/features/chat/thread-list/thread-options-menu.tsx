@@ -200,6 +200,7 @@ const ThreadOptionsMenu = ({
                 </DropdownMenuContent>
             </DropdownMenu>
             {isPending && (
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- this menu is on every row of a list that can hold hundreds, so a region that stays mounted would be hundreds of them
                 <span className="sr-only" role="status">
                     {t`Regenerating the title`}
                 </span>

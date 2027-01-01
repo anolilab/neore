@@ -68,6 +68,7 @@ export const ANSWER_MINUTES = 30;
 export const ORIGIN_REFUSALS = [
     "agent_mode",
     "agent_mode_left",
+    "agent_outdated",
     "already_sent",
     "not_recorded",
     "key_starts_not_here",
@@ -217,6 +218,8 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
             : `${agentLabel} is in a mode in which it does not ask you first, so ${message} was not sent. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again.`),
     agent_mode_left: ({ agentLabel, message }) =>
         `${agentLabel} left the mode in which it asks you first while it worked on ${message}, so it was stopped. What it did until then stays.`,
+    agent_outdated: ({ agentLabel, message }) =>
+        `This version of ${agentLabel} takes the names of agents and files in a message for the person's own word, so ${message} was not sent. Update ${agentLabel} on this computer, then send again.`,
     already_sent: ({ message }) =>
         `The app on this computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
     key_starts_not_here: () => "API keys cannot start agents on that machine.",

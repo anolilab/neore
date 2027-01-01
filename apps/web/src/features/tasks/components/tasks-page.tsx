@@ -272,11 +272,7 @@ const TasksPage = ({ onOpenTask, openTaskId }: TasksPageProps) => {
 
             <TaskSuggestions fallbackFocus={titleRef} />
 
-            {isLoading && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {t`Loading tasks…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-sm">{t`Loading tasks…`}</p>}
 
             {/* Announces the one state that needs the user; the count is live. */}
             <p className="sr-only" role="status">

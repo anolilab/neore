@@ -79,10 +79,10 @@ const record = (label: string, chord: Partial<Pick<KeyboardEventInit, "altKey" |
     fireEvent.keyUp(document, chord);
 };
 
-/** The row ids of every note with this text: the defaults already put a note on New Chat and New Temporary Chat on Windows. */
+/** The row ids of every note with this text: the defaults already put a note on New chat and New temporary chat on Windows. */
 const noteIds = (text: string): string[] => screen.queryAllByText(text).map((element) => element.id);
 
-const INCREASE_EFFORT_FIELD = /Increase Reasoning Effort/u;
+const INCREASE_EFFORT_FIELD = /Increase reasoning effort/u;
 const BROWSER_NOTE = "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
 const APP_MENU_NOTE = "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
 const SYSTEM_NOTE = "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
@@ -99,7 +99,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
 
     it("notes a recorded browser chord on its row and still saves it", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "w" });
 
         await waitFor(() => {
             expect(noteIds(BROWSER_NOTE)).toContain("increaseEffort-reserved");
@@ -109,7 +109,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
         expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD }).getAttribute("aria-describedby")).toBe("increaseEffort-description");
         expect(screen.queryByRole("alert")).toBeNull();
 
-        const save = screen.getByRole("button", { name: "Save Shortcuts" });
+        const save = screen.getByRole("button", { name: "Save shortcuts" });
 
         await waitFor(() => {
             expect((save as HTMLButtonElement).disabled).toBe(false);
@@ -124,7 +124,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
 
     it("notes a chord the system takes", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { altKey: true, key: "F4" });
+        record("Increase reasoning effort", { altKey: true, key: "F4" });
 
         await waitFor(() => {
             expect(noteIds(SYSTEM_NOTE)).toStrictEqual(["increaseEffort-reserved"]);
@@ -134,7 +134,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
     it("notes a stored default that is a browser chord, not only a recorded one", async () => {
         renderForm();
 
-        // New Chat (Ctrl+N) and New Temporary Chat (Ctrl+Shift+N) default to browser chords on Windows.
+        // New chat (Ctrl+N) and New temporary chat (Ctrl+Shift+N) default to browser chords on Windows.
         await waitFor(() => {
             expect(noteIds(BROWSER_NOTE).toSorted((first, second) => first.localeCompare(second))).toStrictEqual([
                 "newChat-reserved",
@@ -145,12 +145,12 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
 
     it("drops the note when the chord is changed", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "w" });
         await waitFor(() => {
             expect(noteIds(BROWSER_NOTE)).toContain("increaseEffort-reserved");
         });
 
-        record("Increase Reasoning Effort", { altKey: true, key: "ArrowUp" });
+        record("Increase reasoning effort", { altKey: true, key: "ArrowUp" });
 
         await waitFor(() => {
             expect(noteIds(BROWSER_NOTE)).not.toContain("increaseEffort-reserved");
@@ -159,7 +159,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
 
     it("shows no note for a free chord", async () => {
         renderForm();
-        record("Increase Reasoning Effort", { altKey: true, key: "ArrowUp" });
+        record("Increase reasoning effort", { altKey: true, key: "ArrowUp" });
 
         await waitFor(() => {
             expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD })).toBeTruthy();
@@ -171,7 +171,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
     it("shows no note where the platform is not known", async () => {
         environment.platform = "other";
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "w" });
 
         await waitFor(() => {
             expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD })).toBeTruthy();
@@ -182,7 +182,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
     it("leaves a browser tab chord alone in the desktop shell", async () => {
         environment.inDesktopShell = true;
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "t" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "t" });
 
         await waitFor(() => {
             expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD })).toBeTruthy();
@@ -193,14 +193,14 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
     it("notes a chord the desktop shell's menu takes, and still saves it", async () => {
         environment.inDesktopShell = true;
         renderForm();
-        record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
+        record("Increase reasoning effort", { ctrlKey: true, key: "w" });
 
         await waitFor(() => {
             expect(noteIds(APP_MENU_NOTE)).toStrictEqual(["increaseEffort-reserved"]);
         });
         expect(noteIds(BROWSER_NOTE)).toStrictEqual([]);
 
-        const save = screen.getByRole("button", { name: "Save Shortcuts" });
+        const save = screen.getByRole("button", { name: "Save shortcuts" });
 
         await waitFor(() => {
             expect((save as HTMLButtonElement).disabled).toBe(false);

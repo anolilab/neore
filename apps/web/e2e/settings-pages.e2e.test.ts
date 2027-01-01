@@ -21,12 +21,12 @@ const SETTINGS_LINK_SOURCE = fileURLToPath(new URL("../src/features/settings/lib
 
 /** Every old settings page, as its path below `/dashboard/settings/`, with the modal tab it opens and that tab's English title. */
 const SETTINGS_PAGES = {
-    "api-keys": { tab: "chat-api-keys", title: "API Keys" },
+    "api-keys": { tab: "chat-api-keys", title: "Provider keys" },
     "app/customization": { tab: "app-customization", title: "Customization" },
-    "app/keyboard-shortcuts": { tab: "app-keyboard", title: "Keyboard Shortcuts" },
+    "app/keyboard-shortcuts": { tab: "app-keyboard", title: "Keyboard shortcuts" },
     "app/personalization": { tab: "chat-personalization", title: "Personalization" },
     "auth/account": { tab: "auth-account", title: "Account" },
-    "auth/api-keys": { tab: "auth-api-keys", title: "API Keys" },
+    "auth/api-keys": { tab: "auth-api-keys", title: "API keys" },
     "auth/members": { tab: "auth-members", title: "Members" },
     "auth/organization": { tab: "auth-organization", title: "Organization" },
     "auth/organizations": { tab: "auth-organizations", title: "Organizations" },
@@ -38,18 +38,18 @@ const SETTINGS_PAGES = {
     "chat/compression": { tab: "app-customization", title: "Customization" },
     "chat/bots": { tab: "chat-bots", title: "Bots" },
     "chat/devices": { tab: "chat-devices", title: "Devices" },
-    "chat/knowledge": { tab: "chat-knowledge", title: "Knowledge Base" },
-    "chat/mcp": { tab: "chat-mcp", title: "MCP Servers" },
+    "chat/knowledge": { tab: "chat-knowledge", title: "Knowledge base" },
+    "chat/mcp": { tab: "chat-mcp", title: "MCP servers" },
     "chat/model": { tab: "chat-models", title: "Models" },
     "chat/model-filters": { tab: "chat-model-filters", title: "Models" },
     "chat/models": { tab: "chat-models", title: "Models" },
     "chat/triggers": { tab: "chat-triggers", title: "Triggers" },
     "chat/usage": { tab: "chat-usage", title: "Usage" },
     "compliance/model-filters": { tab: "chat-model-filters", title: "Models" },
-    "compliance/pii": { tab: "privacy", title: "Privacy & Data" },
+    "compliance/pii": { tab: "privacy", title: "Privacy & data" },
     connectors: { tab: "connectors", title: "Connectors" },
     "connectors/messenger": { tab: "connectors-messenger", title: "Messenger" },
-    privacy: { tab: "privacy", title: "Privacy & Data" },
+    privacy: { tab: "privacy", title: "Privacy & data" },
 } as const;
 
 type SettingsPath = keyof typeof SETTINGS_PAGES;

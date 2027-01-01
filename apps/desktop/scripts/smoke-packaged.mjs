@@ -131,8 +131,12 @@ try {
     }
 
     server.close();
-    // On Windows the app's helpers may hold a file for a moment longer.
-    rmSync(userData, { force: true, maxRetries: 10, recursive: true, retryDelay: 200 });
+    // The app's helpers may hold a file, or write one, for a moment longer. A temporary folder that stays says nothing about the app.
+    try {
+        rmSync(userData, { force: true, maxRetries: 10, recursive: true, retryDelay: 200 });
+    } catch (error) {
+        console.warn(`smoke-packaged: ${userData} could not be deleted (${error instanceof Error ? error.message : String(error)})`);
+    }
 }
 
 // The connection to the ended app may keep the event loop alive.

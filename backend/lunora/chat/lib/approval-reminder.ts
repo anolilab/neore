@@ -19,7 +19,7 @@ import { patchRow } from "../../lib/patch";
 import { notifyQuietly } from "../../notifications/notify";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
-import { findPendingRequestOnLatestTurn } from "./tool-approval-claim";
+import { latestTurnRows, openRequestsOfLatestTurn } from "./tool-approval-claim";
 
 /** A pending request is reminded this long after it was created. */
 export const APPROVAL_REMINDER_AFTER_MS = 4 * 60 * 60 * 1000;
@@ -122,8 +122,10 @@ const remindPauses = async (ctx: MutationCtx, unsent: DueRow[], now: number): Pr
         let actionableId: string | undefined;
 
         if (thread && live) {
+            const open = openRequestsOfLatestTurn(await latestTurnRows(ctx, thread._id, thread.activeLeafMessageId));
+
             for (const row of rows) {
-                const request = await findPendingRequestOnLatestTurn(ctx, thread._id, row.approvalId);
+                const request = open.get(row.approvalId);
 
                 if (request === undefined) {
                     continue;

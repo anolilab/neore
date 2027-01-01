@@ -12,7 +12,10 @@ import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { said } from "@/lib/status-regions-test-kit";
+
 const SITE = "https://example.com";
+const IMPERSONATING = /while impersonating/u;
 const USERNAME_TEXT = /ada@example\.com/u;
 const CHOSEN_BOTS_TEXT = /the bots you chose/u;
 const OWN_CHATS_TEXT = /Your own chats only/u;
@@ -364,7 +367,7 @@ describe("SiteLogins", () => {
         mount();
 
         expect(await screen.findByText(USERNAME_TEXT)).toBeDefined();
-        expect(screen.getByRole("status").textContent).toContain("while impersonating");
+        expect(screen.getByText(IMPERSONATING)).toBeTruthy();
         expect(screen.queryByRole("button", { name: `Edit login for ${SITE}` })).toBeNull();
         expect(screen.queryByRole("button", { name: `Delete login for ${SITE}` })).toBeNull();
         expect(screen.queryByRole("button", { name: "Save login" })).toBeNull();
@@ -423,7 +426,7 @@ describe("SiteLogins", () => {
         }
 
         expect(isDisabled(boxes[20])).toBe(true);
-        expect(screen.getByRole("status").textContent).toContain("at most 20 bots");
+        expect(said().join(" ")).toContain("at most 20 bots");
         expect(isDisabled(boxes[0])).toBe(false);
     });
 
@@ -439,7 +442,7 @@ describe("SiteLogins", () => {
         const boxes = screen.getAllByRole("checkbox");
 
         expect(isDisabled(boxes[19])).toBe(false);
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
     });
 
     it("keeps a teammate the cached bot list has not seen yet on an edit of the label alone", async () => {

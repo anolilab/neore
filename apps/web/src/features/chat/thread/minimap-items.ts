@@ -3,6 +3,8 @@
  * preview for its tooltip and accessible name.
  */
 
+import { toPromptPreview } from "@neore/chat-ui/utils/prompt-preview";
+
 /** Below this many prompts the rail adds nothing and is not rendered. */
 export const MINIMAP_MIN_PROMPTS = 3;
 
@@ -44,24 +46,7 @@ export const minimapGapLabel = (
     return gap >= DAY_MS ? formatUnit(Math.floor(gap / DAY_MS), "day") : formatUnit(Math.floor(gap / HOUR_MS), "hour");
 };
 
-const WHITESPACE_RE = /\s+/g;
-// `[label](target)`: a prompt's attachment links keep their label and drop the target, which is markup to a reader.
-// The label excludes `[` as well as `]`, so a failed match ends at the next opening bracket and a run of
-// unmatched brackets is scanned once, not once per bracket.
-// A target may hold balanced parentheses (`Function_(mathematics)`). Each alternative starts on a different character,
-// so the target scan has no overlapping paths.
-const MARKDOWN_LINK_RE = /\[((?:\\.|[^[\]\\\n])+)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+["'][^"'\n]*["'])?\)/g;
-// A label may escape its brackets (`[report \[v2\].pdf]`); the preview shows the character, not the escape.
-const LABEL_ESCAPE_RE = /\\(.)/g;
-
-export const toMinimapPreview = (text: string, maxChars: number = MINIMAP_PREVIEW_CHARS): string => {
-    const flat = text
-        .replaceAll(MARKDOWN_LINK_RE, (_match, label: string) => label.replaceAll(LABEL_ESCAPE_RE, "$1"))
-        .replaceAll(WHITESPACE_RE, " ")
-        .trim();
-
-    return flat.length > maxChars ? `${flat.slice(0, maxChars - 1).trimEnd()}…` : flat;
-};
+export const toMinimapPreview = (text: string): string => toPromptPreview(text, MINIMAP_PREVIEW_CHARS);
 
 /**
  * Ids a prompt carries before the server names it. Sending replaces them, so they are

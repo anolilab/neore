@@ -3,6 +3,7 @@ import { LunoraError } from "lunorash/server";
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../../_generated/server";
 import { publicThread } from "../../agent/threads";
+import { inBatches } from "../../lib/id-batches";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { threadGateOutcome, threadRowForList } from "./thread-gate";
 
@@ -38,10 +39,15 @@ export const readChildThreads = async (
         .query("threadRelationships")
         .withIndex("by_parent_and_thread", (q) => q.eq("parentThreadId", parentThreadId))
         .take(MAX_CHILD_THREADS);
-    const children = await Promise.all(relationships.map((relationship) => ctx.db.get("threads", relationship.threadId)));
+    const pages = await Promise.all(
+        inBatches([...new Set(relationships.map((relationship) => relationship.threadId))]).map(
+            async (batch) => await ctx.db.threads.findMany({ limit: batch.length, where: { _id: { in: batch }, userId } }),
+        ),
+    );
+    const children = new Map(pages.flatMap(({ page }) => page).map((child) => [child._id, child] as const));
 
-    return relationships.flatMap((relationship, index) => {
-        const child = children[index];
+    return relationships.flatMap((relationship) => {
+        const child = children.get(relationship.threadId);
 
         // A relationship row is not a read grant: only the caller's own children.
         if (!child || child.userId !== userId) {

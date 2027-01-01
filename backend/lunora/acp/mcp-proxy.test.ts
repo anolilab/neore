@@ -462,9 +462,9 @@ describe("what a call may do", () => {
         provider.failure = new Error(`POST ${URL_TRACKER} with ${TOKEN} failed`);
         await expect(call(device, "search_tickets")).resolves.toEqual({ json: { error: "server_failed" }, status: 502 });
 
-        provider.failure = new GrantSignedOutError("Sign in to Tracker again in Settings → MCP Servers");
+        provider.failure = new GrantSignedOutError("Sign in to Tracker again in Settings → MCP servers");
         await expect(call(device, "search_tickets")).resolves.toEqual({
-            json: { error: "signed_out", hint: "Sign in to Tracker again in Settings → MCP Servers" },
+            json: { error: "signed_out", hint: "Sign in to Tracker again in Settings → MCP servers" },
             status: 502,
         });
     });

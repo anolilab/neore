@@ -146,7 +146,13 @@ const PromptItem = ({
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-start gap-2">
                         {selectionMode && (
-                            <Checkbox checked={isSelected} className="mt-0.5" onCheckedChange={handleSelect} onClick={(e) => e.stopPropagation()} />
+                            <Checkbox
+                                aria-label={prompt.name}
+                                checked={isSelected}
+                                className="mt-0.5"
+                                onCheckedChange={handleSelect}
+                                onClick={(e) => e.stopPropagation()}
+                            />
                         )}
                         <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center gap-2">

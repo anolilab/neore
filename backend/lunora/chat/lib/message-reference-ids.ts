@@ -118,6 +118,74 @@ export const loadChatFiles = async (context: Pick<QueryContext, "db">, fileIds: 
 /** The chat file ids of the rows' media parts, for one screening read together with the page's own. */
 export const referenceFileIds = (rows: ReadonlyArray<ReferenceRow>): string[] => rows.flatMap((row) => row.fileIds ?? []);
 
+/** The stored rows of each assistant turn by `order`: the rows the thread query merges into one UI message. */
+const assistantTurnsByOrder = (rows: ReadonlyArray<ReferenceRow>): Map<number, ReferenceRow[]> => {
+    const turns = new Map<number, ReferenceRow[]>();
+
+    for (const row of rows) {
+        const { role } = rowContent(row);
+
+        if (role === "user" || role === "system") {
+            continue;
+        }
+
+        turns.set(row.order, [...(turns.get(row.order) ?? []), row]);
+    }
+
+    return turns;
+};
+
+const turnOf = (message: ReferenceUIMessage, turns: ReadonlyMap<number, ReferenceRow[]>): ReferenceRow[] | undefined =>
+    message.role === "assistant" && message.order !== undefined ? turns.get(message.order) : undefined;
+
+/**
+ * `messages` with `fileIds` set on each assistant message to the chat files of ALL the rows merged into it, in row order. A message
+ * that pairs with no row keeps none, which the public projection reads as "not cleared".
+ */
+export const withTurnFileIds = <M extends ReferenceUIMessage>(
+    messages: ReadonlyArray<M>,
+    rows: ReadonlyArray<ReferenceRow>,
+): (M & { fileIds?: string[] })[] => {
+    const turns = assistantTurnsByOrder(rows);
+
+    return messages.map((message) => {
+        const turn = turnOf(message, turns);
+
+        return turn ? { ...message, fileIds: referenceFileIds(turn.toSorted((a, b) => a.stepOrder - b.stepOrder)) } : message;
+    });
+};
+
+/**
+ * The media parts of an assistant UI message, each with the row place and chat file the stored rows give it, or `undefined` when the
+ * message and its rows disagree on the count (nothing is paired then, never a guess).
+ */
+const pairedMediaParts = (
+    message: ReferenceUIMessage,
+    turns: ReadonlyMap<number, ReferenceRow[]>,
+): { fileId: string | undefined; id: string; part: MediaPart; row: ReferenceRow; stored: MediaPart }[] | undefined => {
+    const turn = turnOf(message, turns);
+
+    if (!turn) {
+        return undefined;
+    }
+
+    const slots = turn
+        .toSorted((a, b) => a.stepOrder - b.stepOrder)
+        .flatMap((row) =>
+            mediaPartsOf(row.message).map((stored, index) => {
+                return { fileId: row.fileIds?.[index], id: `msg:${row._id}:${String(index)}`, row, stored };
+            }),
+        );
+    const parts = message.parts.filter((part): part is MediaPart => isMediaPart(part));
+
+    // The UI message holds exactly the media parts of its rows; any other count means the two disagree.
+    return parts.length === slots.length
+        ? slots.map((slot, position) => {
+              return { ...slot, part: parts[position]! };
+          })
+        : undefined;
+};
+
 /**
  * Stamps `referenceId` on the media parts of the assistant UI messages in `messages`, in place, for each image the resolver would take.
  * `files` is the chat files by id: a file with no row there is never offered.
@@ -127,52 +195,43 @@ export const stampReferenceIds = (
     rows: ReadonlyArray<ReferenceRow>,
     files: ReadonlyMap<string, ReferenceFile>,
 ): void => {
-    const rowsByOrder = new Map<number, ReferenceRow[]>();
-
-    for (const row of rows) {
-        const { role } = rowContent(row);
-
-        if (role === "user" || role === "system") {
-            continue;
-        }
-
-        rowsByOrder.set(row.order, [...(rowsByOrder.get(row.order) ?? []), row]);
-    }
+    const turns = assistantTurnsByOrder(rows);
 
     for (const message of messages) {
-        const turn = message.role === "assistant" && message.order !== undefined ? rowsByOrder.get(message.order) : undefined;
+        const paired = pairedMediaParts(message, turns) ?? [];
 
-        if (!turn) {
-            continue;
-        }
-
-        const slots = turn
-            .toSorted((a, b) => a.stepOrder - b.stepOrder)
-            .flatMap((row) =>
-                mediaPartsOf(row.message).map((part, index) => {
-                    const fileId = row.fileIds?.[index];
-
-                    return {
-                        id: `msg:${row._id}:${String(index)}`,
-                        key: referenceableImageKey({ file: fileId === undefined ? undefined : files.get(fileId), part, rowStatus: row.status }),
-                    };
-                }),
-            );
-        const parts = message.parts.filter((part) => isMediaPart(part));
-
-        // The UI message holds exactly the media parts of its rows; any other count means the two disagree, and nothing is stamped.
-        if (parts.length !== slots.length) {
-            continue;
-        }
-
-        for (const [position, part] of parts.entries()) {
-            const slot = slots[position];
+        for (const { fileId, id, part, row, stored } of paired) {
+            const key = referenceableImageKey({ file: fileId === undefined ? undefined : files.get(fileId), part: stored, rowStatus: row.status });
             const { url } = part as { url?: unknown };
-            const tail = slot?.key?.split("/").at(-1);
+            const tail = key?.split("/").at(-1);
 
             // The shown part must also be that object: its signed URL still holds the key's last segment.
-            if (slot?.key && tail && typeof url === "string" && url.includes(tail)) {
-                (part as { referenceId?: string }).referenceId = slot.id;
+            if (key && tail && typeof url === "string" && url.includes(tail)) {
+                (part as { referenceId?: string }).referenceId = id;
+            }
+        }
+    }
+};
+
+/**
+ * Stamps the screening's verdict on the media parts of the assistant UI messages in `messages`, in place, so the reader that owns
+ * them can show a held image as held. A part with no paired file, or a file with no verdict, is left as it is.
+ */
+export const stampNsfwStatuses = (
+    messages: ReadonlyArray<ReferenceUIMessage>,
+    rows: ReadonlyArray<ReferenceRow>,
+    files: ReadonlyMap<string, ReferenceFile>,
+): void => {
+    const turns = assistantTurnsByOrder(rows);
+
+    for (const message of messages) {
+        const paired = pairedMediaParts(message, turns) ?? [];
+
+        for (const { fileId, part } of paired) {
+            const status = fileId === undefined ? undefined : files.get(fileId)?.nsfwStatus;
+
+            if (status) {
+                (part as { nsfwStatus?: string }).nsfwStatus = status;
             }
         }
     }

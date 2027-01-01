@@ -3206,7 +3206,17 @@ describe("deleting a host thread", () => {
             await ctx.db.patch("acpSessions", session._id, { worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d", worktreeState: "active" });
         });
 
-        await softDelete(inWorktree);
+        // The day the chat went to the trash, held still so the record can be compared with it exactly.
+        const TRASHED_AT = Date.UTC(2026, 11, 2, 9, 30);
+
+        vi.useFakeTimers({ now: TRASHED_AT, toFake: ["Date"] });
+
+        try {
+            await softDelete(inWorktree);
+        } finally {
+            vi.useRealTimers();
+        }
+
         expect(await pageOf(async (ctx) => await ctx.db.idempotencyClaims.findMany({ where: { scope: "worktree-gone" } }))).toHaveLength(0);
 
         await hardDelete(inWorktree);
@@ -3217,7 +3227,7 @@ describe("deleting a host thread", () => {
         expect(records).toHaveLength(1);
         // The chat was in the trash first: the record keeps the day it went there.
         expect(records[0]).toMatchObject({ key: `${device.deviceId}:0a1b2c3d`, userId: ownerId });
-        expect(JSON.parse(records[0]?.result ?? "{}").trashedAt).toBeGreaterThan(0);
+        expect(JSON.parse(records[0]?.result ?? "{}").trashedAt).toBe(TRASHED_AT);
     });
 
     it("leaves an ordinary thread and a host thread without a live turn alone", async () => {

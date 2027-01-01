@@ -523,7 +523,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                 <div>
                     <SkillEmptyState isLoggedIn={isLoggedIn} onCreateSkill={handleCreateSkill} skillCount={skillCount || null} />
                     {isLoggedIn && (
-                        <div className="mt-4 flex justify-center gap-2">
+                        <div className="mt-4 flex flex-wrap justify-center gap-2 pointer-coarse:[&_button]:min-h-11">
                             {builderButton}
                             {importButton}
                             {bundleButtons}
@@ -550,7 +550,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                             />
                             <Input
                                 aria-label={t`Search your skills`}
-                                className="pl-9"
+                                className="pl-9 pointer-coarse:[&_input]:h-11"
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={t`Search skills...`}
                                 type="search"
@@ -558,7 +558,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                             />
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 pointer-coarse:[&_button]:min-h-11">
                         <Select
                             items={{ alphabetical: t`Alphabetical`, mostUsed: t`Most Used`, recent: t`Recently Created` }}
                             onValueChange={(value) => setSortBy(value as SortOption)}

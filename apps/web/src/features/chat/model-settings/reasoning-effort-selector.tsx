@@ -15,9 +15,9 @@ import { EFFORT_DEFAULT, EFFORT_MAX, EFFORT_MIN, EFFORT_STEP } from "./reasoning
  */
 export const EFFORT_LABEL_MESSAGES: Record<number, MessageDescriptor> = {
     0: msg`Low`,
-    25: msg`Medium-Low`,
+    25: msg`Medium-low`,
     50: msg`Medium`,
-    75: msg`Medium-High`,
+    75: msg`Medium-high`,
     100: msg`High`,
 };
 
@@ -46,7 +46,7 @@ export const ReasoningEffortSelector: FC<ReasoningEffortSelectorProps> = ({ mode
     return (
         <div className="space-y-3">
             <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">{t`Reasoning Effort`}</Label>
+                <Label className="text-sm font-medium">{t`Reasoning effort`}</Label>
                 <span className="text-muted-foreground text-xs">{currentLabel}</span>
             </div>
             <Slider
@@ -54,7 +54,7 @@ export const ReasoningEffortSelector: FC<ReasoningEffortSelectorProps> = ({ mode
                 min={EFFORT_MIN}
                 onValueChange={(nextValue: number | ReadonlyArray<number>) => onChange(Array.isArray(nextValue) ? nextValue[0] : nextValue)}
                 step={EFFORT_STEP}
-                thumbLabel={t`Reasoning Effort`}
+                thumbLabel={t`Reasoning effort`}
                 value={[value ?? EFFORT_DEFAULT]}
             />
             <p className="text-muted-foreground text-xs">{t`Higher reasoning effort may produce more thoughtful responses but takes longer.`}</p>

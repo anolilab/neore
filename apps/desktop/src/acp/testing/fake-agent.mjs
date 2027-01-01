@@ -30,10 +30,12 @@ const REQUEST_SCHEMAS = {
     "session/list": check("ListSessionsRequest"),
     "session/load": check("LoadSessionRequest"),
     "session/fork": checkUnstable("ForkSessionRequest"),
+    "session/resume": check("ResumeSessionRequest"),
     logout: check("LogoutRequest"),
     authenticate: check("AuthenticateRequest"),
 };
 
+// FAKE_AGENT_NAME = the name it gives itself: under one it also answers `session/resume`, as Claude Code's adapter does.
 // FAKE_AGENT_LOGOUT=1 advertises `auth.logout`. FAKE_AGENT_AUTH_FILE names a file that stands for the agent's own
 // stored sign-in: signed in while it exists, and `logout` deletes it, so the next start of the agent is signed out.
 // FAKE_AGENT_METHODS = any of "link", "secret" and "terminal", comma-separated: the sign-in methods `initialize` offers. "link" is
@@ -584,7 +586,7 @@ const handle = async (message) => {
                     sessionCapabilities: { ...(advertised.has("list") && { list: {} }), ...(advertised.has("fork") && { fork: {} }) },
                     ...(process.env.FAKE_AGENT_LOGOUT === "1" && { auth: { logout: {} } }),
                 },
-                agentInfo: { name: "fake-agent", title: "Fake Agent", version: "1.2.3" },
+                agentInfo: { name: process.env.FAKE_AGENT_NAME ?? "fake-agent", title: "Fake Agent", version: "1.2.3" },
                 authMethods: [
                     ...(methods.has("link") && message.params.clientCapabilities?.elicitation?.url !== undefined ? [{ id: "device", name: "Device code" }] : []),
                     ...(methods.has("browser") ? [{ id: "browser", name: "Browser" }] : []),
@@ -636,6 +638,10 @@ const handle = async (message) => {
         if (authFile !== undefined) {
             rmSync(authFile, { force: true });
         }
+        return send({ id: message.id, result: {} });
+    }
+
+    if (message.method === "session/resume" && process.env.FAKE_AGENT_NAME !== undefined) {
         return send({ id: message.id, result: {} });
     }
 

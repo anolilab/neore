@@ -4,13 +4,12 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
-import type { CommentRange, DiffLineKind, NumberedDiffLine, TextRange } from "@neore/client-runtime";
+import type { CommentRange, DiffLineKind, DiffRow, FileLine, NumberedDiffLine, TextRange } from "@neore/client-runtime";
 import {
-    changedWordsOfLines,
+    commentedPositions,
     commentRange,
     commentRangeText,
     diffLineTarget,
-    diffRows,
     groupByLine,
     isInCommentRange,
     lineKey,
@@ -23,6 +22,7 @@ import {
 import { Button } from "@neore/ui/components/button";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
@@ -36,6 +36,7 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
+import { useQuietDiff } from "../lib/use-quiet-diff";
 import { useDraftMutations } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 import { CommentLines, useCommentLabel, useCommentRange } from "./comment-range";
@@ -49,6 +50,7 @@ import { createNewCommentStore, NewCommentsContext } from "./new-comment-session
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
+import { FoldedHunkRow, WhitespaceNote } from "./whitespace-notes";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-success/10",
@@ -190,6 +192,7 @@ const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string
 };
 
 const NONE_DRAFTS: DraftCommentEntry[] = [];
+const NONE_ROWS: DiffRow[] = [];
 
 interface DiffLineRowProps {
     address: PullRequestAddress;
@@ -356,7 +359,10 @@ const DiffLineRow = memo(
                         rowActs={rowActs}
                         target={target}
                     />
-                    <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                    <span
+                        className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap"
+                        data-line-text=""
+                    >
                         {line.text === "" ? " " : <DiffLineContent changed={changed} text={line.text} tokens={tokens} />}
                     </span>
                 </div>
@@ -438,11 +444,13 @@ const ReviewDiff = ({
     draftComments,
     filesPage = 1,
     fileText,
+    foundAt,
     headSha,
     hostLabel,
     isSideBySide = false,
     locked,
     onLinkFocusLost,
+    onShownLines,
     patch,
     patchBase,
     patchBaseSha,
@@ -468,6 +476,9 @@ const ReviewDiff = ({
     filesPage?: number;
     /** Reads the file, for the lines around its changes. */
     fileText?: FileTextReader;
+    /** A line a search went to, by position in the patch: shown whatever is hidden around it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    foundAt?: number | undefined;
     /** The pull request's current head: a line links to the host's page only while this patch is that head's. */
     headSha: string;
     hostLabel: string;
@@ -476,6 +487,8 @@ const ReviewDiff = ({
     locked: boolean;
     /** Called when a line's copy control that held keyboard focus goes because the patch is no longer the current revision's. */
     onLinkFocusLost?: () => void;
+    /** Told which lines of the file are shown around its changes, and that none are once the diff goes. */
+    onShownLines?: (lines: ReadonlyArray<FileLine>) => void;
     patch: string;
     /** The base branch this patch was compared with. */
     patchBase: string;
@@ -505,8 +518,6 @@ const ReviewDiff = ({
     const [openRefused, setOpenRefused] = useState(false);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
-    const patchRows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
-    const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
         path,
@@ -519,10 +530,6 @@ const ReviewDiff = ({
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
     const wrapLines = useDiffViewStore((state) => state.wrapLines);
-    const { setStop, stop } = useRowStop(
-        lines.length,
-        (index) => fileLink !== undefined && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
-    );
 
     // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
     const canComment =
@@ -647,6 +654,24 @@ const ReviewDiff = ({
     // The same function on every draw, so that a row is not drawn again for it.
     const onPick = useCallback(() => latestPick.current(), []);
     const marked = choosing ?? composed;
+    // Lines under a drag stay as they are until it ends, or the rows would move from under the pointer.
+    const { line: chosenLine, side: chosenSide, startLine: chosenStart = null } = (isDragging ? null : choosing) ?? {};
+    const commented = useMemo(
+        () =>
+            commentedPositions(lines, [
+                ...threads,
+                ...placedDrafts,
+                ...(composed === undefined ? [] : [composed]),
+                ...(chosenLine === undefined || chosenSide === undefined ? [] : [{ line: chosenLine, side: chosenSide, startLine: chosenStart }]),
+            ]),
+        [chosenLine, chosenSide, chosenStart, composed, lines, placedDrafts, threads],
+    );
+    const kept = useMemo(() => (foundAt === undefined ? commented : new Set([...commented, foundAt])), [commented, foundAt]);
+    const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
+    const { setStop, stop } = useRowStop(
+        lines.length,
+        (index) => fileLink !== undefined && quiet.isDrawn(index) && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
+    );
     const discussedRows = useMemo(() => rangePositions(lines, [...threads, ...placedDrafts]), [lines, placedDrafts, threads]);
     // Side by side, an unchanged line stands on both sides, and is marked on the one the comment is on.
     const isMarked = (index: number, on: DiffSide | undefined, line: NumberedDiffLine): { chosen: boolean; discussed: boolean } => {
@@ -671,11 +696,24 @@ const ReviewDiff = ({
         page: filesPage,
         path,
         reader,
-        rows: patchRows,
+        rows: quiet.rows,
     });
     // Of the rows that are no line of the patch, only the file's lines are many.
-    const rowKinds = useMemo(() => more.rows.map(({ kind }) => (kind === "file" || kind === "gap" ? kind : "patch")), [more.rows]);
-    const widthLines = useMemo(() => [...lines, ...more.rows.flatMap((row) => (row.kind === "file" ? [row.line] : []))], [lines, more.rows]);
+    const rows = quiet.isAll ? NONE_ROWS : more.rows;
+    const shownLines = useMemo(() => rows.flatMap((row) => (row.kind === "file" ? [row.line] : [])), [rows]);
+
+    useEffect(() => {
+        if (shownLines.length === 0) {
+            return undefined;
+        }
+
+        onShownLines?.(shownLines);
+
+        return () => onShownLines?.([]);
+    }, [onShownLines, shownLines]);
+
+    const rowKinds = useMemo(() => rows.map(({ kind }) => (kind === "file" || kind === "gap" ? kind : "patch")), [rows]);
+    const widthLines = useMemo(() => [...lines, ...shownLines], [lines, shownLines]);
     // As wide as the controls before a line's text.
     const gutter = canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17";
 
@@ -698,7 +736,7 @@ const ReviewDiff = ({
                 canComment={canComment}
                 canRange={canRange}
                 capabilities={capabilities}
-                changed={changed.get(index)}
+                changed={quiet.changed.get(index)}
                 choosing={index === choiceEnd ? (choosing ?? undefined) : undefined}
                 chosen={chosen}
                 commitId={patchSha}
@@ -718,7 +756,7 @@ const ReviewDiff = ({
                 // A line's position within one comparison is its identity there; another comparison's row at the same position is another
                 // line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                line={line}
+                line={quiet.lineAt(index)}
                 locked={locked}
                 onCopy={copy}
                 onLinkFocusLost={onLinkFocusLost}
@@ -765,26 +803,26 @@ const ReviewDiff = ({
                 </p>
             )}
             <CopyLinkStatus outcome={outcome} />
-            {openRefused && session !== undefined && (
-                <p className="text-muted-foreground px-4 py-1 font-sans text-xs" role="status">
-                    {t`Save or discard your earlier comment on this file before you start another.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground px-4 py-1 font-sans text-xs">
+                {openRefused && session !== undefined && t`Save or discard your earlier comment on this file before you start another.`}
+            </StatusMessage>
+            <WhitespaceNote className="sticky left-0 w-[100cqw]" hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
-                <DiffBlocks className="block" gutter={3.5} lines={widthLines} rowKinds={rowKinds} total={lines.length}>
+                <DiffBlocks className="block" gutter={3.5} lines={widthLines} rowKinds={rowKinds} rowPlaces={quiet.placesOf(rows)} total={lines.length}>
                     {drawRows({
                         as: "div",
-                        copy: (index) => (
+                        copy: (index, old = index) => (
                             <SplitCopy
                                 as="div"
-                                className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
+                                className={markOf(isMarked(old, "old", lines[old] as NumberedDiffLine))}
                                 gutter={gutter}
-                                index={index}
-                                text={lines[index]?.text}
+                                index={old}
+                                text={quiet.lineAt(index).text}
                                 tokens={tokens[index]}
                             />
                         ),
+                        folded: (at) => <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
                         fileLine: (line, side) => (
                             <FileLineRow gutter={gutter} key={`file:${String(line.new)}`} line={line} side={side} tokens={more.tokens.get(line.new)} />
                         ),
@@ -805,7 +843,7 @@ const ReviewDiff = ({
                         ),
                         isSideBySide,
                         line: drawLine,
-                        rows: more.rows,
+                        rows,
                     })}
                 </DiffBlocks>
             </div>

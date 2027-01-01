@@ -12,7 +12,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { DeviceCore } from "../../device/types";
 import { Checkpoints, coreWriter } from "./index";
-import type { Stopped } from "./types";
+import { CheckpointStore } from "./store";
+import type { Journal, Stopped } from "./types";
 import type { RootWriter } from "./writer";
 
 interface Addon {
@@ -110,6 +111,7 @@ const makeRestore = async ({ DeviceCore: Core, isSecretPath }: Addon) => {
     return {
         apply: async () => await checkpoints.apply(root, id, planned.plan.token, [0, 1, 2]),
         checkpoints,
+        data,
         folder,
         read: () => FILES.map((file) => readFileSync(path.join(folder, file), "utf8")),
         root,
@@ -190,6 +192,37 @@ describe("a restore through the built addon", () => {
                 chmodSync(at, 0o755);
             }
         }
+
+        expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect(made.read()).toEqual(all(action === "finish" ? "old" : "new and longer"));
+    });
+
+    it.runIf(isBuiltForAPerson).each(["finish", "undo"] as const)("%s: stays open with a file aside in a read-only folder, though the journal is a row behind", async (action) => {
+        const made = await makeRestore(addon as Addon);
+        const sub = path.join(made.folder, "sub");
+
+        made.stop.at = "sub/m.txt";
+        await expect(made.apply()).rejects.toThrow("the app stopped here");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+        const id = journal?.id ?? "";
+        const store = await CheckpointStore.open({ dataDirectory: made.data, env: process.env, rootId: made.root.folderId, shared: [made.folder] });
+
+        // As before the write that a power cut lost: the first row is not noted as done, and is the one that is named.
+        await store.writeJournal(id, {
+            ...(journal as Journal),
+            ops: (journal as Journal).ops.map((op) => {
+                return { ...op, done: false };
+            }),
+            running: "a.txt",
+        });
+        chmodSync(sub, 0o555);
+
+        const result = await made.checkpoints[action](made.root, id);
+
+        chmodSync(sub, 0o755);
+        expect(result).toEqual({ stopped: "denied" });
+        expect(await made.checkpoints.interrupted(made.root)).toHaveLength(1);
 
         expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
         expect(made.read()).toEqual(all(action === "finish" ? "old" : "new and longer"));

@@ -20,6 +20,8 @@ import type { SessionLink } from "../inference/session-link";
 import type { RawOptions } from "./agent-options";
 import { configOptionsOf, idOf, isOffered, optionsOf, resolveOptions, withCurrentMode, withOptionValue } from "./agent-options";
 import { availableCommandsOf, usageOf } from "./agent-state";
+import type { Change } from "./as-written";
+import { AsWritten } from "./as-written";
 import { modeChoiceOf } from "./asking-mode";
 import { reportFromHandshake, withCheckpointCapabilities, withOptionCapabilities } from "./capabilities";
 import { TurnChanges } from "./changes";
@@ -47,7 +49,7 @@ import type { AgentProcess } from "./process";
 import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, resumeSession, setConfigOption, setMode } from "./protocol";
 import type { QuestionGate } from "./question";
 import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
@@ -65,7 +67,7 @@ import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output
 import { Turn } from "./turn";
 import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolState, ToolStatus } from "./types";
 import type { UnacceptedStanding } from "./untrusted-project";
-import { ProjectNotAcceptedError } from "./untrusted-project";
+import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
 import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
@@ -209,6 +211,8 @@ interface SteerOptions {
 
 /** A prompt as {@link AgentSession.send} takes it, and as it waits behind a running turn. */
 interface QueuedPrompt {
+    /** It holds text the person did not write, beside what `origin` and `handoff` say (`as-written.ts`). */
+    asWritten?: boolean;
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
     /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
@@ -308,6 +312,8 @@ export interface SessionOptions {
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** Throws where a start of the agent in its project would be refused now (`manager.ts#checkProject`): asked before the agent starts its own program again. */
+    checkProject?: () => Promise<void>;
     /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
     connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** Counts what a prompt of an agent that names no cost took, and answers about what the session cost so far in US dollars (`cost-estimate.ts`). */
@@ -497,6 +503,9 @@ const advancedWindow = (span: DeltaWindow, raw: string, scrubbed: string, scrub:
     return { ...span, base: span.base + behind, from, sent: span.sent - behind };
 };
 
+/** Why a prompt failed whose agent could not be told how to take it. */
+const NOT_TAKEN_AS_WRITTEN = "the agent did not get ready for the message in time, so it was not sent; send it again";
+
 /** What the agent is given: the notes it has not heard, the chat's pending handoff and the typed text. A command stays first, so it stays one. */
 const promptText = (turn: Turn, notes: ReadonlyArray<{ note: string }>): string =>
     [...notes.map(({ note }) => note), ...(turn.handoff === undefined ? [] : [turn.handoff]), turn.user].join("\n\n");
@@ -683,6 +692,12 @@ export class AgentSession {
     /** The agent that answered took none of the project's own settings. */
     private isWithoutProject = false;
 
+    /** The mode the agent was in before a change of how it takes prompts that failed, or that left it in another one: the next change asks for it again. */
+    private modeToKeep: string | undefined;
+
+    /** How the agent takes the names in a prompt. */
+    private readonly asWritten: AsWritten;
+
     /** Holds what nobody typed to the agent's asking mode. */
     private readonly guard: OriginGuard;
 
@@ -804,6 +819,7 @@ export class AgentSession {
                 ? undefined
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
         this.runTurn = new RunTurn(options.resumeSessionId === undefined && options.forkSessionId === undefined);
+        this.asWritten = new AsWritten(options.withoutProject?.sessionMeta);
         this.guard = new OriginGuard(
             {
                 agentKey: options.agentKey,
@@ -816,6 +832,7 @@ export class AgentSession {
                 folder: options.folder,
                 isFirst: (turn) => this.runTurn.isFirst(turn),
                 isStopping: () => this.cancelRequested,
+                isTooOld: () => this.asWritten.isTooOld,
                 isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
                 log: (message) => options.log?.(message),
@@ -878,6 +895,7 @@ export class AgentSession {
                 terminal: this.terminals !== undefined,
             });
             this.guard.mode.identify(this.agent.agentId ?? "");
+            this.asWritten.identify(this.agent);
             this.isWithoutProject = this.options.withoutProject?.isTakenBy(this.agent) === true;
 
             // Nothing of the project runs in an agent before its session opens.
@@ -1011,6 +1029,8 @@ export class AgentSession {
         if (mode === undefined) {
             throw new Error("the agent offers no modes");
         }
+
+        this.modeToKeep = undefined;
 
         // Before the agent is asked: what it says of the change by itself can come first.
         const settle = this.guard.mode.pick(valueId);
@@ -2113,8 +2133,10 @@ export class AgentSession {
         }
     }
 
-    private run({ context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
+
+        turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined;
 
         turn.origin = origin;
 
@@ -2186,10 +2208,16 @@ export class AgentSession {
 
         // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
         const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
-        const given = promptText(turn, notes);
+        const given = this.textFor(turn, promptText(turn, notes));
+        const project = looked?.project;
+        const change = this.asWritten.changeFor(turn.isAsWritten);
+
+        if (change !== undefined && !(await this.isReadyAfter(change, turn, { given, project }))) {
+            return;
+        }
 
         // The last thing before the agent hears it: nothing may be awaited between this and the request.
-        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project: looked?.project })) {
+        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project })) {
             return;
         }
 
@@ -2201,7 +2229,7 @@ export class AgentSession {
         try {
             this.hasActedSincePrompt = false;
 
-            const response = await this.askAgent(given, context);
+            const response = await this.askAgent(turn, given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2221,9 +2249,7 @@ export class AgentSession {
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
-            if (turn.origin !== undefined && !this.cancelRequested) {
-                await this.guard.lookAfter(turn, turn.origin);
-            }
+            await this.lookAfterOrigin(turn);
 
             this.finishAnswered(turn, response, reason);
         } catch (error) {
@@ -2232,9 +2258,9 @@ export class AgentSession {
     }
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
-    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+    private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
         try {
-            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context));
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined ? undefined : this.textFor(turn, context)));
         } finally {
             this.runTurn.end();
         }
@@ -2657,6 +2683,108 @@ export class AgentSession {
         if (event !== undefined && !isSilent(event)) {
             this.checkpointed.add(turn);
             this.observe((observer) => observer.checkpoint?.(this.id, turn.id, event));
+        }
+
+        return this.isStillToSend(turn);
+    }
+
+    /** What the agent is given of `given`, a part of this turn's prompt. One that nobody typed stays as it came: it is refused when it names a command. */
+    private textFor(turn: Turn, given: string): string {
+        return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
+    }
+
+    private async lookAfterOrigin(turn: Turn): Promise<void> {
+        if (turn.origin !== undefined && !this.cancelRequested) {
+            await this.guard.lookAfter(turn, turn.origin);
+        }
+    }
+
+    /** Whether the prompt can go once the agent made the change it needs. One the agent does not get anyway is refused before that. */
+    private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
+        const isKeptBack = turn.origin !== undefined && this.guard.keepsBack(turn, turn.origin, prompt);
+
+        return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
+    }
+
+    /**
+     * Whether the agent may start its own program again in this project, which the change makes it do. That reads the project's servers and runs its start hooks, as a start
+     * does, so it is held to what a start is: files that came since and that the person did not trust keep the prompt here, the person's own too.
+     */
+    private async isProjectTrusted(turn: Turn): Promise<boolean> {
+        if (this.isWithoutProject) {
+            return true;
+        }
+
+        this.unsent = turn;
+
+        try {
+            await this.options.checkProject?.();
+        } catch (error) {
+            this.options.log?.(`the agent may not start again in its project: ${this.options.process.scrub((error as Error).message)}`);
+
+            if (this.isStillToSend(turn)) {
+                this.finishTurn(turn, "failed", isUntrustedProject(error) ? UNTRUSTED_FOR_CHAT : NOT_TAKEN_AS_WRITTEN);
+            }
+
+            return false;
+        }
+
+        return this.isStillToSend(turn);
+    }
+
+    /**
+     * Has the agent take prompts as they are written, or as the person's own again (`as-written.ts`): it goes on in the same session, with its choices as they are. What it
+     * left running in the background ends with that. A prompt is not sent to an agent that did not make the change: it could take somebody else's words for the person's.
+     */
+    private async takeAsWritten(turn: Turn, change: Change): Promise<boolean> {
+        this.unsent = turn;
+
+        const { said } = this.guard.mode;
+        const choice = modeChoiceOf(this.offered);
+        const mode = this.modeToKeep ?? choice?.current;
+        // It judges each choice by those before it, and a model decides which efforts there are.
+        const kept = [...(this.offered.configOptions ?? [])].toSorted((a, b) => Number(b.category === "model") - Number(a.category === "model"));
+
+        // Said as well: an agent whose program did not start once has forgotten the session, and takes the mode from its history, which can be an older and wider one.
+        this.modeToKeep = mode;
+
+        try {
+            const answer = await resumeSession(this.connection, {
+                configOptions: kept.map(({ currentValue, id }) => {
+                    return { configId: id, value: mode !== undefined && id === choice?.optionId ? mode : currentValue };
+                }),
+                cwd: this.options.folder,
+                mcpServers: this.mcpServers,
+                sessionId: this.agentSessionId,
+                ...(change.meta !== undefined && { _meta: change.meta }),
+            });
+
+            this.guard.mode.answered(answer, { isNewest: true, since: said, value: undefined });
+
+            const { configOptions } = optionsOf(answer, this.options.process.scrub);
+
+            if (configOptions !== undefined) {
+                this.markConfigChanges(this.offered.configOptions, configOptions);
+                this.offered = { ...this.offered, configOptions };
+                this.reportOptions();
+            }
+
+            // The person can pick one meanwhile (`pickMode`): which of the two the agent took last is not known then.
+            if (this.modeToKeep !== mode || modeChoiceOf(this.offered)?.current !== mode) {
+                throw new Error("it came back in another mode");
+            }
+
+            this.modeToKeep = undefined;
+            change.ended(true);
+        } catch (error) {
+            change.ended(false);
+            this.options.log?.(`the agent did not change how it takes a prompt: ${this.options.process.scrub((error as Error).message)}`);
+
+            if (this.isStillToSend(turn)) {
+                this.finishTurn(turn, "failed", NOT_TAKEN_AS_WRITTEN);
+            }
+
+            return false;
         }
 
         return this.isStillToSend(turn);

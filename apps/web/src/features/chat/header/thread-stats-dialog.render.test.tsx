@@ -95,13 +95,11 @@ beforeEach(() => {
 });
 
 describe("ThreadStatsDialog announcements", () => {
-    it("announces the loading state as a polite status", () => {
+    it("shows the loading state as text, not as a live region that would appear with its words", () => {
         renderDialog();
 
-        const status = screen.getByRole("status");
-
-        expect(status.textContent).toBe("Loading statistics…");
-        expect(status.getAttribute("aria-live")).toBe("polite");
+        expect(screen.getByText("Loading statistics…")).toBeTruthy();
+        expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("announces a failed load as an alert", () => {

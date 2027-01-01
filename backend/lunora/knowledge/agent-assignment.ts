@@ -17,6 +17,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { rowsByIds } from "../lib/id-batches";
 // ============================================================================
 // Internal Queries
 // ============================================================================
@@ -170,20 +171,14 @@ export const getProjectKnowledge = authQuery
             .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
             .collect();
 
-        const files = await Promise.all(
-            links.map(async (link) => {
-                const file = await ctx.db.get("knowledgeFiles", link.knowledgeFileId);
-
-                if (!file) {
-                    return null;
-                }
-
-                return {
-                    ...file,
-                    assignedAt: link.assignedAt,
-                };
-            }),
+        const files = await rowsByIds(
+            links.map((link) => link.knowledgeFileId),
+            async (batch) => await ctx.db.knowledgeFiles.findMany({ limit: batch.length, where: { _id: { in: batch } } }),
         );
 
-        return files.filter(Boolean);
+        return links.flatMap((link) => {
+            const file = files.get(link.knowledgeFileId);
+
+            return file ? [{ ...file, assignedAt: link.assignedAt }] : [];
+        });
     });

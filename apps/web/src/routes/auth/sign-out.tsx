@@ -16,7 +16,7 @@ export const Route = createFileRoute("/auth/sign-out")({
     component: RouteComponent,
     head: ({ match }) => {
         return {
-            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Sign Out`) }),
+            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Sign out`) }),
         };
     },
 });

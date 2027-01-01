@@ -63,7 +63,7 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 | Not bound by default | Go to the previous or the next prompt of the open chat. From inside a long reply, the first press goes to the start of that turn |
 | Not bound by default | Mark the open chat as unread, or as read when it is unread |
 
-The effort commands move through the same five levels as the reasoning effort slider (Low, Medium-Low, Medium, Medium-High, High) and stop at the ends instead of wrapping around. The new level applies to your next message and shows as a short notice. They do nothing for a model without reasoning effort. Bind them at **Settings → App → Keyboard Shortcuts**.
+The effort commands move through the same five levels as the reasoning effort slider (Low, Medium-Low, Medium, Medium-High, High) and stop at the ends instead of wrapping around. The new level applies to your next message and shows as a short notice. They do nothing for a model without reasoning effort. Bind them at **Settings → App → Keyboard shortcuts**.
 
 :::note
 These commands also fire while you type. Pick a chord with `Ctrl`, `Cmd` or `Alt`. Binding one to a chord the editor already uses (for example `Ctrl+Shift+Arrow Up`, which extends the selection) takes that chord away from text editing.
@@ -78,7 +78,7 @@ These commands also fire while you type. Pick a chord with `Ctrl`, `Cmd` or `Alt
 | `Arrow Up` / `Arrow Down` | Previous or next item |
 | `Ctrl+P` / `Ctrl+N` (Control on macOS too) | The same, in an open menu, a list of choices, the command palette or the composer's suggestions |
 
-You can record two more keys for this at **Settings → App → Keyboard Shortcuts**, such as `Ctrl+J` and `Ctrl+K`. Chrome and Edge on Windows and Linux keep `Ctrl+N` for a new window, so record another key there.
+You can record two more keys for this at **Settings → App → Keyboard shortcuts**, such as `Ctrl+J` and `Ctrl+K`. Chrome and Edge on Windows and Linux keep `Ctrl+N` for a new window, so record another key there.
 
 ### Dialogs
 
@@ -100,6 +100,8 @@ The main button shows its own key. A button that deletes something, or a dialog 
 | `U` | Next file that is not viewed, or that changed since you viewed it |
 
 These work while the focus is in the files of a pull or merge request: click a file or a line, or move there with `Tab` first. `J`, `K`, `N` and `P` also work in the diff of a coding agent's turn. Under **Open later changes** they go on from one reply to the next and open it. They do nothing while you type a comment, and they stop at the first and the last change.
+
+In **Search in the diffs**, `Enter` and `Shift+Enter` go to the next and the previous match, and `Escape` closes it.
 
 In the diff of a coding agent's turn, `↑` and `↓` go from line to line and `Shift` with them selects lines to comment on. Side by side, `←` and `→` go to the other side.
 
@@ -147,9 +149,9 @@ The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interfac
 
 ### Navigation Commands
 
-- **Go to Chat** — Navigate to chat interface
-- **Go to Prompts** — Navigate to prompts page
-- **Go to Vault** — Navigate to file vault
+- **Go to chat** — Navigate to chat interface
+- **Go to prompts** — Navigate to prompts page
+- **Go to vault** — Navigate to file vault
 - **Go to Settings** — Navigate to settings
 
 ### Using Command Palette
@@ -182,7 +184,7 @@ The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interfac
 
 ## Customization
 
-**Settings → App → Keyboard Shortcuts** lists every shortcut in a table with three columns: the **Command**, its **Keys** and **When** it runs. The filter above the table searches all three. Rows marked **Fixed** cannot be changed; the others have **Record** and **Clear**.
+**Settings → App → Keyboard shortcuts** lists every shortcut in a table with three columns: the **Command**, its **Keys** and **When** it runs. The filter above the table searches all three. Rows marked **Fixed** cannot be changed; the others have **Record** and **Clear**.
 
 Some shortcuts can be rebound:
 
@@ -208,13 +210,13 @@ list's search.
 
 To change one:
 
-1. Navigate to **Settings → App → Keyboard Shortcuts**
+1. Navigate to **Settings → App → Keyboard shortcuts**
 2. Click **Record** next to the shortcut you want to change
 3. Press the new key combination
-4. Click **Save Shortcuts**
+4. Click **Save shortcuts**
 
 **Clear** next to a shortcut leaves it unbound (it has no key until you record
-one), and **Reset to Defaults** puts every shortcut on this page back to its
+one), and **Reset to defaults** puts every shortcut on this page back to its
 default and saves that.
 
 ## Slash Commands
@@ -246,7 +248,7 @@ See [Chat](/docs/chat#slash-commands) and [Skills](/docs/skills).
 - **Solution**: Ensure no browser extension is intercepting the combination
 
 **Issue**: Shortcut conflicts with the browser
-- **Solution**: Rebind it in Settings → App → Keyboard Shortcuts, if it is one of the customizable ones (Clear Focus Search to keep the browser's find)
+- **Solution**: Rebind it in Settings → App → Keyboard shortcuts, if it is one of the customizable ones (clear **Focus search** to keep the browser's find)
 
 **Issue**: Can't remember shortcuts
 - **Solution**: Press `Ctrl+/` (Mac: `Cmd+/`) to see the help overlay

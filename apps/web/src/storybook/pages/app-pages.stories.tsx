@@ -25,6 +25,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { codeFixtures, developFixtures, DEVICES, DEVICES_WITH_AGENT, pagesFixtures, workflowFixtures } from "@/storybook/fixtures/workspace";
 import { lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -95,6 +96,18 @@ export const SkillsEmpty: Story = {
     },
 };
 
+export const SkillsEmptyPhone: Story = {
+    ...SkillsEmpty,
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "Create Skill" }, PAGE_WAIT));
+
+        for (const name of ["Build with AI", "Import", "Import bundle", "Export bundle"]) {
+            await expectInPage(canvas.getByRole("button", { name }));
+        }
+    },
+};
+
 export const SkillsMarketplace: Story = {
     args: { levels: [SHORTCUT, { path: "skills", route: SkillsRoute }], url: "/skills" },
     parameters: { msw: { handlers: handlers(...skillsFixtures()) } },
@@ -109,6 +122,25 @@ export const Prompts: Story = {
     parameters: { msw: { handlers: handlers(...promptsFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Careful editor", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+export const PromptsPhone: Story = {
+    ...Prompts,
+    ...PHONE,
+    play: async ({ canvas, userEvent }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "New Prompt" }, PAGE_WAIT));
+
+        // Choosing prompts makes the row longer and adds a second one.
+        await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+        await userEvent.click(await canvas.findByRole("checkbox", { name: "Careful editor" }));
+
+        for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
+            await expectInPage(await canvas.findByRole("button", { name }));
+        }
+
+        await userEvent.click(canvas.getByRole("button", { name: "Clear Selection" }));
+        await expect(canvas.queryByRole("button", { name: "Delete Selected" })).toBeNull();
     },
 };
 

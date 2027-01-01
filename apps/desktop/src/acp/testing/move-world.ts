@@ -23,9 +23,13 @@ const fixtureEnvironment = (): NodeJS.ProcessEnv => {
     return { ...Object.fromEntries(kept), GIT_CONFIG_GLOBAL: path.join(process.env.HOME ?? "/nonexistent", ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1" };
 };
 
+/**
+ * The git that makes a test's repository. A commit starts git's maintenance in the background, whose lock can still lie among the objects when the test
+ * takes its `snapshot`; it is off here only, so a move that started one would still show.
+ */
 export const git = (cwd: string, ...args: string[]): string =>
     // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
-    execFileSync("git", args, { cwd, encoding: "utf8", env: fixtureEnvironment() });
+    execFileSync("git", ["-c", "maintenance.auto=false", ...args], { cwd, encoding: "utf8", env: fixtureEnvironment() });
 
 /**
  * The git of a plan and an apply in a test: the real one without the system's config (the HOME is the test's own, so its config is the one that applies).
@@ -241,8 +245,7 @@ export const makeMoveWorld = (): MoveWorld => {
         snapshot: () => {
             const references = run("for-each-ref", "--format=%(refname) %(objectname)")
                 .split("\n")
-                .filter((line) => !line.startsWith("refs/heads/neore/"))
-                .join("\n");
+                .filter((line) => !line.startsWith("refs/heads/neore/"));
             const objects: string[] = [];
             const walk = (directory: string): void => {
                 const items = readdirSync(directory, { withFileTypes: true });
@@ -258,12 +261,13 @@ export const makeMoveWorld = (): MoveWorld => {
 
             walk(path.join(folder, ".git", "objects"));
 
-            const status = run("--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=all");
+            const status = run("--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=all").split("\0");
 
             const index = sha(readFileSync(path.join(folder, ".git", "index")));
             const sorted = objects.toSorted((first, second) => first.localeCompare(second));
 
-            return JSON.stringify({ files: filesOf(Buffer.from(folder)), index, objects: sorted, refs: references, status });
+            // One entry a line, so a comparison that fails shows the entries that differ.
+            return JSON.stringify({ files: filesOf(Buffer.from(folder)), index, objects: sorted, refs: references, status }, undefined, 1);
         },
         worktreeAt,
         write: put,

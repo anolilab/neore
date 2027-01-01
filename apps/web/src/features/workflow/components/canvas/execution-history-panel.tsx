@@ -143,7 +143,7 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                         </div>
                     )}
                     {!nodeExecutions && expanded && (
-                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-xs" role="status">
+                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-xs">
                             <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                             <Trans>Loading node details...</Trans>
                         </div>
@@ -180,7 +180,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
     return (
         <div
             aria-label={t`Execution history`}
-            className="surface-raised absolute top-4 right-4 z-10 flex h-[calc(100%-32px)] w-[320px] translate-x-[calc(-100%-8px)] flex-col overflow-hidden rounded-xl"
+            className="surface-raised absolute top-4 right-4 z-10 flex h-[calc(100%-32px)] w-[320px] translate-x-[calc(-100%-8px)] flex-col overflow-hidden rounded-xl max-md:inset-2 max-md:h-auto max-md:w-auto max-md:translate-x-0"
             role="region"
         >
             {/* Header */}
@@ -192,7 +192,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
                 <span className="text-muted-foreground text-xs">
                     <Plural one="# run" other="# runs" value={executions.length} />
                 </span>
-                <Button aria-label={t`Close execution history`} className="size-6" onClick={onClose} size="icon" variant="ghost">
+                <Button aria-label={t`Close execution history`} className="size-6 max-md:pointer-coarse:size-11" onClick={onClose} size="icon" variant="ghost">
                     <XIcon className="size-3.5" />
                 </Button>
             </div>
@@ -200,7 +200,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
             {/* Content */}
             <ScrollArea className="flex-1">
                 {isLoading && (
-                    <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm" role="status">
+                    <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm">
                         <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                         <Trans>Loading...</Trans>
                     </div>

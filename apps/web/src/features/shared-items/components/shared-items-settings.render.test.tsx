@@ -126,8 +126,8 @@ describe("what a person shares", () => {
             "Everyone in an organization",
             "People you gave access",
         ]);
-        expect(screen.getByText("Bob · bob@example.com · Read & Write")).toBeTruthy();
-        expect(screen.getByText("eve@example.com · Read Only")).toBeTruthy();
+        expect(screen.getByText("Bob · bob@example.com · Read & write")).toBeTruthy();
+        expect(screen.getByText("eve@example.com · Read only")).toBeTruthy();
         expect(screen.getByText("Acme")).toBeTruthy();
         expect(screen.getByText("An organization you left")).toBeTruthy();
         expect(screen.getByRole("link", { name: "Untitled" }).getAttribute("href")).toBe("/pages/p1");
@@ -142,7 +142,7 @@ describe("what a person shares", () => {
         expect(screen.queryByText(NOTHING_SHARED)).toBeNull();
 
         serve();
-        await userEvent.setup().click(screen.getByRole("button", { name: "Try Again" }));
+        await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
 
         expect(await screen.findByText(NOTHING_SHARED)).toBeTruthy();
     });

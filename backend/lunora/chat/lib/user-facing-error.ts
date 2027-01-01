@@ -14,7 +14,7 @@ export const USER_FACING_ERRORS = {
     authentication: "The AI provider rejected the request. Try again later, or pick another model.",
     contentBlocked: "This message was blocked by the content filter.",
     contextExceeded: "This conversation is too long for the selected model. Start a new thread or pick a model with a larger context window.",
-    customEndpoint: "Your custom endpoint could not be reached or returned an error. Check its URL, API key and model in Settings → API Keys.",
+    customEndpoint: "Your custom endpoint could not be reached or returned an error. Check its URL, API key and model in Settings → Provider keys.",
     generic: "An error occurred while generating a response. Please try again.",
     notFound: "The requested resource was not found.",
     organizationPolicy:

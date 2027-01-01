@@ -185,6 +185,19 @@ describe(newestRun, () => {
     });
 });
 
+describe("a fill that reads on for something", () => {
+    it("reads below the run until that is there, and saves once", async () => {
+        const served = serverOf();
+        const { read, screen, update } = screenOf({ olderCursor: "281", rows: run(281, 300) });
+        const save = vi.fn<(rows: HistoryRow[]) => void>();
+
+        await fillHistory({ fetchOlder: served, isDone: ({ rows }) => rows.some(({ id }) => id === "m245"), read, save, update });
+
+        expect(ids(screen.history.rows)).toStrictEqual(ids(run(241, 300)));
+        expect(save).toHaveBeenCalledOnce();
+    });
+});
+
 describe(olderPageOf, () => {
     it("clears a chat the server refuses while its older pages are read, as the newest-page read does", () => {
         const onRefused = vi.fn();
@@ -429,6 +442,36 @@ describe(createFillRunner, () => {
         await Promise.all([first, second]);
 
         expect(checks).toStrictEqual([true, false, true]);
+    });
+
+    it("keeps what a request waits for when a later one of the same chat names nothing, and answers how the last fill ended", async () => {
+        const runner = createFillRunner<string, string>();
+        const asked: (string | undefined)[] = [];
+        const held = Promise.withResolvers<undefined>();
+        const fill = async (_key: string, _isCurrent: () => boolean, wanted: string | undefined) => {
+            asked.push(wanted);
+
+            if (asked.length === 1) {
+                await held.promise;
+            }
+
+            return `fill ${String(asked.length)}`;
+        };
+        const request = async (key: string, wanted?: string) => await runner.request({ fill, isCurrent: () => true, isDone: wanted, key });
+
+        const first = request("t1");
+        // The search comes while the first fill runs, and a refresh asks for its own before that has ended.
+        const search = request("t1", "a message of mine");
+        const refresh = request("t1");
+
+        held.resolve(undefined);
+
+        await expect(Promise.all([first, search, refresh])).resolves.toStrictEqual(["fill 2", "fill 2", "fill 2"]);
+        expect(asked).toStrictEqual([undefined, "a message of mine"]);
+
+        await request("t2");
+
+        expect(asked.at(-1)).toBeUndefined();
     });
 
     it("keeps a fill stopped once the screen left its chat, even when the screen comes back to that chat meanwhile", async () => {

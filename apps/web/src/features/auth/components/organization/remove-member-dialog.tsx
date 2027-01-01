@@ -64,7 +64,7 @@ const RemoveMemberDialog = ({ classNames, member, onOpenChange, ...properties }:
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Remove Member`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Remove member`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Are you sure you want to remove this member?`}
@@ -92,7 +92,7 @@ const RemoveMemberDialog = ({ classNames, member, onOpenChange, ...properties }:
                         variant="destructive"
                     >
                         {isRemoving && <CircleNotchIcon className="animate-spin" />}
-                        {t`Remove Member`}
+                        {t`Remove member`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

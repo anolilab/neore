@@ -333,7 +333,7 @@ const requireDraft = (raw: Parameters<typeof normalizeCaseDraft>[0]): CaseDraft 
 };
 
 const touchDataset = async (ctx: MutationCtx, dataset: Doc<"evalDatasets">, caseCountDelta: number): Promise<void> => {
-    await ctx.db.patch("evalDatasets", dataset._id, { caseCount: Math.max(0, dataset.caseCount + caseCountDelta), updatedAt: Date.now() });
+    await ctx.db.patch("evalDatasets", dataset._id, { caseCount: Math.max(0, dataset.caseCount + caseCountDelta), updatedAt: ctx.now });
 };
 
 /** Validates a run target against what the caller may use; returns it with free text trimmed. */

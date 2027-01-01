@@ -10,7 +10,7 @@ export const Route = createFileRoute("/auth/forgot-password")({
     component: RouteComponent,
     head: ({ match }) => {
         return {
-            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Forgot Password`) }),
+            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Forgot password`) }),
         };
     },
 });

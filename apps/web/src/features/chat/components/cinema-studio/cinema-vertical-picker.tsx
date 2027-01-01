@@ -307,9 +307,9 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                 </div>
             </div>
 
-            {/* Keyboard focus hint */}
+            {/* For the eye: a screen reader already says that this is a list to move through. */}
             {isFocused && (
-                <div aria-live="polite" className="mt-1.5 flex items-center gap-1 px-0.5" role="status">
+                <div aria-hidden="true" className="mt-1.5 flex items-center gap-1 px-0.5">
                     <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-xs leading-none">
                         ↑↓
                     </kbd>

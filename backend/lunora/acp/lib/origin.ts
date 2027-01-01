@@ -104,6 +104,11 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: true,
         text: (message) => `The agent left the mode in which it asks you first while it worked on ${message}, so it was stopped.`,
     },
+    agent_outdated: {
+        reachedAgent: false,
+        text: (message) =>
+            `This version of the agent takes the names of agents and files in a message for the person's own word, so ${message} was not sent. Update the agent on the computer.`,
+    },
     already_sent: {
         reachedAgent: true,
         text: (message) =>

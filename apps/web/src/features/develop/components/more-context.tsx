@@ -381,7 +381,10 @@ export const FileLineRow = memo(({ gutter, line, side, tokens }: { gutter: strin
         tabIndex={side === "old" ? undefined : -1}
     >
         <span className={cn("text-muted-foreground shrink-0 pe-1 text-end tabular-nums select-none", gutter)}>{side === "old" ? line.old : line.new}</span>
-        <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+        <span
+            className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap"
+            data-line-text=""
+        >
             <DiffLineContent text={` ${line.text}`} tokens={tokens} />
         </span>
     </div>

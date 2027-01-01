@@ -164,19 +164,19 @@ export const getModelCapabilities = (model: GatewayModel): { id: string; label: 
     }
 
     if (model.filterCapabilities?.includes("effort_control")) {
-        capabilities.push({ id: "effort_control", label: msg`Effort Control` });
+        capabilities.push({ id: "effort_control", label: msg`Effort control` });
     }
 
     if (model.filterCapabilities?.includes("tool_calling")) {
-        capabilities.push({ id: "tool_calling", label: msg`Tool Calling` });
+        capabilities.push({ id: "tool_calling", label: msg`Tool calling` });
     }
 
     if (!model.filterCapabilities?.includes("tool_calling") && model.supportsTools) {
-        capabilities.push({ id: "tool_calling", label: msg`Tool Calling` });
+        capabilities.push({ id: "tool_calling", label: msg`Tool calling` });
     }
 
     if (model.filterCapabilities?.includes("image_generation")) {
-        capabilities.push({ id: "image_generation", label: msg`Image Generation` });
+        capabilities.push({ id: "image_generation", label: msg`Image generation` });
     }
 
     if (model.filterCapabilities?.includes("pdf_comprehension")) {

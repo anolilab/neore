@@ -128,12 +128,12 @@ const UpdateAvatarCard = ({ className, classNames, ...properties }: UpdateAvatar
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={loading} onClick={openFileDialog}>
                                     <CloudArrowUpIcon />
-                                    {t`Upload Avatar`}
+                                    {t`Upload avatar`}
                                 </DropdownMenuItem>
                                 {sessionData?.user.image && (
                                     <DropdownMenuItem disabled={loading} onClick={handleDeleteAvatar} variant="destructive">
                                         <TrashIcon />
-                                        {t`Delete Avatar`}
+                                        {t`Delete avatar`}
                                     </DropdownMenuItem>
                                 )}
                             </DropdownMenuContent>

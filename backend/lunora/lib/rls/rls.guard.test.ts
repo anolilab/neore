@@ -90,6 +90,8 @@ const SYSTEM_DB_IMPORTERS = [
     "agent/admitted-thread-db.ts",
     // `count()` of the caller's own rows, which cannot run behind a read policy.
     "agent/threads.ts",
+    // The same of the caller's own open drafts, for the limit alone.
+    "drafts/functions.ts",
     // The owner of a thread a message write links files under (`chatFileThreads`); the link is written, never returned.
     "agent/files.ts",
     // The admin's organization's projects, listed only after its admin role is checked on the primary: titles and ids, no usage rows.

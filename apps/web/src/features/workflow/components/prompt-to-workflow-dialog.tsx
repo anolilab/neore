@@ -83,7 +83,7 @@ const PromptToWorkflowDialog = () => {
                     </Button>
                 }
             />
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg max-md:pointer-coarse:[&_button]:min-h-11">
                 <DialogHeader>
                     <DialogTitle>
                         <Trans>Generate Workflow with AI</Trans>
@@ -93,7 +93,8 @@ const PromptToWorkflowDialog = () => {
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4">
+                {/* A sheet on a phone: taller than the screen it scrolls, down to the button that generates. */}
+                <div className="space-y-4 max-md:min-h-0 max-md:overflow-y-auto max-md:px-4 max-md:pb-4">
                     <div>
                         <Textarea
                             autoFocus

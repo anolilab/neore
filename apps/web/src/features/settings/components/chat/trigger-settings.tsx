@@ -335,7 +335,7 @@ const TriggerForm: FC<TriggerFormProps> = ({
             </SettingsRow>
 
             {/* Type: before what it starts, since a webhook alone can start an agent on a computer. */}
-            <SettingsRow title={t`Trigger Type`}>
+            <SettingsRow title={t`Trigger type`}>
                 <TriggerTypePicker disabled={isExisting} onSelect={(type) => onChange(withBotOptions({ ...formData, type }))} value={formData.type} />
             </SettingsRow>
 
@@ -440,7 +440,7 @@ const TriggerForm: FC<TriggerFormProps> = ({
             {/* Schedule config */}
             {formData.type === "schedule" && (
                 <>
-                    <SettingsRow htmlFor="trigger-cron" title={t`Cron Expression`}>
+                    <SettingsRow htmlFor="trigger-cron" title={t`Cron expression`}>
                         <Input
                             id="trigger-cron"
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...formData, cronExpression: e.target.value })}
@@ -512,7 +512,7 @@ const TriggerForm: FC<TriggerFormProps> = ({
             {!startsWorkflow && (
                 <>
                     {!isOnComputer && (
-                        <SettingsRow htmlFor="trigger-prompt" title={t`System Prompt (optional)`}>
+                        <SettingsRow htmlFor="trigger-prompt" title={t`System prompt (optional)`}>
                             <Textarea
                                 id="trigger-prompt"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
@@ -523,7 +523,7 @@ const TriggerForm: FC<TriggerFormProps> = ({
                         </SettingsRow>
                     )}
 
-                    <SettingsRow htmlFor="trigger-input" title={isOnComputer ? t`What the agent should do` : t`Input Template`}>
+                    <SettingsRow htmlFor="trigger-input" title={isOnComputer ? t`What the agent should do` : t`Input template`}>
                         <Textarea
                             aria-describedby={formData.type === "webhook" ? "trigger-input-hint" : undefined}
                             id="trigger-input"
@@ -981,7 +981,7 @@ const TriggerSettings: FC = () => {
                     }}
                     onChange={setFormData}
                     onSubmit={handleCreate}
-                    title={t`Create Trigger`}
+                    title={t`Create trigger`}
                 />
             )}
 
@@ -1017,7 +1017,7 @@ const TriggerSettings: FC = () => {
                     showCreateForm ? undefined : (
                         <>
                             <PlusIcon aria-hidden="true" className="mr-1.5 size-4" />
-                            {t`New Trigger`}
+                            {t`New trigger`}
                         </>
                     )
                 }
@@ -1046,7 +1046,7 @@ const TriggerSettings: FC = () => {
                                         onChange={setEditFormData}
                                         onSubmit={handleUpdate}
                                         savedComputer={trigger.computerAgent}
-                                        title={t`Edit Trigger`}
+                                        title={t`Edit trigger`}
                                     />
                                 );
                             }
@@ -1218,7 +1218,7 @@ const TriggerSettings: FC = () => {
                                         ) : (
                                             <CaretRightIcon aria-hidden="true" className="size-3" />
                                         )}
-                                        {t`Execution History`}
+                                        {t`Execution history`}
                                     </button>
 
                                     {isExpanded && (
@@ -1315,7 +1315,7 @@ const TriggerSettings: FC = () => {
                 )}
             </SettingsCard>
 
-            <SettingsCard title={t`How Triggers Work`}>
+            <SettingsCard title={t`How triggers work`}>
                 <div className="text-muted-foreground space-y-3 py-3 text-sm">
                     <div className="flex items-start gap-2">
                         <CalendarBlankIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

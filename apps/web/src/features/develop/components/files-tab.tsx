@@ -7,7 +7,8 @@ import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backen
 import type { FileKind } from "@neore/backend/source-control/file-kinds";
 import { FILE_KINDS, fileKindOf } from "@neore/backend/source-control/file-kinds";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
-import { countViewed, parseDiffLines } from "@neore/client-runtime";
+import type { FileLine } from "@neore/client-runtime";
+import { commentedPositions, countViewed, numberDiffLines, pairDiffLines, parseDiffLines, quietDiff, quietRuleOf } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -16,7 +17,7 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
+import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
@@ -29,12 +30,14 @@ import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
+import DiffSearch from "./diff-search";
 import DiffToolbar from "./diff-toolbar";
 import DiffView from "./diff-view";
 import type { DraftEditStore } from "./draft-edits";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
+import FindFile from "./find-file";
 import KeepInPlace from "./keep-in-place";
 import NewCommentCard, { useNewComments } from "./new-comment-card";
 import type { NewCommentStore } from "./new-comment-session";
@@ -78,6 +81,8 @@ interface ReviewContext {
     headSha: string;
     hostLabel: string;
     isSideBySide: boolean;
+    /** Told which lines of a file are shown around its changes. */
+    onShownLines: (key: string, lines: ReadonlyArray<FileLine>) => void;
     /** A row says that the reviewer is in it (focus, or a comment box left open), and that they are not any more. */
     onUse: (path: string, inUse: boolean) => void;
     /** The base branch the listed patches were compared with. */
@@ -109,6 +114,14 @@ const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: st
 
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
+
+/** How many changes a closed file's diff will draw while those that are only whitespace are hidden: one with a comment on it is not. */
+const quietHunksOf = (file: FileEntry | undefined, comments: Parameters<typeof commentedPositions>[1]): number => {
+    const lines = numberDiffLines(file?.patch ?? "");
+    const { pairs } = quietDiff(lines, pairDiffLines(lines), { kept: commentedPositions(lines, comments), rule: quietRuleOf(file?.path), shown: new Set() });
+
+    return pairs.filter((pair) => "full" in pair && lines[pair.full]?.kind === "hunk").length;
+};
 
 /** How many changes a file's diff draws. */
 const hunksOf = (file: FileEntry | undefined): number => parseDiffLines(file?.patch ?? "").filter((line) => line.kind === "hunk").length;
@@ -222,11 +235,19 @@ export interface FileFocus {
     token: number;
 }
 
+/** A match a search went to. `patch` is the one it was found in: another one can have another line there. */
+interface FoundLine {
+    at: number | null;
+    key: string;
+    patch: string | null;
+}
+
 interface FileRowProps extends FileReview {
     context: ReviewContext;
     file: FileEntry;
     filesPage: number;
     focus: FileFocus | null;
+    found: FoundLine | null;
     showDiff: boolean;
 }
 
@@ -239,6 +260,7 @@ const sameRowProps = (previous: FileRowProps, next: FileRowProps): boolean =>
     previous.file === next.file &&
     previous.filesPage === next.filesPage &&
     previous.focus === next.focus &&
+    previous.found === next.found &&
     previous.showDiff === next.showDiff &&
     previous.locked === next.locked &&
     previous.onToggleViewed === next.onToggleViewed &&
@@ -247,7 +269,7 @@ const sameRowProps = (previous: FileRowProps, next: FileRowProps): boolean =>
     sameItems(previous.threads, next.threads) &&
     sameItems(previous.draftComments, next.draftComments);
 
-const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: FileRowProps) => {
+const FileRowView = ({ context, file, filesPage, focus, found, showDiff, ...review }: FileRowProps) => {
     const { t } = useLingui();
     const wanted = focus !== null && (focus.path === file.path || focus.path === file.previousPath);
     const [open, setOpen] = useState(wanted);
@@ -322,6 +344,18 @@ const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: F
         toggle.current?.focus({ preventScroll: true });
     }, [wanted, focus?.token]);
 
+    // The search keeps the focus, and brings the line into view itself.
+    useEffect(() => {
+        if (found !== null) {
+            setOpen(true);
+        }
+    }, [found]);
+
+    const foundAt = found !== null && found.at !== null && found.patch === file.patch ? found.at : undefined;
+    const fileKey = fileKeyOf(file);
+    const { onShownLines } = context;
+    const showLines = useCallback((lines: ReadonlyArray<FileLine>) => onShownLines(fileKey, lines), [fileKey, onShownLines]);
+
     const statuses: Record<string, string> = {
         added: t`Added`,
         changed: t`Changed`,
@@ -357,6 +391,7 @@ const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: F
     return (
         <li
             className="border-border/50 border-b last:border-b-0"
+            data-file-key={fileKey}
             data-review-file=""
             onBlur={() => {
                 // Not at once: a row that goes while the press that left it is still down moves the next one from under the pointer.
@@ -440,11 +475,13 @@ const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: F
                         draftCommitId={context.draftCommitId}
                         filesPage={filesPage}
                         fileText={context.fileText}
+                        foundAt={foundAt}
                         headSha={context.headSha}
                         hostLabel={context.hostLabel}
                         isSideBySide={context.isSideBySide}
                         locked={review.locked}
                         onLinkFocusLost={focusToggle}
+                        onShownLines={showLines}
                         patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
@@ -460,6 +497,7 @@ const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: F
                     <DiffView
                         baseBranch={context.baseBranch}
                         baseSha={context.baseSha}
+                        foundAt={foundAt}
                         headSha={context.headSha}
                         isSideBySide={context.isSideBySide}
                         onLinkFocusLost={focusToggle}
@@ -560,6 +598,7 @@ const FilesTabContent = ({
     const viewed = useViewedFiles(address, viewedEnabled);
     const groupByKind = useDiffViewStore((state) => state.groupByKind);
     const hideViewed = useDiffViewStore((state) => state.hideViewed);
+    const hideWhitespace = useDiffViewStore((state) => state.hideWhitespace);
     const actions = useReviewActions(address);
     const [viewedError, setViewedError] = useState<string | null>(null);
     // Several files can be toggled at once: each keeps its checkbox disabled until its own call ends.
@@ -623,6 +662,25 @@ const FilesTabContent = ({
     );
     const draftGroups = useMemo(() => groupByFile(listed, draftComments), [listed, draftComments]);
 
+    const [shownLines, setShownLines] = useState<ReadonlyMap<string, ReadonlyArray<FileLine>>>(new Map());
+    const onShownLines = useCallback((key: string, lines: ReadonlyArray<FileLine>) => setShownLines((current) => new Map(current).set(key, lines)), []);
+    // Every file, in the order of the list, whether it is open, closed or hidden.
+    const searched = useMemo(
+        () =>
+            ordered.map((file) => {
+                const key = fileKeyOf(file);
+
+                return { key, patch: file.patch, path: file.path, shownLines: shownLines.get(key) ?? NONE };
+            }),
+        [ordered, shownLines],
+    );
+    const [isSearching, setIsSearching] = useState(false);
+    const searchButton = useRef<HTMLButtonElement>(null);
+    const [found, setFound] = useState<FoundLine | null>(null);
+    const [chosen, setChosen] = useState<FileFocus | null>(null);
+    // The guide can point at a file as well: the later of the two counts.
+    const wantedFile = chosen !== null && chosen.token >= (focus?.token ?? 0) ? chosen : (focus ?? null);
+
     const actionsHeld = stale || refreshing;
     const [collapsed, setCollapsed] = useState(0);
     const [inUse, setInUse] = useState<ReadonlySet<string>>(new Set());
@@ -648,6 +706,7 @@ const FilesTabContent = ({
             headSha,
             hostLabel,
             isSideBySide,
+            onShownLines,
             onUse,
             patchBase,
             patchBaseSha,
@@ -670,6 +729,7 @@ const FilesTabContent = ({
         headSha,
         hostLabel,
         isSideBySide,
+        onShownLines,
         onUse,
         patchBase,
         patchBaseSha,
@@ -821,13 +881,14 @@ const FilesTabContent = ({
     );
     // A viewed file stays while there is something to do in it: a comment being written, the row the reviewer is in (so ticking Viewed takes
     // it away only once they move on), one the guide points at, a pending comment, an unresolved thread.
-    const kept = new Set([...newComments.map((comment) => comment.path), ...inUse, focus?.path]);
+    const kept = new Set([...newComments.map((comment) => comment.path), ...inUse, wantedFile?.path]);
     const isDone = (file: FileEntry): boolean => {
         const key = fileKeyOf(file);
 
         return (
             viewedStates.get(file.path) === "viewed" &&
             !kept.has(file.path) &&
+            found?.key !== key &&
             !draftGroups.byFile.has(key) &&
             threadGroups.byFile.get(key)?.some((thread) => !thread.isResolved) !== true
         );
@@ -872,8 +933,42 @@ const FilesTabContent = ({
                         <Plural one="# file" other="# files" value={listed.length} />
                     )}
                 </p>
-                <DiffToolbar canHideViewed={viewedEnabled} isSideBySide={isSideBySide} onCollapseAll={() => setCollapsed((count) => count + 1)} />
+                <DiffToolbar
+                    canHideViewed={viewedEnabled}
+                    isSearching={isSearching}
+                    isSideBySide={isSideBySide}
+                    onCollapseAll={() => setCollapsed((count) => count + 1)}
+                    onSearch={showDiff ? () => setIsSearching(!isSearching) : undefined}
+                    searchButton={searchButton}
+                />
             </div>
+            {listed.length > 1 && (
+                <FindFile
+                    files={ordered}
+                    isHidden={(path) => shown.every((file) => file.path !== path)}
+                    onFind={(path) => setChosen({ path, token: Math.max(Date.now(), (wantedFile?.token ?? 0) + 1) })}
+                />
+            )}
+            {isSearching && (
+                <DiffSearch
+                    container={filesElement}
+                    files={searched}
+                    limits={{
+                        cut: listed.filter((file) => file.patchState === "truncated").length,
+                        hasFailed: failure !== undefined,
+                        isLoading: loading,
+                        missing: listed.filter((file) => file.patch === null).length,
+                    }}
+                    onClose={(hasFocus) => {
+                        setIsSearching(false);
+
+                        if (!hasFocus) {
+                            searchButton.current?.focus();
+                        }
+                    }}
+                    onVisit={({ at, key }) => setFound({ at, key, patch: listed.find((file) => fileKeyOf(file) === key)?.patch ?? null })}
+                />
+            )}
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
             {(patchSha !== headSha || patchBase !== baseBranch || baseCommitDiffers) && (
                 <p className="text-muted-foreground font-mono text-xs" role="note">
@@ -908,15 +1003,33 @@ const FilesTabContent = ({
                 </p>
             )}
             <div
-                onKeyDown={(event) =>
+                onKeyDown={(event) => {
+                    const list = event.currentTarget;
+
                     handleReviewKey(event, {
                         count: shown.length,
                         hidesViewed: hideViewed,
-                        hunksOf: (index) => (showDiff ? hunksOf(shown[index]) : 0),
+                        hunksOf: (index) => {
+                            const file = shown[index];
+
+                            if (!showDiff || file === undefined) {
+                                return 0;
+                            }
+
+                            if (!hideWhitespace) {
+                                return hunksOf(file);
+                            }
+
+                            const key = fileKeyOf(file);
+
+                            return isReviewFileOpen(list, index)
+                                ? drawnHunksOf(list)(index)
+                                : quietHunksOf(file, [...(threadGroups.byFile.get(key) ?? NONE), ...(draftGroups.byFile.get(key) ?? NONE)]);
+                        },
                         pressed: pressed.current,
                         ...(viewedEnabled && { isViewed: (index) => viewedStates.get(shown[index]?.path ?? "") === "viewed" }),
-                    })
-                }
+                    });
+                }}
                 onMouseDown={(event) => {
                     pressed.current = event.target as Element;
                 }}
@@ -954,7 +1067,8 @@ const FilesTabContent = ({
                                         draftComments={draftGroups.byFile.get(key) ?? NONE}
                                         file={file}
                                         filesPage={pageOf.get(key) ?? 1}
-                                        focus={focus ?? null}
+                                        focus={wantedFile}
+                                        found={found?.key === key ? found : null}
                                         locked={draft.data?.submitting === true}
                                         onToggleViewed={onToggleViewed}
                                         showDiff={showDiff}

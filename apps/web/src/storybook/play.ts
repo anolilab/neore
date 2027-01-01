@@ -37,6 +37,18 @@ export const transitionsEnded = async (element: Element): Promise<void> => {
     }
 };
 
+/** A story at the size of a phone. It is set on the story, so it holds in every Vitest project. */
+export const PHONE = { globals: { viewport: { isRotated: false, value: "mobile" } } } as const;
+
+/** In the page from edge to edge, not only in the DOM: nobody has to push the page sideways to reach it. */
+export const expectInPage = async (element: HTMLElement): Promise<void> => {
+    const { left, right } = element.getBoundingClientRect();
+
+    await expect(element).toBeVisible();
+    await expect(left).toBeGreaterThanOrEqual(0);
+    await expect(right).toBeLessThanOrEqual(globalThis.innerWidth);
+};
+
 /** How many times `animationsEnded` looks again for animations a newer style change started. */
 const MAX_ANIMATION_PASSES = 10;
 

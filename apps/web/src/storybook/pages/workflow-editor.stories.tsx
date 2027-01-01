@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { Route as WorkflowEditorRoute } from "@/routes/(chat)/workflow/$workflowId";
 import { Route as WorkflowLayoutRoute } from "@/routes/(chat)/workflow/route";
@@ -11,6 +11,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
 import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // The editor loads its route chunk, the canvas library, then the workflow; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 20_000 } as const;
@@ -186,6 +187,82 @@ export const Loading: Story = {
     },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Loading workflow...", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** On a phone Save, Run and Publish are in view; the other actions unfold below them, each with its name. */
+export const PhoneActions: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        for (const name of ["Publish", "Saved", "Run"]) {
+            await expectInPage(await canvas.findByRole("button", { name }, PAGE_WAIT));
+        }
+
+        const more = canvas.getByRole("button", { name: "More actions" });
+
+        await expectInPage(more);
+        await expect(more).toHaveAttribute("aria-expanded", "false");
+        await expect(canvas.queryByRole("button", { name: "Templates" })).toBeNull();
+        await userEvent.click(more);
+        await expect(more).toHaveAttribute("aria-expanded", "true");
+
+        for (const name of [
+            "Templates",
+            "AI Generate",
+            "Import workflow",
+            "Export workflow",
+            "Auto-layout",
+            "Keyboard shortcuts",
+            "Undo (Ctrl+Z)",
+            "Redo (Ctrl+Shift+Z)",
+            /^History/u,
+            "Show run history",
+            "Preview",
+            "Run",
+        ]) {
+            await expectInPage(canvas.getByRole("button", { name }));
+        }
+    },
+};
+
+/** The dialogs are sheets on a phone; the button that opens one is the same. */
+export const PhoneTemplates: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+        await userEvent.click(canvas.getByRole("button", { name: "Templates" }));
+
+        const sheet = within(await screen.findByRole("dialog", { name: "Workflow Templates" }, PAGE_WAIT));
+
+        await expect(sheet.getByRole("tab", { name: /^Image/u })).toBeVisible();
+    },
+};
+
+/** On a small phone the sheet is taller than it may be: it scrolls down to the button that generates. */
+export const SmallPhoneGenerate: Story = {
+    globals: { viewport: { isRotated: false, value: "small" } },
+    parameters: { viewport: { options: { small: { name: "Small phone", styles: { height: "568px", width: "320px" }, type: "mobile" } } } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+        await userEvent.click(canvas.getByRole("button", { name: "AI Generate" }));
+
+        const generate = within(await screen.findByRole("dialog", { name: "Generate Workflow with AI" }, PAGE_WAIT)).getByRole("button", { name: "Generate" });
+
+        await waitFor(async () => {
+            generate.scrollIntoView();
+            await expect(generate.getBoundingClientRect().bottom).toBeLessThanOrEqual(globalThis.innerHeight);
+        });
+    },
+};
+
+/** The run history fills the canvas on a phone, and can be closed again. */
+export const PhoneRunHistory: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+        await userEvent.click(canvas.getByRole("button", { name: "Show run history" }));
+        await expectInPage(await canvas.findByRole("region", { name: "Execution history" }, PAGE_WAIT));
+        await expectInPage(canvas.getByRole("button", { name: "Close execution history" }));
     },
 };
 
