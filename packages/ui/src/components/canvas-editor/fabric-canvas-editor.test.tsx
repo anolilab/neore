@@ -14,6 +14,8 @@ type Listener = () => void;
 
 const fake = vi.hoisted(() => {
     return {
+        /** The size of the exported picture against the design's own, the zoom included. */
+        exportedAt: undefined as number | undefined,
         failExport: false,
         json: { objects: [], version: "test" } as Record<string, unknown>,
         listeners: {} as Record<string, Listener[] | undefined>,
@@ -21,6 +23,9 @@ const fake = vi.hoisted(() => {
         loaded: [] as unknown[],
         loadFailed: undefined as ((error: Error) => void) | undefined,
         loadFinished: undefined as (() => void) | undefined,
+        remove: vi.fn(),
+        setDimensions: vi.fn(),
+        zoom: 1,
     };
 });
 
@@ -52,8 +57,12 @@ vi.mock("fabric", () => {
     const FakeCanvas = vi.fn(function createCanvas() {
         return {
             add: vi.fn(),
+            discardActiveObject: vi.fn(),
             dispose: vi.fn(),
+            getActiveObject: () => undefined,
+            getActiveObjects: () => ["a selected shape"],
             getObjects: () => [],
+            getZoom: () => fake.zoom,
             loadFromJSON: (json: unknown) => {
                 fake.loadCalls += 1;
                 fake.loaded.push(json);
@@ -66,8 +75,15 @@ vi.mock("fabric", () => {
             on: (event: string, listener: Listener) => {
                 fake.listeners[event] = [...(fake.listeners[event] ?? []), listener];
             },
+            remove: fake.remove,
             renderAll: vi.fn(),
-            toDataURL: () => {
+            setDimensions: fake.setDimensions,
+            setZoom: (zoom: number) => {
+                fake.zoom = zoom;
+            },
+            toDataURL: ({ multiplier }: { multiplier: number }) => {
+                fake.exportedAt = multiplier * fake.zoom;
+
                 if (fake.failExport) {
                     throw new Error("tainted canvas");
                 }
@@ -127,7 +143,11 @@ const settle = async (finishLoad: boolean) => {
 
 beforeEach(() => {
     vi.useFakeTimers();
+    fake.exportedAt = undefined;
     fake.failExport = false;
+    fake.remove.mockClear();
+    fake.setDimensions.mockClear();
+    fake.zoom = 1;
     fake.json = { objects: [], version: "test" };
     fake.listeners = {};
     fake.loadCalls = 0;
@@ -345,5 +365,61 @@ describe("FabricCanvasEditor unmount", () => {
 
         expect(onSave).toHaveBeenCalledTimes(1);
         expect(onSave).toHaveBeenCalledWith({ objects: [{ type: "rect" }], version: "edited" }, "data:image/png;base64,PREVIEW");
+    });
+});
+
+describe("FabricCanvasEditor keys and zoom", () => {
+    it("deletes the selection on Backspace, but not while a box is typed in, the chat's beside the editor included", async () => {
+        const editor = renderEditor(vi.fn());
+        const box = document.createElement("input");
+
+        document.body.append(box);
+        await settle(true);
+
+        const press = (target: EventTarget) => {
+            const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Backspace" });
+
+            act(() => {
+                target.dispatchEvent(event);
+            });
+
+            return event;
+        };
+
+        const typed = press(box);
+
+        expect(typed.defaultPrevented).toBe(false);
+        expect(fake.remove).not.toHaveBeenCalled();
+
+        press(document.body);
+
+        expect(fake.remove).toHaveBeenCalledWith("a selected shape");
+
+        box.remove();
+        editor.unmount();
+    });
+
+    it("zooms the canvas with its content, and saves the picture at the size it always has", async () => {
+        const onSave = vi.fn();
+        const editor = renderEditor(onSave);
+
+        await settle(true);
+
+        act(() => {
+            editor.container.querySelector<HTMLButtonElement>('button[aria-label="Zoom Out"]')?.click();
+        });
+
+        expect(fake.zoom).toBeCloseTo(0.9);
+        expect(fake.setDimensions).toHaveBeenLastCalledWith({ height: 90, width: 90 });
+
+        emit("object:modified");
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).toHaveBeenCalledOnce();
+        expect(fake.exportedAt).toBeCloseTo(0.5);
+
+        editor.unmount();
     });
 });

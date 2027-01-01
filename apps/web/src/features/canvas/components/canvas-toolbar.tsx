@@ -15,6 +15,8 @@ import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 interface CanvasToolbarProps {
     className?: string;
     documentKind: "text" | "code" | "sheet" | "image" | "design";
+    /** An action wrote its request into the chat's message box. */
+    onAction?: () => void;
 }
 
 interface QuickAction {
@@ -22,7 +24,7 @@ interface QuickAction {
     prompt: string;
 }
 
-const CanvasToolbar: FC<CanvasToolbarProps> = ({ className, documentKind }) => {
+const CanvasToolbar: FC<CanvasToolbarProps> = ({ className, documentKind, onAction }) => {
     const { t } = useLingui();
     const setComposerText = useChatUIStore((state) => state.setComposerText);
 
@@ -83,13 +85,14 @@ const CanvasToolbar: FC<CanvasToolbarProps> = ({ className, documentKind }) => {
         setComposerText(action.prompt);
         // Picked, not typed (`draft-origin.ts`).
         markComposerDraft("suggestion");
+        onAction?.();
     };
 
     return (
         <div className={cn("border-border/50 flex flex-wrap gap-1.5 border-b px-4 py-2", className)}>
             {actions.map((action) => (
                 <button
-                    className="surface-well hover:bg-surface-row-hover text-muted-foreground hover:text-foreground rounded-lg px-2.5 py-1 text-xs transition-colors"
+                    className="surface-well hover:bg-surface-row-hover text-muted-foreground hover:text-foreground rounded-lg px-2.5 py-1 text-xs transition-colors max-md:pointer-coarse:min-h-11"
                     key={action.label}
                     onClick={() => handleAction(action)}
                     type="button"

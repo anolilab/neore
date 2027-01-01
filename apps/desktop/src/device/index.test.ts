@@ -1198,6 +1198,13 @@ describe("the week of figures of what the agents used", () => {
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
     });
 
+    it("offers the closed-lid switch to the device window alone, off until somebody switches it on", async () => {
+        expect(invoke(LOCAL_CHANNEL.lidAwakeGet, localEvent())).toMatchObject({ isHolding: false, isOn: false });
+        expect(() => invoke(LOCAL_CHANNEL.lidAwakeGet, siteEvent())).toThrow("device: not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.lidAwakeSet, siteEvent(), true)).toThrow("device: not the device window");
+        await expect(invoke(LOCAL_CHANNEL.lidAwakeSet, localEvent(), "yes")).rejects.toThrow("must be on or off");
+    });
+
     it("is kept unless it is switched off in the device window, which deletes it and is remembered", async () => {
         expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(true);
         expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, siteEvent(), false)).toThrow("device: not the device window");
