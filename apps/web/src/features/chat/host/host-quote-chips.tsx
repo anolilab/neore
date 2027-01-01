@@ -94,12 +94,12 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                 const { file, prompt: label } = quote;
 
                 return (
-                    // Lines of a file, or a selection from a prompt that quoted them, are the person's own files: analytics capture leaves them
+                    // Lines of a file, what a prompt of the app holds (lines of a diff, comments from the host), or a selection from a prompt that quoted a file, are the person's own files: analytics capture leaves them
                     // out, as it does the viewer.
                     <li
                         className={cn(
                             "bg-muted text-muted-foreground flex flex-wrap items-center gap-x-2 rounded-md border px-2 py-1 text-xs",
-                            (file !== undefined || quote.fileText === true) && "ph-no-capture",
+                            (file !== undefined || quote.fileText === true || label !== undefined) && "ph-no-capture",
                         )}
                         key={quote.id}
                     >

@@ -294,7 +294,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
         <div
             aria-label={t`Changes since this review`}
             className={cn(
-                "not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+2rem)]",
+                "ph-no-capture not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+2rem)]",
                 // It belongs to the message above: it takes back the gap that message leaves for the next one (the last leaves none).
                 !isLast && "-mt-(--density-message-gap)",
             )}
@@ -333,7 +333,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                 </ul>
             </div>
             <Dialog onOpenChangeComplete={onOpenChangeComplete} onOpenChangeWithDetails={onOpenChange} open={isOpen}>
-                <DialogContent className="max-w-3xl" finalFocus={() => !isAsking() && opener.current}>
+                <DialogContent className="ph-no-capture max-w-3xl" finalFocus={() => !isAsking() && opener.current}>
                     <DialogHeader>
                         <DialogTitle>
                             <Trans>Changes since this review</Trans>

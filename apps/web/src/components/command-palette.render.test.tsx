@@ -116,9 +116,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                         };
                     }
 
-                    if (query.startsWith("delta")) {
-                        // A prompt that quotes lines of a file, found by a word inside the quoted lines.
-                        const quoted = "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const delta = 1;\n> const rows = 2;\n\nwhy two rows?";
+                    if (query.startsWith("delta") || query.startsWith("epsilon")) {
+                        // A prompt that holds lines of a file, or of a diff, found by a word inside those lines.
+                        const quoted = query.startsWith("delta")
+                            ? "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const delta = 1;\n> const rows = 2;\n\nwhy two rows?"
+                            : "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+const epsilon = 1;\n```\n\nwhy one?";
 
                         return {
                             continueCursor: "",
@@ -417,6 +419,13 @@ describe("command palette message search", () => {
         const quoted = await screen.findByRole("option", { name: (name) => name.includes("const delta = 1;") }, { timeout: 3000 });
 
         expect(quoted.className).toContain("ph-no-capture");
+
+        await user.clear(input);
+        await user.type(input, "epsilon");
+
+        const asked = await screen.findByRole("option", { name: (name) => name.includes("const epsilon = 1;") }, { timeout: 3000 });
+
+        expect(asked.className).toContain("ph-no-capture");
     });
 
     it("opens the hit's thread at the message", async () => {
