@@ -189,10 +189,10 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
     it("says nothing of a chat a key wrote to only after it was moved", async () => {
         const cloud = await cloudChat("Look around");
         const threadId = await moved(cloud);
+        const [link] = await rows("threadRelationships", { threadId });
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-        });
+        // Before the key's prompt also where both fall into one millisecond.
+        await patch("threadRelationships", link!._id as string, { createdAt: Date.now() - 1 });
         await say(cloud, KEY_PROMPT);
         await expect(isHeld(threadId)).resolves.toBe(false);
     });
@@ -290,7 +290,10 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
             await settleForkFallback(ctx, session as never, Date.now());
         });
         await expect(rows("threadRelationships", { threadId: fork })).resolves.toStrictEqual([]);
-        expect((await newestSession(fork)).originPrompted === true).toBe(isMarked);
+
+        const fresh = await newestSession(fork);
+
+        expect(fresh.originPrompted === true).toBe(isMarked);
         await expect(isHeld(fork)).resolves.toBe(isMarked);
     });
 
@@ -303,7 +306,9 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
 
         await forgetMarks(threadId);
 
-        for (const { _id } of await rows("messages", { threadId: cloud })) {
+        const messages = await rows("messages", { threadId: cloud });
+
+        for (const { _id } of messages) {
             await run(async (ctx) => await ctx.db.delete("messages", _id));
         }
 
