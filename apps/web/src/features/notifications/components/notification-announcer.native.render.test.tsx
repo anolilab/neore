@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
 /**
- * What the bell hands the desktop shell for a new inbox row: the words the server sent (a locked chat's row is redacted
+ * What the announcer hands the desktop shell for a new inbox row: the words the server sent (a locked chat's row is redacted
  * there, `locked-link.ts`), the row's link as the click target, and the id as the dedupe key (and as the legacy `tag`, for an older shell).
  */
 import { render } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { NotificationType } from "../lib/notification-labels";
@@ -33,24 +32,8 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
-vi.mock("@tanstack/react-router", () => {
-    return {
-        Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
-    };
-});
 vi.mock("@/features/chat/core/stores/thread-store-hooks", () => {
     return { useCurrentThreadId: () => inbox.openThreadId };
-});
-vi.mock("@neore/ui/components/button", () => {
-    return { Button: ({ children }: { children?: ReactNode }) => <button type="button">{children}</button> };
-});
-vi.mock("@neore/ui/components/popover", () => {
-    const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
-
-    return { Popover: passthrough, PopoverContent: () => null, PopoverTitle: passthrough, PopoverTrigger: passthrough };
-});
-vi.mock("@neore/ui/components/scroll-area", () => {
-    return { ScrollArea: ({ children }: { children?: ReactNode }) => <div>{children}</div> };
 });
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
@@ -65,7 +48,7 @@ vi.mock("@/hooks/use-after-first-paint", () => {
 vi.mock("@/lib/native/bridge", () => {
     return { isNativeShell: () => false, notifyNative, setNativeBadge: async () => {} };
 });
-// The dock badge is `notification-bell.badge.render.test.tsx`'s; here no chat count is asked for.
+// The dock badge is `notification-announcer.badge.render.test.tsx`'s; here no chat count is asked for.
 vi.mock("@/features/chat/thread-list/hooks/use-waiting-details", () => {
     return { useWaitingChatCount: (): undefined => undefined };
 });
@@ -96,24 +79,21 @@ vi.mock("../lib/notification-labels", () => {
                 title,
     };
 });
-vi.mock("./notification-list", () => {
-    return { default: () => null };
-});
 
-const { default: NotificationBell } = await import("./notification-bell");
+const { default: NotificationAnnouncer } = await import("./notification-announcer");
 
 const arrive = (rows: Row[]) => {
     inbox.items = [];
 
-    const view = render(<NotificationBell />);
+    const view = render(<NotificationAnnouncer />);
 
     inbox.items = rows;
-    view.rerender(<NotificationBell />);
+    view.rerender(<NotificationAnnouncer />);
 
     return view;
 };
 
-describe("NotificationBell native alerts", () => {
+describe("NotificationAnnouncer native alerts", () => {
     it("alerts for an approval in another chat with the generic words of a locked chat, never its title, and opens it on click", () => {
         notifyNative.mockClear();
         inbox.openThreadId = undefined;
@@ -151,7 +131,7 @@ describe("NotificationBell native alerts", () => {
     it("announces nothing for the rows that were already there when the page opened", () => {
         notifyNative.mockClear();
         inbox.items = [{ _id: "n5", link: `/chat/${OPEN}`, read: false, title: "Chat", type: "tool_approval" }];
-        render(<NotificationBell />);
+        render(<NotificationAnnouncer />);
 
         expect(notifyNative).not.toHaveBeenCalled();
     });
