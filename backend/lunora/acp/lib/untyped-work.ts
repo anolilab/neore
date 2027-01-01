@@ -9,7 +9,7 @@ import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
 import { promptOriginOf } from "../../chat/lib/attached-text";
 import { isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
-import { comesFromStrangersChat } from "./source-chat";
+import { comesFromUntypedChat } from "./source-chat";
 import { isNeverSent, isUnreceivedOriginPrompt, isUnreceivedPrompt } from "./unreceived-prompt";
 
 type Row = Doc<"messages">;
@@ -101,7 +101,7 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
  * Three orders count, and any is enough: the chat's path, which an agent that takes the chat over is handed; what the agent's own session holds, in the order it was sent,
  * which is what it remembers when the person went back to an earlier prompt or to it from another agent; and the path the prompt joins, which is the chat they see, when it
  * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does, and above the chat's first row the chat it was made from
- * ({@link comesFromStrangersChat}). An agent is handed work with the first prompt after a switch: one that begins none is judged by the path then, and says so itself
+ * ({@link comesFromUntypedChat}). An agent is handed work with the first prompt after a switch: one that begins none is judged by the path then, and says so itself
  * from there on ({@link UNTYPED_WORK}).
  */
 export const goesOnWithUntypedWork = async (
@@ -110,8 +110,8 @@ export const goesOnWithUntypedWork = async (
 ): Promise<boolean> => {
     const isMarked = session.originPrompted === true;
     let handed: Promise<boolean> | undefined;
-    const isHandedStrangersWork = async (): Promise<boolean> => {
-        handed ??= isMarked ? Promise.resolve(true) : comesFromStrangersChat(ctx, threadId);
+    const isHandedUntypedWork = async (): Promise<boolean> => {
+        handed ??= isMarked ? Promise.resolve(true) : comesFromUntypedChat(ctx, threadId);
 
         return await handed;
     };
@@ -120,7 +120,7 @@ export const goesOnWithUntypedWork = async (
         read: typeof walkPath,
         {
             answerOf = (row) => (isContextResetRow(row) ? false : judge(row)),
-            atTop = isHandedStrangersWork,
+            atTop = isHandedUntypedWork,
         }: {
             answerOf?: (row: Row) => boolean | undefined;
             atTop?: () => Promise<boolean>;
