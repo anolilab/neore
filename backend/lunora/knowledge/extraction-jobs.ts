@@ -253,13 +253,12 @@ export const startKnowledgeJob = internalAction
         const answer = usable ? await jobsClient(ctx).submit({ fileId: fileRef, format: "markdown", jobId, key, mime, ocr: false }) : undefined;
 
         if (answer?.ok) {
-            // Removed or failed while the call was in flight: a stop sent then found no job to stop.
+            // Removed or failed while the call was in flight: a stop sent then found no job to stop, so it is asked again here, whether or not
+            // the failing write already claimed the purge.
             const live = await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, { fileId: args.fileId, jobId });
 
-            if (live === null) {
+            if (live === null || live.state === "failed") {
                 await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, { fileRef, jobId, purge: "job" });
-            } else if (live.state === "failed") {
-                await ctx.runMutation(internal.knowledge.extraction_jobs.purgeFailedKnowledgeJob, { fileId: args.fileId, jobId });
             }
 
             return null;

@@ -432,6 +432,23 @@ describe("startKnowledgeJob", () => {
         expect(scheduled(jobs.stopKnowledgeJob)).toHaveLength(1);
     });
 
+    it("stops the job of a file failed while the Worker was being called, after the stop its failure already asked for", async () => {
+        state.worker = async () => {
+            const { ingestJobId } = await row();
+
+            // The job does not exist yet, so the stop this asks for finds nothing; it takes the purge-once claim with it.
+            await harness.run(async (ctx: any) => await ctx.runMutation(failKnowledgeJob, { error: "gone", fileId, jobId: ingestJobId }));
+
+            return jobStatus();
+        };
+        await deliver();
+
+        const { ingestJobId } = await row();
+        const stop = { fileRef: fileRef(), jobId: ingestJobId, purge: "job" };
+
+        expect(scheduled(jobs.stopKnowledgeJob).map((job) => job.args)).toStrictEqual([stop, stop]);
+    });
+
     it("does nothing for a file no longer waiting", async () => {
         await patchRow({ status: "failed" });
         await deliver();
