@@ -15447,6 +15447,7 @@ msgid "Deselect image"
 msgstr "取消选择图片"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21579,6 +21580,12 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "前往下一个待你处理的聊天"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28756,9 +28763,12 @@ msgstr "多"
 msgid "More about you"
 msgstr "关于你的更多信息"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -30267,6 +30277,10 @@ msgstr "还没有聊天处理过此 Issue。"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "目前没有待你处理的聊天。"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32926,6 +32940,11 @@ msgstr "在新聊天中打开模型列表，从“单个”切换到“并行”
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "在输入框中打开模型选择器（{0}）"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "按聊天列表顺序打开下一个等待你批准或回答的聊天（{0}）"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."

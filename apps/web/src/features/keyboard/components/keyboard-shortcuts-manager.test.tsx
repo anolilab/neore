@@ -121,6 +121,43 @@ describe("KeyboardShortcutsManager", () => {
     });
 
     it.each([
+        ["from the page", "page"],
+        ["from the message box", "composer"],
+    ] as const)("runs the jump to a waiting chat on Ctrl+J %s", (_label, from) => {
+        const onShortcut = vi.fn();
+
+        render(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "ctrl+j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+
+        fireEvent.keyDown(from === "composer" ? screen.getByLabelText("composer") : document.body, { code: "KeyJ", ctrlKey: true, key: "j" });
+
+        expect(onShortcut).toHaveBeenCalledExactlyOnceWith("nextWaitingChat", expect.anything());
+    });
+
+    it("leaves a plain J, and a bare-key rebinding typed into a field, to the field", () => {
+        const onShortcut = vi.fn();
+        const { rerender } = render(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "ctrl+j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+
+        fireEvent.keyDown(screen.getByLabelText("composer"), { code: "KeyJ", key: "j" });
+        rerender(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+        const notPrevented = fireEvent.keyDown(screen.getByLabelText("composer"), { code: "KeyJ", key: "j" });
+
+        expect(onShortcut).not.toHaveBeenCalled();
+        expect(notPrevented).toBe(true);
+    });
+
+    it.each([
         ["archiveThread", { code: "KeyA", ctrlKey: true, key: "A", shiftKey: true }],
         ["deleteThread", { code: "Backspace", ctrlKey: true, key: "Backspace", shiftKey: true }],
     ] as const)("never runs the %s chord from a text field, though it is a modifier chord", (action, keys) => {

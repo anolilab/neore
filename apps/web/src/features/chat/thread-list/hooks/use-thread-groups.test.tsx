@@ -2,6 +2,7 @@ import { act, render, renderHook } from "@testing-library/react";
 import { startTransition, Suspense, use, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import WaitingChatsRead from "../components/waiting-chats-read";
 import type { GroupType } from "../types";
 import useThreadGroups from "./use-thread-groups";
 
@@ -147,7 +148,12 @@ vi.mock("../contexts/date-boundaries-context", () => {
     return { useDateBoundaries: () => boundaries };
 });
 vi.mock("../stores/thread-list-ui-store", () => {
-    return { selectSelectedTagIds: () => [], useThreadListUIStore: () => [] };
+    const listUi = { selectedCategory: undefined, selectedTagIds: [] as string[] };
+
+    return {
+        selectSelectedTagIds: (store: typeof listUi) => store.selectedTagIds,
+        useThreadListUIStore: (select: (store: typeof listUi) => unknown) => select(listUi),
+    };
 });
 vi.mock("./use-thread-list-cache", () => {
     return { usePersistThreadList: () => {}, useThreadListPlaceholder: () => undefined };
@@ -1085,5 +1091,48 @@ describe("collections", () => {
         ] as never;
 
         expect(groupsFor().map((group) => group.title)).toEqual(["Working", "Pinned one", "Busy", "Release", "Work"]);
+    });
+});
+
+describe("the waiting chats as the shortcut reads them", () => {
+    const original = composite.threads.page;
+    const originalPins = composite.pinnedThreads;
+    const waiting = (id: string, age: number, extra: Record<string, unknown> = {}) => {
+        return { _id: id, _creationTime: NOW - age, awaitingInput: "approval", createdAt: NOW - age, status: "active", title: id, ...extra };
+    };
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        composite.threads.page = [
+            waiting("older", 2000, { awaitingInput: "question" }),
+            waiting("newer", 1000),
+            waiting("snoozed", 500, { snoozedUntil: NOW + 3_600_000 }),
+            waiting("archived", 400, { status: "archived" }),
+            waiting("pinned", 300),
+            waiting("idle", 200, { awaitingInput: undefined }),
+        ];
+        composite.pinnedThreads = [{ _id: "pinned" }] as never;
+    });
+
+    afterEach(() => {
+        composite.threads.page = original;
+        composite.pinnedThreads = originalPins;
+    });
+
+    it("tells the Needs you section in its order: no snoozed, archived, pinned or idle chat", () => {
+        const onRead = vi.fn();
+
+        render(<WaitingChatsRead onRead={onRead} />);
+
+        expect(onRead).toHaveBeenCalledExactlyOnceWith(["newer", "older"]);
+    });
+
+    it("tells nothing while only the stored copy of the list is there", () => {
+        state.isPlaceholderData = true;
+        const onRead = vi.fn();
+
+        render(<WaitingChatsRead onRead={onRead} />);
+
+        expect(onRead).not.toHaveBeenCalled();
     });
 });
