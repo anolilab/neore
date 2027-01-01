@@ -23,13 +23,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { peImports } from "./pe-imports.mjs";
+import { builderFolder, checkHelper, MACOS_MINIMUM } from "./helper-build.mjs";
 
 // whisper.cpp v1.9.5.
 const WHISPER_CPP_SHA = "d1be6fde11ac6e0407606b4e42fe72d34add8037";
 const WHISPER_CPP_URL = "https://github.com/ggml-org/whisper.cpp.git";
-// The oldest macOS the app runs on: Electron 45's own LSMinimumSystemVersion. The helper must not require more.
-const MACOS_MINIMUM = "13.0";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const flagValue = (name) => {
@@ -43,21 +41,11 @@ const work =
         ? path.join(os.tmpdir(), `neore-whisper.cpp-${WHISPER_CPP_SHA.slice(0, 12)}-${targetArch}`)
         : path.resolve(flagValue("--work"));
 const executable = process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli";
-const builderOs = { darwin: "mac", linux: "linux", win32: "win" }[process.platform];
-
-if (builderOs === undefined) {
-    throw new Error(`no helper build for ${process.platform}`);
-}
-
-if (!["arm64", "x64"].includes(targetArch)) {
-    throw new Error(`no helper build for ${targetArch}`);
-}
+const outDirectory = path.join(root, "helper", builderFolder(targetArch));
 
 if (targetArch !== process.arch && process.platform !== "win32") {
     throw new Error("--arch other than the machine's own is supported on Windows only");
 }
-
-const outDirectory = path.join(root, "helper", `${builderOs}-${targetArch}`);
 
 const run = (command, args, cwd) => {
     execFileSync(command, args, { cwd, stdio: "inherit" });
@@ -204,61 +192,7 @@ if (built === undefined) {
 }
 
 // Checked on the build output, before anything is copied to where electron-builder packs from.
-if (process.platform === "darwin") {
-    const loadCommands = execFileSync("otool", ["-l", built], { encoding: "utf8" });
-    // LC_BUILD_VERSION names it `minos`; the older LC_VERSION_MIN_MACOSX names it `version`.
-    const minimum = /LC_BUILD_VERSION[\s\S]*?minos (\S+)|LC_VERSION_MIN_MACOSX[\s\S]*?version (\S+)/.exec(loadCommands);
-    const found = minimum?.[1] ?? minimum?.[2];
-
-    if (found === undefined) {
-        throw new Error("otool reported no minimum macOS version for the helper");
-    }
-
-    const [foundMajor = 0, foundMinor = 0] = found.split(".").map(Number);
-    const [allowedMajor = 0, allowedMinor = 0] = MACOS_MINIMUM.split(".").map(Number);
-
-    if (foundMajor > allowedMajor || (foundMajor === allowedMajor && foundMinor > allowedMinor)) {
-        throw new Error(`the helper needs macOS ${found}, above the app's minimum ${MACOS_MINIMUM}`);
-    }
-}
-
-if (process.platform === "linux") {
-    // Only the C library and what ships with it: anything else (libgomp, libstdc++) may be absent on the user's machine.
-    const needed = [...execFileSync("readelf", ["-d", built], { encoding: "utf8" }).matchAll(/\(NEEDED\)\s+Shared library: \[([^\]]+)\]/gu)].map(
-        (match) => match[1],
-    );
-    const unexpected = needed.filter((library) => !/^(?:ld-linux[\w.-]*|libc|libdl|libm|libpthread|librt)\.so(?:\.\d+)*$/u.test(library));
-
-    if (unexpected.length > 0) {
-        throw new Error(`the helper depends on ${unexpected.join(", ")}, which a user's machine may not have`);
-    }
-
-    const maxGlibc = flagValue("--max-glibc");
-    const symbols = execFileSync("objdump", ["-T", built], { encoding: "utf8" });
-    const versions = [...symbols.matchAll(/GLIBC_(\d+)\.(\d+)/gu)].map((match) => [Number(match[1]), Number(match[2])]);
-    const [newestMajor = 0, newestMinor = 0] = versions.sort((a, b) => b[0] - a[0] || b[1] - a[1])[0] ?? [];
-
-    process.stdout.write(`the helper needs glibc ${newestMajor}.${newestMinor}\n`);
-
-    if (maxGlibc !== undefined) {
-        const [allowedMajor = 0, allowedMinor = 0] = maxGlibc.split(".").map(Number);
-
-        if (newestMajor > allowedMajor || (newestMajor === allowedMajor && newestMinor > allowedMinor)) {
-            throw new Error(`the helper needs glibc ${newestMajor}.${newestMinor}, above the ${maxGlibc} the release is built for`);
-        }
-    }
-}
-
-if (process.platform === "win32") {
-    // The static C++ runtime is linked in; what is left must be DLLs every Windows has. A Visual C++ redistributable DLL
-    // (vcruntime140, msvcp140, vcomp140) is not on a clean machine.
-    const imports = peImports(readFileSync(built));
-    const unexpected = imports.filter((library) => /^(?:concrt|msvcp|vcomp|vcruntime)/iu.test(library));
-
-    if (unexpected.length > 0) {
-        throw new Error(`the helper imports ${unexpected.join(", ")}, which a clean Windows install does not have`);
-    }
-}
+checkHelper(built, { maxGlibc: flagValue("--max-glibc") });
 
 // The committed licence text must still be the one the pinned source ships.
 const shipped = path.join(root, "dictation-licenses", "whisper.cpp-LICENSE.txt");

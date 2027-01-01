@@ -113,6 +113,10 @@ describe("runtimeImports", () => {
         ]);
     });
 
+    it("names the runtime's own libraries for threads and OpenMP, which a C++ engine can pull in", () => {
+        expect(runtimeImports(makePe(["KERNEL32.dll", "CONCRT140.dll", "VCOMP140.DLL"]))).toEqual(["CONCRT140.dll", "VCOMP140.DLL"]);
+    });
+
     it("names the Universal CRT forwarders but not the operating system's own api-ms-win-core set", () => {
         expect(runtimeImports(makePe(["api-ms-win-crt-runtime-l1-1-0.dll", "api-ms-win-core-synch-l1-2-0.dll", "ntdll.dll", "ucrtbase.dll"]))).toEqual([
             "api-ms-win-crt-runtime-l1-1-0.dll",

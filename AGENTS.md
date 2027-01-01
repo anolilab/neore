@@ -22,6 +22,7 @@ Neore Chat v2 — AI chat app: React + TypeScript frontend, a **Lunora** backend
 │   ├── client-runtime/     # Framework-free client runtime shared by web and mobile
 │   ├── device-core/        # Rust core of device execution, `neore-host`
 │   ├── device-core-node/   # N-API addon around device-core for the Electron shell
+│   ├── dictation-tinyasr/   # Speech to text for desktop dictation, a program of its own (Rust); not shipped yet
 │   ├── preview-wire/       # What a computer, the relay and the backend agree on for a shared preview
 │   ├── service-sdk/        # Typed client for the Workers services
 │   └── ui/                 # Base UI component library
@@ -97,6 +98,7 @@ the files from the root down to their working directory, so **read the file for 
 | Preview relay: a dev server on a computer, on the owner's other devices             | `services/preview-relay/AGENTS.md`                      |
 | Browser extension: sign-in through the app grant, no cookies; `neore` CLI: `neore code` and its full-screen view | `apps/browser-extension/AGENTS.md`, `apps/cli/AGENTS.md` |
 | Device execution, sandbox, SSH servers, `neore-host`, Neore's own agent             | `packages/device-core/AGENTS.md`, `packages/device-core/src/agent/AGENTS.md` |
+| On-device dictation's own speech helper (tinyasr), its benchmark                     | `packages/dictation-tinyasr/AGENTS.md`                        |
 | Use of Claude Code, Codex, Pi and OpenCode counted from their own logs              | `packages/device-core/src/token_usage/AGENTS.md`              |
 | Dev servers, build, deploy, pnpm, vis; review checklist and test rules for a PR      | `docs/agents/{local-dev,build-and-deploy,tooling,review-checklist,testing}.md` |
 
