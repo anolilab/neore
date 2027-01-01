@@ -327,11 +327,17 @@ const cases = {
     },
     "run-inside-transaction": {
         bad: [
-            `internalMutation.mutation(async ({ ctx }) => await ctx.runQuery(internal.a.b, {}));`,
-            `const read = async (ctx: QueryCtx) => await ctx.runQuery(internal.a.b, {});`,
+            `internalMutation.mutation(async ({ ctx }) => { try { await ctx.runMutation(internal.a.b, {}); } catch (error) { log(error); } });`,
+            `internalMutation.mutation(async ({ ctx }) => { await ctx.runMutation(internal.a.b, {}).catch(() => undefined); });`,
+            `const drop = async (ctx: MutationCtx) => { try { await ctx.runMutation(internal.a.b, {}); } catch { return false; } return true; };`,
         ],
         good: [
-            `internalAction.action(async ({ ctx }) => await ctx.runQuery(internal.a.b, {}));`,
+            `internalMutation.mutation(async ({ ctx }) => { await ctx.runMutation(internal.a.b, {}); });`,
+            `internalMutation.mutation(async ({ ctx }) => { try { await ctx.runQuery(internal.a.b, {}); } catch { return null; } });`,
+            `internalQuery.query(async ({ ctx }) => await ctx.runQuery(internal.a.b, {}));`,
+            `internalAction.action(async ({ ctx }) => { try { await ctx.runMutation(internal.a.b, {}); } catch { return null; } });`,
+            `internalMutation.mutation(async ({ ctx }) => { try { await load(ctx.db); } catch { await ctx.runMutation(internal.a.b, {}); } });`,
+            `internalMutation.mutation(async ({ ctx }) => { try { await ctx.runMutation(internal.a.b, {}); } finally { done(); } });`,
             `internalMutation.mutation(async ({ ctx }) => await listChildren(ctx.db));`,
         ],
         path: "backend/lunora/a/b.ts",
