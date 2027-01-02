@@ -22,6 +22,8 @@ pub enum Reply {
     /// A whole event stream, then the connection closes.
     Sse(String),
     Error(u16, &'static str),
+    /// [`Reply::Error`] with headers of its own (`retry-after`, the providers' reset headers).
+    ErrorWith(u16, &'static [(&'static str, &'static str)], &'static str),
     /// The head of a stream, then silence.
     Stall(String),
     /// A chunked stream that loses its connection in the middle of the body: one chunk, never the closing one.
@@ -62,6 +64,20 @@ pub fn respond(mut stream: TcpStream, reply: Reply, stop: &AtomicBool) {
             let _ = stream.write_all(
                 format!(
                     "HTTP/1.1 {status} Error\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+        Reply::ErrorWith(status, headers, body) => {
+            let headers: String = headers
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}\r\n"))
+                .collect();
+
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 {status} Error\r\ncontent-type: application/json\r\n{headers}content-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
                 )
                 .as_bytes(),

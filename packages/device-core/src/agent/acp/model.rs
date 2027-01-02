@@ -224,12 +224,32 @@ impl Agent {
                 Ok(completion) => return Ok(completion),
                 Err(CallError::Cancelled) => return Err(End::Cancelled),
                 Err(CallError::Closed) => return Err(End::Closed),
-                Err(CallError::Provider(ProviderError::Transient(message), false))
-                    if transient < self.cfg.retries =>
+                // A wait longer than the agent sleeps is not slept, at any try: the person is told how long was asked, and decides.
+                Err(CallError::Provider(ProviderError::Throttled { message, wait }, false))
+                    if wait > retry::MAX_WAIT =>
                 {
+                    return Err(End::failed(
+                        "rate_limited",
+                        format!(
+                            "{message}; it asks to wait {} before the next try, and this agent waits at most {}: try again then",
+                            retry::spoken(wait),
+                            retry::spoken(retry::MAX_WAIT)
+                        ),
+                    ));
+                }
+                Err(CallError::Provider(
+                    error @ (ProviderError::Transient(_) | ProviderError::Throttled { .. }),
+                    false,
+                )) if transient < self.cfg.retries => {
+                    let (asked, message) = match error {
+                        ProviderError::Throttled { message, wait } => (Some(wait), message),
+                        other => (None, other.into_message()),
+                    };
+
                     transient += 1;
 
-                    let pause = pause_before(self.cfg.backoff, transient);
+                    // Never sooner than the ladder's own pause, and longer when the provider asked for it (`retry.rs`).
+                    let pause = retry::pause(pause_before(self.cfg.backoff, transient), asked);
                     let text = format!(
                         "{message}; trying again in {} s (try {transient} of {})",
                         pause.as_secs().max(1),
@@ -251,7 +271,7 @@ impl Agent {
                 }
                 Err(CallError::Provider(error, shown)) => {
                     let code = match &error {
-                        ProviderError::Transient(_) => "busy",
+                        ProviderError::Transient(_) | ProviderError::Throttled { .. } => "busy",
                         ProviderError::ContextTooLong(_) => "context_too_long",
                         ProviderError::Blocked(_) => "blocked",
                         ProviderError::Fatal(_) | ProviderError::Refused { .. } => "rejected",

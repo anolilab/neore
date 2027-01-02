@@ -51,6 +51,11 @@ pub fn describe(error: &ureq::Error, subject: &str) -> String {
     }
 }
 
+/// Whether a request failed because the other side's certificate was not accepted: another try ends the same way.
+pub fn is_certificate(error: &ureq::Error) -> bool {
+    matches!(error, ureq::Error::Tls(_) | ureq::Error::Rustls(_))
+}
+
 /// The text a read that failed in the middle of a body is reported with.
 pub fn read_failure(error: &io::Error, subject: &str) -> String {
     match error
@@ -63,5 +68,17 @@ pub fn read_failure(error: &io::Error, subject: &str) -> String {
             format!("{subject}'s answer was too large")
         }
         None => format!("{subject}'s answer could not be read"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_certificate_failure_is_one() {
+        assert!(is_certificate(&ureq::Error::Tls("bad certificate")));
+        assert!(!is_certificate(&ureq::Error::ConnectionFailed));
+        assert!(!is_certificate(&ureq::Error::HostNotFound));
     }
 }

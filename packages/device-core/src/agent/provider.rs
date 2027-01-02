@@ -2,10 +2,11 @@
 
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::{json, Value};
 
+use super::retry;
 use crate::net;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,6 +243,12 @@ impl Completion {
 pub enum ProviderError {
     /// Worth asking again after a pause: a busy server, a dropped connection, a stream that stalled.
     Transient(String),
+    /// A 429 or 503 that said how long to wait (`retry.rs`): asked again after that wait if it is not over `retry::MAX_WAIT`,
+    /// else reported.
+    Throttled {
+        message: String,
+        wait: Duration,
+    },
     /// The request was larger than the model's context.
     ContextTooLong(String),
     /// The provider answered the request with this HTTP status and refused it. The status is data: a caller that treats one
@@ -261,6 +268,7 @@ impl ProviderError {
     /// The words of the failure, whatever kind it was.
     pub fn into_message(self) -> String {
         let (ProviderError::Transient(message)
+        | ProviderError::Throttled { message, .. }
         | ProviderError::ContextTooLong(message)
         | ProviderError::Blocked(message)
         | ProviderError::Refused { message, .. }
@@ -422,8 +430,20 @@ pub fn classify_stream_error(kind: &str, message: &str) -> ProviderError {
     }
 }
 
-/// What a non-success status means for the turn.
+/// [`classify_asked`] for an answer that asked for no wait.
+#[cfg(test)]
 pub fn classify(status: u16, body: &str, secrets: &[&str]) -> ProviderError {
+    classify_asked(status, body, secrets, None)
+}
+
+/// [`classify`] for an answer whose headers said how long to wait (`retry::hint`). Only a 429 or a 503 is read so: every
+/// other status means what it did.
+pub fn classify_asked(
+    status: u16,
+    body: &str,
+    secrets: &[&str],
+    asked: Option<Duration>,
+) -> ProviderError {
     let message = clean_message(body, secrets);
     let lower = format!("{body} {message}").to_lowercase();
     let detail = if message.is_empty() {
@@ -436,6 +456,13 @@ pub fn classify(status: u16, body: &str, secrets: &[&str]) -> ProviderError {
         return ProviderError::ContextTooLong(format!(
             "the conversation is too long for the model{detail}"
         ));
+    }
+
+    if let (429 | 503, Some(wait)) = (status, asked) {
+        return ProviderError::Throttled {
+            message: format!("the model is busy (HTTP {status}){detail}"),
+            wait,
+        };
     }
 
     let refused = |message: String| ProviderError::Refused {
@@ -479,8 +506,28 @@ pub fn send(
     let response = request
         .header("content-type", "application/json")
         .send(body.to_string())
-        .map_err(|error| ProviderError::Transient(net::describe(&error, SUBJECT)))?;
+        .map_err(|error| {
+            let message = net::describe(&error, SUBJECT);
+
+            // A certificate that is not accepted is not accepted on the next try either.
+            if net::is_certificate(&error) {
+                ProviderError::Fatal(message)
+            } else {
+                ProviderError::Transient(message)
+            }
+        })?;
     let status = response.status().as_u16();
+    let asked = if matches!(status, 429 | 503) {
+        retry::hint(
+            response
+                .headers()
+                .iter()
+                .filter_map(|(name, value)| Some((name.as_str(), value.to_str().ok()?))),
+            SystemTime::now(),
+        )
+    } else {
+        None
+    };
     let mut reader = response.into_body().into_reader();
 
     if (200..300).contains(&status) {
@@ -492,7 +539,7 @@ pub fn send(
         .take(ERROR_BODY_BYTES)
         .read_to_string(&mut text);
 
-    Err(classify(status, &text, secrets))
+    Err(classify_asked(status, &text, secrets, asked))
 }
 
 /// The JSON body of a list-models answer: a success, and no more than a few megabytes.
@@ -761,6 +808,51 @@ mod tests {
             ),
             ProviderError::ContextTooLong(_)
         ));
+    }
+
+    #[test]
+    fn only_a_429_and_a_503_that_asked_for_a_wait_are_throttled() {
+        let asked = Some(Duration::from_secs(30));
+
+        for status in [429, 503] {
+            assert!(matches!(
+                classify_asked(status, "", &[], asked),
+                ProviderError::Throttled { wait, .. } if wait == Duration::from_secs(30)
+            ));
+            assert!(matches!(
+                classify_asked(status, "", &[], None),
+                ProviderError::Transient(_)
+            ));
+        }
+
+        // Any other status keeps its meaning, a header or not.
+        for status in [408, 409, 425, 500, 502, 529] {
+            assert!(matches!(
+                classify_asked(status, "", &[], asked),
+                ProviderError::Transient(_)
+            ));
+        }
+
+        for status in [400, 401, 403, 404, 422] {
+            assert!(matches!(
+                classify_asked(status, "", &[], asked),
+                ProviderError::Refused { .. }
+            ));
+        }
+
+        assert!(matches!(
+            classify_asked(
+                400,
+                r#"{"error":{"message":"prompt is too long"}}"#,
+                &[],
+                asked
+            ),
+            ProviderError::ContextTooLong(_)
+        ));
+        assert_eq!(
+            classify_asked(429, r#"{"error":{"message":"slow down"}}"#, &[], asked).into_message(),
+            "the model is busy (HTTP 429): slow down"
+        );
     }
 
     #[test]
