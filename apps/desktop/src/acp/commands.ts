@@ -119,6 +119,8 @@ export type AcpCommand =
       /** Ends one chat of a run and takes its worktree away once its work is committed (`retire.ts`). Ids only. */
       | (RetireRequest & { kind: "retire" })
       | {
+          /** One block of the checkpoint turn's diff, by fingerprint, to undo or with `redo` to put back. */
+          block?: string;
           checkpointId: string;
           dryRun: boolean;
           folderId: string;
@@ -126,6 +128,7 @@ export type AcpCommand =
           folderPath: string;
           kind: "restore";
           planToken?: string;
+          redo?: boolean;
           /** Indexes of the plan's rows the person ticked, never paths. */
           selected: number[];
           worktree?: { id: string; path: string };

@@ -414,6 +414,8 @@ fn the_manifest_names_the_folders_whose_view_is_on_and_only_ids() {
     let manifest: Value = serde_json::from_str(&fixture.state.manifest().unwrap().payload).unwrap();
 
     assert_eq!(manifest["filesFolders"], json!(["f1"]));
+    // Without it the backend hands this computer no restore of one block.
+    assert_eq!(manifest["acpBlockUndo"], json!(true));
     assert!(!manifest
         .to_string()
         .contains(fixture.folder.to_str().unwrap()));

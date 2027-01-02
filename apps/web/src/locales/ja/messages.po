@@ -9613,6 +9613,10 @@ msgstr "フォルダー内のコミットされていない変更は、ワーク
 msgid "Changes in this turn"
 msgstr "このターンでの変更"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "元に戻せる {file} の変更"
+
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
 msgstr "このメッセージのエージェントによる変更"
@@ -26367,6 +26371,10 @@ msgstr "{0} 行目：{1}"
 msgid "Line {0}: not valid JSON"
 msgstr "{0} 行目: 有効な JSON ではありません"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "{from} 行目"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "{line} 行目、{column} 列目"
@@ -26417,6 +26425,10 @@ msgstr "Linear の Issue {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "Linear multistep"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "{from}～{to} 行目"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -37069,6 +37081,14 @@ msgstr "このブラウザーでのプッシュ通知"
 msgid "Pushed {0} as {1}."
 msgstr "{0} を {1} としてプッシュしました。"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "戻す"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "{file} の {where} の変更を戻す"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "「{name}」に入れる"
@@ -37108,6 +37128,10 @@ msgstr "このブランチを {base} にリベースし、コンフリクトを�
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "このフォークのブランチをローカルのコピーで {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュはされません。送信はされません。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "変更を戻しています…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -47870,6 +47894,10 @@ msgstr "実行を開始するときのフィールド"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "{hostLabel} にあるファイルがこの差分と一致しないため、続きは表示されません。"
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "このターンの後にファイルが変更されたため、何も行われませんでした。"
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "提案の後にファイルが変更されたため、適用できません。"
@@ -49907,6 +49935,10 @@ msgstr "これはもう追加できません。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "これをこのチャットに追加することはできません。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "この変更だけを元に戻すことはできません。代わりにファイルを復元してください。"
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53009,6 +53041,7 @@ msgstr "下線"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "元に戻す"
 
@@ -53016,9 +53049,21 @@ msgstr "元に戻す"
 msgid "Undo (Ctrl+Z)"
 msgstr "元に戻す (Ctrl+Z)"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "{file} の {where} の変更を元に戻す"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "元に戻すと、スレッドがもう一度開きます。投稿した返信は {hostLabel} に残ります。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "変更を元に戻しています…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "元に戻し済み"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"

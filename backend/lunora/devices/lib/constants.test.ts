@@ -40,6 +40,7 @@ import {
     isUnattendedCapable,
     isUsageCapable,
     isAskingStartCapable,
+    isBlockUndoCapable,
     isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
@@ -205,6 +206,19 @@ describe("checkpoint protocol floor", () => {
         expect(isCheckpointCapable({})).toBe(false);
         expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
         expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, transport: "headless" })).toBe(false);
+    });
+});
+
+describe("block undo capability", () => {
+    it("is what the desktop core signs into its manifest, and counts only for the desktop app itself", () => {
+        const engine = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/engine.rs"), "utf8");
+        const device = { blockUndo: true, hostProtocol: MIN_CHECKPOINT_PROTOCOL };
+
+        expect(engine).toContain('"acpBlockUndo": true');
+        expect(isBlockUndoCapable(device)).toBe(true);
+        expect(isBlockUndoCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL })).toBe(false);
+        expect(isBlockUndoCapable({ ...device, hostProtocol: MIN_CHECKPOINT_PROTOCOL - 1 })).toBe(false);
+        expect(isBlockUndoCapable({ ...device, transport: "headless" })).toBe(false);
     });
 });
 

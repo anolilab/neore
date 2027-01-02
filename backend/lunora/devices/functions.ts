@@ -26,6 +26,7 @@ import { sessionOfThread } from "../acp/lib/sessions";
 import { othersPlaceRefusal, placeRefusal } from "../acp/lib/run-place";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
+import { namesBlock } from "../acp/lib/restore-result";
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSessionNotOwn, callerSignInStanding } from "../auth/lib/caller-session";
@@ -68,6 +69,7 @@ import {
     isAcpAuthTool,
     isAcpUsageTool,
     isAcpTool,
+    isBlockUndoCapable,
     isCheckpointCapable,
     folderFactsOf,
     isHandoffCapable,
@@ -589,6 +591,8 @@ export const storeSignedManifest = async (
         acpOffers: offers,
         // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
         acpRemoteSignIn: remoteSignIn,
+        // `undefined` clears it: an app put back to an earlier build no longer says it takes a block.
+        blockUndo: facts.acpBlockUndo === true ? true : undefined,
         // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
         contextPush,
         // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
@@ -837,6 +841,13 @@ const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, dev
     return (await liveHostStream(ctx, call.threadId)) || (await hasOpenCommit(ctx, call.deviceId, call.threadId, ctx.now)) ? RESTORE_BUSY_REASON : undefined;
 };
 
+/**
+ * Why a block undo is not handed out, or `undefined`. Unlike the rest of a restore's checks this is asked at every hand-out, a reclaim of a
+ * lapsed lease included: a computer that cannot compare the file for itself never gets the call.
+ */
+const blockRefusalNow = (call: Doc<"deviceCalls">, device: Doc<"devices">): string | undefined =>
+    call.toolName === "acp_restore" && namesBlock(call.input) && !isBlockUndoCapable(device) ? OUTDATED_NOTICE : undefined;
+
 /** The mode a move's or a handoff's signed input asks for. */
 const modeOfCarry = (input: string): unknown => {
     try {
@@ -959,7 +970,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
+            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder)) ?? blockRefusalNow(call, holder);
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -993,7 +1004,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
+        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device)) ?? blockRefusalNow(call, device);
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);

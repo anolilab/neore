@@ -3,14 +3,16 @@
  * then finished or undone. The other tests use a plain-`fs` stand-in for the writer, which cannot show a difference between the two. Skipped where the
  * addon is not built; on Linux in CI it is, so a missing one fails (`move/addon.test.ts` says how it gets there).
  */
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { blockId, diffBlocks } from "@neore/ai/utils/diff-blocks";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { DeviceCore } from "../../device/types";
+import { unifiedDiff } from "../unified-diff";
 import { Checkpoints, coreWriter } from "./index";
 import { CheckpointStore } from "./store";
 import type { Journal, Stopped } from "./types";
@@ -124,6 +126,33 @@ const all = (text: string): string[] => FILES.map((file) => `${file} ${text}\n`)
 describe("a restore through the built addon", () => {
     it.runIf(mustBeBuilt)("is built where CI runs this test", () => {
         expect(addon, "run `pnpm --filter @neore/device-core-node run build` before the desktop tests").toBeDefined();
+    });
+
+    it.skipIf(addon === undefined)("undoes one block and puts it back, keeping CRLF line ends, the missing last one and the executable bit", async () => {
+        const made = await makeRestore(addon as Addon);
+        const file = path.join(made.folder, "a.txt");
+        const before = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\r\n");
+        const after = before.replace("line 1\r\n", "first\r\n").replace("line 18", "last");
+        const mode = (): number => statSync(file).mode % 0o1000;
+
+        writeFileSync(file, before);
+        chmodSync(file, 0o755);
+
+        const { id } = await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t2" });
+
+        writeFileSync(file, after);
+        await made.checkpoints.afterTurn(made.root, "t2");
+
+        const [first] = diffBlocks(unifiedDiff("a.txt", before, after).patch);
+        const block = await blockId(first as { path: string; text: string });
+
+        await expect(made.checkpoints.block(made.root, id, block, false)).resolves.toMatchObject({ result: { phrase: "restored", restored: 1 }, status: "done" });
+        expect(readFileSync(file, "utf8")).toBe(before.replace("line 18", "last"));
+        expect(mode()).toBe(0o755);
+
+        await expect(made.checkpoints.block(made.root, id, block, true)).resolves.toMatchObject({ result: { phrase: "restored", restored: 1 }, status: "done" });
+        expect(readFileSync(file, "utf8")).toBe(after);
+        expect(mode()).toBe(0o755);
     });
 
     it.skipIf(addon === undefined).each([

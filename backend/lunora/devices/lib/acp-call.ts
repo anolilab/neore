@@ -42,6 +42,7 @@ import {
     isAcpTool,
     isAcpUsageTool,
     isAuthCapable,
+    isBlockUndoCapable,
     isCheckpointCapable,
     isContextCapable,
     isDeviceOnline,
@@ -274,6 +275,11 @@ export const createAcpCall = async (
 
     // A restore goes only to a desktop that answers it: an older build never signs a result for an unknown `acp_*` call, so it would run to its deadline.
     if (kind === "acp_restore" && !isCheckpointCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // One block goes only to a desktop that compares the file itself before it writes.
+    if (kind === "acp_restore" && Object.hasOwn(args.input, "block") && !isBlockUndoCapable(device)) {
         return { error: "outdated" };
     }
 

@@ -20,6 +20,7 @@ const RESTORE_OUTPUT_MAX_BYTES = 16 * 1024;
  * differ, so a phrase added there is not silently dropped here.
  */
 export const COMPUTER_RESTORE_PHRASES = [
+    "block_unavailable",
     "checkpoint_gone",
     "folder_changed",
     "git_missing",
@@ -34,6 +35,15 @@ export const COMPUTER_RESTORE_PHRASES = [
 ] as const;
 
 type ComputerRestorePhrase = (typeof COMPUTER_RESTORE_PHRASES)[number];
+
+/** Whether a restore call's signed input names one block of a diff (`checkpoints.ts#undoHostBlock`) and not a folder's files. */
+export const namesBlock = (input: string): boolean => {
+    try {
+        return typeof (JSON.parse(input) as { block?: unknown }).block === "string";
+    } catch {
+        return false;
+    }
+};
 
 /** A plan token is a SHA-256 in lower-case hex (`TOKEN_LEN` of the core). */
 const TOKEN = /^[0-9a-f]{64}$/u;

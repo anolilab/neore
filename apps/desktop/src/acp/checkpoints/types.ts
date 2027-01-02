@@ -18,6 +18,8 @@ export interface CheckpointRecord {
     sessionId: string;
     state: CheckpointState;
     turnId: string;
+    /** The blocks of this turn's diff that are undone now, by fingerprint (`block.ts`). What an undo of another block of the same file is judged by. */
+    undone?: string[];
 }
 
 /** What a name is on disk: the same shape the Rust writer reads and compares (`fs/writer.rs`). Numbers are decimal text. */
@@ -71,6 +73,7 @@ export interface PlanRow {
 
 /** Fixed phrases a restore ends with; the same tokens as `acp_checkpoint.rs`. */
 export type RestorePhrase =
+    | "block_unavailable"
     | "checkpoint_gone"
     | "folder_changed"
     | "git_missing"

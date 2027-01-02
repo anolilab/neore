@@ -38,6 +38,11 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+// Asks the computer about one block of the diff, over the chat and the backend: neither is here (`block-undo.stories.tsx`).
+vi.mock("@/features/chat/checkpoints/block-undo", () => {
+    return { BlockUndoProvider: ({ children }: { children: unknown }) => children };
+});
+
 vi.mock("sonner", () => {
     return { toast: { error: vi.fn(), success: vi.fn() } };
 });

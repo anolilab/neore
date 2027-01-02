@@ -102,7 +102,8 @@ export const trim = async (store: CheckpointStore, plain: RunGit, index: Pick<St
     const kept = ordered.filter((record, at) => held.unreadable || held.checkpoints.has(record.id) || (now - record.capturedAt <= limits.ms && ordered.length - at <= limits.checkpoints));
     const left = await dropOldJournals(store, journals, now, limits, held.restores);
     const orphans = index.orphans !== undefined && now - index.orphans.since <= limits.ms ? index.orphans.names : [];
-    const named = new Set([...kept.flatMap(({ id }) => [`${id}-before`, `${id}-after`]), ...left.map((id) => `pre-${id}`), ...orphans]);
+    // `new-` keeps the bytes a block undo writes, which no recorded state holds, for as long as its journal.
+    const named = new Set([...kept.flatMap(({ id }) => [`${id}-before`, `${id}-after`]), ...left.flatMap((id) => [`pre-${id}`, `new-${id}`]), ...orphans]);
     const all = await pinned(plain);
     const loose = all.filter((name) => !named.has(name));
 

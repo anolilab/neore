@@ -64,6 +64,7 @@ export const collectDevicesForExport = internalQuery
                     agentAuth,
                     agentUsage,
                     appVersion,
+                    blockUndo,
                     contextPush,
                     createdAt,
                     filesFolders,
@@ -91,6 +92,7 @@ export const collectDevicesForExport = internalQuery
                         // The reports themselves are in the export's records (`agent-usage/gdpr.ts`).
                         agentUsageReportedAt: agentUsage?.reportedAt,
                         appVersion,
+                        blockUndo,
                         contextPush,
                         createdAt,
                         filesFolders,

@@ -199,8 +199,11 @@ pub enum AcpCommand {
     /// Puts the files of one folder back to a recorded state. Everything comes from the approval and from ids:
     /// `folder_path` (and the worktree) from the person's approval of a folder whose checkpoints switch is on,
     /// `checkpoint_id` of the shape the desktop mints, `plan_token` and `selected` (indexes of the plan's rows, never
-    /// paths) only for an apply. The files to change are the computer's own, found by diffing recorded states.
+    /// paths) only for an apply. The files to change are the computer's own, found by diffing recorded states. `block`
+    /// is the fingerprint of one block of the checkpoint turn's diff, to undo it, or with `redo` to put it back.
     Restore {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        block: Option<String>,
         checkpoint_id: String,
         dry_run: bool,
         folder_id: String,
@@ -208,6 +211,8 @@ pub enum AcpCommand {
         folder_path: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         plan_token: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        redo: bool,
         selected: Vec<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
@@ -2323,12 +2328,14 @@ mod tests {
             assert_eq!(
                 prepared.command,
                 Some(AcpCommand::Restore {
+                    block: None,
                     checkpoint_id: format!("ckpt_{}", "0a".repeat(20)),
                     dry_run,
                     folder_id: "f1".into(),
                     folder_label: "neore".into(),
                     folder_path: "/home/me/neore".into(),
                     plan_token: (!dry_run).then(|| "b".repeat(64)),
+                    redo: false,
                     selected: if dry_run { vec![] } else { vec![0, 3, 7] },
                     worktree: None,
                 })
@@ -2342,6 +2349,84 @@ mod tests {
 
         assert!(refused.command.is_none());
         assert_eq!(refused.refusal.as_deref(), Some("not_enabled"));
+    }
+
+    #[test]
+    fn a_restore_may_name_one_block_by_its_fingerprint_and_nothing_beside_it() {
+        let (state, _dir, _) = state_with("restore-block", checkpoints_on_for_f1);
+        let block = "c".repeat(64);
+        let input = |change: &dyn Fn(&mut Value)| {
+            let mut input = restore_input(true);
+
+            input["dryRun"] = json!(false);
+            input["block"] = json!(block);
+            change(&mut input);
+            input
+        };
+
+        for redo in [false, true] {
+            let prepared = state
+                .acp_prepare(&call(
+                    "acp_restore",
+                    input(&|input| {
+                        if redo {
+                            input["redo"] = json!(true);
+                        }
+                    }),
+                ))
+                .unwrap();
+
+            assert!(
+                matches!(
+                    prepared.command,
+                    Some(AcpCommand::Restore { block: Some(ref named), dry_run: false, plan_token: None, redo: said, ref selected, .. })
+                        if *named == block && said == redo && selected.is_empty()
+                ),
+                "{:?}",
+                prepared.command
+            );
+        }
+
+        for (change, reason) in [
+            (
+                input(&|input| input["block"] = json!("src/a.ts")),
+                "a block is named by its fingerprint",
+            ),
+            (
+                input(&|input| input["block"] = json!("C".repeat(64))),
+                "a block is named by its fingerprint",
+            ),
+            (
+                input(&|input| input["dryRun"] = json!(true)),
+                "a block is undone at once, with no plan",
+            ),
+            (
+                input(&|input| input["planToken"] = json!("b".repeat(64))),
+                "a block is undone at once, with no plan",
+            ),
+            (
+                input(&|input| input["selected"] = json!([0])),
+                "a block is undone at once, with no plan",
+            ),
+            (
+                input(&|input| input["redo"] = json!("yes")),
+                "a block is undone or put back",
+            ),
+            (
+                input(&|input| {
+                    input.as_object_mut().unwrap().remove("block");
+                    input["redo"] = json!(true);
+                }),
+                "only a block is put back",
+            ),
+        ] {
+            let prepared = state
+                .acp_prepare(&call("acp_restore", change.clone()))
+                .unwrap();
+
+            assert!(prepared.command.is_none(), "{change}");
+            assert_eq!(prepared.refusal.as_deref(), Some(reason), "{change}");
+        }
     }
 
     #[test]

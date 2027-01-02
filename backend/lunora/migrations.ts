@@ -1215,3 +1215,26 @@ export const addRecordedFileToHostEventChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/** A checkpoint gained the optional `undoneBlocks`. A row from before has none, so nothing is rewritten: the migration only records the new shape. */
+export const addUndoneBlocksToCheckpoints = defineMigration({
+    id: "add-undone-blocks-acp-checkpoints",
+    table: "acpCheckpoints",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A stored restore phrase gained `block_unavailable` on `lastRestore`. Every stored row still fits: nothing is rewritten. */
+export const addBlockPhraseToCheckpoints = defineMigration({
+    id: "add-block-phrase-acp-checkpoints",
+    table: "acpCheckpoints",
+    up: () => undefined,
+});
+
+/** A computer gained the optional `blockUndo`, from its signed manifest. A row from before has none: the migration only records the new shape. */
+export const addDeviceBlockUndo = defineMigration({
+    id: "add-device-block-undo",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
