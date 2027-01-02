@@ -473,7 +473,8 @@ const GuideReader = ({
         return {
             label,
             run: () => {
-                advance(index);
+                // A mark that was not saved says so here (`markFailed`).
+                void advance(index);
             },
         };
     };
@@ -574,7 +575,7 @@ const GuideReader = ({
                                                             <Button
                                                                 className={TOUCH}
                                                                 onClick={() => {
-                                                                    saveMark(item.id as string, false);
+                                                                    void saveMark(item.id as string, false);
                                                                 }}
                                                                 size="sm"
                                                                 type="button"

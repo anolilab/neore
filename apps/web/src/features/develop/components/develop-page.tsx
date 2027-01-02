@@ -144,7 +144,8 @@ const ReviewWorkspace = ({
 
     const skipCurrent = (): void => {
         if (current !== undefined) {
-            review.skip(current);
+            // The next one opens at once; a skip that was not saved says so over the list and the pull request (`failureText`).
+            void review.skip(current);
         }
 
         goNext();

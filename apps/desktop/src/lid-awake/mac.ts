@@ -194,7 +194,8 @@ export const createMacLid = (folder: string, system: MacSystem = macSystem): Lid
         files = undefined;
         rmSync(running, { force: true });
         rmSync(armed, { force: true });
-        forgetMarker();
+        // Never rejects: when it cannot look, the marker stays and the next start repairs what is left.
+        void forgetMarker();
     };
 
     /** Whether the script still runs and the kernel has sleep switched off: the file the app writes proves neither. */
@@ -320,7 +321,8 @@ export const createMacLid = (folder: string, system: MacSystem = macSystem): Lid
 
             writeFileSync(files.running, "");
             wantedSince ??= Date.now();
-            look(files.armed);
+            // Never rejects: a look that fails counts as "off", which the next answer of `hold` says.
+            void look(files.armed);
 
             if (seen === "holding") {
                 return undefined;

@@ -40,7 +40,8 @@ export const createLidAwake = ({ dataDirectory, env = process.env, log, onChange
         }
     };
 
-    restore();
+    // Never rejects: a failure is logged there, and the next start looks again.
+    void restore();
 
     const isOnMains = platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
 
