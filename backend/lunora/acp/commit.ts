@@ -43,6 +43,7 @@ import { onAcpCallEnded } from "./lib/calls";
 import {
     commitReasonOf,
     checkCommitInput,
+    checkCommitPaths,
     COMMIT_CANCELLED_REASON,
     COMMIT_PATHS_MAX,
     COMMIT_PATH_MAX_BYTES,
@@ -217,10 +218,10 @@ export const planCommit = authMutation
     .input({ paths: vCommitPaths, threadId: v.id("threads") })
     .output(vCommitStarted)
     .mutation(async ({ args, ctx }) => {
-        // Judged as a commit's paths are; a plan has no message, so a fixed one stands in for the check. A path twice would move the indexes.
-        const checked = checkCommitInput({ message: "plan", paths: args.paths });
+        // Judged as a commit's paths are. A path twice would move the indexes.
+        const paths = checkCommitPaths(args.paths);
 
-        return await queueCommitCall(ctx, args.threadId, checked?.paths.length === args.paths.length ? { paths: checked.paths, plan: true } : undefined);
+        return await queueCommitCall(ctx, args.threadId, paths?.length === args.paths.length ? { paths, plan: true } : undefined);
     });
 
 /**

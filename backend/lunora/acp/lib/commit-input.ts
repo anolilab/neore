@@ -29,22 +29,20 @@ const isPlainPath = (path: string): boolean =>
     !CONTROL_ANYWHERE.test(path) &&
     path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".." && segment.toLowerCase() !== ".git");
 
+/** The paths as the computer will take them, or `undefined` when it would refuse any. Paths are kept once each. */
+export const checkCommitPaths = (paths: ReadonlyArray<string>): string[] | undefined =>
+    paths.length === 0 || paths.length > COMMIT_PATHS_MAX || paths.some((path) => !isPlainPath(path)) ? undefined : [...new Set(paths)];
+
 /** The message and the paths as the computer will take them, or `undefined` when it would refuse either. Paths are kept once each. */
 export const checkCommitInput = (input: { message: string; paths: ReadonlyArray<string> }): { message: string; paths: string[] } | undefined => {
     const message = input.message.trimEnd();
+    const paths = checkCommitPaths(input.paths);
 
-    if (
-        message.trim() === "" ||
-        utf8Length(input.message) > COMMIT_MESSAGE_MAX_BYTES ||
-        CONTROL_IN_MESSAGE.test(input.message) ||
-        input.paths.length === 0 ||
-        input.paths.length > COMMIT_PATHS_MAX ||
-        input.paths.some((path) => !isPlainPath(path))
-    ) {
+    if (message.trim() === "" || utf8Length(input.message) > COMMIT_MESSAGE_MAX_BYTES || CONTROL_IN_MESSAGE.test(input.message) || paths === undefined) {
         return undefined;
     }
 
-    return { message, paths: [...new Set(input.paths)] };
+    return { message, paths };
 };
 
 /** The characters git refuses in a branch name, besides control characters and spaces. */

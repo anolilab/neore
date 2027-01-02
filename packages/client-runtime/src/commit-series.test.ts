@@ -117,16 +117,20 @@ describe(commitsFromAnswer, () => {
         ["an empty commit", answer([{ files: [], message: "x" }])],
         ["a blank message", answer([{ files: [0], message: " \n" }])],
         ["a control character", answer([{ files: [0], message: "x\u{1B}[2J" }])],
-        [
-            "too many commits",
-            answer(
-                Array.from({ length: SERIES_COMMITS_MAX + 1 }, () => {
-                    return { files: [0], message: "x" };
-                }),
-            ),
-        ],
     ])("uses none of an answer with %s", (_name, text) => {
         expect(commitsFromAnswer(text, files)).toBeUndefined();
+    });
+
+    it("takes as many commits as the limit and none of one more, each with a file of its own", () => {
+        const many =
+            plannedFilesOf(
+                Array.from({ length: SERIES_COMMITS_MAX + 1 }, (_, index) => `f${String(index)}.ts`),
+                Array.from({ length: SERIES_COMMITS_MAX + 1 }, () => "M"),
+            ) ?? [];
+        const commitsOf = (count: number) => answer(Array.from({ length: count }, (_, index) => ({ files: [index], message: "x" })));
+
+        expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX), many)).toHaveLength(SERIES_COMMITS_MAX);
+        expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX + 1), many)).toBeUndefined();
     });
 });
 

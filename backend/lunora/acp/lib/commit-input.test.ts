@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     checkCommitInput,
+    checkCommitPaths,
     COMMIT_MESSAGE_MAX_BYTES,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,
@@ -14,6 +15,19 @@ import {
     commitReasonOf,
     parseCommitDetail,
 } from "./commit-input";
+
+describe(checkCommitPaths, () => {
+    it("keeps each plain path once, in order, with no message to judge", () => {
+        expect(checkCommitPaths(["b.ts", "a.ts", "b.ts"])).toEqual(["b.ts", "a.ts"]);
+    });
+
+    it.each([[[]], [["../up"]], [["a.ts", ".git/config"]], [Array.from({ length: COMMIT_PATHS_MAX + 1 }, (_, index) => `f${String(index)}`)]])(
+        "refuses %j",
+        (paths) => {
+            expect(checkCommitPaths(paths)).toBeUndefined();
+        },
+    );
+});
 
 describe(checkCommitInput, () => {
     it("keeps a plain message without its trailing blanks, and each path once", () => {
