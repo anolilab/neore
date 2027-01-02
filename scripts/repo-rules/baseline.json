@@ -229,12 +229,9 @@
     "host-matched-as-text": {},
     "long-agents-md-item": {
         "apps/desktop/AGENTS.md": 3,
-        "apps/web/src/features/chat/AGENTS.md": 3,
         "backend/lunora/acp/AGENTS.md": 2,
         "backend/lunora/agent/AGENTS.md": 3,
         "backend/lunora/chat/AGENTS.md": 10,
-        "backend/lunora/connectors/AGENTS.md": 1,
-        "backend/lunora/lib/AGENTS.md": 1,
         "backend/lunora/memory/AGENTS.md": 6,
         "backend/lunora/notifications/AGENTS.md": 1,
         "backend/lunora/projects/AGENTS.md": 2,
