@@ -93,7 +93,9 @@ describe("a batch from the desktop app", () => {
 
         // Ten pictures of a megabyte each are the most.
         const megabyte = { ...note(), picture: { data: most, height: 1, width: 1 } };
-        const ten = Array.from({ length: 10 }, () => structuredClone(megabyte));
+        const ten = Array.from({ length: 10 }, () => {
+            return { ...megabyte };
+        });
 
         expect(readPageNoteBatch(batch(ten))).toBeDefined();
     });
