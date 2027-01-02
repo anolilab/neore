@@ -391,7 +391,6 @@ describe("a knowledge file's row", () => {
     ])("runs %s once and keeps the button off until it answers", async (name, fields, call) => {
         const user = userEvent.setup();
         let answer: () => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
         const held = new Promise<void>((resolve) => {
             answer = resolve;
         });
