@@ -2,7 +2,7 @@
  * Undoing one block of a turn's diff, over a real store and a temp folder: the block is named as the page names it, from the
  * patch the turn's summary shows, and the file is held to exactly what the record knows (`block.ts`, `index.ts#block`).
  */
-import { chmodSync, readFileSync, renameSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, statSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -202,7 +202,10 @@ describe("undoing one block", () => {
         const text = patch.slice(patch.indexOf("@@ "), -1);
 
         await expect(said(made, id, await blockId({ path: "f", text }))).resolves.toBe("block_unavailable");
-        expect(after === undefined ? undefined : readFileSync(path.join(made.folder, "f")).equals(Buffer.from(after))).not.toBe(false);
+
+        const file = path.join(made.folder, "f");
+
+        expect(existsSync(file) ? readFileSync(file) : undefined).toStrictEqual(after === undefined ? undefined : Buffer.from(after));
     });
 
     it("gives up a search the store takes too long for, writing nothing and letting the lock go", async () => {
