@@ -1185,6 +1185,15 @@ export class AgentSession {
             this.dropQueue();
         }
 
+        // No answer follows a Stop of a turn of the agent's own, so its length is fixed here, before the open calls are marked.
+        if (this.current.own) {
+            if (this.worksOn(this.current) || this.isWaiting()) {
+                this.current.clock?.stop();
+            } else {
+                this.current.clock?.stopAtLastHeard();
+            }
+        }
+
         this.cancelRequested = true;
         this.rememberStopped(this.current.id);
 
@@ -2253,10 +2262,7 @@ export class AgentSession {
             this.hasActedSincePrompt = false;
             turn.startClock();
 
-            const response = await this.askAgent(given, context);
-
-            // The agent is done: what is looked after below is not part of its turn's length.
-            turn.clock?.stop();
+            const response = await this.askAgent(turn, given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2285,13 +2291,15 @@ export class AgentSession {
     }
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
-    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+    private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
         const guidance = context === undefined ? undefined : this.asWritten.guidanceOf(context);
 
         try {
             return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, guidance));
         } finally {
             this.runTurn.end();
+            // The agent is done, well or not: what is looked after from here on is not part of its turn's length.
+            turn.clock?.stop();
         }
     }
 

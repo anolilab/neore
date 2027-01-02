@@ -191,6 +191,41 @@ describe("how long a turn of the agent's own took", () => {
         expect(told.at(-1)).toBe("end end_turn");
         expect(lengths).toEqual([500]);
     });
+
+    it.each(["cancel", "rest"] as const)("ends at its last word when %s comes while it only waits out its quiet", async (stop) => {
+        vi.useFakeTimers({ toFake: ["clearTimeout", "Date", "performance", "setTimeout"] });
+
+        const { firstTurn, lengths, session, speak } = await setup();
+
+        await firstTurn();
+        lengths.length = 0;
+
+        await speak("tests finished");
+        await tick(500);
+        await speak("and they passed");
+        await tick(TIMES.afterText - 1);
+        void session[stop]();
+        await tick(GRACE_MS);
+
+        expect(lengths).toEqual([500]);
+    });
+
+    it.each(["works", "asks the person"])("counts up to the first Stop while it %s", async (doing) => {
+        vi.useFakeTimers({ toFake: ["clearTimeout", "Date", "performance", "setTimeout"] });
+
+        const { firstTurn, lengths, request, session, update } = await setup();
+
+        await firstTurn();
+        lengths.length = 0;
+
+        await (doing === "works" ? update({ sessionUpdate: "tool_call", status: "in_progress", title: "Test", toolCallId: "t1" }) : request(9));
+        await tick(4000);
+        session.cancel();
+        session.cancel();
+        await tick(GRACE_MS);
+
+        expect(lengths).toEqual([4000]);
+    });
 });
 
 describe("an agent that never comes to rest", () => {
