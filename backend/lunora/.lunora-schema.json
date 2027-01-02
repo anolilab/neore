@@ -63,6 +63,7 @@
     "backfill-thread-host",
     "clear-app-written-typed-text",
     "drop-agent-option-fields",
+    "drop-helper-transcripts",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
     "widen-agent-usage-agents",
@@ -28452,6 +28453,28 @@
                   "optional": true,
                   "unique": false,
                   "refined": true
+                },
+                "helperEvents": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"lost\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"whole\""
+                    }
+                  ]
                 },
                 "kind": {
                   "kind": "literal",

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toUIMessages } from "@/lib/agent";
 
-import { buildHostReply } from "../../../../../../backend/lunora/acp/lib/reply";
+import { buildHostReply, emptyTranscript } from "../../../../../../backend/lunora/acp/lib/reply";
 import { voiceTranscriptPart } from "../../../../../../backend/lunora/chat/lib/voice-note";
 
 // Unit tests do not compile the Lingui macros; chat-ui's rows call `useLingui`.
@@ -120,12 +120,7 @@ describe("a coding agent's stored reply", () => {
         const reply = buildHostReply({
             agentKey: "claude",
             reason: "finished",
-            transcript: {
-                children: [],
-                media: [],
-                reasoning: "",
-                text: "Chart ![c](out/chart.png) and a pixel ![](https://evil.example/?q=secret).",
-            },
+            transcript: { ...emptyTranscript(), text: "Chart ![c](out/chart.png) and a pixel ![](https://evil.example/?q=secret)." },
         });
         const row = { ...reply, _creationTime: 1, _id: "m1", order: 1, stepOrder: 0, threadId: "t1", tool: false, userId: "u1" };
         const [ui] = toUIMessages([row as never]);
