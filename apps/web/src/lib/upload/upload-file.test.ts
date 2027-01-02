@@ -18,7 +18,7 @@ vi.mock("@/lib/env", () => {
 const UPLOAD_URL = "http://localhost:8788/uploads/upload-1";
 
 /** A TUS server as the backend's upload route answers, recording every request. */
-const tusServer = (createStatus = 201) => {
+const tusServer = (createStatus = 201, locationSuffix?: string) => {
     const requests: { headers: Headers; method: string; url: string }[] = [];
     let offset = 0;
 
@@ -29,7 +29,7 @@ const tusServer = (createStatus = 201) => {
 
         if (request.method === "POST") {
             // The backend's `Location` keeps the create's query.
-            const location = `${UPLOAD_URL}${new URL(request.url).search}`;
+            const location = `${UPLOAD_URL}${locationSuffix ?? new URL(request.url).search}`;
 
             return new Response(null, { headers: { Location: location, "Upload-Offset": "0" }, status: createStatus });
         }
@@ -93,6 +93,12 @@ describe(uploadFile, () => {
         vi.stubGlobal("fetch", tusServer().fetch);
 
         await expect(uploadFile(new File(["ftyp"], "clip.mp4"), { contentType: "video/mp4", purpose })).resolves.toBe("upload-1");
+    });
+
+    it.each(["#part", "?purpose=knowledge#part"])("answers the id alone for a Location ending in %s", async (suffix) => {
+        vi.stubGlobal("fetch", tusServer(201, suffix).fetch);
+
+        await expect(uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose: "knowledge" })).resolves.toBe("upload-1");
     });
 
     it("reports 100 percent only once the upload is complete", async () => {
@@ -213,11 +219,16 @@ describe(uploadFile, () => {
         const send = async (purpose?: "knowledge" | "reference-media", signal?: AbortSignal) =>
             await uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose, signal });
 
-        /** A server whose first chunk is never answered: the upload is cancelled while it is on the way. `deleteStatus` answers the `DELETE`. */
-        const cancelMidChunk = (controller: AbortController, deleteStatus?: number) =>
+        /**
+         * A server whose first chunk is never answered: the upload is cancelled while it is on the way. `statuses` answers the `DELETE`s
+         * in turn, the last one every one after it.
+         */
+        const cancelMidChunk = (controller: AbortController, ...statuses: number[]) =>
             stubServer((init) => {
-                if (init?.method === "DELETE" && deleteStatus !== undefined) {
-                    return Promise.resolve(new Response(null, { status: deleteStatus }));
+                if (init?.method === "DELETE" && statuses.length > 0) {
+                    const status = statuses.length > 1 ? statuses.shift() : statuses[0];
+
+                    return Promise.resolve(new Response(null, { status }));
                 }
 
                 return init?.method === "PATCH"
@@ -302,29 +313,34 @@ describe(uploadFile, () => {
         });
 
         it.each([
-            [409, 2],
-            [423, 2],
-            [204, 1],
-            [404, 1],
-        ])("sends a DELETE answered %i %i time(s) in all", async (status, sent) => {
+            { sentBy: [1, 2, 3], statuses: [409, 409, 409] },
+            { sentBy: [1, 2, 3], statuses: [409, 409, 204] },
+            { sentBy: [1, 2, 3], statuses: [423, 423, 204] },
+            { sentBy: [1, 2, 2], statuses: [409, 204] },
+            { sentBy: [1, 1, 1], statuses: [204] },
+            { sentBy: [1, 1, 1], statuses: [404] },
+        ])("sends a refused DELETE again after 3 s and after the lease, no more: $statuses", async ({ sentBy, statuses }) => {
             const controller = new AbortController();
-            const deletes = cancelMidChunk(controller, status);
+            const deletes = cancelMidChunk(controller, ...statuses);
+            const sent: number[] = [];
 
             vi.useFakeTimers();
 
             try {
                 await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+
+                // At once, after the short wait, and long after: the last must not come before the lease has run out.
                 await vi.advanceTimersByTimeAsync(0);
-
-                // Nothing is sent again before the server has had time to let go.
-                expect(deletes).toHaveLength(1);
-
+                sent.push(deletes.length);
                 await vi.advanceTimersByTimeAsync(60_000);
-
-                expect(deletes).toHaveLength(sent);
+                sent.push(deletes.length);
+                await vi.advanceTimersByTimeAsync(600_000);
+                sent.push(deletes.length);
             } finally {
                 vi.useRealTimers();
             }
+
+            expect(sent).toStrictEqual(sentBy);
         });
 
         it("sends none when the create was refused, as there is no upload", async () => {

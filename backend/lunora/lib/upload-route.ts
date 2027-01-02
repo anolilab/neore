@@ -262,6 +262,27 @@ export interface ServeUploadOptions {
     userId: string;
 }
 
+/** What the handler answers a `DELETE` of a finished upload with (`@visulima/storage`'s TUS base). */
+const FINISHED_UPLOAD_REFUSAL = "Termination of finished uploads is disabled";
+
+/**
+ * Whether the handler's answer to a `DELETE` leaves nothing half-written: it deleted the upload, which aborts the multipart upload,
+ * or refused because the upload is finished. A chunk still holding the lease is neither, and its parts must go on counting.
+ */
+const leftNothingHalfWritten = async (response: Response): Promise<boolean> => {
+    if (response.status === 204) {
+        return true;
+    }
+
+    if (response.status !== 400) {
+        return false;
+    }
+
+    const body = await response.clone().text();
+
+    return body.includes(FINISHED_UPLOAD_REFUSAL);
+};
+
 /**
  * Whether the upload `request` addresses was a `knowledge` one still reserved, and is now dropped. A failure answers `false`: the
  * handler's answer stands and the upload's reap drops it.
@@ -387,10 +408,8 @@ export const serveUserUpload = async ({
 
     const response = await handler.fetch(request);
 
-    // The handler has no hook for a termination it refuses, so the reservation is dropped here, and only where nothing half-written is
-    // left: 204 is the handler's own delete, which aborted the multipart upload, and 400 its refusal of a finished upload. A chunk still
-    // holding the lease is neither, and its parts must go on counting.
-    const terminated = request.method === "DELETE" && (response.status === 204 || response.status === 400);
+    // The handler has no hook for a termination it refuses, so the reservation is dropped here, after it.
+    const terminated = request.method === "DELETE" && (await leftNothingHalfWritten(response));
 
     if (terminated && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
         return new Response(null, { headers: { "Tus-Resumable": "1.0.0" }, status: 204 });

@@ -173,6 +173,25 @@ vi.mock("./feature-flag", async (importOriginal) => {
     };
 });
 
+/** Set, what the handler answers a `DELETE` with in place of its own: an answer the real one cannot be brought to give. */
+const handlerRefusal = vi.hoisted(() => {
+    return { response: undefined as Response | undefined };
+});
+
+vi.mock("@lunora/storage/upload", async (importOriginal) => {
+    const original = await importOriginal<typeof import("@lunora/storage/upload")>();
+
+    return {
+        ...original,
+        createUploadHandler: (options: Parameters<typeof original.createUploadHandler>[0]) => {
+            const handler = original.createUploadHandler(options);
+            const fetch = async (request: Request) => (request.method === "DELETE" && handlerRefusal.response) || (await handler.fetch(request));
+
+            return { ...handler, fetch };
+        },
+    };
+});
+
 /** The flags on, as `<flag>:<userId>`. */
 const flagged = vi.hoisted(() => new Set<string>());
 
@@ -609,6 +628,7 @@ describe("terminating a knowledge upload", () => {
 
     afterEach(() => {
         flagged.clear();
+        handlerRefusal.response = undefined;
         harness.close();
     });
 
@@ -728,11 +748,27 @@ describe("terminating a knowledge upload", () => {
         expect(deletedKeys()).toStrictEqual([key, stateKey, key]);
     });
 
+    it("keeps the reservation when the handler's 400 is about something else", async () => {
+        const { bucket } = fakeBucket();
+        const { location } = await startUpload(bucket, SIZE);
+
+        handlerRefusal.response = Response.json({ error: { message: "Something else is wrong" } }, { status: 400 });
+
+        const response = await terminate(bucket, ALICE, location);
+
+        expect(response.status).toBe(400);
+        await expect(response.json()).resolves.toStrictEqual({ error: { message: "Something else is wrong" } });
+        await expect(bytesLeft()).resolves.toBe(FREE - SIZE);
+        expect(deletedKeys()).toStrictEqual([]);
+    });
+
     it("refuses the finalize of a terminated upload as expired, and writes no row", async () => {
         const { bucket } = fakeBucket();
         const { location, uploadId } = await startUpload(bucket, SIZE);
 
-        await terminate(bucket, ALICE, location);
+        const terminated = await terminate(bucket, ALICE, location);
+
+        expect(terminated.status).toBe(204);
 
         const context = { auth: { getIdentity: async () => null }, runMutation: run("runMutation"), runQuery: run("runQuery"), storage: {} };
 

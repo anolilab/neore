@@ -31,7 +31,7 @@ const UPLOAD_URL = "http://localhost:8788/uploads/upload-1";
 const FILE = new File(["%PDF-1.7"], "a.pdf");
 
 /** A TUS server, which leaves the chunk unanswered when `stall` is set. Answers the methods it was asked. */
-const stubServer = (stall = false) => {
+const stubServer = (stall = false, deleteStatus = 204) => {
     const methods: string[] = [];
 
     vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,15 +51,15 @@ const stubServer = (stall = false) => {
 
         const offset = String(FILE.size);
 
-        return new Response(null, { headers: { "Upload-Length": offset, "Upload-Offset": offset }, status: method === "DELETE" ? 204 : 200 });
+        return new Response(null, { headers: { "Upload-Length": offset, "Upload-Offset": offset }, status: method === "DELETE" ? deleteStatus : 200 });
     });
 
     return methods;
 };
 
 /** An upload under way, its chunk on the way to a server that never answers. */
-const sending = async () => {
-    const methods = stubServer(true);
+const sending = async (deleteStatus?: number) => {
+    const methods = stubServer(true, deleteStatus);
     const finalize = vi.fn(async () => {});
     const view = renderHook(() => useLargeKnowledgeUploads());
     let sent!: Promise<boolean>;
@@ -94,6 +94,24 @@ describe(useLargeKnowledgeUploads, () => {
             expect(methods.filter((method) => method === "DELETE")).toHaveLength(1);
         });
         expect(finalize).not.toHaveBeenCalled();
+    });
+
+    it("goes on asking a server that refuses after the panel has closed", async () => {
+        const { methods, sent, view } = await sending(409);
+
+        vi.useFakeTimers();
+
+        try {
+            await act(async () => {
+                view.unmount();
+            });
+            await expect(sent).resolves.toBe(false);
+            await vi.advanceTimersByTimeAsync(600_000);
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(methods.filter((method) => method === "DELETE")).toHaveLength(3);
     });
 
     it("terminates nothing once the finalize has started, even when the panel is closed", async () => {
