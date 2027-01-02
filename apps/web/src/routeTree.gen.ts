@@ -21,9 +21,16 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as chatWorkflowRouteRouteImport } from './routes/(chat)/workflow/route'
 import { Route as publicIndexRouteImport } from './routes/(public)/index'
+import { Route as publicAgbRouteImport } from './routes/(public)/agb'
+import { Route as publicAuftragsverarbeitungRouteImport } from './routes/(public)/auftragsverarbeitung'
 import { Route as publicDatenschutzRouteImport } from './routes/(public)/datenschutz'
 import { Route as publicGuestRouteImport } from './routes/(public)/guest'
 import { Route as publicImpressumRouteImport } from './routes/(public)/impressum'
+import { Route as publicKuendigenRouteImport } from './routes/(public)/kuendigen'
+import { Route as publicNutzungsrichtlinienRouteImport } from './routes/(public)/nutzungsrichtlinien'
+import { Route as publicUnterauftragnehmerRouteImport } from './routes/(public)/unterauftragnehmer'
+import { Route as publicWiderrufRouteImport } from './routes/(public)/widerruf'
+import { Route as publicWiderrufenRouteImport } from './routes/(public)/widerrufen'
 import { Route as ShortcutEvalsRouteImport } from './routes/_shortcut/evals'
 import { Route as ShortcutPagesRouteImport } from './routes/_shortcut/pages'
 import { Route as ShortcutPromptsRouteImport } from './routes/_shortcut/prompts'
@@ -151,6 +158,17 @@ const publicIndexRoute = publicIndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const publicAgbRoute = publicAgbRouteImport.update({
+  id: '/(public)/agb',
+  path: '/agb',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicAuftragsverarbeitungRoute =
+  publicAuftragsverarbeitungRouteImport.update({
+    id: '/(public)/auftragsverarbeitung',
+    path: '/auftragsverarbeitung',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const publicDatenschutzRoute = publicDatenschutzRouteImport.update({
   id: '/(public)/datenschutz',
   path: '/datenschutz',
@@ -164,6 +182,33 @@ const publicGuestRoute = publicGuestRouteImport.update({
 const publicImpressumRoute = publicImpressumRouteImport.update({
   id: '/(public)/impressum',
   path: '/impressum',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicKuendigenRoute = publicKuendigenRouteImport.update({
+  id: '/(public)/kuendigen',
+  path: '/kuendigen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicNutzungsrichtlinienRoute =
+  publicNutzungsrichtlinienRouteImport.update({
+    id: '/(public)/nutzungsrichtlinien',
+    path: '/nutzungsrichtlinien',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const publicUnterauftragnehmerRoute =
+  publicUnterauftragnehmerRouteImport.update({
+    id: '/(public)/unterauftragnehmer',
+    path: '/unterauftragnehmer',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const publicWiderrufRoute = publicWiderrufRouteImport.update({
+  id: '/(public)/widerruf',
+  path: '/widerruf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicWiderrufenRoute = publicWiderrufenRouteImport.update({
+  id: '/(public)/widerrufen',
+  path: '/widerrufen',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShortcutEvalsRoute = ShortcutEvalsRouteImport.update({
@@ -525,9 +570,16 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/workflow': typeof chatWorkflowRouteRouteWithChildren
+  '/agb': typeof publicAgbRoute
+  '/auftragsverarbeitung': typeof publicAuftragsverarbeitungRoute
   '/datenschutz': typeof publicDatenschutzRoute
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
+  '/kuendigen': typeof publicKuendigenRoute
+  '/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
+  '/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
+  '/widerruf': typeof publicWiderrufRoute
+  '/widerrufen': typeof publicWiderrufenRoute
   '/evals': typeof ShortcutEvalsRoute
   '/pages': typeof ShortcutPagesRouteWithChildren
   '/prompts': typeof ShortcutPromptsRoute
@@ -604,9 +656,16 @@ export interface FileRoutesByTo {
   '/offline-shell': typeof OfflineShellRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/agb': typeof publicAgbRoute
+  '/auftragsverarbeitung': typeof publicAuftragsverarbeitungRoute
   '/datenschutz': typeof publicDatenschutzRoute
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
+  '/kuendigen': typeof publicKuendigenRoute
+  '/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
+  '/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
+  '/widerruf': typeof publicWiderrufRoute
+  '/widerrufen': typeof publicWiderrufenRoute
   '/evals': typeof ShortcutEvalsRoute
   '/prompts': typeof ShortcutPromptsRoute
   '/skills': typeof ShortcutSkillsRoute
@@ -687,9 +746,16 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/(chat)/workflow': typeof chatWorkflowRouteRouteWithChildren
+  '/(public)/agb': typeof publicAgbRoute
+  '/(public)/auftragsverarbeitung': typeof publicAuftragsverarbeitungRoute
   '/(public)/datenschutz': typeof publicDatenschutzRoute
   '/(public)/guest': typeof publicGuestRoute
   '/(public)/impressum': typeof publicImpressumRoute
+  '/(public)/kuendigen': typeof publicKuendigenRoute
+  '/(public)/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
+  '/(public)/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
+  '/(public)/widerruf': typeof publicWiderrufRoute
+  '/(public)/widerrufen': typeof publicWiderrufenRoute
   '/_shortcut/evals': typeof ShortcutEvalsRoute
   '/_shortcut/pages': typeof ShortcutPagesRouteWithChildren
   '/_shortcut/prompts': typeof ShortcutPromptsRoute
@@ -773,9 +839,16 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/workflow'
+    | '/agb'
+    | '/auftragsverarbeitung'
     | '/datenschutz'
     | '/guest'
     | '/impressum'
+    | '/kuendigen'
+    | '/nutzungsrichtlinien'
+    | '/unterauftragnehmer'
+    | '/widerruf'
+    | '/widerrufen'
     | '/evals'
     | '/pages'
     | '/prompts'
@@ -852,9 +925,16 @@ export interface FileRouteTypes {
     | '/offline-shell'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/agb'
+    | '/auftragsverarbeitung'
     | '/datenschutz'
     | '/guest'
     | '/impressum'
+    | '/kuendigen'
+    | '/nutzungsrichtlinien'
+    | '/unterauftragnehmer'
+    | '/widerruf'
+    | '/widerrufen'
     | '/evals'
     | '/prompts'
     | '/skills'
@@ -934,9 +1014,16 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/(chat)/workflow'
+    | '/(public)/agb'
+    | '/(public)/auftragsverarbeitung'
     | '/(public)/datenschutz'
     | '/(public)/guest'
     | '/(public)/impressum'
+    | '/(public)/kuendigen'
+    | '/(public)/nutzungsrichtlinien'
+    | '/(public)/unterauftragnehmer'
+    | '/(public)/widerruf'
+    | '/(public)/widerrufen'
     | '/_shortcut/evals'
     | '/_shortcut/pages'
     | '/_shortcut/prompts'
@@ -1019,9 +1106,16 @@ export interface RootRouteChildren {
   OfflineShellRoute: typeof OfflineShellRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  publicAgbRoute: typeof publicAgbRoute
+  publicAuftragsverarbeitungRoute: typeof publicAuftragsverarbeitungRoute
   publicDatenschutzRoute: typeof publicDatenschutzRoute
   publicGuestRoute: typeof publicGuestRoute
   publicImpressumRoute: typeof publicImpressumRoute
+  publicKuendigenRoute: typeof publicKuendigenRoute
+  publicNutzungsrichtlinienRoute: typeof publicNutzungsrichtlinienRoute
+  publicUnterauftragnehmerRoute: typeof publicUnterauftragnehmerRoute
+  publicWiderrufRoute: typeof publicWiderrufRoute
+  publicWiderrufenRoute: typeof publicWiderrufenRoute
   ApiScribeTokenRoute: typeof ApiScribeTokenRoute
   OauthClientDotjsonRoute: typeof OauthClientDotjsonRoute
   PageManifestPageIdRoute: typeof PageManifestPageIdRoute
@@ -1130,6 +1224,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof publicIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(public)/agb': {
+      id: '/(public)/agb'
+      path: '/agb'
+      fullPath: '/agb'
+      preLoaderRoute: typeof publicAgbRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/auftragsverarbeitung': {
+      id: '/(public)/auftragsverarbeitung'
+      path: '/auftragsverarbeitung'
+      fullPath: '/auftragsverarbeitung'
+      preLoaderRoute: typeof publicAuftragsverarbeitungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(public)/datenschutz': {
       id: '/(public)/datenschutz'
       path: '/datenschutz'
@@ -1149,6 +1257,41 @@ declare module '@tanstack/react-router' {
       path: '/impressum'
       fullPath: '/impressum'
       preLoaderRoute: typeof publicImpressumRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/kuendigen': {
+      id: '/(public)/kuendigen'
+      path: '/kuendigen'
+      fullPath: '/kuendigen'
+      preLoaderRoute: typeof publicKuendigenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/nutzungsrichtlinien': {
+      id: '/(public)/nutzungsrichtlinien'
+      path: '/nutzungsrichtlinien'
+      fullPath: '/nutzungsrichtlinien'
+      preLoaderRoute: typeof publicNutzungsrichtlinienRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/unterauftragnehmer': {
+      id: '/(public)/unterauftragnehmer'
+      path: '/unterauftragnehmer'
+      fullPath: '/unterauftragnehmer'
+      preLoaderRoute: typeof publicUnterauftragnehmerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/widerruf': {
+      id: '/(public)/widerruf'
+      path: '/widerruf'
+      fullPath: '/widerruf'
+      preLoaderRoute: typeof publicWiderrufRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/widerrufen': {
+      id: '/(public)/widerrufen'
+      path: '/widerrufen'
+      fullPath: '/widerrufen'
+      preLoaderRoute: typeof publicWiderrufenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_shortcut/evals': {
@@ -1832,9 +1975,16 @@ const rootRouteChildren: RootRouteChildren = {
   OfflineShellRoute: OfflineShellRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  publicAgbRoute: publicAgbRoute,
+  publicAuftragsverarbeitungRoute: publicAuftragsverarbeitungRoute,
   publicDatenschutzRoute: publicDatenschutzRoute,
   publicGuestRoute: publicGuestRoute,
   publicImpressumRoute: publicImpressumRoute,
+  publicKuendigenRoute: publicKuendigenRoute,
+  publicNutzungsrichtlinienRoute: publicNutzungsrichtlinienRoute,
+  publicUnterauftragnehmerRoute: publicUnterauftragnehmerRoute,
+  publicWiderrufRoute: publicWiderrufRoute,
+  publicWiderrufenRoute: publicWiderrufenRoute,
   ApiScribeTokenRoute: ApiScribeTokenRoute,
   OauthClientDotjsonRoute: OauthClientDotjsonRoute,
   PageManifestPageIdRoute: PageManifestPageIdRoute,
@@ -1859,3 +2009,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

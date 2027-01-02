@@ -3733,6 +3733,11 @@ msgstr "Un commit, une restauration ou un clonage est en cours dans ce chat. Ré
 msgid "A commit, a restore or a clone was running on this chat."
 msgstr "Un commit, une restauration ou un clonage était en cours dans ce chat."
 
+#. placeholder {0}: sent.email
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "A confirmation is on its way to {0}."
+msgstr "Une confirmation est en route vers {0}."
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A connector needs you to sign in again"
 msgstr "Un connecteur vous demande de vous reconnecter"
@@ -4483,6 +4488,10 @@ msgstr "Accepter avec Tab la prochaine invite suggérée"
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
 msgstr "Acceptez d’abord l’invitation de votre organisation : ouvrez le lien dans son e-mail et connectez-vous autrement."
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Acceptable use"
+msgstr "Utilisation acceptable"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -7579,6 +7588,10 @@ msgstr "Au moins {minLength} caractères"
 msgid "At most 30 days. The run goes on by itself afterwards."
 msgstr "30 jours au plus. L'exécution reprend ensuite d'elle-même."
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "At the earliest possible time"
+msgstr "Dès que possible"
+
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "At this pace, empty by {at}"
 msgstr "À ce rythme, épuisée : {at}"
@@ -8953,6 +8966,10 @@ msgstr "Par un compte supprimé"
 msgid "By another member"
 msgstr "Par un autre membre"
 
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "By continuing you accept the <0>terms</0>. The <1>privacy policy</1> says how we use your data."
+msgstr "En continuant, vous acceptez les <0>conditions</0>. La <1>politique de confidentialité</1> explique comment nous utilisons vos données."
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
 msgstr "Par jour, les plus récents d’abord."
@@ -9300,9 +9317,27 @@ msgstr "Canada"
 msgid "Cancel"
 msgstr "Annuler"
 
+#: src/features/billing/contract-end/contract-end-head.ts
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Cancel a contract"
+msgstr "Résilier un contrat"
+
+#: src/features/billing/contract-end/contract-end-head.ts
+msgid "Cancel a paid Neore plan online, without signing in."
+msgstr "Résiliez en ligne un forfait payant Neore, sans vous connecter."
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Cancel and remove what was heard"
 msgstr "Annuler et retirer ce qui a été entendu"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel at the next possible time"
+msgstr "Résilier à la prochaine échéance possible"
+
+#: src/features/billing/components/contract-notice.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Cancel contracts here"
+msgstr "Résilier les contrats ici"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #~ msgid "Cancel deep work"
@@ -9312,6 +9347,10 @@ msgstr "Annuler et retirer ce qui a été entendu"
 msgid "Cancel export"
 msgstr "Annuler l’export"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel for an important reason"
+msgstr "Résilier pour motif grave"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Cancel import"
@@ -9320,6 +9359,10 @@ msgstr "Annuler l'importation"
 #: src/features/auth/components/organization/invitation-cell.tsx
 msgid "Cancel invitation"
 msgstr "Annuler l’invitation"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel now"
+msgstr "Résilier maintenant"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
@@ -11690,8 +11733,8 @@ msgid "Compacting the conversation..."
 msgstr "Compactage de la conversation..."
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "Company"
-msgstr "Entreprise"
+#~ msgid "Company"
+#~ msgstr "Entreprise"
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Company directory connected"
@@ -12093,6 +12136,10 @@ msgstr "La confirmation du mot de passe est obligatoire"
 msgid "Confirm removal of {0}"
 msgstr "Confirmer la suppression de {0}"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Confirm withdrawal"
+msgstr "Confirmer la rétractation"
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
 msgstr "Confirmez votre mot de passe"
@@ -12460,8 +12507,8 @@ msgid "console.mistral.ai → API keys. Encrypted at rest and never shown again.
 msgstr "console.mistral.ai → Clés API. Chiffrée au repos et plus jamais affichée."
 
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "Contact our Data Protection Officer for questions about your data rights"
-msgstr "Contactez notre délégué à la protection des données pour toute question sur vos droits"
+#~ msgid "Contact our Data Protection Officer for questions about your data rights"
+#~ msgstr "Contactez notre délégué à la protection des données pour toute question sur vos droits"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Contact sales"
@@ -12653,6 +12700,11 @@ msgstr "Reprend plus tard"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "Poursuite sans {name}"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Contract"
+msgstr "Contrat"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -14855,9 +14907,13 @@ msgstr "L'exportation des données a échoué"
 msgid "Data grid"
 msgstr "Grille de données"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Data processing"
+msgstr "Traitement des données"
+
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "Data protection officer"
-msgstr "Délégué à la protection des données"
+#~ msgid "Data protection officer"
+#~ msgstr "Délégué à la protection des données"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "data source"
@@ -14964,6 +15020,10 @@ msgstr "Décidé le {decidedOn}"
 #: src/features/projects/components/team-note-entry.tsx
 msgid "Decision"
 msgstr "Décision"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Declaration"
+msgstr "Déclaration"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
@@ -17539,6 +17599,8 @@ msgstr "e-mail"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
 msgid "Email"
 msgstr "E-mail"
 
@@ -17614,7 +17676,7 @@ msgid "Email when a task finishes"
 msgstr "E-mail à la fin d'une tâche"
 
 #: src/features/settings/components/privacy/data-access.tsx
-#: src/features/settings/components/privacy/dpo-contact.tsx
+#: src/features/settings/components/privacy/privacy-contact.tsx
 msgid "Email:"
 msgstr "E-mail :"
 
@@ -17754,6 +17816,10 @@ msgstr "image de fin"
 #: src/features/marketing/data/models-data.ts
 msgid "End frame support for precise control"
 msgstr "Prise en charge de l’image de fin pour un contrôle précis"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "End of the contract (optional)"
+msgstr "Fin du contrat (facultatif)"
 
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "End the snooze"
@@ -18145,6 +18211,7 @@ msgstr "Saisissez votre localisation"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-name-card.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
 msgid "Enter your name"
 msgstr "Saisissez votre nom"
 
@@ -21194,6 +21261,14 @@ msgstr "Pour un appel ou un enregistrement : couvre votre nom, les adresses e-ma
 msgid "For a deleted account"
 msgstr "Pour un compte supprimé"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "For a paid Neore plan bought in the last 14 days. You do not need to sign in or give a reason."
+msgstr "Pour un forfait payant Neore acheté au cours des 14 derniers jours. Vous n’avez pas à vous connecter ni à donner de motif."
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "For a paid Neore plan. You do not need to sign in."
+msgstr "Pour un forfait payant Neore. Vous n’avez pas à vous connecter."
+
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "For a while"
 msgstr "Pendant un certain temps"
@@ -21213,6 +21288,10 @@ msgstr "Pour des informations détaillées, y compris les conversations et les m
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 msgstr "Pour chaque message de votre part, la conversation décide qui répond. Un tour acheminé ou mentionné compte au plus trois intervenants."
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "For example Pro, or Team with the name of the organization. An order number helps."
+msgstr "Par exemple Pro, ou Team avec le nom de l’organisation. Un numéro de commande est utile."
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
@@ -21241,6 +21320,10 @@ msgstr "Pour les organisations qui doivent contrôler qui entre"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "For production applications."
 #~ msgstr "Pour les applications en production."
+
+#: src/features/settings/components/privacy/privacy-contact.tsx
+msgid "For questions about your data, your rights or this page"
+msgstr "Pour toute question sur vos données, vos droits ou cette page"
 
 #: src/components/settings/session-freshness-dialog.tsx
 msgid "For security reasons, please confirm your password to continue with this action."
@@ -24690,6 +24773,7 @@ msgstr "Identifiant de conversation non valide"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
+#: src/features/billing/contract-end/contract-end-form.tsx
 msgid "Invalid email address"
 msgstr "Adresse e-mail non valide"
 
@@ -25660,6 +25744,10 @@ msgctxt "fact about a model"
 msgid "Kind"
 msgstr "Type"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Kind of cancellation"
+msgstr "Type de résiliation"
+
 #: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
@@ -26315,6 +26403,10 @@ msgstr "gauche"
 msgid "Left"
 msgstr "Gauche"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Left empty, it ends as early as possible."
+msgstr "Si le champ est vide, il prend fin dès que possible."
+
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "Si le champ est vide, c’est aujourd’hui."
@@ -26352,6 +26444,7 @@ msgid "legal"
 msgstr "mentions légales"
 
 #: src/features/auth/components/auth/gate-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
 msgid "Legal"
 msgstr "Mentions légales"
 
@@ -30010,6 +30103,8 @@ msgstr "nom"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
@@ -35008,6 +35103,10 @@ msgstr "Pages"
 msgid "Pages shared with you"
 msgstr "Pages partagées avec vous"
 
+#: src/features/billing/components/contract-notice.tsx
+msgid "Paid plans are sold by Creem, which shows the total price with tax before you order. The <0>terms</0> and the <1>right of withdrawal</1> apply."
+msgstr "Les forfaits payants sont vendus par Creem, qui affiche le prix total taxes comprises avant la commande. Les <0>conditions</0> et le <1>droit de rétractation</1> s’appliquent."
+
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Paint over the areas you want to edit. White regions will be regenerated, dark regions will be preserved."
 msgstr "Peignez sur les zones à modifier. Les zones blanches seront régénérées, les zones sombres conservées."
@@ -36631,6 +36730,10 @@ msgstr "Confidentialité"
 msgid "Privacy & data"
 msgstr "Confidentialité et données"
 
+#: src/features/settings/components/privacy/privacy-contact.tsx
+msgid "Privacy contact"
+msgstr "Contact confidentialité"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Privacy policy"
@@ -38042,6 +38145,11 @@ msgstr "Profondeur et éclairage réalistes"
 msgid "realistic motion"
 msgstr "mouvement réaliste"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Reason"
+msgstr "Motif"
+
 #: src/features/admin/components/ban-user-dialog.tsx
 msgid "Reason (optional)"
 msgstr "Motif (facultatif)"
@@ -38133,6 +38241,10 @@ msgstr "Raisonne sur le prompt avant de générer"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Rebase and merge"
 msgstr "Rebaser et fusionner"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Received on"
+msgstr "Reçu le"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Recent"
@@ -38286,6 +38398,7 @@ msgstr "Rétablir"
 msgid "Redo (Ctrl+Shift+Z)"
 msgstr "Rétablir (Ctrl+Shift+Z)"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Reference"
 msgstr "Référence"
@@ -39996,6 +40109,10 @@ msgstr "droite"
 msgid "Right"
 msgstr "Droite"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Right of withdrawal"
+msgstr "Droit de rétractation"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "right to left"
 msgstr "de droite à gauche"
@@ -40589,6 +40706,10 @@ msgstr "Enregistrer et continuer"
 msgid "Save anyway"
 msgstr "Enregistrer quand même"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Save as a file"
+msgstr "Enregistrer dans un fichier"
+
 #: src/features/chat/thread/message-entry.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
@@ -40861,6 +40982,10 @@ msgstr "Dites-le avec des mots simples. Claude Code ou Codex commence sur une co
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
 msgstr "Dites ce qu’il faut faire, et quand. Neore le fait avec le modèle de votre choix, et un second vérifie le résultat."
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Say which plan it is about"
+msgstr "Indiquez de quel forfait il s’agit"
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
@@ -45698,6 +45823,10 @@ msgstr "Sous-agents"
 msgid "Sub-agents of this task may run only as the skills you pick. The agent above is not affected."
 msgstr "Les sous-agents de cette tâche ne peuvent s'exécuter qu'avec les compétences choisies. L'agent ci-dessus n'est pas concerné."
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Sub-processors"
+msgstr "Sous-traitants ultérieurs"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
 msgstr "Sous-titre"
@@ -46739,6 +46868,11 @@ msgstr "Mode temporaire activé ({0})"
 msgid "terms"
 msgstr "conditions"
 
+#: src/features/auth/components/auth/gate-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Terms"
+msgstr "Conditions"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -47297,6 +47431,10 @@ msgstr "L’adresse doit commencer par https://."
 #: src/components/not-found.tsx
 msgid "The address may be old, or have a typo in it."
 msgstr "L’adresse est peut-être ancienne ou contient une faute de frappe."
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "The address you ordered with. The confirmation goes there."
+msgstr "L’adresse utilisée pour la commande. La confirmation y sera envoyée."
 
 #. placeholder {0}: changed.name
 #. placeholder {1}: nameOfValue(changed, answered.valueId)
@@ -50534,6 +50672,7 @@ msgid "This chat is not in an organization you belong to."
 msgstr "Cette discussion n'appartient pas à une organisation dont vous faites partie."
 
 #: src/components/command-palette.tsx
+#: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "This chat is still being worked on. Try again in a moment."
 msgstr ""
@@ -50919,6 +51058,10 @@ msgstr "Cette conversation est longue. {name} ne l’a pas vue, donc sa prochain
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "This conversation is not available"
 msgstr "Cette conversation n’est pas disponible"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "This could not be sent. Try again, or write to <0>{FALLBACK_EMAIL}</0>: that counts just the same."
+msgstr "L’envoi a échoué. Réessayez ou écrivez à <0>{FALLBACK_EMAIL}</0> : cela a la même valeur."
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 msgid "This CSV file appears to be empty or invalid."
@@ -52111,6 +52254,10 @@ msgstr "Pour choisir un modèle de {agentLabel}, mettez à jour l’application 
 #: src/features/tasks/components/task-status.tsx
 msgid "To do"
 msgstr "À faire"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "To end on"
+msgstr "Doit prendre fin le"
 
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
@@ -53461,6 +53608,7 @@ msgstr "Souligné"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
@@ -53468,7 +53616,6 @@ msgstr "Souligné"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
-#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "Annuler"
 
@@ -55593,6 +55740,14 @@ msgstr "Nous n'avons pas pu confirmer votre session à temps. Le lancement n'a p
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
 msgstr "Nous n’avons pas pu confirmer votre session à temps. Votre message est toujours dans la zone de saisie. Veuillez réessayer de l’envoyer."
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "We have received your cancellation"
+msgstr "Nous avons reçu votre résiliation"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "We have received your withdrawal"
+msgstr "Nous avons reçu votre rétractation"
+
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "We launch the new billing page in January."
 msgstr "Nous lançons la nouvelle page de facturation en janvier."
@@ -56520,9 +56675,24 @@ msgstr "Avec ceci, il se déclenche quand le texte commence à contenir l’expr
 msgid "Withdraw"
 msgstr "Retirer"
 
+#: src/features/billing/components/contract-notice.tsx
+#: src/features/billing/contract-end/contract-end-head.ts
+#: src/features/billing/contract-end/contract-end-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Withdraw from a contract"
+msgstr "Se rétracter d’un contrat"
+
+#: src/features/billing/contract-end/contract-end-head.ts
+msgid "Withdraw from the purchase of a paid Neore plan online, without signing in."
+msgstr "Rétractez-vous en ligne de l’achat d’un forfait payant Neore, sans vous connecter."
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Withdraw this suggestion?"
 msgstr "Retirer cette suggestion ?"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Withdrawal"
+msgstr "Rétractation"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -57180,8 +57350,8 @@ msgid "You can comment on this page but not edit it."
 msgstr "Vous pouvez commenter cette page, mais pas la modifier."
 
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
-msgstr "Vous pouvez contacter notre délégué à la protection des données pour toute question concernant vos données personnelles, vos droits RGPD ou la confidentialité."
+#~ msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
+#~ msgstr "Vous pouvez contacter notre délégué à la protection des données pour toute question concernant vos données personnelles, vos droits RGPD ou la confidentialité."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You can continue"

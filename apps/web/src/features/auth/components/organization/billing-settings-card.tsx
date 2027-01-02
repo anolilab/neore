@@ -21,6 +21,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import ContractNotice from "@/features/billing/components/contract-notice";
 import useBillingOptions from "@/features/billing/hooks/use-billing-options";
 import useCheckout from "@/features/billing/hooks/use-checkout";
 import { PrivateField } from "@/features/hiding/components/private";
@@ -180,6 +181,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                         description={t`Your plan and credit allowance follow your subscription.`}
                         title={t`Current tier:`}
                     />
+                    <ContractNotice />
 
                     <SettingsRow control={<strong className="text-sm">{billingInfo.creditsPerUser}</strong>} title={t`Credits per user:`} />
 

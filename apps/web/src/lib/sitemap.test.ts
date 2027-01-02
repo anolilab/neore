@@ -54,11 +54,16 @@ describe("buildSitemap", () => {
         expect(german).toContain('<xhtml:link rel="alternate" hreflang="de" href="https://neore.test/de/models/gpt-5-nano"/>');
     });
 
+    it("lists a legal page in German and English only, and names no other language", () => {
+        const xml = buildSitemap("https://neore.test", { docs: [], models: [] });
+
+        expect(pathsOf(xml).filter((path) => path.endsWith("/agb"))).toEqual(["/de/agb", "/agb"]);
+        expect(xml).not.toContain("https://neore.test/fr/agb");
+    });
+
     it("lists what is written in one language once", () => {
         const paths = pathsOf(buildSitemap("https://neore.test", { docs: ["/docs/memory"], models: [] }));
 
-        for (const page of ["/docs/memory", "/impressum", "/datenschutz"]) {
-            expect(paths.filter((path) => path.endsWith(page))).toEqual([page]);
-        }
+        expect(paths.filter((path) => path.endsWith("/docs/memory"))).toEqual(["/docs/memory"]);
     });
 });

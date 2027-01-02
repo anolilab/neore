@@ -73,6 +73,7 @@ describe("the single cron trigger", () => {
             sweepContentProposals: { hourUTC: 5, kind: "daily", minuteUTC: 20 },
             sweepExpiredAuditEvents: { hourUTC: 5, kind: "daily", minuteUTC: 25 },
             sweepExpiredAuthRateLimits: { everyMinutes: 60, kind: "interval" },
+            sweepExpiredDeclarations: { hourUTC: 5, kind: "daily", minuteUTC: 30 },
             sweepExpiredRateLimits: { everyMinutes: 60, kind: "interval" },
             sweepExpiredSharingEvents: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
             sweepExpiredSnapshots: { everyMinutes: 30, kind: "interval" },

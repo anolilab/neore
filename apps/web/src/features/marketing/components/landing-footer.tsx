@@ -294,7 +294,17 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                                 </a>
                             </li>
                         </Group>
-                        <Group title={t`Company`}>
+                        <Group title={t`Legal`}>
+                            <li>
+                                <Link className={LINK} to="/agb">
+                                    {t`Terms`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/nutzungsrichtlinien">
+                                    {t`Acceptable use`}
+                                </Link>
+                            </li>
                             <li>
                                 <Link className={LINK} to="/datenschutz">
                                     {t`Privacy`}
@@ -303,6 +313,31 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                             <li>
                                 <Link className={LINK} to="/impressum">
                                     {t`Imprint`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/auftragsverarbeitung">
+                                    {t`Data processing`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/unterauftragnehmer">
+                                    {t`Sub-processors`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/widerruf">
+                                    {t`Right of withdrawal`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/kuendigen">
+                                    {t`Cancel contracts here`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/widerrufen">
+                                    {t`Withdraw from a contract`}
                                 </Link>
                             </li>
                         </Group>

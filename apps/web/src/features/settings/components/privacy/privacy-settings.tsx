@@ -9,7 +9,7 @@ import DataImport from "./chat-import/data-import";
 import ConsentPreferences from "./consent-preferences";
 import DataAccess from "./data-access";
 import DataExport from "./data-export";
-import DpoContact from "./dpo-contact";
+import PrivacyContact from "./privacy-contact";
 import PrivacyPolicy from "./privacy-policy";
 
 const PrivacySettings: FC = () => {
@@ -24,7 +24,7 @@ const PrivacySettings: FC = () => {
             <DataAccess />
             <DataImport />
             <DataExport exportStatus={gdprStatus?.export} isLoading={gdprStatus === undefined} />
-            <DpoContact />
+            <PrivacyContact />
         </div>
     );
 };

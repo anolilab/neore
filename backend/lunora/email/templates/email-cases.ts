@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 import type { EmailLocale } from "../locale";
 import AccountDeletionConfirmed, { copy as accountDeletionCopy, subject as accountDeletionSubject } from "./account-deletion-confirmed";
 import type { Dictionary } from "./components/copy";
+import ContractDeclaration, { copy as declarationCopy, subject as declarationSubject } from "./contract-declaration";
 import DataExportReady, { copy as dataExportCopy, subject as dataExportSubject } from "./data-export-ready";
 import DomainProofMissing, { copy as domainProofCopy, subject as domainProofSubject } from "./domain-proof-missing";
 import MagicLink, { copy as magicLinkCopy, subject as magicLinkSubject } from "./magic-link";
@@ -118,5 +119,41 @@ export const CASES: EmailCase[] = [
         other: "it",
         props: { members: 12, organizationName: "Acme", teamUrl: "https://ex.test/team" },
         subject: (locale) => teamEndedSubject(locale, "Acme"),
+    },
+    {
+        Component: ContractDeclaration,
+        copy: declarationCopy,
+        name: "contract-cancelled",
+        other: "de",
+        props: {
+            declaration: {
+                contract: "Neore Pro",
+                createdAt: NEW_YEAR,
+                email: "u@ex.test",
+                endDate: "2027-01-31",
+                kind: "terminate",
+                name: "Ada Lovelace",
+                reason: "It stopped working",
+                reference: "NE-1A2B3C4D",
+            },
+        },
+        subject: (locale) => declarationSubject(locale, { kind: "terminate", reference: "NE-1A2B3C4D" }),
+    },
+    {
+        Component: ContractDeclaration,
+        copy: declarationCopy,
+        name: "contract-withdrawn",
+        other: "fr",
+        props: {
+            declaration: {
+                contract: "Neore Pro",
+                createdAt: NEW_YEAR,
+                email: "u@ex.test",
+                kind: "withdraw",
+                name: "Ada Lovelace",
+                reference: "NE-1A2B3C4D",
+            },
+        },
+        subject: (locale) => declarationSubject(locale, { kind: "withdraw", reference: "NE-1A2B3C4D" }),
     },
 ];

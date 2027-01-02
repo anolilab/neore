@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { RouteComponent } from "@tanstack/react-router";
 import { expect, userEvent, within } from "storybook/test";
 
+import ContractEndPage from "@/features/billing/contract-end/contract-end-page";
 import DownloadPage from "@/features/download/components/download-page";
 import CodingAgentsPage from "@/features/marketing/coding-agents/coding-agents-page";
 import DevelopersPage from "@/features/marketing/components/developers-page";
@@ -9,8 +10,15 @@ import ModelDetailPage from "@/features/marketing/components/model-detail-page";
 import ModelsPage from "@/features/marketing/components/models-page";
 import TutorialsPage from "@/features/marketing/components/tutorials-page";
 import { TEXT_MODELS } from "@/features/marketing/data/models-data";
-import DatenschutzPage from "@/features/marketing/pages/datenschutz-page";
-import ImpressumPage from "@/features/marketing/pages/impressum-page";
+import AgbDe from "@/features/marketing/legal/texts/agb-de";
+import AgbEn from "@/features/marketing/legal/texts/agb-en";
+import AuftragsverarbeitungDe from "@/features/marketing/legal/texts/auftragsverarbeitung-de";
+import DatenschutzDe from "@/features/marketing/legal/texts/datenschutz-de";
+import DatenschutzEn from "@/features/marketing/legal/texts/datenschutz-en";
+import ImpressumDe from "@/features/marketing/legal/texts/impressum-de";
+import NutzungsrichtlinienDe from "@/features/marketing/legal/texts/nutzungsrichtlinien-de";
+import UnterauftragnehmerDe from "@/features/marketing/legal/texts/unterauftragnehmer-de";
+import WiderrufDe from "@/features/marketing/legal/texts/widerruf-de";
 import ComparePage from "@/features/marketing/search-pages/compare-page";
 import PricingPage from "@/features/marketing/search-pages/pricing-page";
 import SwitchPage from "@/features/marketing/search-pages/switch-page";
@@ -154,27 +162,104 @@ export const CodingAgents: Story = {
     },
 };
 
-/** The legal pages stand on plain ground, in German whatever language the app is in. */
+/** The list of sections is written apart from the text: every entry has to lead to a section, and every section has to have one. */
+const expectContents = async (canvas: ReturnType<typeof within>, canvasElement: HTMLElement, language: "de" | "en") => {
+    const name = language === "de" ? "Inhaltsübersicht" : "Contents";
+    const contents = within(await canvas.findByRole("navigation", { name }, PAGE_WAIT));
+    const links = contents.getAllByRole("link").map((link) => link.getAttribute("href"));
+    const sections = [...canvasElement.querySelectorAll(":scope main section")].map(({ id }) => `#${id}`);
+
+    await expect(links.length).toBeGreaterThan(3);
+    await expect(links).toEqual(sections);
+    await expect(canvas.getByRole("main")).toHaveAttribute("lang", language);
+};
+
+/** The legal pages stand on plain ground: the German text, which counts, and its English translation. */
 export const Privacy: Story = {
-    args: at(DatenschutzPage, "/datenschutz"),
+    args: at(DatenschutzDe, "/datenschutz"),
     play: async ({ canvas, canvasElement }) => {
-        const contents = within(await canvas.findByRole("navigation", { name: "Inhaltsübersicht" }, PAGE_WAIT));
-        const links = contents.getAllByRole("link");
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
 
-        await expect(links).toHaveLength(16);
+export const PrivacyInEnglish: Story = {
+    args: at(DatenschutzEn, "/datenschutz"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "en");
+        await expect(canvas.getByRole("link", { name: "German version" })).toHaveAttribute("href", "/de/datenschutz");
+    },
+};
 
-        // The list is written apart from the text: every entry has to lead to a section, and every section has to have one.
-        const sections = [...canvasElement.querySelectorAll(":scope main section")].map(({ id }) => `#${id}`);
+export const Terms: Story = {
+    args: at(AgbDe, "/agb"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
 
-        await expect(links.map((link) => link.getAttribute("href"))).toEqual(sections);
-        await expect(canvas.getByRole("main")).toHaveAttribute("lang", "de");
+export const TermsInEnglish: Story = {
+    args: at(AgbEn, "/agb"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "en");
+    },
+};
+
+export const RightOfWithdrawal: Story = {
+    args: at(WiderrufDe, "/widerruf"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
+
+export const DataProcessing: Story = {
+    args: at(AuftragsverarbeitungDe, "/auftragsverarbeitung"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
+
+export const AcceptableUse: Story = {
+    args: at(NutzungsrichtlinienDe, "/nutzungsrichtlinien"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
+
+export const SubProcessors: Story = {
+    args: at(UnterauftragnehmerDe, "/unterauftragnehmer"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
     },
 };
 
 export const Imprint: Story = {
-    args: at(ImpressumPage, "/impressum"),
+    args: at(ImpressumDe, "/impressum"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+
+        const others = within(canvas.getByRole("navigation", { name: "Weitere rechtliche Seiten" }));
+
+        await expect(others.getByRole("link", { name: "Datenschutzerklärung" })).toHaveAttribute("href", "/datenschutz");
+    },
+};
+
+const CancelPage = () => <ContractEndPage purpose="cancel" />;
+const WithdrawPage = () => <ContractEndPage purpose="withdraw" />;
+
+/** Nothing but the fields the law lists, and the button. */
+export const CancelContract: Story = {
+    args: at(CancelPage, "/kuendigen"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("heading", { level: 1, name: "Impressum" }, PAGE_WAIT)).toBeVisible();
-        await expect(canvas.getByRole("link", { name: "Datenschutzerklärung ansehen" })).toHaveAttribute("href", "/datenschutz");
+        await expect(await canvas.findByRole("button", { name: "Cancel now" }, PAGE_WAIT)).toBeVisible();
+        await userEvent.click(canvas.getByRole("radio", { name: "Cancel for an important reason" }));
+        await expect(canvas.getByRole("textbox", { name: "Reason" })).toBeVisible();
+    },
+};
+
+export const WithdrawFromContract: Story = {
+    args: at(WithdrawPage, "/widerrufen"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Confirm withdrawal" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.queryByRole("radio")).toBeNull();
     },
 };

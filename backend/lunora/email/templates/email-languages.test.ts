@@ -18,7 +18,7 @@ import DomainProofMissing from "./domain-proof-missing";
 const OTHERS = EMAIL_LOCALES.filter((locale) => locale !== "en");
 
 /** Words that are the same in English in a language that has its own word for the rest: names, loan words and the like. */
-const SAME_IN_ENGLISH = new Set(["Admin", "admin", "Neore", "OK", "Privacy", "Team"]);
+const SAME_IN_ENGLISH = new Set(["Admin", "admin", "Name", "Neore", "OK", "Privacy", "Team"]);
 
 /** Every string in a dictionary entry, with the path to it. */
 const strings = (value: unknown, path = ""): [string, string][] => {

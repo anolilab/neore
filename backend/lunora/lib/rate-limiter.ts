@@ -104,6 +104,11 @@ export const RATE_LIMIT_CONFIGS = {
     "billing/checkout:free": Ratelimit.fixedWindow(10, HOUR),
     "billing/checkout:premium": Ratelimit.fixedWindow(20, HOUR),
 
+    // `billing/declarations.ts` — anybody may cancel or withdraw; each call sends a mail to the address in it.
+    "billing/declaration:free": Ratelimit.fixedWindow(10, HOUR),
+    "billing/declaration:premium": Ratelimit.fixedWindow(10, HOUR),
+    "billing/declaration:public": Ratelimit.fixedWindow(10, HOUR),
+
     "billing/update:free": Ratelimit.fixedWindow(5, MINUTE),
     "billing/update:premium": Ratelimit.fixedWindow(15, MINUTE),
     // Bot limits

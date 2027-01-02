@@ -26,6 +26,10 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+vi.mock("./contract-notice", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {

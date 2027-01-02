@@ -149,6 +149,7 @@ describe("RATE_LIMIT_CONFIGS", () => {
         expect(publicBases).toEqual([
             "api/usage",
             "auth/failure",
+            "billing/declaration",
             "browser/action",
             "changelog/read",
             "chat/message",

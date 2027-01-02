@@ -20,6 +20,7 @@ const harness = vi.hoisted(() => {
 
 vi.mock("@lingui/react/macro", () => {
     return {
+        Trans: ({ children }: { children: ReactNode }) => children,
         useLingui: () => {
             return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },

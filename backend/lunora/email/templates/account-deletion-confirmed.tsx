@@ -28,7 +28,7 @@ export const copy: Dictionary<Words> = {
             "Nutzungsverlauf und Analysedaten",
         ],
         listIntro: "Folgende Daten wurden entfernt:",
-        quiet: "Bei Fragen wende dich an unseren Datenschutzbeauftragten unter {email}.",
+        quiet: "Bei Fragen zum Datenschutz schreib uns an {email}.",
         title: "Dein Konto wurde gelöscht",
     },
     en: {
@@ -42,7 +42,7 @@ export const copy: Dictionary<Words> = {
             "Usage history and analytics data",
         ],
         listIntro: "The following data has been removed:",
-        quiet: "If you have any questions, please contact our Data Protection Officer at {email}.",
+        quiet: "If you have any questions about your data, write to us at {email}.",
         title: "Your account has been deleted",
     },
     es: {
@@ -56,7 +56,7 @@ export const copy: Dictionary<Words> = {
             "El historial de uso y los datos analíticos",
         ],
         listIntro: "Se han eliminado los siguientes datos:",
-        quiet: "Si tienes preguntas, escribe a nuestro delegado de protección de datos en {email}.",
+        quiet: "Si tienes preguntas sobre tus datos, escríbenos a {email}.",
         title: "Tu cuenta se ha eliminado",
     },
     fr: {
@@ -70,7 +70,7 @@ export const copy: Dictionary<Words> = {
             "L’historique d’utilisation et les données d’analyse",
         ],
         listIntro: "Les données suivantes ont été supprimées\u{A0}:",
-        quiet: "Pour toute question, contactez notre délégué à la protection des données à l’adresse {email}.",
+        quiet: "Pour toute question sur vos données, écrivez-nous à l’adresse {email}.",
         title: "Votre compte a été supprimé",
     },
     it: {
@@ -84,7 +84,7 @@ export const copy: Dictionary<Words> = {
             "La cronologia di utilizzo e i dati analitici",
         ],
         listIntro: "Sono stati rimossi i seguenti dati:",
-        quiet: "Per qualsiasi domanda, scrivi al nostro responsabile della protezione dei dati all’indirizzo {email}.",
+        quiet: "Per domande sui tuoi dati, scrivici a {email}.",
         title: "Il tuo account è stato eliminato",
     },
     ja: {
@@ -98,7 +98,7 @@ export const copy: Dictionary<Words> = {
             "利用履歴と分析データ",
         ],
         listIntro: "次のデータを削除しました：",
-        quiet: "ご不明な点は、データ保護責任者（{email}）までお問い合わせください。",
+        quiet: "データに関するご質問は、{email} までお問い合わせください。",
         title: "アカウントを削除しました",
     },
     pl: {
@@ -112,7 +112,7 @@ export const copy: Dictionary<Words> = {
             "Historię użycia i dane analityczne",
         ],
         listIntro: "Usunięto następujące dane:",
-        quiet: "W razie pytań skontaktuj się z naszym inspektorem ochrony danych pod adresem {email}.",
+        quiet: "W razie pytań o swoje dane napisz do nas na adres {email}.",
         title: "Twoje konto zostało usunięte",
     },
     pt: {
@@ -126,7 +126,7 @@ export const copy: Dictionary<Words> = {
             "Histórico de uso e dados de análise",
         ],
         listIntro: "Os seguintes dados foram removidos:",
-        quiet: "Se tiver dúvidas, entre em contato com o nosso encarregado de proteção de dados em {email}.",
+        quiet: "Se tiver dúvidas sobre seus dados, escreva para {email}.",
         title: "Sua conta foi excluída",
     },
     zh: {
@@ -134,7 +134,7 @@ export const copy: Dictionary<Words> = {
         final: "此操作无法撤销。如需再次使用 Neore，请创建新账号。",
         list: ["你的个人资料和账号信息", "所有对话和消息", "上传的文件和文件夹", "保存的提示词和偏好设置", "使用记录和分析数据"],
         listIntro: "以下数据已被删除：",
-        quiet: "如有疑问，请通过 {email} 联系我们的数据保护官。",
+        quiet: "如对你的数据有疑问，请写信至 {email}。",
         title: "你的账号已删除",
     },
 };
@@ -154,7 +154,7 @@ const AccountDeletionConfirmedEmail = ({ locale }: { locale: EmailLocale }): Rea
                 ))}
             </ul>
             <EmailText>{words.final}</EmailText>
-            <EmailQuiet>{fill(words.quiet, { email: process.env.DPO_EMAIL || "dpo@example.com" })}</EmailQuiet>
+            <EmailQuiet>{fill(words.quiet, { email: process.env.DPO_EMAIL || "security@neore.ai" })}</EmailQuiet>
         </BaseEmail>
     );
 };

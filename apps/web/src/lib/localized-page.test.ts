@@ -33,10 +33,10 @@ describe("localizedPage", () => {
         expect(alternates("en")).toEqual(alternates("de"));
     });
 
-    it("is used by every public page, but the two that are in German only", () => {
+    it("leaves no public page to write its own canonical address", () => {
         const pages = readdirSync(join(import.meta.dirname, "../routes/(public)"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
         const ownCanonical = pages.filter((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8").includes('rel: "canonical"'));
 
-        expect(new Set(ownCanonical.map(({ name }) => name))).toEqual(new Set(["datenschutz.tsx", "impressum.tsx"]));
+        expect(ownCanonical.map(({ name }) => name)).toEqual([]);
     });
 });

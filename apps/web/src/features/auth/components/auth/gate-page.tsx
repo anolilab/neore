@@ -41,6 +41,9 @@ const GatePage: FC<{ children: ReactNode; gate: GateState }> = ({ children, gate
                 >
                     {children}
                     <nav aria-label={t`Legal`} className="text-muted-foreground mt-6 flex gap-x-6 text-sm">
+                        <Link className={FOOT_LINK} to="/agb">
+                            {t`Terms`}
+                        </Link>
                         <Link className={FOOT_LINK} to="/datenschutz">
                             {t`Privacy`}
                         </Link>

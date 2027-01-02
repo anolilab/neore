@@ -14,6 +14,7 @@ import type { EmailLocale } from "./locale";
 import { DEFAULT_EMAIL_LOCALE, emailLocaleOf } from "./locale";
 import { mailer, queueEmail } from "./mailer";
 import { storedLanguageOf } from "./stored-language";
+import type { ContractDeclaration } from "./templates/contract-declaration";
 
 const emailLogger = logger.scope("email");
 
@@ -221,4 +222,25 @@ export const sendTeamEnded = async ({
     const { default: TeamEndedEmail, subject } = await import("./templates/team-ended");
 
     await queueEmail({ react: createElement(TeamEndedEmail, { locale, members, organizationName, teamUrl }), subject: subject(locale, organizationName), to });
+};
+
+/** A cancellation or withdrawal as it arrived: to the person who sent it, and with `operatorNote` to an administrator. */
+export const sendContractDeclaration = async ({
+    declaration,
+    locale,
+    operatorNote,
+    to,
+}: {
+    declaration: ContractDeclaration;
+    locale: EmailLocale;
+    operatorNote?: string;
+    to: string;
+}) => {
+    const { default: ContractDeclarationEmail, subject } = await import("./templates/contract-declaration");
+
+    await queueEmail({
+        react: createElement(ContractDeclarationEmail, { declaration, locale, operatorNote }),
+        subject: subject(locale, declaration),
+        to,
+    });
 };

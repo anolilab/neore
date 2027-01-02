@@ -43,6 +43,7 @@ import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
+import { vDeclarationKind } from "./billing/declaration-validators";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
@@ -812,6 +813,26 @@ export const schema = defineSchema({
         // Not `.global()`: the tombstone lives on the root shard with the payment rows it guards, so one mutation
         // writes both or neither.
         .index("by_referenceId", ["referenceId"]),
+
+    /**
+     * A cancellation or withdrawal sent from the public forms (`billing/declarations.ts`). It holds what the person typed and no account id:
+     * the form proves no identity. Kept six calendar years, then swept.
+     */
+    contractDeclarations: defineTable({
+        contract: v.string(),
+        createdAt: v.number(),
+        email: v.string(),
+        endDate: v.optional(v.string()),
+        kind: vDeclarationKind,
+        locale: v.string(),
+        name: v.string(),
+        reason: v.optional(v.string()),
+        reference: v.string(),
+    })
+        // `.global()`: written from whatever shard the sender is on, and swept as one list.
+        .global()
+        .index("by_email_createdAt", ["email", "createdAt"])
+        .index("by_createdAt", ["createdAt"]),
 
     /**
      * Who created each bot, kept for as long as the bot id can appear on a memory. A global table: a memory is written on
