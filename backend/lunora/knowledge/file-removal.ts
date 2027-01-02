@@ -1,7 +1,8 @@
 /**
  * Removing one knowledge file with everything hanging off it: chunks, their
- * embeddings (deferred — an action deletes vectors), the thread and project
- * links, and the object stored for a pasted, folder or archive document.
+ * embeddings (deferred — an action deletes vectors and retries a failed
+ * delete), the thread and project links, and the object stored for a pasted,
+ * folder or archive document.
  * An uploaded file's vault row is the user's and stays.
  *
  * Many files at once (a collection deleted with its files) are not removed in
