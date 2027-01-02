@@ -2,7 +2,7 @@
  * Undoing one block of a turn's diff, over a real store and a temp folder: the block is named as the page names it, from the
  * patch the turn's summary shows, and the file is held to exactly what the record knows (`block.ts`, `index.ts#block`).
  */
-import { chmodSync, existsSync, lstatSync, readFileSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -230,19 +230,18 @@ describe("undoing one block", () => {
         await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("restored");
     });
 
-    it("refuses a file that became a link, and leaves the link and what it points at", async () => {
+    it("refuses a file that became a link, even one whose text is the very bytes the record expects, and leaves it", async () => {
         const made = world();
         const { blocks, checkpointId } = await threeBlocks(made);
         const outside = await mkdtemp(path.join(tmpdir(), "neore-block-link-"));
-        const target = path.join(outside, "target.txt");
 
-        await writeFile(target, numbered(THREE));
         renameSync(path.join(made.folder, "a.txt"), path.join(outside, "kept.txt"));
-        symlinkSync(target, path.join(made.folder, "a.txt"));
+        // A link holds its target's text as its content: this one's is what the file must hold for the block to be found, so only its mode refuses it.
+        symlinkSync(numbered(THREE), path.join(made.folder, "a.txt"));
 
         await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("folder_changed");
         expect(lstatSync(path.join(made.folder, "a.txt")).isSymbolicLink()).toBe(true);
-        expect(readFileSync(target, "utf8")).toBe(numbered(THREE));
+        expect(readlinkSync(path.join(made.folder, "a.txt"))).toBe(numbered(THREE));
     });
 
     it("refuses a path whose folder now leads out of the shared folder", async () => {

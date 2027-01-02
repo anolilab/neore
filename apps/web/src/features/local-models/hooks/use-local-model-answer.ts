@@ -22,6 +22,13 @@ interface LocalModelAnswerOptions<Answer> {
  */
 const useLocalModelAnswer = <Answer>({ maxTokens, onAnswer, read, system }: LocalModelAnswerOptions<Answer>) => {
     const { i18n, t } = useLingui();
+    const failureOf = (error: unknown): string => {
+        if (!error) {
+            return "";
+        }
+
+        return error instanceof SmallJobError ? i18n._(describeLocalError(error.info)) : t`Could not reach the server. Try again.`;
+    };
     const askModel = useSmallJob();
     const closed = useRef<AbortController | null>(null);
     const { data, error, isPending, mutate } = useMutation({
@@ -49,7 +56,7 @@ const useLocalModelAnswer = <Answer>({ maxTokens, onAnswer, read, system }: Loca
         };
     }, []);
 
-    const failure = error ? (error instanceof SmallJobError ? i18n._(describeLocalError(error.info)) : t`Could not reach the server. Try again.`) : "";
+    const failure = failureOf(error);
 
     return { ask: mutate, failure, isPending, isUnusable: data === null };
 };

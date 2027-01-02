@@ -19,6 +19,9 @@ type Outcome = "done" | "failed" | "unknown";
 const OUTCOMES: ReadonlySet<string> = new Set<Outcome>(["done", "failed", "unknown"]);
 const isOutcome = (kind: string): kind is Outcome => OUTCOMES.has(kind);
 
+/** What became of a commit that failed when it may have been made, or pushed, or nothing says: told as not known. A failure with no word on it is that too. */
+const UNSURE_OUTCOMES: ReadonlySet<string | undefined> = new Set(["push_unknown", undefined, "unknown"]);
+
 /** Tells the person how what they asked for ended; the desktop shell drops it while its window is focused, and the web build has no shell. */
 export const useCommitNotice = () => {
     const { t } = useLingui();
@@ -196,9 +199,7 @@ const useHostCommit = (threadId: string) => {
         if (announceable.current === callId && isOutcome(kind)) {
             announceable.current = undefined;
             // A commit that may have been made, or pushed, is told as not known, as a series tells it.
-            notice(
-                state.kind === "failed" && (state.outcome === undefined || state.outcome === "unknown" || state.outcome === "push_unknown") ? "unknown" : kind,
-            );
+            notice(state.kind === "failed" && UNSURE_OUTCOMES.has(state.outcome) ? "unknown" : kind);
         }
     });
 

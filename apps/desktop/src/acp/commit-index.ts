@@ -3,15 +3,15 @@
  * tree for the commit, and the putting back of what `add` staged when a commit does not go through. The person's index is only ever replaced whole,
  * under git's own lock.
  */
-import { copyFile, mkdtemp, open, rm, stat, utimes } from "node:fs/promises";
 import { renameSync, rmSync } from "node:fs";
+import { copyFile, mkdtemp, open, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { GitResult } from "./commit";
 import { LOCAL_COMMITS, STAGE_FAILED, TREE_CHANGED } from "./commit-phrases";
 import type { Run } from "./commit-run";
 import { exitOf } from "./commit-run";
-import type { GitResult } from "./commit";
 
 const TRAILING_NEWLINE = /\n$/u;
 

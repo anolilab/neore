@@ -469,9 +469,9 @@ export interface ApplyInput {
     checkpointId: string;
     /** The pre-restore capture of the folder: the plan was made again from it and matched the token. */
     current: Captured;
+    restoreId: string;
     /** The rows to choose from: all `applyPlan` reads of a row is what to do and where. */
     rows: ReadonlyArray<Pick<PlanRow, "op" | "path">>;
-    restoreId: string;
     selected: ReadonlyArray<number>;
     target: Map<string, Entry>;
 }

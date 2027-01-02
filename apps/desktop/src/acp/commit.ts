@@ -24,20 +24,19 @@ import { access, lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
-import type { StatusEntry } from "./commit-plan";
-import { commitEntries, unstagePaths } from "./commit-index";
 import type { Changes, GitStep } from "./commit-index";
-import { indexEntries } from "./commit-index";
+import { commitEntries, indexEntries, unstagePaths } from "./commit-index";
+import { BRANCH_UNREPORTABLE, CANCELLED, COMMIT_FAILED, DEFAULT_BRANCH, DEFAULT_UNKNOWN, DETACHED, GIT_MISSING, HOOK_CHANGED_COMMIT, LOCAL_COMMITS, MERGE_IN_PROGRESS, NO_HISTORY, NO_REMOTE, NOT_A_REPOSITORY, NOTHING_TO_COMMIT, OTHER_STAGED, PARTLY_STAGED, PUSH_FAILED, REMOTE_REFUSED, SETTINGS_REFUSED, STAGE_FAILED, TIMED_OUT, TREE_CHANGED } from "./commit-phrases";
+import type { HeldPlan, StatusEntry } from "./commit-plan";
 import { holdPlan, planAfter, printsOf, readTree, requirePlanned, requireShown, statesOf, statusEntries, takePlan, treeOf } from "./commit-plan";
-import { exitOf } from "./commit-run";
 import type { Run } from "./commit-run";
-import { BRANCH_UNREPORTABLE, CANCELLED, COMMIT_FAILED, DEFAULT_BRANCH, DEFAULT_UNKNOWN, DETACHED, GIT_MISSING, HOOK_CHANGED_COMMIT, LOCAL_COMMITS, MERGE_IN_PROGRESS, NOTHING_TO_COMMIT, NOT_A_REPOSITORY, NO_HISTORY, NO_REMOTE, OTHER_STAGED, PARTLY_STAGED, PUSH_FAILED, REMOTE_REFUSED, SETTINGS_REFUSED, STAGE_FAILED, TIMED_OUT, TREE_CHANGED } from "./commit-phrases";
+import { exitOf } from "./commit-run";
 import { gitEnvironment, settingsArePlain } from "./git-env";
 import { runInGroup } from "./git-group";
 import { runKeepingEnd } from "./git-long-output";
 
-export { settingsArePlain } from "./git-env";
 export * from "./commit-phrases";
+export { settingsArePlain } from "./git-env";
 
 /** The longest a commit and push may take, whatever the call allows. */
 export const COMMIT_TIMEOUT_MS = 4 * 60_000;
@@ -49,7 +48,6 @@ const STEP_TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 /** The longest pointer file of git's own (`gitdir`) that is read: one line holding a path. */
 const SMALL_FILE_BYTES = 4096;
-
 
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
 const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
@@ -810,7 +808,9 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
     const chosen = new Set(paths);
     const changes: Changes = { all: [], toAdd: [] };
 
-    for (const { entry, isDirectory: isNowDirectory, isOtherStaged } of await judgeEntries(statusEntries(status.stdout), chosen, folder)) {
+    const judged = await judgeEntries(statusEntries(status.stdout), chosen, folder);
+
+    for (const { entry, isDirectory: isNowDirectory, isOtherStaged } of judged) {
         if (isOtherStaged) {
             throw new Error(OTHER_STAGED);
         }
@@ -849,6 +849,19 @@ const requireNoMerge = async (run: Run): Promise<void> => {
 
 /** Makes the commit of the files `add` staged, and answers git's exit code: `--only` for one commit, an index of its own under a plan. */
 type MakeCommit = (commit: { changes: Changes; staged: ReadonlyMap<string, string> }) => Promise<number>;
+
+/**
+ * How the commit is made. Nothing is skipped (`--no-verify` is never passed), and any other staged change stays. Under a plan the person was shown
+ * what the files hold, so exactly that is committed, after it is checked to be that; otherwise `--only` takes these paths as they are when git reads them.
+ */
+const makeCommitOf = (run: Run, folder: string, request: CommitRequest & { checkedHead: string }, plan: HeldPlan | undefined): MakeCommit =>
+    plan === undefined
+        ? async ({ changes }) => await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })
+        : async ({ changes, staged }) => {
+              await requireShown(folder, plan, changes, staged);
+
+              return await commitEntries(run, folder, { entries: staged, message: request.message, names: changes.all, parent: request.checkedHead });
+          };
 
 /** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
 const stageAndCommit = async (
@@ -1085,18 +1098,8 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
         await requireNoMerge(run);
     }
 
-    // Nothing is skipped (`--no-verify` is never passed), and any other staged change stays. Under a plan the person was shown what the files
-    // hold, so exactly that is committed, after it is checked to be that; otherwise `--only` takes these paths as they are when git reads them.
-    const makeCommit: MakeCommit =
-        plan === undefined
-            ? async ({ changes }) => await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })
-            : async ({ changes, staged }) => {
-                  await requireShown(folder, plan, changes, staged);
-
-                  return await commitEntries(run, folder, { entries: staged, message: request.message, names: changes.all, parent: checkedHead });
-              };
     const recordStep: GitStep = async (args, stepEnv) => await git([...SAFE_FLAGS, ...args], { cwd: folder, env: stepEnv, timeoutMs: RECORD_TIMEOUT_MS });
-    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(recordStep, { cwd: folder, env }, paths, staged), makeCommit);
+    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(recordStep, { cwd: folder, env }, paths, staged), makeCommitOf(run, folder, { ...request, checkedHead }, plan));
 
     const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 

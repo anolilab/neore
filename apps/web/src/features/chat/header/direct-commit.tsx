@@ -9,7 +9,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { CheckIcon, CircleNotchIcon, GitPullRequestIcon, WarningIcon } from "@phosphor-icons/react";
-import type { FC, ReactNode, RefObject } from "react";
+import type { FC, ReactNode } from "react";
 import { useId, useMemo, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -213,18 +213,25 @@ interface DirectCommitDialogProps {
 }
 
 /** What both ways of committing (one commit, or several) are drawn from: the chat's changes, and where the commit and its pull request stand. */
-interface Facts extends DirectCommitDialogProps {
+interface Facts {
     agentDraft: CommitDraft | undefined;
     busy: boolean;
-    closeButton: RefObject<HTMLButtonElement | null>;
+    commit: ReturnType<typeof useHostCommit>;
+    draft: CommitDraft;
+    /** Moves the focus to the Close button: the button pressed goes away with what it did, and focus moves to one that stays. */
+    focusClose: () => void;
     /** Of several commits, the last one made once no more is coming: the pull request opens from it. */
     last: { callId: string; commit: MadeCommit } | undefined;
     /** The commit the pull request opens from: the one made, or the last of several. */
     madeCommit: MadeCommit | undefined;
     olderUnloaded: boolean;
+    onClose: () => void;
+    onDraft: (draft: CommitDraft) => void;
     paths: string[];
+    series: ReturnType<typeof useCommitSeries>;
     /** What to say about the commit as it stands, or about the reading of the changes for several. */
     status: Status | undefined;
+    threadId: string;
 }
 
 /** What a way of committing puts in the dialog: the sentence under the title, the panel, and the buttons before and after Close. */
@@ -389,16 +396,75 @@ const StatusLines: FC<{ facts: Facts; status: Status | undefined }> = ({ facts, 
     );
 };
 
+/** Stops the commit under way, and of several also the ones that have not started. */
+const StopButton: FC<{ facts: Facts }> = ({ facts }) => {
+    const { commit, focusClose, series } = facts;
+
+    if (!series.isRunning && commit.state.kind !== "running") {
+        return null;
+    }
+
+    return (
+        <Button
+            onClick={() => {
+                // Of several commits, Stop also keeps the later ones from starting.
+                if (series.isRunning) {
+                    series.halt();
+                } else {
+                    commit.cancel();
+                }
+
+                // The Stop button goes away when the call ends: focus moves to a button that stays.
+                focusClose();
+            }}
+            variant="outline"
+        >
+            <Trans>Stop</Trans>
+        </Button>
+    );
+};
+
+/** Opens the pull request from the commit that was made, once it has a title. */
+const OpenRequestButton: FC<{ facts: Facts }> = ({ facts }) => {
+    const { requestNoun } = useRequestWords();
+    const { commit, draft, focusClose, last, madeCommit } = facts;
+    const { open, pullRequest } = commit;
+
+    if (madeCommit === undefined) {
+        return null;
+    }
+
+    const canOpen = madeCommit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened";
+
+    return (
+        <Button
+            disabled={!canOpen}
+            onClick={() => {
+                void open({ body: draft.body, title: draft.title }, last?.callId);
+                // This button is disabled while the request runs: focus moves to a button that stays.
+                focusClose();
+            }}
+        >
+            {pullRequest.kind === "opening" ? (
+                <CircleNotchIcon aria-hidden className="size-4 animate-spin" />
+            ) : (
+                <GitPullRequestIcon aria-hidden className="size-4" />
+            )}
+            <Trans>Open the {requestNoun}</Trans>
+        </Button>
+    );
+};
+
 /** One commit: the files, the message, and the pull request's text, all read before anything is done. */
 const singleView = (facts: Facts): View => {
-    const { closeButton, commit, draft, madeCommit, busy, olderUnloaded, onDraft, paths, series } = facts;
+    const { busy, commit, draft, focusClose, madeCommit, olderUnloaded, onDraft, paths, series } = facts;
     const { pullRequest, reset, start, state } = commit;
     const made = madeCommit !== undefined;
     const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "" && commitMessageFits(draft.commit);
     // These buttons go away when the state is reset: focus moves to a button that stays.
     const startAgain = () => {
         reset();
-        closeButton.current?.focus();
+        focusClose();
     };
 
     return {
@@ -429,7 +495,7 @@ const singleView = (facts: Facts): View => {
                         onClick={() => {
                             start({ message: draft.commit, paths });
                             // This button is disabled while the request runs: focus moves to a button that stays.
-                            closeButton.current?.focus();
+                            focusClose();
                         }}
                     >
                         <Trans>Commit and push</Trans>
@@ -467,7 +533,7 @@ const singleView = (facts: Facts): View => {
                         onClick={() => {
                             // The button pressed goes away with what it read: focus moves to a button that stays.
                             series.read(paths, draft.commit);
-                            closeButton.current?.focus();
+                            focusClose();
                         }}
                         size="sm"
                         variant="link"
@@ -481,66 +547,9 @@ const singleView = (facts: Facts): View => {
     };
 };
 
-/** Stops the commit under way, and of several also the ones that have not started. */
-const StopButton: FC<{ facts: Facts }> = ({ facts }) => {
-    const { closeButton, commit, series } = facts;
-
-    if (!series.isRunning && commit.state.kind !== "running") {
-        return null;
-    }
-
-    return (
-        <Button
-            onClick={() => {
-                // Of several commits, Stop also keeps the later ones from starting.
-                if (series.isRunning) {
-                    series.halt();
-                } else {
-                    commit.cancel();
-                }
-
-                // The Stop button goes away when the call ends: focus moves to a button that stays.
-                closeButton.current?.focus();
-            }}
-            variant="outline"
-        >
-            <Trans>Stop</Trans>
-        </Button>
-    );
-};
-
-/** Opens the pull request from the commit that was made, once it has a title. */
-const OpenRequestButton: FC<{ facts: Facts }> = ({ facts }) => {
-    const { requestNoun } = useRequestWords();
-    const { closeButton, commit, draft, last, madeCommit } = facts;
-    const { open, pullRequest } = commit;
-
-    if (madeCommit === undefined) {
-        return null;
-    }
-
-    return (
-        <Button
-            disabled={!(madeCommit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened")}
-            onClick={() => {
-                void open({ body: draft.body, title: draft.title }, last?.callId);
-                // This button is disabled while the request runs: focus moves to a button that stays.
-                closeButton.current?.focus();
-            }}
-        >
-            {pullRequest.kind === "opening" ? (
-                <CircleNotchIcon aria-hidden className="size-4 animate-spin" />
-            ) : (
-                <GitPullRequestIcon aria-hidden className="size-4" />
-            )}
-            <Trans>Open the {requestNoun}</Trans>
-        </Button>
-    );
-};
-
 /** Several commits: the person edits them, they are made one after the other, and the pull request opens from the last. */
 const seriesView = (facts: Facts): View => {
-    const { closeButton, draft, madeCommit, olderUnloaded, onClose, onDraft, series, threadId } = facts;
+    const { draft, focusClose, madeCommit, olderUnloaded, onClose, onDraft, series, threadId } = facts;
     const proposal = series.run === undefined ? series.proposal : undefined;
     const ready = proposal?.kind === "ready" ? proposal : undefined;
 
@@ -559,7 +568,7 @@ const seriesView = (facts: Facts): View => {
                         onClick={() => {
                             series.start();
                             // This button goes away with the editor: focus moves to a button that stays.
-                            closeButton.current?.focus();
+                            focusClose();
                         }}
                     >
                         <Trans>Commit and push in order ({ready?.commits.length ?? 0})</Trans>
@@ -577,7 +586,7 @@ const seriesView = (facts: Facts): View => {
                         onClick={() => {
                             // The button pressed goes away with what it read: focus moves to a button that stays.
                             series.read(facts.paths, draft.commit);
-                            closeButton.current?.focus();
+                            focusClose();
                         }}
                         variant="outline"
                     >
@@ -610,7 +619,7 @@ const seriesView = (facts: Facts): View => {
                             }
 
                             series.leave();
-                            closeButton.current?.focus();
+                            focusClose();
                         }}
                         size="sm"
                         variant="link"
@@ -626,31 +635,37 @@ const seriesView = (facts: Facts): View => {
 };
 
 /** The dialog's body: read only while it is open, since it reads the chat's messages. One commit or several is decided here, once. */
-const DirectCommitDialog: FC<DirectCommitDialogProps> = (props) => {
+const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClose, onDraft, series, threadId }) => {
     const { requestNoun } = useRequestWords();
     const { messages, messagesStatus } = useChatMessages();
-    const { commit, onClose, series } = props;
     const { state } = commit;
     // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
     const olderUnloaded = messagesStatus === "CanLoadMore" || messagesStatus === "LoadingMore";
     const paths = useMemo(() => changedPathsOf(messages), [messages]);
     const agentDraft = useMemo(() => lastDraftOf(messages), [messages]);
-    const closeButton = useRef<HTMLButtonElement>(null);
+    // The node itself, not a ref: a function that reads it when called is no read during render.
+    const [closeButton, setCloseButton] = useState<HTMLButtonElement | null>(null);
     const isSeries = series.isOn;
     const singleStatus = useStatusOf(state);
     const seriesStatus = useSeriesStatusOf(series);
     // Of several commits the pull request opens from the last one made and pushed, once no more is coming.
     const last = series.isRunning ? undefined : series.lastMade;
+    const single = state.kind === "done" ? state.commit : undefined;
     const facts: Facts = {
-        ...props,
         agentDraft,
         busy: state.kind === "sending" || state.kind === "running" || series.isRunning,
-        closeButton,
+        commit,
+        draft,
+        focusClose: () => closeButton?.focus(),
         last,
-        madeCommit: isSeries ? last?.commit : state.kind === "done" ? state.commit : undefined,
+        madeCommit: isSeries ? last?.commit : single,
         olderUnloaded,
+        onClose,
+        onDraft,
         paths,
+        series,
         status: isSeries ? seriesStatus : singleStatus,
+        threadId,
     };
     const view = isSeries ? seriesView(facts) : singleView(facts);
 
@@ -669,7 +684,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = (props) => {
             {/* The Close button stays put between the two ways, so focus kept on it survives a switch. */}
             <DialogFooter>
                 {view.footerStart}
-                <Button onClick={onClose} ref={closeButton} variant="outline">
+                <Button onClick={onClose} ref={setCloseButton} variant="outline">
                     <Trans>Close</Trans>
                 </Button>
                 {view.footerEnd}

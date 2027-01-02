@@ -113,7 +113,7 @@ export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the 
 export const COMMIT_CANCELLED_REASON = "the commit was cancelled";
 
 /**
- * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
+ * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit-phrases.ts`, `acp_commit.rs`). What else a
  * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
  */
 export const COMMIT_REASONS: ReadonlySet<string> = new Set([

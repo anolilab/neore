@@ -98,7 +98,7 @@ export type HostCommitState =
     | { kind: "unreachable" }
     | { callId: string; kind: "running" }
     | { commit: MadeCommit; kind: "done" }
-    /** The computer's own phrase, as the backend reports it, and what became of the commit (`outcome`; read as `unknown` when the backend did not say). */
+    /** The computer's own phrase, as the backend reports it, and what became of the commit (`outcome`, left out when the backend did not say: readers take that as not known). */
     | { kind: "failed"; outcome?: FailedCommitOutcome; reason?: string }
     /** The computer never answered, or the backend no longer knows the call. */
     | { kind: "unknown" };
@@ -221,7 +221,11 @@ export const commitStateOf = ({ callId, isSending, refused, status, statusFailed
     }
 
     if (status?.state === "failed") {
-        return { kind: "failed", outcome: status.outcome ?? "unknown", ...(status.reason !== undefined && { reason: status.reason }) };
+        return {
+            kind: "failed",
+            ...(status.outcome !== undefined && { outcome: status.outcome }),
+            ...(status.reason !== undefined && { reason: status.reason }),
+        };
     }
 
     if (status?.state === "unknown" || statusFailed || timedOut === callId) {

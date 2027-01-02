@@ -124,9 +124,14 @@ describe(commitsFromAnswer, () => {
         const many =
             plannedFilesOf(
                 Array.from({ length: SERIES_COMMITS_MAX + 1 }, (_, index) => `f${String(index)}.ts`),
-                Array.from({ length: SERIES_COMMITS_MAX + 1 }, () => "M"),
+                [..."M".repeat(SERIES_COMMITS_MAX + 1)],
             ) ?? [];
-        const commitsOf = (count: number) => answer(Array.from({ length: count }, (_, index) => ({ files: [index], message: "x" })));
+        const commitsOf = (count: number) =>
+            answer(
+                Array.from({ length: count }, (_, index) => {
+                    return { files: [index], message: "x" };
+                }),
+            );
 
         expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX), many)).toHaveLength(SERIES_COMMITS_MAX);
         expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX + 1), many)).toBeUndefined();

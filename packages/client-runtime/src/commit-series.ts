@@ -1,6 +1,6 @@
 /**
  * The rules of several commits made from one set of changes: the files as the computer's plan found them, the commits the person edits (each file
- * in at most one, the rest uncommitted), a model's proposed grouping judged as untrusted text, and what a failed commit says about itself. Nothing
+ * in at most one, the rest uncommitted), a model's proposed grouping judged as untrusted text. Nothing
  * here commits: each commit goes the way one commit does (`host-commit.ts`), naming the plan's token.
  */
 import { cutText } from "@neore/ai/utils/cut-text";

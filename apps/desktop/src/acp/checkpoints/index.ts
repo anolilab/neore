@@ -514,7 +514,9 @@ export class Checkpoints {
 
             const restoreId = randomBytes(8).toString("hex");
 
-            for (const { blocksUndone, entry, from, to } of blockCandidates(found, new Set(checkpoint.undone), block, redo, now.mode)) {
+            const candidates = blockCandidates(found, new Set(checkpoint.undone), block, redo, now.mode);
+
+            for (const { blocksUndone, entry, from, to } of candidates) {
                 const record = async (): Promise<void> => await recordBlock(store, index, checkpoint, blocksUndone, { ...entry, path: found.path });
 
                 // Already so: an answer that was lost, asked again. Said as done, and written down.

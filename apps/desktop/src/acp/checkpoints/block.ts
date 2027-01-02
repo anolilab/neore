@@ -10,8 +10,8 @@ import { blockId, diffBlocks } from "@neore/ai/utils/diff-blocks";
 import { MAX_FILE_BYTES, textOf } from "../folder-files";
 import { newDiffLimits, recordedDiff } from "../unified-diff";
 import type { RunGit } from "./git";
-import { blobOid, isRegularMode, listTree, readSides, statSides } from "./tree";
 import type { Entry } from "./tree";
+import { blobOid, isRegularMode, listTree, readSides, statSides } from "./tree";
 import type { BlockWrite, CheckpointRecord } from "./types";
 
 /** How many changed files of a turn are looked at together, how many have their bytes read at once, and how many writes a record keeps. */
@@ -121,7 +121,8 @@ const findAmong = async (
     left: () => number,
 ): Promise<FoundBlock | undefined> => {
     // Both sides must be files of the turn, each within the size a summary reads: the limits are the summary's own, with no byte budget of a turn.
-    const listed = (await statSides(run, trees, files, { maxBytes: Number.POSITIVE_INFINITY, maxFileBytes: MAX_FILE_BYTES }, left)).filter(({ after, before }) => after !== undefined && before !== undefined);
+    const stats = await statSides(run, trees, files, { maxBytes: Infinity, maxFileBytes: MAX_FILE_BYTES }, left);
+    const listed = stats.filter(({ after, before }) => after !== undefined && before !== undefined);
 
     for (let start = 0; start < listed.length; start += FILES_PER_READ) {
         // eslint-disable-next-line no-await-in-loop -- a few files at a time, and the first that holds the block ends it

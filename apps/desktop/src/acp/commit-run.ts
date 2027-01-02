@@ -9,7 +9,7 @@ export type Run = (args: ReadonlyArray<string>, options?: RunOptions) => Promise
 export interface RunOptions {
     /** The index the step reads and writes, in place of the repository's own. */
     indexFile?: string;
-    /** The most output this step may print; defaults to {@link MAX_OUTPUT_BYTES}. */
+    /** The most output this step may print; defaults to the 1 MiB every step may print. */
     maxOutputBytes?: number;
     untilDeadline?: boolean;
 }

@@ -1,6 +1,6 @@
 /**
  * The fixed phrases a commit, or the plan of several, ends with. The signed answer is stored by the backend and git's own lines can quote a
- * local path, so every failure is one of these and nothing else; `backend/lunora/acp/lib/commit-input.ts#COMMIT_REASONS` lists them, and a
+ * local path, so every failure is one of these and nothing else; the backend's list of reasons a failed commit shows lists them, and a
  * test holds the two lists together.
  */
 export const GIT_MISSING = "git is not installed on this computer";

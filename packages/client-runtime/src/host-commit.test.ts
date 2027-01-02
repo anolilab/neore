@@ -160,8 +160,8 @@ describe(commitStateOf, () => {
         });
     });
 
-    it("reads a failure the backend gave no outcome for as not known, never as not made", () => {
-        expect(commitStateOf({ ...base, callId: "c1", status: { state: "failed" } })).toStrictEqual({ kind: "failed", outcome: "unknown" });
+    it("leaves the outcome out for a failure the backend gave none for", () => {
+        expect(commitStateOf({ ...base, callId: "c1", status: { state: "failed" } })).toStrictEqual({ kind: "failed" });
     });
 
     it("is unknown when the backend no longer knows the call, the read fails or the wait ran out", () => {

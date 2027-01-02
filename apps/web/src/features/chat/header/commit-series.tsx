@@ -168,10 +168,12 @@ const ProposeButtons: FC<ProposeProps> = ({ commits, files, onClose, onCommits, 
                     isDisabled={prompt === undefined}
                     isPending={isPending}
                     onAsk={() => {
-                        if (prompt !== undefined) {
-                            asked.current = JSON.stringify(commits);
-                            ask({ model, prompt });
+                        if (prompt === undefined) {
+                            return;
                         }
+
+                        asked.current = JSON.stringify(commits);
+                        ask({ model, prompt });
                     }}
                     problem={problem()}
                 />
