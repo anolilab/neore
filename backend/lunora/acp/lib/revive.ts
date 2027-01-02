@@ -10,7 +10,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { deleteMessage } from "../../agent/messages";
+import { deleteMessages } from "../../agent/messages";
 import { patchThread } from "../../agent/table-writes";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { patchRow } from "../../lib/patch";
@@ -75,7 +75,7 @@ export const reviveTimedOutStream = async (
     const reply = stream.hostReplyId === undefined ? null : await ctx.db.get("messages", stream.hostReplyId as Id<"messages">);
 
     if (reply) {
-        await deleteMessage(ctx, reply);
+        await deleteMessages(ctx, [reply]);
     }
 
     const expiresAt = Math.min(now + HOST_STREAM_IDLE_MS, stream._creationTime + HOST_TURN_MAX_MS);

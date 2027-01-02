@@ -68,6 +68,10 @@ name = "agent_robustness"
 required-features = ["agent"]
 
 [[test]]
+name = "agent_repair"
+required-features = ["agent"]
+
+[[test]]
 name = "agent_binary"
 required-features = ["agent"]
 

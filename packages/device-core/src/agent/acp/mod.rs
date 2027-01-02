@@ -45,6 +45,7 @@ use super::provider::{
     Block, CachePrice, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError,
     Request, Role, Stop, ToolSpec,
 };
+use super::repair;
 use super::secrets::Scrubber;
 use super::tools::{
     self, Ctx, PlanEntry, Preview, Ran, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
@@ -277,6 +278,8 @@ struct Turn {
     /// Steers waiting for the turn's next safe point (arm `s11`), and the characters they hold; always empty with the arm off.
     steers: Vec<steer::Steer>,
     steer_chars: usize,
+    /// The line a repaired call's result ends with (`repair.rs`), by the call's id, until the call is settled.
+    repairs: HashMap<String, String>,
 }
 
 impl End {
