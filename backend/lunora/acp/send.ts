@@ -474,11 +474,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
                     : {},
             ),
             // What a key wrote in a cloud chat, or a task it made, names no key (`sentAgainFrom`): the new prompt keeps the outside agent's mark instead.
-            ofKey:
-                sentAgainFrom === undefined &&
-                sentAgain !== null &&
-                sentAgain !== undefined &&
-                isKeyPrompt(sentAgain.message as Parameters<typeof isKeyPrompt>[0]),
+            ofKey: sentAgainFrom === undefined && isKeyPrompt(sentAgain?.message as Parameters<typeof isKeyPrompt>[0]),
             origin: args.origin,
             own,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
