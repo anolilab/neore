@@ -1,6 +1,6 @@
 import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
-import { asTypedSecret, SECRET_SERVER_MOVED } from "@neore/backend/request-secret-limits";
+import { asTypedSecret, SECRET_HEADER_WEAK, SECRET_SERVER_MOVED } from "@neore/backend/request-secret-limits";
 import type { SecretDestination } from "@neore/backend/secret-destination";
 import { MCP_DESTINATION, uniquelyNamed } from "@neore/backend/secret-destination";
 
@@ -48,8 +48,14 @@ export const saveSecret = async (
 
         return undefined;
     } catch (error) {
-        if ((error as { data?: { code?: unknown } } | null)?.data?.code === SECRET_SERVER_MOVED) {
+        const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+
+        if (code === SECRET_SERVER_MOVED) {
             return "moved";
+        }
+
+        if (code === SECRET_HEADER_WEAK) {
+            return "weak";
         }
 
         // Saving the same value there again is harmless, so a lost answer only has to be said.

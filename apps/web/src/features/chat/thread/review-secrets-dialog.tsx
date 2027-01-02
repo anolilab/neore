@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
+import type { SaveFailure } from "./secret-destination";
 import { SecretDestinationFields, SecretValueField, useSaveSecret, useSecretServers } from "./secret-destination";
 
 const LEAVE_OUT = "leave-out";
@@ -27,7 +28,7 @@ const AS_TYPED = "as-typed";
 
 interface Row {
     destination: SecretDestination;
-    failed?: "moved" | "other";
+    failed?: SaveFailure;
     id: string;
     /** What is saved. The person may correct it, for example to put `Bearer ` before it. */
     value: string;
@@ -62,7 +63,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
     // Where this review has saved a secret already: its row is gone, and another secret there would overwrite it.
     const [savedPlaces, setSavedPlaces] = useState<ReadonlySet<string>>(() => new Set());
     const { refetch, servers } = useSecretServers(rows.some((row) => row.destination.kind === MCP_DESTINATION));
-    const { save } = useSaveSecret(servers);
+    const { save, weakText } = useSaveSecret(servers);
     const saved = rows.filter((row) => savesSecret(row.destination));
     /** An earlier row goes to the same place, or one that was saved went there, and the second save would overwrite the first. */
     const isTaken = (row: Row): boolean =>
@@ -78,6 +79,10 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
     const problemOf = (row: Row): string | undefined => {
         if (row.failed === "moved") {
             return t`This server's address changed. Check the server and try again.`;
+        }
+
+        if (row.failed === "weak") {
+            return weakText;
         }
 
         if (row.failed === "other") {
