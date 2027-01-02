@@ -103,7 +103,8 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                     <li
                         className={cn(
                             "bg-muted text-muted-foreground flex flex-wrap items-center gap-x-2 rounded-md border px-2 py-1 text-xs",
-                            (file !== undefined || page !== undefined || quote.fileText === true || label !== undefined || isMaskedMessage(quote.text)) && "ph-no-capture",
+                            (file !== undefined || page !== undefined || quote.fileText === true || label !== undefined || isMaskedMessage(quote.text)) &&
+                                "ph-no-capture",
                         )}
                         key={quote.id}
                     >
