@@ -31,6 +31,7 @@ import { DOCUMENT_JOBS_SECRET } from "../env";
 import { claimFence, claimOnce } from "../lib/claim-once";
 import { abandonedMarkerOf, documentJobIdOf, hasLiveDocumentJob, isSafeJobPath } from "../lib/document-job-id";
 import { createDocumentJobsClient, isSubmittableDocument, newDocumentJobId, type DocumentJobStatus } from "../lib/document-jobs-client";
+import { DOCUMENT_JOBS_FLAG } from "../lib/document-limits";
 import { deleteObjectsExcept } from "../lib/delete-objects-except";
 import { extractionMessageFor, jobLastSeenAt, jobReasonOf } from "../lib/extraction-reason";
 import { isFeatureFlagEnabled } from "../lib/feature-flag";
@@ -41,9 +42,6 @@ import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { assembleJobText, jobOutputPrefix, permanentFailureOf } from "./extraction-assemble";
 import { OBJECT_DELETE_RETRY_MS } from "./files";
-
-/** The PostHog flag that decides whether a file's text is read through the jobs Worker (`lib/feature-flag.ts`: off on any failure). */
-export const DOCUMENT_JOBS_FLAG = "documentParserJobs";
 
 /** The first check of a job, and the gap between checks: well past the Worker's own 3 s progress, well under {@link STALE_JOB_MS}. */
 export const RECONCILE_FIRST_MS = 3 * 60 * 1000;
@@ -652,8 +650,9 @@ interface SubmitArgs {
  * messages will settle the row, or a job already read it). Otherwise the caller reads the file with the Worker parser, as before (the gate was closed,
  * the file is not one the Worker takes, or the Worker could not take the job), and `seenJobId` is the job id the row had when the gate last looked
  * (`null`: none; absent: not known): the parser's own start is conditional on it, so a job that started meanwhile is never abandoned.
+ * `unavailable`: a job was wanted and could not be started for a reason that may pass, so a file only a job can read may be tried again.
  */
-export type SubmitOutcome = { handled: false; seenJobId?: null | string } | { handled: true };
+export type SubmitOutcome = { handled: false; seenJobId?: null | string; unavailable?: boolean } | { handled: true };
 
 /**
  * Submits the file to the jobs Worker when the gate passes. A failure to submit falls back once rather than failing the file: the flag is a rollout,
@@ -723,7 +722,7 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
 
         // The row was no longer waiting for the job (a Stop came while the call was in flight, the file is going, or something finished it): the
         // parser reads nothing.
-        return abandoned ? { handled: false, seenJobId: abandonedMarkerOf(jobId) } : { handled: true };
+        return abandoned ? { handled: false, seenJobId: abandonedMarkerOf(jobId), unavailable: answer.kind === "unavailable" } : { handled: true };
     }
 
     // The file may have been deleted, or the row given another job, while the call was in flight: a cancel that came first found no job to stop (the

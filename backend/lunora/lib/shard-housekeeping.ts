@@ -134,6 +134,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     // A pairing whose owner was never told (`devices/internal.ts`): the alert does not depend on the caller staying around.
     { name: "sweepPendingDeviceAlerts", ref: internal.devices.internal.sweepPendingDeviceAlerts },
     { name: "sweepKnowledgeFiles", ref: internal.knowledge.housekeeping.sweepKnowledgeFiles },
+    // A `knowledge` upload whose reap was lost: its reservation counts against the quota until it is discarded (`knowledge/uploads.ts`).
+    { name: "sweepKnowledgeUploadReservations", ref: internal.knowledge.uploads.sweepKnowledgeUploadReservations },
     { name: "pruneRetainedActivity", ref: internal.gdpr.retention.pruneRetainedActivity },
     // An export whose workflow died leaves its pieces and usage object on the shard; past their time to live, the sweep removes them.
     { name: "sweepUsageExportPieces", ref: internal.usage.gdpr.sweepUsageExportPieces },

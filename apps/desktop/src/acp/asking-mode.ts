@@ -14,7 +14,10 @@ import { beginsWithCommand, namesCodexSkill } from "@neore/ai/utils";
 import type { RawOptions } from "./agent-options";
 
 interface AskingModes {
-    /** The modes in which the agent asks the person before it changes or runs something. */
+    /**
+     * The modes in which the agent asks the person before it changes something. Not before every command: Claude Code runs some that only read by itself, and Codex runs
+     * any that fits its sandbox, which reads all the person's account reads and writes nothing. Web search is off for Codex where nobody typed the prompt (`web-search-off.ts`).
+     */
     ids: ReadonlySet<string>;
     /** What the person is told to choose: the name the agent gives `prefer`. */
     label: string;

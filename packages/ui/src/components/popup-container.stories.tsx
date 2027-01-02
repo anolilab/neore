@@ -73,9 +73,36 @@ const isInReach = (element: HTMLElement): boolean => {
     return hit !== null && (element.contains(hit) || hit.contains(element));
 };
 
+/** How many times `exitEnded` reads the animations again for those that a newer style change started. */
+const MAX_EXIT_PASSES = 10;
+
+/**
+ * Waits until a closing popup has played its exit. It is marked `data-closed` and stays until its exit animations have ended,
+ * and they move on only as the browser draws frames, which can trail `waitFor`'s 1s on a loaded runner. Take `part` before the
+ * press that closes it, and check it is gone after this. `part` may be inside the marked element (a select's list).
+ */
+const exitEnded = async (part: Element): Promise<void> => {
+    const popup = part.closest("[data-open], [data-closed]") ?? part;
+
+    await waitFor(() => expect(popup).toHaveAttribute("data-closed"));
+
+    for (let pass = 0; pass < MAX_EXIT_PASSES; pass += 1) {
+        const running = popup.getAnimations({ subtree: true }).filter((animation) => animation.playState !== "finished");
+
+        if (running.length === 0) {
+            return;
+        }
+
+        await Promise.allSettled(running.map(async (animation) => await animation.finished));
+    }
+};
+
 /** Escape is for what is open on top: the drawer and what was typed in it stay. */
 const escapeCloses = async (popup: HTMLElement): Promise<void> => {
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(popup.isConnected && popup.dataset["open"] !== undefined).toBe(false));
+    // It fades as the browser draws frames, which a loaded machine holds back for longer than a wait lasts.
+    await Promise.allSettled(popup.getAnimations({ subtree: true }).map(async (animation) => await animation.finished));
     // A closed select stays in the page, hidden.
     await waitFor(() => expect(popup).not.toBeVisible());
     await expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Bring a coat");
@@ -93,14 +120,22 @@ export const InSelect: Story = {
         await escapeCloses(screen.getByRole("listbox"));
 
         await userEvent.click(trigger);
+
+        const list = await screen.findByRole("listbox");
+
         await userEvent.click(await screen.findByRole("option", { name: "Lisbon" }));
         await expect(picked).toHaveBeenLastCalledWith("Lisbon");
+        await exitEnded(list);
         await waitFor(() => expect(trigger).toHaveFocus());
 
         await userEvent.keyboard("{Enter}");
         await waitFor(() => expect(screen.getByRole("option", { name: "Lisbon" })).toHaveFocus());
+
+        const reopened = screen.getByRole("listbox");
+
         await userEvent.keyboard("{ArrowUp}{Enter}");
         await waitFor(() => expect(picked).toHaveBeenLastCalledWith("Bergen"));
+        await exitEnded(reopened);
         await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 
         // With nothing open on top, Escape is the drawer's again. The drawer (vaul) marks a closed sheet `data-state="closed"`
@@ -224,8 +259,12 @@ export const InMenu: Story = {
         await userEvent.click(trigger);
         await escapeCloses(await screen.findByRole("menu"));
         await userEvent.click(trigger);
+
+        const menu = await screen.findByRole("menu");
+
         await userEvent.click(await screen.findByRole("menuitem", { name: "Copy" }));
         await expect(picked).toHaveBeenLastCalledWith("copy");
+        await exitEnded(menu);
         await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     },
 };

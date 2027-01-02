@@ -99,6 +99,8 @@ const twoByte = (bytes: number) => "é".repeat(bytes / 2);
 
 beforeAll(async () => {
     registerModule(registry, "agent_files", await import("./files"));
+    // The gate reads the row before the flag: unregistered, it throws and a large file reads as `unavailable`.
+    registerModule(registry, "agent_extraction_jobs", await import("./extraction-jobs"));
     registerModule(registry, "lib_storage_cleanup", await import("../lib/storage-cleanup"));
 });
 
@@ -212,6 +214,23 @@ describe("a failed extraction", () => {
         await extract();
 
         expect(await row()).toMatchObject({ extractionReason: "no_text", extractionStatus: "failed" });
+    });
+
+    it.each([
+        [25 * 1024 * 1024, false],
+        [25 * 1024 * 1024 + 1, true],
+    ])("says whether a %i byte document with no text may go to a model as the file", async (size, isTooLargeToSend) => {
+        const sized = { ...bucket, getMetadata: () => Promise.resolve({ size }) };
+
+        await expect(getFile({ ...actionContext(), storage: sized } as never, fileId, { userId: OWNER })).resolves.toMatchObject({ isTooLargeToSend });
+    });
+
+    it("still attaches a file whose size cannot be read", async () => {
+        const unreadable = { ...bucket, getMetadata: () => Promise.reject(new Error("storage away")) };
+
+        await expect(getFile({ ...actionContext(), storage: unreadable } as never, fileId, { userId: OWNER })).resolves.toMatchObject({
+            isTooLargeToSend: false,
+        });
     });
 
     it("is too_large when the stored file is over the cap", async () => {

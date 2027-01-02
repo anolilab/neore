@@ -6,7 +6,7 @@
  * Signing the exact string (rather than a re-serialised object) means neither
  * side needs canonical JSON: the verifier checks the bytes it received and only
  * then parses them. The domain prefix keeps a signed result from being replayed
- * as a call, a manifest, a progress report, a load report (`devices/lib/load.ts`), a turn post (`acp/http.ts`), a request to the device upload route (`acp/upload-http.ts`) a question about the computer's worktrees (`acp/worktree-state.ts`), a request of a machine paired by code (`devices/service-http.ts`), a post about a shared preview (`acp/preview-http.ts`), a report of what its coding agents used (`agent-usage/http.ts`), the notice that the computer was removed (`devices/lib/removal-notice.ts`) or a files ticket. The Rust half is `packages/device-core/src/envelope.rs`;
+ * as a call, a manifest, a progress report, the end of a background command (`devices/wake.ts`), a load report (`devices/lib/load.ts`), a turn post (`acp/http.ts`), a request to the device upload route (`acp/upload-http.ts`) a question about the computer's worktrees (`acp/worktree-state.ts`), a request of a machine paired by code (`devices/service-http.ts`), a post about a shared preview (`acp/preview-http.ts`), a report of what its coding agents used (`agent-usage/http.ts`), the notice that the computer was removed (`devices/lib/removal-notice.ts`) or a files ticket. The Rust half is `packages/device-core/src/envelope.rs`;
  * `signing.test.ts` pins a vector both sides share.
  *
  * The secret is 32 random bytes as 64 hex characters, used as the HMAC key in
@@ -18,6 +18,7 @@ export type DeviceSigningDomain =
     | "agent_usage"
     | "call"
     | "files"
+    | "job_end"
     | "load"
     | "manifest"
     | "preview"

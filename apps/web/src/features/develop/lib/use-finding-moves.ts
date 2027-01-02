@@ -28,6 +28,8 @@ export const undoLineOf = (row: Row): UndoLine => {
 
 type Found = ReturnType<typeof useFindings>;
 
+const NONE_BUSY: ReadonlySet<string> = new Set();
+
 /** What a row shows about adding it to the review: a refusal is said as it is; an answer of yes only while the review draft still holds it. */
 export interface Notice {
     kind: "added" | "refused";
@@ -49,8 +51,8 @@ export const useFindingMoves = ({
     found: Pick<Found, "addToReview" | "dismissFinding" | "dismissThread" | "reopenFinding" | "store" | "undoThread">;
     headSha: string;
     hostLabel: string;
-    /** The dismissal form has nothing left to ask: the row was dismissed, or its reason is posted. */
-    onFormDone: () => void;
+    /** The dismissal form of that row has nothing left to ask: it was dismissed, or its reason is posted. */
+    onFormDone: (key: string) => void;
     /** A row is open again: it goes back to the open shelf, where focus can follow it. */
     onReopened: (key: string) => void;
     requestNoun: string;
@@ -58,7 +60,9 @@ export const useFindingMoves = ({
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
     const dismissWords = useDismissWords();
-    const [busy, setBusy] = useState<string | null>(null);
+    // Each row is under way on its own: the end of one says nothing of another.
+    const running = useRef(new Set<string>());
+    const [busy, setBusy] = useState<ReadonlySet<string>>(NONE_BUSY);
     const [failures, setFailures] = useState<Readonly<Record<string, FailureView>>>({});
     const [notices, setNotices] = useState<Readonly<Record<string, Notice>>>({});
     const [undo, setUndo] = useState<{ line: UndoLine; note: string | null; token: number } | null>(null);
@@ -68,7 +72,28 @@ export const useFindingMoves = ({
     const setFailure = (key: string, failure: FailureView | null) =>
         setFailures((known) => (failure === null ? Object.fromEntries(Object.entries(known).filter(([name]) => name !== key)) : { ...known, [key]: failure }));
 
-    const gone = (status: string): string => (status === "not_found" ? t`That finding is gone.` : t`Could not save this. Try again.`);
+    /** Runs one thing on a row, and not a second while that is under way. */
+    const withRow = async (key: string, run: () => Promise<void>): Promise<void> => {
+        if (running.current.has(key)) {
+            return;
+        }
+
+        running.current.add(key);
+        setBusy(new Set(running.current));
+
+        await run();
+
+        running.current.delete(key);
+        setBusy(new Set(running.current));
+    };
+
+    const gone = (status: string): string => {
+        if (status === "submitting") {
+            return t`Your review is being submitted with this in it. Try again when it is done.`;
+        }
+
+        return status === "not_found" ? t`That finding is gone.` : t`Could not save this. Try again.`;
+    };
 
     const threadFailure = (outcome: Extract<ThreadOutcome, { kind: "failed" }>): FailureView => {
         const detail = messages.write({ reason: outcome.reason, status: outcome.status });
@@ -78,58 +103,76 @@ export const useFindingMoves = ({
         }
 
         if (outcome.stage === "reply") {
-            // An answer that never came says nothing about whether the reply went out.
-            return { text: outcome.status === "unconfirmed" ? detail : `${t`Nothing was posted.`} ${detail}` };
+            switch (outcome.status) {
+                case "busy": {
+                    return { text: t`Your reason is being posted already. Wait a moment, then look again.` };
+                }
+                case "unclear": {
+                    return { text: t`The thread does not tell whether your reason was posted. Look at it on ${hostLabel}, and reply or close it there.` };
+                }
+                // An answer that never came says nothing about whether the reply went out.
+                case "unconfirmed": {
+                    return { text: t`${hostLabel} did not answer, so your reason may be posted. Dismiss it again to find out: it is not posted twice.` };
+                }
+                default: {
+                    return { text: `${t`Nothing was posted.`} ${detail}` };
+                }
+            }
         }
 
         return { text: t`Could not tell whether this worked. Check the thread on ${hostLabel}.` };
     };
 
+    const dismissFinding = async (row: Row, reason: DismissReason, note: string): Promise<boolean> => {
+        const status = await found.dismissFinding(row.id, reason, note);
+
+        if (status !== "dismissed") {
+            setFailure(row.key, { text: gone(status) });
+        }
+
+        return status === "dismissed";
+    };
+
+    const dismissThread = async (row: Row, commentId: string, reason: DismissReason, note: string): Promise<boolean> => {
+        posted.current.set(row.key, { note, reason });
+
+        const outcome = await found.dismissThread({ body: dismissWords.replyFor(reason, note), commentId, note, reason, threadId: row.id });
+
+        if (outcome.kind === "ok") {
+            return true;
+        }
+
+        setFailure(row.key, threadFailure(outcome));
+
+        // The reply is out: the form has nothing left to ask, and the row's one block offers to close the thread.
+        if (outcome.stage === "resolve") {
+            onFormDone(row.key);
+        }
+
+        return false;
+    };
+
     const dismiss = async (row: Row, reason: DismissReason, note: string): Promise<void> => {
         const top = topCommentOf(row);
 
-        if (row.kind !== "finding" && top === undefined) {
-            return;
-        }
+        await withRow(row.key, async () => {
+            setFailure(row.key, null);
 
-        setBusy(row.key);
-        setFailure(row.key, null);
+            let done = false;
 
-        let done = false;
-
-        if (row.kind === "finding") {
-            const status = await found.dismissFinding(row.id, reason, note);
-
-            done = status === "dismissed";
-
-            if (!done) {
-                setFailure(row.key, { text: gone(status) });
+            if (row.kind === "finding") {
+                done = await dismissFinding(row, reason, note);
+            } else if (top !== undefined) {
+                done = await dismissThread(row, top.id, reason, note);
             }
-        } else if (top !== undefined) {
-            posted.current.set(row.key, { note, reason });
 
-            const outcome = await found.dismissThread({ body: dismissWords.replyFor(reason, note), commentId: top.id, note, reason, threadId: row.id });
-
-            done = outcome.kind === "ok";
-
-            if (outcome.kind === "failed") {
-                setFailure(row.key, threadFailure(outcome));
-
-                // The reply is out: the form has nothing left to ask, and the row's one block offers to close the thread.
-                if (outcome.stage === "resolve") {
-                    onFormDone();
-                }
+            if (done) {
+                onFormDone(row.key);
+                setUndo((known) => {
+                    return { line: undoLineOf(row), note: null, token: (known?.token ?? 0) + 1 };
+                });
             }
-        }
-
-        setBusy(null);
-
-        if (done) {
-            onFormDone();
-            setUndo((known) => {
-                return { line: undoLineOf(row), note: null, token: (known?.token ?? 0) + 1 };
-            });
-        }
+        });
     };
 
     // A reason that was posted while the thread stayed open: closing it again only closes it.
@@ -141,22 +184,21 @@ export const useFindingMoves = ({
             return;
         }
 
-        setBusy(row.key);
-        setFailure(row.key, null);
+        await withRow(row.key, async () => {
+            setFailure(row.key, null);
 
-        const outcome = await found.dismissThread({
-            body: dismissWords.replyFor(reasoned.reason, reasoned.note),
-            commentId: top.id,
-            note: reasoned.note,
-            reason: reasoned.reason,
-            threadId: row.id,
+            const outcome = await found.dismissThread({
+                body: dismissWords.replyFor(reasoned.reason, reasoned.note),
+                commentId: top.id,
+                note: reasoned.note,
+                reason: reasoned.reason,
+                threadId: row.id,
+            });
+
+            if (outcome.kind === "failed") {
+                setFailure(row.key, threadFailure(outcome));
+            }
         });
-
-        setBusy(null);
-
-        if (outcome.kind === "failed") {
-            setFailure(row.key, threadFailure(outcome));
-        }
     };
 
     const reopen = async (line: UndoLine, from: "shelf" | "undo"): Promise<void> => {

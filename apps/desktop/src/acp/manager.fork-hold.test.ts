@@ -37,6 +37,8 @@ let renewals = 0;
 let renewAnswer: ForkRenewal = "renewed";
 /** The handoff the backend says the chat's agent is still owed: carried by every reserving clear answer while set. */
 let owed: string | undefined;
+/** The backend says that handoff holds what an API key wrote. */
+let owedHoldsKeyWords = false;
 /** What the observer was told when a turn started: the session, turn and prompt, and the handoff flag when one was given. */
 const startedTurns: Parameters<SessionObserver["turnStarted"]>[] = [];
 /** What the observer was told became of words added to a turn: the session, the call and what happened. */
@@ -48,7 +50,7 @@ const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved>
     if (reserving && answer === "clear") {
         return {
             hold: "clear",
-            ...(owed !== undefined && { pendingHandoff: { text: owed } }),
+            ...(owed !== undefined && { pendingHandoff: { text: owed, ...(owedHoldsKeyWords && { keyWords: true }) } }),
             release: async () => {
                 released.push({ sessionId, status: manager.statusOf(sessionId) });
 
@@ -178,6 +180,7 @@ beforeEach(() => {
     renewals = 0;
     renewAnswer = "renewed";
     owed = undefined;
+    owedHoldsKeyWords = false;
     startedTurns.length = 0;
     steerOutcomes.length = 0;
     released.length = 0;
@@ -899,6 +902,20 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
         // The observer is told the turn carried it, with the typed words: that post is what ends the backend's wait.
         expect(startedTurns).toEqual([[id, expect.any(String), "hello", { carriesHandoff: true, typed: false }]]);
         expect(scratch.violations()).toEqual([]);
+    });
+
+    it("tells the session that the handoff holds a key's words, on the prompt that takes it alone", async () => {
+        owedHoldsKeyWords = true;
+
+        const id = await start();
+        const session = (manager as unknown as { sessions: Map<string, { send: (...args: unknown[]) => unknown }> }).sessions.get(id);
+        const send = vi.spyOn(session as { send: (...args: unknown[]) => unknown }, "send");
+
+        await manager.sendLocal(id, "hello");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        await manager.sendLocal(id, "again");
+
+        expect(send.mock.calls.map(([, options]) => (options as { keyWords?: boolean }).keyWords)).toEqual([true, false]);
     });
 
     it("is told as typed when it was typed in the window, at once and from the queue, with the handoff or without", async () => {

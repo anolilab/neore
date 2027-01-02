@@ -55,7 +55,7 @@ export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }
     const menu = (
         <SidebarTrigger
             className="text-muted-foreground hover:text-foreground"
-            icon={<SidebarSimpleIcon mirrored />}
+            icon={<SidebarSimpleIcon className="-scale-x-100" />}
             label={t`Toggle chat details`}
             name="right"
         />
@@ -186,7 +186,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <ThreadShareButton threadId={actualThreadId} />
             <SidebarTrigger
                 className="text-muted-foreground hover:text-foreground"
-                icon={<SidebarSimpleIcon mirrored />}
+                icon={<SidebarSimpleIcon className="-scale-x-100" />}
                 label={t`Toggle chat details`}
                 name="right"
             />
@@ -232,8 +232,8 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
                 runs code on a computer (`runner: "host"`) can link a pull request here; any other chat only shows the ones linked. */}
             {!isContextShown && <ThreadPullRequests compact key={validThreadId} showLinkButton={threadData?.runner === "host"} threadId={validThreadId} />}
             {threadData?.runner === "host" && validThreadId && <CommitButton threadId={validThreadId} />}
-            {threadData?.runner === "host" && validThreadId && <DirectCommit key={validThreadId} threadId={validThreadId} />}
-            {threadData?.runner === "host" && validThreadId && <HostWorktree key={validThreadId} threadId={validThreadId} />}
+            {threadData?.runner === "host" && validThreadId && <DirectCommit key={`direct-commit:${validThreadId}`} threadId={validThreadId} />}
+            {threadData?.runner === "host" && validThreadId && <HostWorktree key={`worktree:${validThreadId}`} threadId={validThreadId} />}
             {threadData?.runner === "host" && validThreadId && <HandoffBranch key={`handoff:${validThreadId}`} threadId={validThreadId} />}
         </div>
     );

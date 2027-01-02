@@ -151,6 +151,8 @@ export const vDeviceView = v.object({
     platform: vDevicePlatform,
     /** Unset: offered in any chat. A list: only threads of these (still existing) projects; empty: nowhere. */
     projectIds: v.optional(v.array(v.string())),
+    /** How long the desktop's latest heartbeat took to come back, in ms; unset when it sent none. Show only while the device is online. Display only. */
+    relayRttMs: v.optional(v.number()),
     /** The projects of `projectIds` with their titles, so a start can offer them without paging the person's project list. */
     scopeProjects: v.optional(v.array(v.object({ _id: v.string(), title: v.string() }))),
     toolNames: v.array(v.string()),
@@ -184,8 +186,12 @@ export const vDeviceCallView = v.object({
 export const vDeviceCallStatusView = v.object({
     _id: v.string(),
     deviceName: v.string(),
+    // The command ended, and the reply about it waits for the chat to be free.
+    jobEnded: v.optional(v.boolean()),
     // Set while the call's command may still run in the background.
     jobExpiresAt: v.optional(v.number()),
+    // Its end wakes the chat.
+    jobWakes: v.optional(v.boolean()),
     phase: v.optional(vDeviceCallPhase),
     status: vDeviceCallStatus,
     toolName: v.string(),

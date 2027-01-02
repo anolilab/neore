@@ -6,7 +6,9 @@ import { memo, useState } from "react";
 
 import type { ChatMessage, FilePart, TextPart, ToolPart } from "../types/message";
 import cn from "../utils/cn";
+import { isCommandReport } from "../utils/command-report";
 import { getPageContextInfo, getVisibleUserText } from "../utils/page-context";
+import CommandReportRow from "./command-report-row";
 import MessageContent from "./message-content";
 import PageContextChip from "./page-context-chip";
 import SpeakerChip from "./speaker-chip";
@@ -83,7 +85,8 @@ const CopyButton = ({ onCopy }: CopyButtonProps) => {
 
 const UserMessage = ({ maxWidth, message, onBranch, onCopy, onPin }: Pick<MessageItemProps, "message" | "maxWidth" | "onCopy" | "onBranch" | "onPin">) => {
     const { t } = useLingui();
-    const text = getVisibleUserText(message);
+    const report = message.parts.find((part) => isCommandReport(part)) as TextPart | undefined;
+    const text = report ? "" : getVisibleUserText(message);
     const pageContexts = message.parts.flatMap((part, index) => {
         const info = getPageContextInfo(part);
 
@@ -135,6 +138,7 @@ const UserMessage = ({ maxWidth, message, onBranch, onCopy, onPin }: Pick<Messag
                     {pageContexts.map((pageContext) => (
                         <PageContextChip info={pageContext.info} key={pageContext.key} text={pageContext.text} />
                     ))}
+                    {report && <CommandReportRow text={report.text} />}
                     {text && (
                         <MessageContentWrapper className="border-border text-foreground group-[.is-user]:bg-surface-panel border text-sm group-[.is-user]:rounded-2xl group-[.is-user]:rounded-tr-sm group-[.is-user]:py-2.5">
                             <span className="whitespace-pre-wrap">{text}</span>

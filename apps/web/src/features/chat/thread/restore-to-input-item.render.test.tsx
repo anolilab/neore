@@ -67,6 +67,16 @@ describe("RestoreToInputItem", () => {
         expect(screen.getByRole("menuitem", { name: "Restore to input" })).toBeTruthy();
     });
 
+    it("offers nothing for a command's report", () => {
+        render(
+            <InMenu>
+                <RestoreToInputItem message={userMessage({ providerMetadata: { neore: { commandOutput: true } } })} />
+            </InMenu>,
+        );
+
+        expect(screen.queryByRole("menuitem", { name: "Restore to input" })).toBeNull();
+    });
+
     it("offers nothing for a guest's note the owner sent on", () => {
         render(
             <InMenu>

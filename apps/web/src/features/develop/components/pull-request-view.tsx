@@ -29,6 +29,7 @@ import { TOUCH } from "../lib/touch";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
+import AskAboutPullRequest from "./ask-about-file";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
 import Conversation from "./conversation";
@@ -455,132 +456,145 @@ const PullRequestView = ({
                 ) : (
                     <HostTextContext value={hostText}>
                         <KeptTexts value={scope.stores.texts}>
-                            <Tabs
-                                onValueChange={(value) => {
-                                    goingTo.current = null;
-                                    setGuideStart(undefined);
-                                    onTabChange(value as DevelopTab);
-                                }}
-                                ref={views}
-                                value={current}
+                            <AskAboutPullRequest
+                                address={address}
+                                baseBranch={detail.baseBranch}
+                                baseSha={detail.baseSha ?? ""}
+                                headBranch={detail.headBranch}
+                                headSha={detail.headSha}
+                                hostLabel={host.label}
+                                isOpen={detail.state === "open"}
+                                pullUrl={detail.url}
+                                requestNoun={requestNoun}
+                                stale={comparisonUnconfirmed}
                             >
-                                <TabsList aria-label={t`${requestNoun} views`} className="max-w-full justify-start overflow-x-auto pointer-coarse:h-auto!">
-                                    {tabs.map((candidate) => (
-                                        <TabsTrigger className={TOUCH} key={candidate} value={candidate}>
-                                            {candidate === "findings" ? <FindingsLabel /> : tabLabels[candidate]}
-                                        </TabsTrigger>
-                                    ))}
-                                </TabsList>
-                                <TabsContent className={`${PANEL} space-y-6`} data-view="description" value="description">
-                                    <div className="surface-raised rounded-xl p-4">
-                                        {detail.body.trim() === "" ? (
-                                            <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
-                                        ) : (
-                                            <HostMarkdown text={detail.body} />
+                                <Tabs
+                                    onValueChange={(value) => {
+                                        goingTo.current = null;
+                                        setGuideStart(undefined);
+                                        onTabChange(value as DevelopTab);
+                                    }}
+                                    ref={views}
+                                    value={current}
+                                >
+                                    <TabsList aria-label={t`${requestNoun} views`} className="max-w-full justify-start overflow-x-auto pointer-coarse:h-auto!">
+                                        {tabs.map((candidate) => (
+                                            <TabsTrigger className={TOUCH} key={candidate} value={candidate}>
+                                                {candidate === "findings" ? <FindingsLabel /> : tabLabels[candidate]}
+                                            </TabsTrigger>
+                                        ))}
+                                    </TabsList>
+                                    <TabsContent className={`${PANEL} space-y-6`} data-view="description" value="description">
+                                        <div className="surface-raised rounded-xl p-4">
+                                            {detail.body.trim() === "" ? (
+                                                <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
+                                            ) : (
+                                                <HostMarkdown text={detail.body} />
+                                            )}
+                                            {detail.bodyTruncated && (
+                                                <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>
+                                            )}
+                                        </div>
+                                        {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
+                                            <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
                                         )}
-                                        {detail.bodyTruncated && (
-                                            <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>
+                                    </TabsContent>
+                                    <TabsContent className={PANEL} data-view="commits" value="commits">
+                                        {current === "commits" && (
+                                            <CommitsTab
+                                                address={address}
+                                                baseBranch={detail.baseBranch}
+                                                baseSha={detail.baseSha}
+                                                commitLimit={host.limits.commits}
+                                                headSha={detail.headSha}
+                                                hostLabel={host.label}
+                                                leftOut={leftOut.commits}
+                                                pullUrl={detail.url}
+                                            />
                                         )}
-                                    </div>
-                                    {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
-                                        <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
-                                    )}
-                                </TabsContent>
-                                <TabsContent className={PANEL} data-view="commits" value="commits">
-                                    {current === "commits" && (
-                                        <CommitsTab
-                                            address={address}
-                                            baseBranch={detail.baseBranch}
-                                            baseSha={detail.baseSha}
-                                            commitLimit={host.limits.commits}
-                                            headSha={detail.headSha}
-                                            hostLabel={host.label}
-                                            leftOut={leftOut.commits}
-                                            pullUrl={detail.url}
-                                        />
-                                    )}
-                                </TabsContent>
-                                <TabsContent className={PANEL} data-view="files" value="files">
-                                    {current === "files" && (
-                                        <FilesTab
-                                            address={address}
-                                            baseBranch={detail.baseBranch}
-                                            baseSha={detail.baseSha}
-                                            capabilities={host.capabilities}
-                                            fileCount={detail.changedFiles}
-                                            fileLimit={host.limits.files}
-                                            focus={focus}
-                                            headSha={detail.headSha}
-                                            hostLabel={host.label}
-                                            leftOut={leftOut.files}
-                                            pullUrl={detail.url}
-                                            refreshing={pull.isFetching || pull.fetchStatus === "paused"}
-                                            showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
-                                            stale={refreshRefused || pull.isError}
-                                            stores={scope.stores}
-                                        />
-                                    )}
-                                </TabsContent>
-                                <TabsContent className={PANEL} data-view="findings" value="findings">
-                                    {current === "findings" && (
-                                        <FindingsTab
-                                            address={address}
-                                            baseBranch={detail.baseBranch}
-                                            baseSha={detail.baseSha}
-                                            capabilities={host.capabilities}
-                                            headBranch={detail.headBranch}
-                                            headSha={detail.headSha}
-                                            hostLabel={host.label}
-                                            onOpenFile={(path) => {
-                                                setFocus({ path, token: Date.now() });
-                                                onTabChange("files");
-                                            }}
-                                            onOpenGuide={() => openTab("guide")}
-                                            pullUrl={detail.url}
-                                            refreshing={pull.isFetching || pull.fetchStatus === "paused"}
-                                            requestNoun={requestNoun}
-                                            showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
-                                            stale={refreshRefused || pull.isError}
-                                            stores={scope.stores}
-                                        />
-                                    )}
-                                </TabsContent>
-                                <TabsContent className={PANEL} data-view="guide" value="guide">
-                                    {current === "guide" && (
-                                        <GuideTab
-                                            address={address}
-                                            baseBranch={detail.baseBranch}
-                                            baseSha={detail.baseSha}
-                                            capabilities={host.capabilities}
-                                            headSha={detail.headSha}
-                                            hostLabel={host.label}
-                                            onFinish={() => card.current?.openReview()}
-                                            onOpenFile={(path) => {
-                                                setFocus({ path, token: Date.now() });
-                                                onTabChange("files");
-                                            }}
-                                            pullUrl={detail.url}
-                                            refreshing={pull.isFetching || pull.fetchStatus === "paused"}
-                                            requestNoun={requestNoun}
-                                            showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
-                                            {...(guideStart !== undefined && { startAt: guideStart })}
-                                            stale={refreshRefused || pull.isError}
-                                            stores={scope.stores}
-                                        />
-                                    )}
-                                </TabsContent>
-                                <TabsContent className={PANEL} data-view="checks" value="checks">
-                                    {current === "checks" && (
-                                        <ChecksTab
-                                            address={address}
-                                            capabilities={host.capabilities}
-                                            headSha={detail.headSha}
-                                            hostLabel={host.label}
-                                            pullUrl={detail.url}
-                                        />
-                                    )}
-                                </TabsContent>
-                            </Tabs>
+                                    </TabsContent>
+                                    <TabsContent className={PANEL} data-view="files" value="files">
+                                        {current === "files" && (
+                                            <FilesTab
+                                                address={address}
+                                                baseBranch={detail.baseBranch}
+                                                baseSha={detail.baseSha}
+                                                capabilities={host.capabilities}
+                                                fileCount={detail.changedFiles}
+                                                fileLimit={host.limits.files}
+                                                focus={focus}
+                                                headSha={detail.headSha}
+                                                hostLabel={host.label}
+                                                leftOut={leftOut.files}
+                                                pullUrl={detail.url}
+                                                refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                                showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                                stale={refreshRefused || pull.isError}
+                                                stores={scope.stores}
+                                            />
+                                        )}
+                                    </TabsContent>
+                                    <TabsContent className={PANEL} data-view="findings" value="findings">
+                                        {current === "findings" && (
+                                            <FindingsTab
+                                                address={address}
+                                                baseBranch={detail.baseBranch}
+                                                baseSha={detail.baseSha}
+                                                capabilities={host.capabilities}
+                                                headBranch={detail.headBranch}
+                                                headSha={detail.headSha}
+                                                hostLabel={host.label}
+                                                onOpenFile={(path) => {
+                                                    setFocus({ path, token: Date.now() });
+                                                    onTabChange("files");
+                                                }}
+                                                onOpenGuide={() => openTab("guide")}
+                                                pullUrl={detail.url}
+                                                refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                                requestNoun={requestNoun}
+                                                showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                                stale={refreshRefused || pull.isError}
+                                                stores={scope.stores}
+                                            />
+                                        )}
+                                    </TabsContent>
+                                    <TabsContent className={PANEL} data-view="guide" value="guide">
+                                        {current === "guide" && (
+                                            <GuideTab
+                                                address={address}
+                                                baseBranch={detail.baseBranch}
+                                                baseSha={detail.baseSha}
+                                                capabilities={host.capabilities}
+                                                headSha={detail.headSha}
+                                                hostLabel={host.label}
+                                                onFinish={() => card.current?.openReview()}
+                                                onOpenFile={(path) => {
+                                                    setFocus({ path, token: Date.now() });
+                                                    onTabChange("files");
+                                                }}
+                                                pullUrl={detail.url}
+                                                refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                                requestNoun={requestNoun}
+                                                showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                                {...(guideStart !== undefined && { startAt: guideStart })}
+                                                stale={refreshRefused || pull.isError}
+                                                stores={scope.stores}
+                                            />
+                                        )}
+                                    </TabsContent>
+                                    <TabsContent className={PANEL} data-view="checks" value="checks">
+                                        {current === "checks" && (
+                                            <ChecksTab
+                                                address={address}
+                                                capabilities={host.capabilities}
+                                                headSha={detail.headSha}
+                                                hostLabel={host.label}
+                                                pullUrl={detail.url}
+                                            />
+                                        )}
+                                    </TabsContent>
+                                </Tabs>
+                            </AskAboutPullRequest>
                         </KeptTexts>
                     </HostTextContext>
                 )}

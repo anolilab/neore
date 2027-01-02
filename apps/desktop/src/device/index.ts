@@ -28,7 +28,7 @@ import { cloneRepo, CloneRuns } from "../acp/clone";
 import { CodexResets, RESETS_FILE } from "../acp/codex-resets";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
-import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
+import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED, planCommit, planDetailOf } from "../acp/commit";
 import { ConnectedServers } from "../acp/connected-servers";
 import type { CostEstimates } from "../acp/cost-estimate";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
@@ -72,6 +72,7 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
+import { noteSleep } from "../acp/turn-clock";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, ProjectLook, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/untrusted-project";
 import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
@@ -328,8 +329,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     options.power?.on("lock-screen", () => usage.setLocked(true));
     options.power?.on("unlock-screen", () => usage.setLocked(false));
-    options.power?.on("suspend", () => usage.slept());
-    options.power?.on("resume", () => usage.slept());
+    const sleptOrWoke = (): void => {
+        usage.slept();
+        // A turn that spans a sleep has no length to tell (`turn-clock.ts`).
+        noteSleep();
+    };
+
+    options.power?.on("suspend", sleptOrWoke);
+    options.power?.on("resume", sleptOrWoke);
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -1303,8 +1310,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin, turnId }) => {
-                requireAcp().send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin: origin && originPromptOf(sessionId, origin), turnId });
+            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -2069,7 +2076,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     return "accepted" as const;
                 })();
             }
-            case "commit": {
+            case "commit":
+            case "commitPlan": {
                 // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
                 if (pairingMoved(call)) {
                     throw new Error(PAIRING_CHANGED);
@@ -2107,16 +2115,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
 
                     try {
-                        const result = await commitAndPush({
+                        const target = {
                             expiresAt: call.expiresAt,
                             folderPath: command.folderPath,
-                            message: command.message,
                             paths: command.paths,
                             signal,
                             ...(command.worktree !== undefined && { worktree: command.worktree }),
-                        });
+                        };
 
-                        return acceptedWith(detailOf(result));
+                        // A plan of several commits reads under the same locks and checks a commit does, and changes nothing.
+                        if (command.kind === "commitPlan") {
+                            return acceptedWith(planDetailOf(await planCommit(target)));
+                        }
+
+                        return acceptedWith(
+                            detailOf(await commitAndPush({ ...target, message: command.message, ...(command.planToken !== undefined && { planToken: command.planToken }) })),
+                        );
                     } finally {
                         cloneRuns.end(call.callId);
                     }
@@ -2577,6 +2591,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // It only puts off the end of a server the person allowed, and never past the longest it may live (`jobs.rs`).
     relay(DEVICE_CHANNEL.keepShellServers, (_event, ids) => {
         requireCore().keepShellServers(readServerIds(ids));
+    });
+
+    // Signed by the core, which made them; the page only carries them, as it does a call's result.
+    relay(DEVICE_CHANNEL.shellWakeReports, () => JSON.parse(requireCore().shellWakeReports()) as unknown);
+
+    relay(DEVICE_CHANNEL.settleShellWakeReport, (_event, id) => {
+        const ids = readServerIds([id]);
+
+        for (const jobId of ids) {
+            requireCore().settleShellWakeReport(jobId);
+        }
     });
 
     relay(DEVICE_CHANNEL.openSettings, () => {

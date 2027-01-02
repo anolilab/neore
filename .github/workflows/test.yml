@@ -41,6 +41,7 @@ jobs:
             desktop: "${{ steps.changes.outputs.desktop }}"
             document-parser: "${{ steps.changes.outputs.document_parser }}"
             eval: "${{ steps.changes.outputs.eval }}"
+            browser-renderer: "${{ steps.changes.outputs.browser_renderer }}"
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
             - name: "Harden Runner"
@@ -353,6 +354,69 @@ jobs:
             - name: "Run the stories (${{ matrix.mode }} ${{ matrix.shard }})"
               shell: "bash"
               run: 'pnpm --filter @neore/web exec vitest run --config vitest.storybook.config.ts --project "storybook:${{ matrix.mode }}" --shard="${{ matrix.shard }}"'
+
+    # The saved-login fill and the click guard of the browser-renderer Worker, against a real Chromium and local test sites
+    # (`pnpm --filter browser-renderer test:browser`). The unit-test job excludes `*.browser.test.ts` because it installs no
+    # browser, so until this job nothing ran them: a change to `src/login.ts` could break the lock that keeps a password from a page
+    # and every check would still be green. The service imports nothing of the workspace, so no package build and no codegen.
+    browser-renderer:
+        name: "Browser renderer (Chromium)"
+        if: "needs.files-changed.outputs.browser-renderer == 'true'"
+        needs: "files-changed"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 25
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Setup resources and environment"
+              uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
+              with:
+                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+                  node-version: "24.24.0"
+                  npm-version: "11"
+                  # The browser comes from the cache below (or its miss install), not from setup.
+                  skip-playwright: "true"
+
+            - name: "Resolve the Playwright version"
+              id: "playwright"
+              shell: "bash"
+              # Captured first: a failing `playwright --version` must fail the step, not key the cache on an empty version.
+              run: |
+                  version="$(pnpm --filter browser-renderer exec playwright --version | awk '{print $2}')"
+                  if [ -z "${version}" ]; then
+                      echo "could not read the Playwright version" >&2
+                      exit 1
+                  fi
+                  echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+            - name: "Cache Playwright browsers"
+              id: "playwright-cache"
+              uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
+              with:
+                  path: "~/.cache/ms-playwright"
+                  key: "playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}"
+
+            - name: "Install Chromium"
+              if: "steps.playwright-cache.outputs.cache-hit != 'true'"
+              shell: "bash"
+              run: "bash .github/scripts/apt-retry.sh pnpm --filter browser-renderer exec playwright install --with-deps chromium"
+
+            - name: "Install Chromium system dependencies (browsers cached)"
+              if: "steps.playwright-cache.outputs.cache-hit == 'true'"
+              shell: "bash"
+              run: "bash .github/scripts/apt-retry.sh pnpm --filter browser-renderer exec playwright install-deps chromium"
+
+            - name: "Run the browser tests"
+              shell: "bash"
+              run: "pnpm --filter browser-renderer test:browser"
 
     rust-worker:
         name: "Rust Worker tests"
@@ -1262,6 +1326,11 @@ jobs:
               timeout-minutes: 5
               run: "xvfb-run -a pnpm --filter @neore/desktop run smoke:packaged"
 
+            # Pointing at a page of the browser panel, in the real Electron. It rebuilds `dist/`, so it stays the last step.
+            - name: "Run the pointing end-to-end tests"
+              timeout-minutes: 10
+              run: "xvfb-run -a pnpm --filter @neore/desktop exec playwright test e2e/pointing.spec.ts"
+
     # The macOS half of the desktop check. It builds the addon and the shell bundles and runs the
     # smoke test, and stops there: no installer, no signing, nothing published. A break that only
     # shows on darwin (the addon's link step, the sandbox code path) surfaces here, not on the tag.
@@ -1582,6 +1651,7 @@ jobs:
                 "test",
                 "storybook",
                 "rust-worker",
+                "browser-renderer",
                 "rust-native",
                 "rust-native-ocr",
                 "e2e",

@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { hasLiveDocumentJob } from "../lib/document-job-id";
+import { DOCUMENT_JOBS_FLAG } from "../lib/document-limits";
 import { extractedPrefixFor, readDocumentTexts } from "../lib/extracted-text";
 import { STALE_JOB_MS, isStalePending } from "../lib/extraction-reason";
 import { parseDocumentExtractionMessage } from "../queues";
@@ -16,7 +17,6 @@ import { deleteStoredObjects } from "./client/object-deletes";
 import { extractDocumentText } from "./extraction";
 import { jobManifestKey, jobTextKey, MAX_SLICES } from "./extraction-assemble";
 import {
-    DOCUMENT_JOBS_FLAG,
     DONE_LEASE_MS,
     JOB_MAX_AGE_MS,
     RECONCILE_FIRST_MS,
@@ -1851,5 +1851,69 @@ describe("row write rules", () => {
             expect(await row()).toMatchObject({ extractionJobId: "job1", extractionStatus: "processing" });
             expect([...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/job1/`))).not.toEqual([]);
         });
+    });
+});
+
+describe("a file over the parser's cap", () => {
+    /** Whether the stored object's body, reported over the parser's cap, was cancelled unread. */
+    let cancelled: boolean;
+
+    beforeEach(() => {
+        cancelled = false;
+        bucket.download.mockImplementation(async () => {
+            return {
+                body: new ReadableStream<Uint8Array>({
+                    cancel: () => {
+                        cancelled = true;
+                    },
+                }),
+                size: 26 * 1024 * 1024,
+            };
+        });
+    });
+
+    it.each([
+        ["the flag is off", () => mocks.flag.mockResolvedValue(false)],
+        [
+            "the binding is gone",
+            () => {
+                mocks.bound.jobs = false;
+            },
+        ],
+        [
+            "the secret is empty",
+            () => {
+                mocks.secret.value = "";
+            },
+        ],
+    ])("fails with words for the chip, unread, when %s", async (_, closeGate) => {
+        closeGate();
+
+        await extract();
+
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(cancelled).toBe(true);
+        expect(await row()).toMatchObject({
+            extractionError: "This document is larger than 25 MB, so its text could not be read.",
+            extractionReason: "too_large",
+            extractionStatus: "failed",
+        });
+    });
+
+    it("may be tried again when the Worker was away", async () => {
+        workerAnswer = () => new Response(null, { status: 503 });
+
+        await extract();
+
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(await row()).toMatchObject({ extractionReason: "unavailable", extractionStatus: "failed" });
+    });
+
+    it("may be tried again when the gate itself fails", async () => {
+        mocks.flag.mockRejectedValue(new Error("posthog exploded"));
+
+        await extract();
+
+        expect(await row()).toMatchObject({ extractionReason: "unavailable", extractionStatus: "failed" });
     });
 });

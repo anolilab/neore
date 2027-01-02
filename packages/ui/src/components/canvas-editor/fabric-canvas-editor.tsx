@@ -15,6 +15,7 @@
  * - Layer controls: bring forward, send back
  * - Property panel for selected objects
  * - Element palette with shapes, text presets, and image upload
+ * - Zoom by buttons, and by two fingers, which also move the design; one finger selects, drags and draws
  * - Undo/redo stack
  * - Keyboard shortcuts: Delete, Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+A
  * - Auto-save with debounce (1500ms)
@@ -51,6 +52,8 @@ import { useMediaMatch } from "rooks";
 import CanvasElementPalette from "./canvas-element-palette";
 import { pixelRatioFor } from "./canvas-pixels";
 import CanvasPropertyPanel from "./canvas-property-panel";
+import type TouchCanvas from "./touch-canvas";
+import { followTwoFingers, withinZoomLimits } from "./two-finger-view";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -240,13 +243,15 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const [phonePanel, setPhonePanel] = useState<"palette" | "properties" | undefined>(undefined);
         const [areMoreShown, setAreMoreShown] = useState(false);
         const containerRef = useRef<HTMLDivElement>(null);
+        // The point of the design in the middle of the view, as a part of its size. Kept while the zoom or the room changes.
+        const centreRef = useRef({ x: 0.5, y: 0.5 });
         // A phone shows the whole design, whatever room there is, until the person zooms.
         const fitRef = useRef<"fitted" | "off" | "on">("on");
         // Force re-render of panels when canvas initializes
         const [canvasReady, setCanvasReady] = useState(false);
         // The canvas for the side panels, as state: `fabricRef` is for handlers,
         // and a ref may not be read during render.
-        const [panelCanvas, setPanelCanvas] = useState<Canvas | null>(null);
+        const [panelCanvas, setPanelCanvas] = useState<TouchCanvas | null>(null);
         // The latest callbacks, for the listeners the mount effect registers once.
         const onSaveRef = useRef(onSave);
         const onDirtyRef = useRef(onDirty);
@@ -305,13 +310,13 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
 
             // Dynamic import to ensure tree-shaking for SSR
             const initCanvas = async () => {
-                const { Canvas: FabricCanvas } = await import("fabric");
+                const { default: TouchCanvas } = await import("./touch-canvas");
 
                 if (!mounted || !canvasElementRef.current) {
                     return;
                 }
 
-                const canvas = new FabricCanvas(canvasElementRef.current, {
+                const canvas = new TouchCanvas(canvasElementRef.current, {
                     backgroundColor,
                     height,
                     preserveObjectStacking: true,
@@ -639,6 +644,15 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         }, []);
 
         // ---- Zoom ----
+        const showCentre = useCallback(() => {
+            const container = containerRef.current;
+
+            container?.scrollTo(
+                centreRef.current.x * container.scrollWidth - container.clientWidth / 2,
+                centreRef.current.y * container.scrollHeight - container.clientHeight / 2,
+            );
+        }, []);
+
         // Fabric draws at the zoom and the canvas takes its size, so the handles of a selection keep theirs on the screen.
         const applyZoom = useCallback(
             (canvas: Canvas, newZoom: number) => {
@@ -649,8 +663,9 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 canvas.setDimensions(size);
                 canvas.setZoom(newZoom);
                 canvas.renderAll();
+                showCentre();
             },
-            [height, width],
+            [height, showCentre, width],
         );
 
         useEffect(() => {
@@ -660,29 +675,63 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 return undefined;
             }
 
-            if (!isPhone) {
-                // Turned or widened from a phone: back to the size a computer starts with.
-                if (fitRef.current === "fitted") {
-                    fitRef.current = "on";
-                    applyZoom(panelCanvas, 1);
-                }
-
-                return undefined;
+            // Turned or widened from a phone: back to the size a computer starts with.
+            if (!isPhone && fitRef.current === "fitted") {
+                fitRef.current = "on";
+                applyZoom(panelCanvas, 1);
             }
 
             const observer = new ResizeObserver(() => {
+                if (!isPhone) {
+                    showCentre();
+
+                    return;
+                }
+
                 const room = Math.min((container.clientWidth - FIT_GAP) / width, (container.clientHeight - FIT_GAP) / height);
 
                 if (fitRef.current !== "off" && room > 0) {
                     fitRef.current = "fitted";
-                    applyZoom(panelCanvas, Math.max(0.1, Math.min(1, room)));
+                    applyZoom(panelCanvas, Math.min(1, withinZoomLimits(room)));
                 }
             });
 
             observer.observe(container);
 
             return () => observer.disconnect();
-        }, [applyZoom, height, isPhone, panelCanvas, width]);
+        }, [applyZoom, height, isPhone, panelCanvas, showCentre, width]);
+
+        // Where the design fits, the browser puts the scroll position back to 0, and the point that was in the middle is kept.
+        const keepCentre = useCallback(() => {
+            const view = containerRef.current;
+
+            if (view && view.scrollWidth > view.clientWidth) {
+                centreRef.current.x = (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth;
+            }
+
+            if (view && view.scrollHeight > view.clientHeight) {
+                centreRef.current.y = (view.scrollTop + view.clientHeight / 2) / view.scrollHeight;
+            }
+        }, []);
+
+        useEffect(() => {
+            const view = containerRef.current;
+
+            if (!panelCanvas || !view) {
+                return undefined;
+            }
+
+            return followTwoFingers({
+                canvas: panelCanvas,
+                // At once, as a change of the room is answered before the scroll event comes.
+                onMove: keepCentre,
+                onZoom: (newZoom) => {
+                    fitRef.current = "off";
+                    applyZoom(panelCanvas, newZoom);
+                },
+                view,
+            });
+        }, [applyZoom, keepCentre, panelCanvas]);
 
         const handleZoom = useCallback(
             (delta: number) => {
@@ -693,7 +742,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 }
 
                 fitRef.current = "off";
-                applyZoom(canvas, Math.max(0.1, Math.min(5, zoom + delta)));
+                applyZoom(canvas, withinZoomLimits(zoom + delta));
             },
             [applyZoom, zoom],
         );
@@ -784,7 +833,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                                 label={t`Toggle property panel`}
                                 onClick={() => (isPhone ? togglePhonePanel("properties") : setShowProperties((v) => !v))}
                             >
-                                <SidebarSimpleIcon className="size-4" mirrored />
+                                <SidebarSimpleIcon className="size-4 -scale-x-100" />
                             </ToolButton>
                         </div>
 
@@ -866,9 +915,12 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     <div
                         aria-label={t`Design`}
                         className={cn(
-                            "focus-visible:ring-ring bg-muted flex flex-1 items-center justify-center overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset max-md:items-center-safe max-md:justify-center-safe",
+                            "focus-visible:ring-ring bg-muted flex flex-1 touch-pan-x touch-pan-y items-center-safe justify-center-safe overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset",
                             darkMode && "dark",
                         )}
+                        // A design has no reading direction, and right to left its scroll position would count backwards.
+                        dir="ltr"
+                        onScroll={keepCentre}
                         ref={containerRef}
                         role="region"
                         style={{ minHeight: 0 }}

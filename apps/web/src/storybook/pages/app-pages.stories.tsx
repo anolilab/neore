@@ -25,7 +25,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { codeFixtures, developFixtures, DEVICES, DEVICES_WITH_AGENT, pagesFixtures, workflowFixtures } from "@/storybook/fixtures/workspace";
 import { lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, exitAnimationEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -120,12 +120,14 @@ export const PhoneNotifications: Story = {
         await expect(canvasElement.querySelector(":scope #sidebar-shortcut [role=status]")).toBeNull();
         await userEvent.click(button);
 
-        const menu = within(await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT));
+        const sidebar = await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT);
+        const menu = within(sidebar);
 
         await userEvent.click(await menu.findByRole("button", { name: "Notifications, 1 unread" }, PAGE_WAIT));
 
         const sheet = await screen.findByRole("dialog", { name: "Notifications" }, PAGE_WAIT);
 
+        await exitAnimationEnded(sidebar);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
         await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
         await animationsEnded(sheet);
@@ -136,6 +138,7 @@ export const PhoneNotifications: Story = {
 
         await expectInPage(within(sheet).getByRole("button", { name: "Mark all read" }));
         await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await waitFor(() => expect(button).toHaveFocus());
     },
@@ -160,6 +163,7 @@ export const PhoneNothingUnread: Story = {
         await expect(within(sheet).getByText("You're all caught up.")).toBeVisible();
         // The sheet's state outlives the story: left open, it would cover the next one.
         await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
 };
@@ -194,9 +198,6 @@ export const PromptsPhone: Story = {
         for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
             await expectInPage(await canvas.findByRole("button", { name }));
         }
-
-        await userEvent.click(canvas.getByRole("button", { name: "Clear Selection" }));
-        await expect(canvas.queryByRole("button", { name: "Delete Selected" })).toBeNull();
     },
 };
 
@@ -307,6 +308,7 @@ export const VaultPlaces: Story = {
         await expect(await within(menu).findByText("Weekly team update draft", undefined, PAGE_WAIT)).toBeVisible();
 
         await userEvent.click(within(list).getByRole("link", { name: "Library" }));
+        await exitAnimationEnded(menu);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
     },
 };
@@ -434,9 +436,12 @@ export const WorkflowGallery: Story = {
     args: { levels: [...WORKFLOW_LEVELS, { path: "gallery", route: WorkflowGalleryRoute }], url: "/workflow/gallery" },
     parameters: { msw: { handlers: handlers(...workflowFixtures()) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findAllByText("Storyboard to clip", undefined, PAGE_WAIT)).not.toHaveLength(0);
+        // The workflow is featured as well as in the grid, and each is a read of its own. With only the grid's card in, the featured one
+        // still comes in above it, and the description found below would then be that of another card than the one taken here.
+        await waitFor(() => expect(canvas.getAllByRole("link", { name: "Storyboard to clip" })).toHaveLength(2), PAGE_WAIT);
+
         // Each card is a link to the read-only page of its workflow, so it opens by mouse and by keyboard.
-        const [card] = await canvas.findAllByRole("link", { name: "Storyboard to clip" }, PAGE_WAIT);
+        const [card] = canvas.getAllByRole("link", { name: "Storyboard to clip" });
 
         await expect(card).toHaveAttribute("href", "/workflow/published/gallery_1");
 

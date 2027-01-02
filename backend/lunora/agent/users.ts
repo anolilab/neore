@@ -15,7 +15,7 @@ import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteMcpEventsOfThread } from "../public-api/events-log";
 import { deleteMessages } from "./messages";
-import { modelRequestInFlight } from "./model-requests";
+import { cancelModelRequests, modelRequestInFlight } from "./model-requests";
 import { revokeOrgShare } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
@@ -175,6 +175,8 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
             if ((await modelRequestInFlight(context, firstThread._id)) !== null) {
                 return at(false, true);
             }
+
+            await cancelModelRequests(context, firstThread._id);
 
             threadInProgress = firstThread._id;
             isStreamsInProgress = false;

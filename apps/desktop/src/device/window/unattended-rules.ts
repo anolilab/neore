@@ -10,7 +10,7 @@ const RULES: Readonly<Record<keyof UnattendedRules, { label: string; question: (
         label: "Change files without asking",
         question: (agentLabel, folderLabel) =>
             `Let ${agentLabel} change files in “${folderLabel}” without asking, in a chat that a run starts without you? Only while it works on that run's message, only in the chat's own worktree, and only `
-            + "files git shows you as changed. Settings, keys, hooks and other files that act by themselves still wait for you, and so does every command. "
+            + "files git shows you as changed. Settings, keys, hooks and other files that act by themselves still wait for you, and so does every command the agent asks about (some it runs unasked). "
             + "Scripts, build files and tests can be changed too: look at the changes before you build or run anything there.",
         waits: "changing files",
     },

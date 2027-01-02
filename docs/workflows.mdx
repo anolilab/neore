@@ -50,9 +50,8 @@ published. Browse by category — All, Image, Text, Video, Audio, Automation —
 by Most Recent, Most Popular or Most Forked, and search by name, description or tag.
 Views are not counted.
 
-**Fork** copies a published workflow into your own account so you can change it. You
-need to be signed in, and you fork from the workflow's read-only share page (see
-[Sharing and publishing](#sharing-and-publishing)). The copy's title ends in
+Click a card to open the workflow read-only. **Fork** on that page copies it into your
+own account so you can change it; you need to be signed in. The copy's title ends in
 "(Fork)". The original's fork count goes up; your copy is independent.
 
 ### From scratch
@@ -261,12 +260,13 @@ things happen:
 
 1. It appears in the community gallery, where people can view it and, when signed
    in, fork it. Its forks are counted.
-2. It gets a share link — `/workflow/shared/<token>` — that opens the workflow
-   read-only for anyone who has it.
+2. It gets a link — `/workflow/published/<id>` — that opens the workflow read-only for
+   anyone, signed in or not. The publish dialog shows it with a button to copy it.
 
-**Unpublish** at any time. That removes it from the gallery *and* stops the share
-link working, because the link checks that the workflow is still public. Copies
-others already made stay theirs. Publishing again makes a new link.
+**Unpublish** at any time. That removes it from the gallery *and* stops the link
+working. Copies others already made stay theirs. Publish it again and the same link
+works again. Older links that start with `/workflow/shared/` stop for good once you
+unpublish or publish again.
 
 :::note
 A workflow must have at least one node to be published, and you can only publish

@@ -55,9 +55,17 @@ const NEEDS_EXTRACTION = new Set([
  */
 export const unreadDocumentPart = (
     filename: string | undefined,
-    file: { extractionJobId?: string; extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
+    file: { extractionJobId?: string; extractionReason?: unknown; extractionStatus?: string; isTooLargeToSend?: boolean; mediaType?: string },
 ): { text: string; type: "text" } | undefined => {
-    if (file.extractionStatus !== "failed" || !NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase())) {
+    // A file too large to send gets a note whatever its type, and before its reading has ended.
+    if (file.isTooLargeToSend && file.extractionStatus !== "failed") {
+        return documentTextPart(
+            filename,
+            `${filename ?? "This document"} had not been read yet when this message was sent, and is too large to send as a file, so its contents are not included.`,
+        );
+    }
+
+    if (file.extractionStatus !== "failed" || !(file.isTooLargeToSend || NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase()))) {
         return undefined;
     }
 
@@ -400,6 +408,35 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
     return (message.content as ReadonlyArray<ContentPart>).some((part) => isOutsideAgentPart(part));
 };
 
+/** `message` with its text marked as an outside agent's ({@link outsideAgentTextPart}), beside whatever marks its parts have. */
+export const asOutsideAgentText = <M extends { content?: unknown }>(message: M): M => {
+    const parts = (typeof message.content === "string" ? [{ text: message.content, type: "text" }] : message.content) as ReadonlyArray<ContentPart>;
+
+    return {
+        ...message,
+        content: parts.map((part) => {
+            if (part.type !== "text") {
+                return part;
+            }
+
+            const options = part.providerOptions as { neore?: object } | undefined;
+
+            return { ...part, providerOptions: { ...options, neore: { ...options?.neore, outsideAgent: true } } };
+        }),
+    };
+};
+
+/**
+ * Who wrote the task whose run a prompt is: `key`, an API key (`tasks:write`), so its words are a key's; `owner`, the person, with nothing of others beside
+ * them. Unset for every other prompt the app writes, and for a task from before this was kept.
+ */
+export type TaskAuthor = "key" | "owner";
+
+const taskAuthorOf = (message: MessageLike | undefined): TaskAuthor | undefined =>
+    (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
+        .map((part) => (part.providerOptions as { neore?: { taskBy?: TaskAuthor } } | undefined)?.neore?.taskBy)
+        .find((author) => author !== undefined);
+
 /**
  * Whether a stored prompt holds a stranger's words, for a chat that goes on with an agent on a computer: what nobody typed there ({@link promptOriginOf}), what an
  * API key sent in the cloud, which names no key ({@link outsideAgentTextPart}), and any prompt of a copied chat, since a copy does not say which of them a key wrote.
@@ -407,7 +444,24 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
 export const isStrangersPrompt = (message: MessageLike | undefined): boolean =>
     promptOriginOf(message) !== undefined || messageCarriesOutsideAgentText(message) || notTypedMarksOfMessage(message).draft === "collaborator";
 
-type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; text: string; type: "text" };
+/**
+ * Whether a stored prompt holds what an API key sent: on a computer its origin says so, on a cloud model the outside agent's mark, in a run the mark of a task a key
+ * made. A copy of a shared chat does not say which of its prompts a key wrote, so each of them counts.
+ */
+export const isKeyPrompt = (message: MessageLike | undefined): boolean => {
+    const origin = promptOriginOf(message);
+
+    if (origin !== undefined) {
+        return origin.kind === "api_key";
+    }
+
+    // A copy's rows are a guest's text with no note, and a collaborator's; the mark alone is also on what a person put back into the box (`restore-to-input-item.tsx`).
+    const isCopied = notTypedMarksOfMessage(message).draft === "collaborator" && guestNoteIdOfMessage(message) === true;
+
+    return messageCarriesOutsideAgentText(message) || taskAuthorOf(message) === "key" || isCopied;
+};
+
+type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; commandOutput?: true; taskBy?: TaskAuthor } }; text: string; type: "text" };
 
 /**
  * A prompt the app wrote and saves as a user row though no person typed it in the composer: a task's instructions, a
@@ -415,12 +469,25 @@ type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; te
  * chat's opening message. Stored on the part (`providerOptions.neore.appWritten`), so `typedTextOf` leaves it out: the row
  * has no `typedText`, no prompt search lists it, and no memory quotes it ({@link promptCannotBeQuoted}).
  */
-export const appWrittenTextPart = (text: string): AppWrittenTextPart => {
-    return { providerOptions: { neore: { appWritten: true } }, text, type: "text" };
+export const appWrittenTextPart = (text: string, taskBy?: TaskAuthor, marks?: { commandOutput?: true }): AppWrittenTextPart => {
+    return { providerOptions: { neore: { appWritten: true, ...(taskBy !== undefined && { taskBy }), ...marks } }, text, type: "text" };
 };
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
-export const appWrittenPrompt = (text: string): [{ content: [AppWrittenTextPart]; role: "user" }] => [{ content: [appWrittenTextPart(text)], role: "user" }];
+export const appWrittenPrompt = (text: string, taskBy?: TaskAuthor, marks?: { commandOutput?: true }): [{ content: [AppWrittenTextPart]; role: "user" }] => [
+    { content: [appWrittenTextPart(text, taskBy, marks)], role: "user" },
+];
+
+/**
+ * A background command's report that woke the chat (`devices/wake.ts`): nobody typed it, and it quotes what a computer
+ * printed. A stored part carries the mark under `providerOptions`, a served one under `providerMetadata`.
+ */
+export const isCommandOutputPart = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
+    [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { commandOutput?: unknown } } | undefined)?.neore?.commandOutput === true);
+
+/** Whether a stored message is a command's report ({@link isCommandOutputPart}). */
+export const messageCarriesCommandOutput = (message: MessageLike | undefined): boolean =>
+    message?.role === "user" && Array.isArray(message.content) && (message.content as ReadonlyArray<ContentPart>).some((part) => isCommandOutputPart(part));
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {
@@ -430,6 +497,9 @@ export const messageCarriesAppWrittenText = (message: MessageLike | undefined): 
 
     return (message.content as ReadonlyArray<ContentPart>).some((part) => isAppWrittenPart(part));
 };
+
+/** Whether the app wrote this prompt from something other than a task the person wrote themselves, so its words may be anybody's. */
+export const carriesOthersAppText = (message: MessageLike | undefined): boolean => messageCarriesAppWrittenText(message) && taskAuthorOf(message) !== "owner";
 
 /**
  * Whether an `askUser` answer in these messages carried a file the model was shown. The answer's files are read for the one continuation

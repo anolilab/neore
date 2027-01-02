@@ -14,18 +14,30 @@ import { LunoraError } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
+import { DOCUMENT_JOBS_SECRET } from "../env";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
-import { isUploadId, STAGING_TTL_MS, stagedPurposeIs, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
+import {
+    isUploadId,
+    LARGE_STAGING_TTL_MS,
+    purposeOfStagingKey,
+    STAGING_TTL_MS,
+    stagedPurposeIs,
+    stagingKeyFor,
+    stagingPrefixFor,
+    uploadStatePrefixFor,
+} from "./chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "./content-sniff";
-import { chatAttachmentLimit, MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE } from "./document-limits";
+import { chatAttachmentLimit, chatUploadLimit, DOCUMENT_JOBS_FLAG, MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE } from "./document-limits";
+import { isFeatureFlagEnabled } from "./feature-flag";
 import { storageLogger } from "./logger";
 import { isServiceBound } from "./services";
 import type { StagedObject } from "./staged-copy";
 import { expired, storeStagedFile, tooLarge } from "./staged-copy";
+import { abortMultipartUploadOf } from "./storage-cleanup";
 import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";
 
 /**
- * The most a chat finalize takes: the largest per-kind limit of any type the
+ * The most a chat finalize takes, a large document aside ({@link uploadLimitFor}): the largest per-kind limit of any type the
  * chat allowlist accepts: documents, 25 MB (images are 20 MB, a voice note
  * 4 MB; other audio and video are not on that allowlist). The finalize holds
  * at most one part of the object (`lib/staged-copy.ts`), so this is a size cap
@@ -46,8 +58,23 @@ export const normalizeContentType = (contentType: string): string => contentType
 /** What a chat takes: the shared list, and a voice note, which the vault and a workflow bundle do not. */
 export const CHAT_UPLOAD_ALLOWED_MIME: ReadonlyArray<string> = [...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE];
 
-/** The cap for `contentType`: its per-kind chat limit, never above {@link FINALIZE_MAX_BYTES}. */
-export const uploadLimitFor = (contentType: string): number => Math.min(chatAttachmentLimit(contentType).maxBytes, FINALIZE_MAX_BYTES);
+/**
+ * The cap for `contentType`: its per-kind chat limit, never above {@link FINALIZE_MAX_BYTES} — except a document of someone whose
+ * documents the container reader reads (`readsLargeDocuments`, {@link chatUploadLimit}).
+ */
+export const uploadLimitFor = (contentType: string, readsLargeDocuments = false): number => {
+    const { isDocument, maxBytes } = chatUploadLimit(contentType, readsLargeDocuments);
+
+    return isDocument ? maxBytes : Math.min(maxBytes, FINALIZE_MAX_BYTES);
+};
+
+/**
+ * Whether a document over {@link MAX_EXTRACTION_DOCUMENT_BYTES} may become a chat file of `userId` now: the gate a document job
+ * passes (`agent/extraction-jobs.ts`). The upload's create asked too (`lib/upload-route.ts`); the finalize asks again, so nothing is
+ * stored that no reader would take.
+ */
+const readsLargeDocumentsNow = async (ctx: ActionCtx, userId: string): Promise<boolean> =>
+    isServiceBound(ctx, "documentJobs") && DOCUMENT_JOBS_SECRET !== "" && (await isFeatureFlagEnabled(DOCUMENT_JOBS_FLAG, userId));
 
 const unsupportedType = (): LunoraError =>
     new LunoraError("BAD_REQUEST", "This file type cannot be attached.", { data: { code: CHAT_UPLOAD_UNSUPPORTED_TYPE } });
@@ -204,7 +231,13 @@ export interface FinalizedChatFile {
  * byte count held to the cap. The staging object is deleted whatever the
  * outcome, once it has been looked at.
  */
-export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, args: { filename: string; uploadId: string }): Promise<FinalizedChatFile> => {
+export const finalizeStagedUploadFile = async (
+    ctx: ActionCtx,
+    userId: string,
+    args: { filename: string; uploadId: string },
+    /** Whether this caller takes a document over 25 MiB at all: the browser's finalize does, a host's does not. */
+    { takesLargeDocuments = false }: { takesLargeDocuments?: boolean } = {},
+): Promise<FinalizedChatFile> => {
     if (!isUploadId(args.uploadId)) {
         throw expired();
     }
@@ -217,7 +250,8 @@ export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, a
     }
 
     try {
-        const { contentType, maxBytes } = await checkStagedObject(object, uploadLimitFor, CHAT_UPLOAD_ALLOWED_MIME);
+        const isLarge = takesLargeDocuments && object.size > MAX_EXTRACTION_DOCUMENT_BYTES && (await readsLargeDocumentsNow(ctx, userId));
+        const { contentType, maxBytes } = await checkStagedObject(object, (type) => uploadLimitFor(type, isLarge), CHAT_UPLOAD_ALLOWED_MIME);
 
         if (object.size === 0) {
             await object.body?.cancel();
@@ -258,13 +292,16 @@ export const finalizeStagedUpload = async (
     userId: string,
     args: { filename: string; uploadId: string },
 ): Promise<{ fileId: Id<"chatFiles">; url: string }> => {
-    const { fileId, url } = await finalizeStagedUploadFile(ctx, userId, args);
+    const { fileId, url } = await finalizeStagedUploadFile(ctx, userId, args, { takesLargeDocuments: true });
 
     return { fileId, url };
 };
 
-/** The keys under `prefix` last written before `cutoff`, at most {@link PURGE_MAX_PAGES} pages of them. */
-const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: string, cutoff: number): Promise<string[]> => {
+/**
+ * The keys under `prefix` last written before `cutoff` (a large chat upload: before `largeCutoff`), at most
+ * {@link PURGE_MAX_PAGES} pages of them.
+ */
+const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: string, cutoff: number, largeCutoff = cutoff): Promise<string[]> => {
     const stale: string[] = [];
     let cursor: string | undefined;
 
@@ -273,7 +310,15 @@ const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: st
 
         // An object with no upload time counts as old: the per-key reap is the
         // precise path, this one only mops up.
-        stale.push(...listing.objects.filter((object) => object.uploaded === undefined || object.uploaded.getTime() < cutoff).map((object) => object.key));
+        stale.push(
+            ...listing.objects
+                .filter((object) => {
+                    const isLargeChat = object.size > MAX_EXTRACTION_DOCUMENT_BYTES && purposeOfStagingKey(object.key) === "chat";
+
+                    return object.uploaded === undefined || object.uploaded.getTime() < (isLargeChat ? largeCutoff : cutoff);
+                })
+                .map((object) => object.key),
+        );
 
         if (!listing.truncated || !listing.cursor) {
             break;
@@ -286,17 +331,28 @@ const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: st
 };
 
 /**
- * Deletes `userId`'s staging objects uploaded before `now - STAGING_TTL_MS`,
- * and the state of uploads untouched for as long — abandoned midway, so they
- * never produced a staging object for the per-key reap to find. Every write to
- * an upload rewrites its state object, so a live upload is never that old.
+ * Deletes `userId`'s staging objects uploaded before `now - STAGING_TTL_MS`
+ * (a large chat upload: before `now - LARGE_STAGING_TTL_MS`), and the state of
+ * uploads untouched for `STAGING_TTL_MS` — abandoned midway, so they never
+ * produced a staging object for the per-key reap to find. Every write to an
+ * upload rewrites its state object, so a live upload is never that old. The
+ * multipart upload such a state names is aborted with it.
  */
-export const purgeStagedUploads = async (storage: Pick<ActionCtx["storage"], "delete" | "list">, userId: string, now: number): Promise<number> => {
+export const purgeStagedUploads = async (
+    storage: Pick<ActionCtx["storage"], "delete" | "download" | "list" | "resumeMultipartUpload">,
+    userId: string,
+    now: number,
+): Promise<number> => {
     const cutoff = now - STAGING_TTL_MS;
-    const stale = [...(await staleKeys(storage, stagingPrefixFor(userId), cutoff)), ...(await staleKeys(storage, uploadStatePrefixFor(userId), cutoff))];
+    const stale = [
+        ...(await staleKeys(storage, stagingPrefixFor(userId), cutoff, now - LARGE_STAGING_TTL_MS)),
+        ...(await staleKeys(storage, uploadStatePrefixFor(userId), cutoff)),
+    ];
     let deleted = 0;
 
     for (const key of stale) {
+        await abortMultipartUploadOf(storage, key);
+
         try {
             await storage.delete(key);
             deleted += 1;

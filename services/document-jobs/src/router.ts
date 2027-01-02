@@ -8,7 +8,27 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 // The job's object lives in the EU jurisdiction, as the backend's own Durable Objects do (`.jurisdiction("eu")` in its schema).
 // A jurisdiction is fixed when an object is first made, so this must not change once jobs exist. It does not place the
 // container instance: see "Location" in the README.
-const jobObject = (env: Env, id: string) => env.ExtractionJob.jurisdiction("eu").getByName(id);
+const NO_LOCAL_JURISDICTIONS = /^Jurisdiction restrictions are not implemented in workerd\.$/u;
+
+// The workerd of `wrangler dev` has no jurisdictions and throws. The plain namespace is used only for that error and only in
+// development, the condition Lunora's client has for the backend. The deploy sets no `ENVIRONMENT`, so a deployed Worker
+// rethrows and never drops the pin.
+const jobNamespace = (env: Env): Env["ExtractionJob"] => {
+    try {
+        return env.ExtractionJob.jurisdiction("eu");
+    } catch (error) {
+        if (env.ENVIRONMENT !== "development" || !(error instanceof Error) || !NO_LOCAL_JURISDICTIONS.test(error.message.trim())) {
+            throw error;
+        }
+
+        // eslint-disable-next-line no-console -- says in the dev log that the object is not pinned
+        console.warn('[jurisdiction] jurisdiction("eu") is not implemented locally, so the job object is not pinned');
+
+        return env.ExtractionJob;
+    }
+};
+
+const jobObject = (env: Env, id: string) => jobNamespace(env).getByName(id);
 
 const JOB_PATH = /^\/jobs\/([^/]+)$/u;
 

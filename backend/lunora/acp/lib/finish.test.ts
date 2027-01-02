@@ -64,7 +64,7 @@ describe("readHostTranscript", () => {
         // The calls are read for the reply's check line alone (`reply-check.ts`); the reply itself is the words.
         const { calls, ...kept } = await read(ctx);
 
-        expect(kept).toEqual({ children: [], media: [], reasoning: "", text: "Done." });
+        expect(kept).toEqual({ children: new Set(), media: [], reasoning: "", text: "Done." });
         expect(calls?.size).toBe(1);
     });
 
@@ -147,7 +147,7 @@ describe("readHostTranscript", () => {
         expect(await textOf(ctx)).toBe("Done.");
     });
 
-    it("keeps collecting a child's events after the parent's text has reached its cap", async () => {
+    it("keeps noting a child's events after the parent's text has reached its cap", async () => {
         const chunks: Chunk[] = [
             { seq: 0, text: "x".repeat(MAX_HOST_REPLY_CHARS) },
             ...events(250, 1),
@@ -158,6 +158,6 @@ describe("readHostTranscript", () => {
         const transcript = await read(ctx);
 
         expect(transcript.text).toHaveLength(MAX_HOST_REPLY_CHARS);
-        expect(transcript.children).toMatchObject([{ spawnId: "task1", status: "completed", text: "late child words" }]);
+        expect([...transcript.children]).toStrictEqual(["task1"]);
     });
 });

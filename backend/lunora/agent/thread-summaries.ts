@@ -66,7 +66,8 @@ import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { summaryRowTaint } from "./thread-summary-taint";
 import { askUserShowedFiles, messagesCarryAttachedText } from "../chat/lib/attached-text";
 import { vDeviceTaintSource } from "../devices/validators";
-import { claimedAtOf, claimFence, releaseClaim } from "../lib/claim-once";
+import { claimedAtOf, claimFence, hasClaim, releaseClaim } from "../lib/claim-once";
+import { closedToModelRequests } from "../lib/model-request-gate";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { threadPolicySpace } from "../chat/lib/policy-space";
@@ -77,6 +78,7 @@ import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { sharedBatchMaskFor } from "../chat/lib/shared-thread-mask";
 import { MAX_LENGTH } from "../lib/validators";
 import { getThreadRow, resolveLeafRow, walkPath } from "./branch-rows";
+import { assertClaimHeld, withRequestBudget } from "./model-request-deadline";
 import { resetForTip } from "./context-reset";
 import { THREAD_CUT_CLAIM_SCOPE, THREAD_FOLD_CLAIM_SCOPE, THREAD_FOLD_CLAIM_TTL_MS, type CompactionBoundary } from "./thread-compaction-logic";
 import {
@@ -122,14 +124,19 @@ export const claimKey = (threadId: string, coveredUpToMessageId: string): string
  * Claims a cut before its paid summarising call: the cut itself (`<thread>:<covered row>`, kept with the stored row so a
  * redelivery does nothing twice) and the thread's one fold in flight. An idle summary and a compaction, or two
  * compactions anchored on different rows, plan DIFFERENT cuts of the same rows; only one of them may pay, and the one
- * refused here skips before its call. Returns both claims' fences for `finishThreadSummary`, or `null` when either is held.
+ * refused here skips before its call. Returns both claims' fences for `finishThreadSummary`, or `null` when either is held or the
+ * chat is closed to model requests (`agent/model-requests.ts`): this is the begin of every request that folds a chat's rows.
  */
 export const claimCut = async (
     ctx: Pick<MutationCtx, "db">,
-    threadId: Id<"threads">,
+    thread: OwnedThread,
     coveredUpToMessageId: Id<"messages">,
-    userId: string,
 ): Promise<{ cutClaimedAt: number; foldClaimedAt: number } | null> => {
+    if (closedToModelRequests(thread)) {
+        return null;
+    }
+
+    const { _id: threadId, userId } = thread;
     const foldClaimedAt = await claimFence(ctx, THREAD_FOLD_CLAIM_SCOPE, threadId, { ttlMs: THREAD_FOLD_CLAIM_TTL_MS, userId });
 
     if (foldClaimedAt === null) {
@@ -148,6 +155,18 @@ export const claimCut = async (
     }
 
     return { cutClaimedAt, foldClaimedAt };
+};
+
+/** Whether a call that folds this chat's rows into a summary (an idle summary, a compaction) is being sent. */
+export const foldInFlight = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<boolean> =>
+    await hasClaim(ctx, THREAD_FOLD_CLAIM_SCOPE, threadId);
+
+/**
+ * Ends the claim of the fold in flight, for a path that closes the chat. The run that holds it finds the claim gone before it sends and
+ * stores nothing after (`finishThreadSummary`); a call already sent is answered and dropped, within its time limit.
+ */
+export const cancelFold = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    await releaseClaim(ctx, THREAD_FOLD_CLAIM_SCOPE, threadId);
 };
 
 /**
@@ -412,7 +431,7 @@ export const prepareThreadSummary = internalMutation
             return null;
         }
 
-        const claims = await claimCut(ctx, thread._id, covered._id, thread.userId);
+        const claims = await claimCut(ctx, thread, covered._id);
 
         if (claims === null) {
             return null;
@@ -615,6 +634,8 @@ export const summariseTranscript = async (
     args: {
         /** Runs once the utility model is resolved, just before the call: a charge for the call goes here, not before a model that cannot be used. */
         beforeCall?: () => Promise<void>;
+        /** When the run took the thread's fold claim (`claimCut`): the call is timed from it, and is not sent once that claim has been cancelled. */
+        claimedAt: number;
         /** The organization the run started in, for a chat with none of its own (`policyOrganizationOf`). */
         organizationId?: string | null;
         previous: string | undefined;
@@ -636,14 +657,19 @@ export const summariseTranscript = async (
 
     await args.beforeCall?.();
 
-    const result = await generateText({
-        // A stalled gateway call must not hold the caller's lane (a scheduler job or a reply): it fails, and the cut is released.
-        // The caller's signal ends it early too (a stopped reply, or one a newer run replaced).
-        abortSignal: AbortSignal.any([AbortSignal.timeout(SUMMARY_CALL_TIMEOUT_MS), ...(args.signal ? [args.signal] : [])]),
-        maxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
-        model,
-        prompt: buildSummaryPrompt(args.previous, args.transcript),
-        system: SUMMARY_SYSTEM_PROMPT,
+    // Ends before the fold claim lapses (`requestBudgetMs`), so the claim covers the whole call: a stalled gateway call must not hold
+    // the caller's lane (a scheduler job or a reply) or a path that waits for the claim. The caller's signal ends it early too (a stopped
+    // reply, or one a newer run replaced).
+    const result = await withRequestBudget({ claimedAt: args.claimedAt, ttlMs: THREAD_FOLD_CLAIM_TTL_MS }, SUMMARY_CALL_TIMEOUT_MS, async (budget) => {
+        await assertClaimHeld(ctx, { claimedAt: args.claimedAt, key: args.threadId, scope: THREAD_FOLD_CLAIM_SCOPE });
+
+        return await generateText({
+            abortSignal: AbortSignal.any([budget, ...(args.signal ? [args.signal] : [])]),
+            maxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
+            model,
+            prompt: buildSummaryPrompt(args.previous, args.transcript),
+            system: SUMMARY_SYSTEM_PROMPT,
+        });
     });
 
     ctx.log.event(SUMMARY_EVENT, { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens });
@@ -694,6 +720,7 @@ export const runThreadSummary = internalAction
 
         try {
             summary = await summariseTranscript(ctx, {
+                claimedAt: job.foldClaimedAt,
                 ...(args.organizationId && { organizationId: args.organizationId }),
                 previous: job.previousSummary,
                 threadId: args.threadId,

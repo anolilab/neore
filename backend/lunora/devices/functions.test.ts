@@ -1427,6 +1427,32 @@ describe("revokeDevice", () => {
     });
 });
 
+describe("the round trip of a heartbeat", () => {
+    const beatWith = async (deviceId: string, args: Record<string, unknown> = {}) => {
+        await as(ownerId).mutation(functions.heartbeatDevice as never, { deviceId, ...args } as never);
+
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; relayRttMs?: number }[];
+
+        return devices.find((device) => device._id === deviceId)?.relayRttMs;
+    };
+
+    it("shows the figure of the latest beat, and none once a beat sends none", async () => {
+        const { deviceId } = await pairedDevice(ownerId);
+
+        await expect(beatWith(deviceId, { rttMs: 42 })).resolves.toBe(42);
+        await expect(beatWith(deviceId, { rttMs: 57 })).resolves.toBe(57);
+        await expect(beatWith(deviceId)).resolves.toBeUndefined();
+    });
+
+    it("drops a figure that is not a whole number in range instead of refusing the beat", async () => {
+        const { deviceId } = await pairedDevice(ownerId);
+
+        await expect(beatWith(deviceId, { rttMs: -1 })).resolves.toBeUndefined();
+        await expect(beatWith(deviceId, { rttMs: 1.5 })).resolves.toBeUndefined();
+        await expect(beatWith(deviceId, { rttMs: 3_600_000 })).resolves.toBeUndefined();
+    });
+});
+
 describe("load warnings", () => {
     const signLoad = async (deviceId: string, secret: string, flags: Record<string, unknown>, issuedAt = Date.now()) => {
         const payload = JSON.stringify({ deviceId, highCpu: false, issuedAt, kind: "load", lowDisk: false, lowMemory: false, v: 1, ...flags });
@@ -1792,6 +1818,17 @@ describe("servers reached over SSH", () => {
         await expect(complete(host.secret, otherDesktop)).rejects.toThrow(NOT_FOUND_ERROR);
         await expect(complete(host.secret)).resolves.toEqual({ accepted: true });
         expect(await readCall(callId)).toMatchObject({ output: "file body", status: "completed" });
+    });
+
+    it("keeps no round trip for a server: its beat is the desktop's, so the figure is the desktop's", async () => {
+        const { desktop, host } = await desktopWithHost(ownerId);
+
+        await as(ownerId).mutation(functions.heartbeatDevice as never, { deviceId: host.deviceId, rttMs: 42, viaDeviceId: desktop.deviceId } as never);
+
+        const listed = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; relayRttMs?: number }[];
+
+        expect(listed.find((device) => device._id === host.deviceId)).toBeDefined();
+        expect(listed.find((device) => device._id === host.deviceId)?.relayRttMs).toBeUndefined();
     });
 
     it("beats and reports progress for a host only through its desktop", async () => {

@@ -48,6 +48,12 @@ export interface NativeBridge {
     onMenuCommand?: (handler: (command: NativeMenuCommand) => void) => UnlistenFunction;
     /** A clicked notification named an in-app path; pair with `takePendingNavigate`. Optional: older shells lack it. */
     onNavigate?: (handler: () => void) => UnlistenFunction;
+
+    /**
+     * Notes on places of a page are waiting (`shell-inbox.ts`); subscribing says the page takes them, and only then does the desktop app offer
+     * to make them. Only with the `page-notes` capability.
+     */
+    onPageNotes?: (handler: () => void) => UnlistenFunction;
     onSignIn: (handler: () => void) => UnlistenFunction;
     /** Each change of the OS accent colour. Only with the `system-accent` capability. */
     onSystemAccentColor?: (handler: (hex: string | null) => void) => UnlistenFunction;
@@ -61,7 +67,11 @@ export interface NativeBridge {
     openThreadWindow: (threadId: string) => Promise<void>;
     /** The dock / launcher badge: the number of chats waiting for the person. Optional: older shells lack it. */
     setBadge?: (count: number) => Promise<void>;
+    /** What became of a batch of page notes: its id and one fixed word. Only with the `page-notes` capability. */
+    settlePageNotes?: (answer: { id: string; result: string }) => Promise<void>;
     startBrowserSignIn: () => Promise<void>;
+    /** The batch of page notes that waits, once. Read back as untrusted (`features/chat/core/utils/page-note-intake.ts`). */
+    takePageNotes?: () => Promise<unknown>;
     takePendingCompose: () => Promise<string | undefined>;
     takePendingDraft?: () => Promise<string | undefined>;
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;
@@ -80,6 +90,12 @@ export interface NativeSharedPreview {
     ticket: string;
 }
 
+export interface NativeShellServer {
+    id: string;
+    threadId: string;
+    wake?: boolean;
+}
+
 /** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
 export interface NativeDeviceRelay {
     execute: (call: { envelope: string; signature: string }) => Promise<NativeSigned>;
@@ -87,7 +103,7 @@ export interface NativeDeviceRelay {
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
-    /** The backend's word that these servers' chats are still there. Absent in an older shell. */
+    /** The backend's word that these commands' chats are still there. Absent in an older shell. */
     keepShellServers?: (ids: ReadonlyArray<string>) => Promise<void>;
     /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
     loadReport?: () => Promise<NativeSigned>;
@@ -97,8 +113,12 @@ export interface NativeDeviceRelay {
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
-    /** The commands started as servers that still run in the background. Absent in an older shell. */
-    shellServers?: () => Promise<{ id: string; threadId: string }[]>;
+    /** The backend took the end of this command: it is not reported again. Absent in an older shell. */
+    settleShellWakeReport?: (jobId: string) => Promise<void>;
+    /** The commands started as servers that still run in the background, and those that wake their chat (`wake`). Absent in an older shell. */
+    shellServers?: () => Promise<NativeShellServer[]>;
+    /** The signed ends of background commands that wake their chat. Absent in a shell that cannot wake one. */
+    shellWakeReports?: () => Promise<(NativeSigned & { jobId: string })[]>;
     status: () => Promise<NativeDeviceStatus | null>;
     /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
     stopShellJobs?: () => Promise<void>;

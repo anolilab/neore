@@ -382,7 +382,8 @@ const UPLOAD_METHODS = ["POST", "PATCH", "GET", "DELETE"];
 app.on(UPLOAD_METHODS, [UPLOAD_PATH, `${UPLOAD_PATH}/:uploadId`], async (c) => {
     const { handleUploadRequest } = await import("./lib/upload-route");
 
-    return await handleUploadRequest(c.var.lunora, c.req.raw, c.env["FILES"]);
+    // The document-jobs binding decides whether a large knowledge upload is admitted; an HTTP action reads it from the Worker's env.
+    return await handleUploadRequest(c.var.lunora, c.req.raw, c.env["FILES"], undefined, c.env["SERVICE_DOCUMENT_JOBS"]);
 });
 
 // The same route for public API clients, API-key authenticated like the rest of

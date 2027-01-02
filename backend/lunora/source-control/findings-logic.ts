@@ -38,8 +38,15 @@ export interface ThreadDismissal {
     at: number;
     note: string;
     reason: DismissReason;
+    /** Until the reply is known to be posted: see `vThreadDismissal`. */
+    reply?: { claim: string; text: string; until: number };
     threadId: string;
 }
+
+/** A dismissal as the page and the export get it. */
+export const threadDismissalView = ({ reply, ...dismissal }: ThreadDismissal): Omit<ThreadDismissal, "reply"> & { isReplyUnsure?: true } => {
+    return { ...dismissal, ...(reply !== undefined && { isReplyUnsure: true as const }) };
+};
 
 /**
  * How a file counted in one reading, from what was SENT to the model:

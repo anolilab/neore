@@ -4,8 +4,6 @@ import "unfonts.css";
 import "@/features/chat/core/utils/resume-boot";
 import "@/features/download/lib/install-prompt-store";
 
-import { ConsentProvider, hosted, local } from "@c15t/react";
-import { ConsentBanner } from "@c15t/react/components/consent-banner";
 import geistLatinFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -18,11 +16,13 @@ import IconDefaults from "@neore/ui/components/icon-defaults";
 import ScreenSizeDebug from "@neore/ui/components/screen-size-debug";
 import { Toaster } from "@neore/ui/components/sonner";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import type { ErrorComponentProps } from "@tanstack/react-router";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import ErrorComponent from "@/components/error-component";
 import ImpersonationBannerGate from "@/features/admin/components/impersonation-banner-gate";
 import AppearanceSync from "@/features/appearance/components/appearance-sync";
 import { ACCENT_BOOT_SCRIPT } from "@/features/appearance/lib/accent-boot-script";
@@ -44,6 +44,7 @@ import OfflineBanner from "@/features/connection/components/offline-banner";
 import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import FeedbackHost from "@/features/feedback/components/feedback-host";
 import HidingGate from "@/features/hiding/components/hiding-gate";
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import AccessGate from "@/features/organization-security/components/access-gate";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -52,7 +53,7 @@ import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
 import getSessionToken from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
-import ConsentDialog from "@/lib/consent/consent-dialog";
+import ConsentHost from "@/lib/consent/consent-host";
 import env from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -63,8 +64,7 @@ import { forgetClientPostHog, rememberClientPostHog } from "@/lib/request-contex
 import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { bearerReferrerMeta } from "@/lib/snapshot-link";
-import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytics-provider";
-import MeasurementConsentRecord from "@/providers/measurement-consent-record";
+import { PostHogBearerPageGuard } from "@/providers/analytics-provider";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
 
@@ -152,17 +152,6 @@ const PRECONNECT_LINKS = [
         return { ...link, rel: "preconnect" };
     });
 
-const CONSENT_CATEGORIES: ("experience" | "functionality" | "marketing" | "measurement" | "necessary")[] = [
-    "necessary",
-    "functionality",
-    "measurement",
-    "marketing",
-];
-
-// Built once: c15t 3 reads `mode` only when the provider mounts. Local mode (the default) resolves the policy in
-// the browser with no geolocation, so every visitor is treated as an unknown location and asked to opt in.
-const CONSENT_MODE = env.VITE_C15T_MODE === "c15t" && env.VITE_C15T_BACKEND_URL ? hosted({ backendURL: env.VITE_C15T_BACKEND_URL }) : local();
-
 // The last signed-in user (set in an effect, so browser only).
 const signedInUser: { id?: string } = {};
 
@@ -228,6 +217,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             clearPromptQueues(signedInUser.id);
             clearClones();
             useDraftTaskStore.getState().reset();
+            cancelLargeKnowledgeUploads();
             // An expired session skips both sign-out handlers, so the dock badge is cleared here.
             void setNativeBadge(0);
         };
@@ -304,6 +294,11 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
 
         // Kept once the session ends: an expired session's drafts are its user's.
         if (userId) {
+            // Another account in this tab, by whatever way it got here: nothing of the one before goes on being sent.
+            if (signedInUser.id !== undefined && signedInUser.id !== userId) {
+                cancelLargeKnowledgeUploads();
+            }
+
             signedInUser.id = userId;
         }
 
@@ -368,6 +363,17 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
     return children;
 };
 
+/**
+ * In place of the whole app, the consent host in `RootComponent` with it: the choice is read here then, or PostHog would wait for it for
+ * the rest of the page. Only for this route: a nested route's error page stands inside the app, beside that host.
+ */
+const RootError = ({ error }: ErrorComponentProps) => (
+    <>
+        <ConsentHost headless />
+        <ErrorComponent error={error} />
+    </>
+);
+
 const RootComponent = () => {
     const context = useRouteContext({ from: Route.id });
 
@@ -416,6 +422,8 @@ const RootComponent = () => {
     // starts; a document, whose editor may hold unsaved edits, only once the switch has gone through, so a failed one keeps them.
     // The departing account's drafts go too (`clearDraftsForSessionSwitch`).
     const closeSidePanel = useCallback((phase: "after" | "before", departingUserId: string | undefined) => {
+        // As the switch starts, so that nothing of the departing account is sent under the next one.
+        cancelLargeKnowledgeUploads();
         closeSidePanelForSessionSwitch(phase);
         clearDraftsForSessionSwitch(phase, departingUserId);
 
@@ -473,74 +481,68 @@ const RootComponent = () => {
                                             >
                                                 <PostHogIdentitySync />
                                                 <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
-                                                    <ConsentProvider
-                                                        options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}
-                                                    >
-                                                        <PostHogConsentSync />
-                                                        <MeasurementConsentRecord />
-                                                        <PostHogBearerPageGuard />
+                                                    <PostHogBearerPageGuard />
+                                                    <Suspense fallback={null}>
+                                                        <ImpersonationBannerGate />
+                                                    </Suspense>
+                                                    {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
+                                                    <Suspense fallback={null}>
+                                                        <PendingAnswerSenderHost />
+                                                    </Suspense>
+                                                    <ConnectionProvider>
+                                                        {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
                                                         <Suspense fallback={null}>
-                                                            <ImpersonationBannerGate />
+                                                            <OffscreenQueueSenderHost />
                                                         </Suspense>
-                                                        {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
-                                                        <Suspense fallback={null}>
-                                                            <PendingAnswerSenderHost />
-                                                        </Suspense>
-                                                        <ConnectionProvider>
-                                                            {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
-                                                            <Suspense fallback={null}>
-                                                                <OffscreenQueueSenderHost />
-                                                            </Suspense>
-                                                            {isNative && (
-                                                                <Suspense fallback={null}>
-                                                                    <OfflineScreen />
-                                                                </Suspense>
-                                                            )}
-                                                            {/* Above every layout and its auth gates: the app stays on screen while offline. */}
-                                                            <OfflineBanner />
-                                                            <ScreenSizeDebug />
-                                                            {/* One screen in place of every page while the person's organization refuses this sign-in. */}
-                                                            <AccessGate>
-                                                                <Outlet />
-                                                            </AccessGate>
-                                                        </ConnectionProvider>
-                                                        <Suspense fallback={null}>
-                                                            <SettingsModal />
-                                                        </Suspense>
-                                                        {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
-                                                        <LoginPromptHost />
-                                                        <Suspense fallback={null}>
-                                                            <SwUpdatePrompt />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <TravelZonePrompt />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <AppLanguageSync />
-                                                        </Suspense>
-                                                        <Toaster />
                                                         {isNative && (
                                                             <Suspense fallback={null}>
-                                                                <NativeBridge />
+                                                                <OfflineScreen />
                                                             </Suspense>
                                                         )}
-                                                        <AppearanceSync />
-                                                        <RequestNounSync />
-                                                        <HidingGate />
+                                                        {/* Above every layout and its auth gates: the app stays on screen while offline. */}
+                                                        <OfflineBanner />
+                                                        <ScreenSizeDebug />
+                                                        {/* One screen in place of every page while the person's organization refuses this sign-in. */}
+                                                        <AccessGate>
+                                                            <Outlet />
+                                                        </AccessGate>
+                                                    </ConnectionProvider>
+                                                    <Suspense fallback={null}>
+                                                        <SettingsModal />
+                                                    </Suspense>
+                                                    {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
+                                                    <LoginPromptHost />
+                                                    <Suspense fallback={null}>
+                                                        <SwUpdatePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <TravelZonePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <AppLanguageSync />
+                                                    </Suspense>
+                                                    <Toaster />
+                                                    {isNative && (
                                                         <Suspense fallback={null}>
-                                                            <PushSubscriptionSync />
+                                                            <NativeBridge />
                                                         </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <ChangelogCard />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <ChangelogPanel />
-                                                        </Suspense>
-                                                        <FeedbackHost />
-                                                        <ConsentBanner />
-                                                        <ConsentDialog />
-                                                        <Scripts />
-                                                    </ConsentProvider>
+                                                    )}
+                                                    <AppearanceSync />
+                                                    <RequestNounSync />
+                                                    <HidingGate />
+                                                    <Suspense fallback={null}>
+                                                        <PushSubscriptionSync />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <ChangelogCard />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <ChangelogPanel />
+                                                    </Suspense>
+                                                    <FeedbackHost />
+                                                    {/* The consent code, banner included: loaded after the page, beside the app. */}
+                                                    <ConsentHost nonce={context.nonce} />
+                                                    <Scripts />
                                                 </ThemeProvider>
                                             </AuthUIProviderTanstack>
                                         </AuthQueryProvider>
@@ -565,6 +567,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
     },
     beforeLoad: rootBeforeLoad,
     component: RootComponent,
+    errorComponent: RootError,
     head: ({ loaderData, match }) => {
         // Get PostHog data from loader.
         // The root route has no `loader`, so `loaderData` is typed `undefined`; the value actually

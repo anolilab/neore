@@ -24,6 +24,8 @@ pub enum Domain {
     Manifest,
     /// Where a call is on this device (`prompting` / `running`), for the chat.
     Progress,
+    /// That a background command which wakes its chat has ended, with the last of its output (`engine/shell_jobs.rs`).
+    JobEnd,
     /// A batch of a coding agent's turn output, posted by the main process straight to the backend.
     Turn,
     /// One request to the backend's device upload route (`/hosts/uploads`), signed over what the route checks it against.
@@ -51,6 +53,7 @@ impl Domain {
             Domain::Result => "neore-device:result:v1\n",
             Domain::Manifest => "neore-device:manifest:v1\n",
             Domain::Progress => "neore-device:progress:v1\n",
+            Domain::JobEnd => "neore-device:job_end:v1\n",
             Domain::Turn => "neore-device:turn:v1\n",
             Domain::Upload => "neore-device:upload:v1\n",
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
@@ -201,6 +204,10 @@ pub struct CallEnvelope {
     /// leaves it out and a command is stopped at its timeout.
     #[serde(default)]
     pub shell_jobs: bool,
+    /// The backend takes the signed report of a command's end ([`Domain::JobEnd`]) and may wake the chat for this call. Signed
+    /// only for a call of a turn the person started.
+    #[serde(default)]
+    pub shell_wake: bool,
     pub kind: String,
     pub nonce: String,
     /// Who asked, when it was not the person in the app. Only ever with `v: 2`, see [`CallOrigin::fits`].
@@ -377,7 +384,9 @@ impl NonceSet {
 /// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
 /// 25: a run a webhook started, under a switch of its own (the manifest's `othersSwitchId`), the backend's `MIN_WEBHOOK_RUN_PROTOCOL`. One of before would let a rule answer in it.
 /// 26: a start's `asks: true`, an agent that opens in the mode in which it asks or not at all, the backend's `MIN_ASKING_START_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 26;
+/// 27: several commits from one set of changes: `acp_commit` takes a `plan` and a `planToken`, the backend's `MIN_COMMIT_PLAN_PROTOCOL`. One of
+/// before drops the token and would commit without the check.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 27;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
@@ -579,6 +588,10 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Progress, r#"{"v":1,"kind":"progress"}"#),
             "11754e18ca1e841537e220af075d8908a42cb8bca86d8f0f133068e3a5d479c0"
+        );
+        assert_eq!(
+            sign(SECRET, Domain::JobEnd, r#"{"v":1,"kind":"job_end"}"#),
+            "7b2e94284850d02e5f694e691e3ccd665a79f07b70350d27f7f0ccb65b855df4"
         );
         assert_eq!(
             sign(SECRET, Domain::Service, r#"{"v":1,"kind":"service"}"#),

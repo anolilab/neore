@@ -45,6 +45,7 @@ import type { SandboxOutputs } from "../types/sandbox";
 import { resolveAutoApproval } from "../utils/auto-approval";
 import { createCitationMarker, safeHttpUrl } from "../utils/citation-marker";
 import cn from "../utils/cn";
+import { isCommandReport } from "../utils/command-report";
 import { resolveDeviceToolName } from "../utils/device-tool-name";
 import { isHostRunText } from "../utils/host-run-text";
 import { IMAGE_CONTROL_CLASS } from "../utils/image-control-class";
@@ -55,6 +56,7 @@ import { SANDBOX_FILE_TOOL_TYPES, sandboxOutputsOf } from "../utils/sandbox-file
 import { browserImageKey, codeImageKey } from "../utils/thread-images";
 import { toolImageSource } from "../utils/tool-image-source";
 import { isVoiceTranscript } from "../utils/voice-transcript";
+import CommandReportRow from "./command-report-row";
 import { useFileAction } from "./file-action-context";
 import { GalleryImage } from "./gallery-image";
 import PageContextChip from "./page-context-chip";
@@ -1053,6 +1055,11 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
 
                 if (pageContext) {
                     renderedParts.push(<PageContextChip info={pageContext} key={key} text={textPart.text} />);
+                    break;
+                }
+
+                if (isCommandReport(textPart)) {
+                    renderedParts.push(<CommandReportRow key={key} text={textPart.text} />);
                     break;
                 }
 

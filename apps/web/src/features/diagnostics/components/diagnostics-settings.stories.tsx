@@ -21,6 +21,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
+import { exitAnimationEnded } from "@/storybook/play";
 
 import DiagnosticsSettings from "./diagnostics-settings";
 
@@ -136,6 +137,7 @@ export const ForceLeftovers: Story = {
         const again = await screen.findByRole("alertdialog", { name: "Still running. Force stop?" });
 
         await userEvent.click(within(again).getByRole("button", { name: "Force stop" }));
+        await exitAnimationEnded(again);
         await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     },
 };

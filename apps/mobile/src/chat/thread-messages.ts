@@ -11,7 +11,7 @@ import type { AgentChanges } from "@/chat/agent-changes/agent-patches";
 import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { hostStopText, sentByText } from "@/chat/host-run/text";
 import { HISTORY_PAGE_SIZE } from "@/chat/message-pages";
-import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
+import { displayTextOf, shareTextOf, shownRoleOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { isOwnPrompt, ownTextOf } from "@/chat/own-messages/own-text";
 import { loadConfig } from "@/lib/config";
 import { getClient } from "@/lib/lunora";
@@ -76,7 +76,7 @@ export const toRow = (
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
         ...isOwnPrompt(message, readerId) && { ownText: ownTextOf({ files, parts: message.parts, voiceTranscript }) },
-        role: message.role,
+        role: shownRoleOf(message),
         shareText: shareTextOf(message.parts),
         status: message.status,
         ...note !== undefined && { note },

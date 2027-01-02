@@ -17,10 +17,22 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
-import { assertStagedChatJson, finalizeStagedUpload, purgeStagedUploads, takeStagedUpload } from "./chat-upload";
-import { STAGING_TTL_MS, stagingKeyFor, uploadStatePrefixFor } from "./chat-upload-staging";
+import { assertStagedChatJson, finalizeStagedUpload, finalizeStagedUploadFile, purgeStagedUploads, takeStagedUpload } from "./chat-upload";
+import { LARGE_STAGING_TTL_MS, STAGING_TTL_MS, stagingKeyFor, uploadStatePrefixFor } from "./chat-upload-staging";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
+/** The flags on, as `<flag>:<userId>`. */
+const flagged = vi.hoisted(() => new Set<string>());
+
+vi.mock("../env", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../env")>()), DOCUMENT_JOBS_SECRET: "s3cret" };
+});
+vi.mock("./feature-flag", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./feature-flag")>()),
+        isFeatureFlagEnabled: async (flag: string, userId: string) => flagged.has(`${flag}:${userId}`),
+    };
+});
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -191,6 +203,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    flagged.clear();
     harness.close();
 });
 
@@ -601,7 +614,7 @@ describe(purgeStagedUploads, () => {
         objects.set(bobState, { bytes: PDF, uploaded: old });
         objects.set("agent-files/abc", { bytes: PDF, uploaded: old });
 
-        expect(await purgeStagedUploads(storage(), ALICE, now)).toBe(2);
+        expect(await purgeStagedUploads(storage() as never, ALICE, now)).toBe(2);
         expect([...objects.keys()].toSorted(byString)).toStrictEqual(
             ["agent-files/abc", bobState, stagingKeyFor(ALICE, "b"), stagingKeyFor(BOB, "c")].toSorted(byString),
         );
@@ -664,5 +677,70 @@ describe("cross-purpose staged uploads", () => {
         expect(await codeOf(assertStagedChatJson(ctx as never, key))).toBe(CHAT_UPLOAD_TOO_LARGE);
 
         expect(await codeOf(assertStagedChatJson(ctx as never, stagingKeyFor(BOB, UPLOAD)))).toBe(CHAT_UPLOAD_EXPIRED);
+    });
+});
+
+describe("finalizing a chat document over 25 MB", () => {
+    const UPLOAD = "V1StGXR8_Z5jdHi6B-myT";
+    const large = (): Uint8Array => {
+        const bytes = new Uint8Array(26 * MB);
+
+        bytes.set(PDF);
+
+        return bytes;
+    };
+    /** An action context whose `documentJobs` service is bound, or not. */
+    const contextWithJobs = (bound = true) => {
+        return { ...actionContext(), ...(bound && { services: { documentJobs: { fetch: vi.fn() } } }) };
+    };
+
+    it("stores it, a part at a time, while the document jobs are open for the person", async () => {
+        flagged.add(`documentParserJobs:${ALICE}`);
+        const ctx = contextWithJobs();
+        const staged = stage(ALICE, UPLOAD, large());
+
+        const { fileId } = await finalize(ctx, ALICE, UPLOAD);
+
+        expect(objects.has(staged)).toBe(false);
+        expect(ctx.storage.createMultipartUpload).toHaveBeenCalledOnce();
+        expect(ctx.storage.download.mock.calls.slice(1).every(([, options]) => (options?.range?.length ?? 0) <= PART)).toBe(true);
+        await expect(ctx.runQuery(internal.agent.files.getFileForUser, { fileId, userId: ALICE })).resolves.toMatchObject({ mediaType: "application/pdf" });
+    });
+
+    it.each([
+        ["the flag is off", false, true],
+        ["the binding is gone", true, false],
+    ])("refuses and deletes it when %s", async (_, flag, bound) => {
+        if (flag) {
+            flagged.add(`documentParserJobs:${ALICE}`);
+        }
+
+        const ctx = contextWithJobs(bound);
+        const staged = stage(ALICE, UPLOAD, large());
+
+        expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(objects.has(staged)).toBe(false);
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(ctx.storage.store).not.toHaveBeenCalled();
+    });
+
+    it("refuses it for a caller that takes no large document, whatever the flag says", async () => {
+        flagged.add(`documentParserJobs:${ALICE}`);
+        const ctx = contextWithJobs();
+
+        stage(ALICE, UPLOAD, large());
+
+        expect(await codeOf(finalizeStagedUploadFile(ctx as never, ALICE, { filename: "doc.pdf", uploadId: UPLOAD }))).toBe(CHAT_UPLOAD_TOO_LARGE);
+    });
+
+    it("keeps a large chat upload from the purge for a day, not an hour", async () => {
+        const ctx = actionContext();
+        const staged = stage(ALICE, UPLOAD, large());
+        const now = Date.now();
+
+        await expect(purgeStagedUploads(ctx.storage as never, ALICE, now + STAGING_TTL_MS + 1000)).resolves.toBe(0);
+        expect(objects.has(staged)).toBe(true);
+        await expect(purgeStagedUploads(ctx.storage as never, ALICE, now + LARGE_STAGING_TTL_MS + 1000)).resolves.toBe(1);
+        expect(objects.has(staged)).toBe(false);
     });
 });

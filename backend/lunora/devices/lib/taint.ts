@@ -13,7 +13,7 @@
 import type { Infer } from "lunorash/server";
 
 import { parseGoalReviewNote } from "../../chat/goals/shared";
-import { messagesCarryAttachedText } from "../../chat/lib/attached-text";
+import { isCommandOutputPart, messagesCarryAttachedText } from "../../chat/lib/attached-text";
 import { readCompressedHistory } from "../../chat/lib/compressed-history";
 import { isGuestTextPart } from "../../lib/guest-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
@@ -199,6 +199,11 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
             // A page the browser extension attached, or an issue a chat was started on: text strangers wrote, quoted in the owner's message.
             if (message.role === "user" && isPagePart(part)) {
                 found.add("web");
+            }
+
+            // What a background command printed, quoted in the message that woke the chat (`devices/wake.ts`).
+            if (message.role === "user" && isCommandOutputPart(part)) {
+                found.add("device");
             }
 
             if (message.role === "assistant" && part.type === "text" && isHostText(part)) {

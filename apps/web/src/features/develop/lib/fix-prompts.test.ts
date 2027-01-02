@@ -1,6 +1,8 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import { describe, expect, it, vi } from "vitest";
 
+import { isMaskedMessage } from "@/features/chat/files/file-quote";
+
 import type { FindingPromptInput, PullRequestProblems } from "./fix-prompts";
 import { buildFindingPrompt, buildFixPrompt, findingPromptLabel, fixesFor, fixPromptLabel } from "./fix-prompts";
 
@@ -72,6 +74,35 @@ describe(fixPromptLabel, () => {
             "1 review asking for changes, 2 unresolved comments, some comments not read · octo/hello#7",
         );
         expect(fixPromptLabel("review", { ...all, changeRequests: [], unresolvedDiscussionsMore: 1 }, i18n)).toBe("1 unresolved comment · octo/hello#7");
+    });
+});
+
+describe("the line that tells what is evidence", () => {
+    it("is the same in every language, so the sent prompt is kept out of analytics capture", () => {
+        const translated = { _: () => "Übersetzt" };
+        const prompts = [
+            buildFixPrompt("review", problems({ unresolvedDiscussionsUnread: true }), translated, "Pull Request"),
+            buildFindingPrompt(
+                {
+                    baseBranch: "main",
+                    comments: [],
+                    headBranch: "fix",
+                    number: 7,
+                    place: null,
+                    repository: "octo/hello",
+                    severity: null,
+                    source: "host",
+                    text: "",
+                    title: "A finding",
+                    url: "",
+                },
+                translated,
+                "Pull Request",
+            ),
+        ];
+
+        expect(prompts.map((prompt) => isMaskedMessage(prompt))).toEqual([true, true]);
+        expect(prompts.every((prompt) => prompt.startsWith("Übersetzt\n\nThe evidence below was read from the Git host"))).toBe(true);
     });
 });
 

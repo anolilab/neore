@@ -2590,20 +2590,49 @@ impl DeviceCore {
         u32::try_from(self.state.running_jobs()).unwrap_or(u32::MAX)
     }
 
-    /// The shell commands started as servers that still run: `[{ id, threadId }]`, JSON.
+    /// The shell commands started as servers that still run, and those still running that wake their chat (`wake`):
+    /// `[{ id, threadId, wake? }]`, JSON.
     #[napi]
     pub fn shell_servers(&self) -> String {
         let rows: Vec<serde_json::Value> = self
             .state
             .shell_servers()
             .into_iter()
-            .map(|(id, thread)| serde_json::json!({ "id": id, "threadId": thread }))
+            .map(|(id, thread, wake)| {
+                if wake {
+                    serde_json::json!({ "id": id, "threadId": thread, "wake": true })
+                } else {
+                    serde_json::json!({ "id": id, "threadId": thread })
+                }
+            })
             .collect();
 
         serde_json::Value::from(rows).to_string()
     }
 
-    /// These servers' chats are still there, so they may go on without a read. Never past their longest life.
+    /// The ends of background commands that wake their chat, not yet taken by the backend, each signed for it under the
+    /// `job_end` domain: `[{ jobId, payload, signature }]`, JSON.
+    #[napi]
+    pub fn shell_wake_reports(&self) -> String {
+        let rows: Vec<serde_json::Value> = self
+            .state
+            .shell_wake_reports()
+            .into_iter()
+            .map(|(id, signed)| {
+                serde_json::json!({ "jobId": id, "payload": signed.payload, "signature": signed.signature })
+            })
+            .collect();
+
+        serde_json::Value::from(rows).to_string()
+    }
+
+    /// The backend took the end of this command: it is not reported again.
+    #[napi]
+    pub fn settle_shell_wake_report(&self, job_id: String) {
+        self.state.settle_shell_wake_report(&job_id);
+    }
+
+    /// These commands' chats are still there, so they may go on without a read. Never past their longest life.
     #[napi]
     pub fn keep_shell_servers(&self, ids: Vec<String>) {
         self.state.keep_shell_servers(&ids);

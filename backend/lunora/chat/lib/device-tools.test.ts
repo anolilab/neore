@@ -136,6 +136,25 @@ describe("buildDeviceTools", () => {
         taintedBy: [] as string[],
     };
 
+    it("offers a woken turn only to a run known to be the person's own", async () => {
+        const inputSchema = { properties: { command: { type: "string" }, wake: { type: "boolean" }, wakeMinutes: { type: "integer" } }, type: "object" };
+        const shell = {
+            deviceId: "dev000001",
+            name: "Laptop",
+            tools: [{ description: "Run", inputSchema, kind: "shell", name: "shell_run", readOnly: false }],
+        };
+        const inputsFor = async (impersonated: boolean | undefined) => {
+            const { ctx } = fakeCtx([], { context: { devices: [shell], taintedBy: [] } });
+            const { tools } = await buildDeviceTools(ctx, { impersonated, threadId: "t1", userId: "u1" });
+
+            return Object.keys((Object.values(tools)[0] as { inputSchema: { jsonSchema: { properties: object } } }).inputSchema.jsonSchema.properties);
+        };
+
+        await expect(inputsFor(false)).resolves.toStrictEqual(["command", "wake", "wakeMinutes"]);
+        await expect(inputsFor(true)).resolves.toStrictEqual(["command"]);
+        await expect(inputsFor(undefined)).resolves.toStrictEqual(["command"]);
+    });
+
     it("builds nothing for an ineligible thread", async () => {
         const { ctx } = fakeCtx([]);
 

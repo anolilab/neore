@@ -3,7 +3,7 @@
  * on the reply row's `providerMetadata.neore.hostChanges`: a new content part would reach model conversion on a
  * fork, and the row is saved once, when the turn ends, so the patch is frozen there.
  */
-import { OWNER_NOTE_KEYS, withoutNeoreKeys } from "../../agent/owner-notes";
+import { OWNER_NOTE_KEYS, RETIRED_REPLY_KEYS, withoutNeoreKeys } from "../../agent/owner-notes";
 
 export interface HostChanges {
     /** `recorded`: the file's hunks in `patch` are the computer's recorded states', not what the agent reported. */
@@ -54,7 +54,7 @@ const isStoredPatch = (patch: unknown): boolean =>
     patch === undefined || typeof patch === "string" || (typeof patch === "object" && patch !== null && (patch as { tooLarge?: unknown }).tooLarge === true);
 
 /** The notes of a host reply that have a field of their own on the UI message: the parts of a message do not carry them. */
-const REPLY_NOTE_KEYS: ReadonlyArray<string> = ["hostChanges", "hostQuestions", "hostSteers", ...OWNER_NOTE_KEYS];
+const REPLY_NOTE_KEYS: ReadonlyArray<string> = ["hostChanges", "hostQuestions", "hostSteers", ...OWNER_NOTE_KEYS, ...RETIRED_REPLY_KEYS];
 
 /** The row's metadata for the parts of a message: the summary and the questions have their own fields, so the patch and the answers are not copied onto every part. */
 export const withoutHostChanges = <T>(providerMetadata: T): T => withoutNeoreKeys(providerMetadata, REPLY_NOTE_KEYS);

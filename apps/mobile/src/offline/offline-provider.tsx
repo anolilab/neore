@@ -11,7 +11,6 @@ import { unsentKeeper } from "../chat/unsent-keeper";
 import { subscribeToAppState } from "../chat/use-app-active";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
-import { wakeConnections } from "../lib/wake-client";
 import { sweepKeptRecordings } from "../voice/kept-recordings";
 import type { ScopedCache } from "./cache";
 import { canWrite, INITIAL_CONNECTIVITY, isOffline as isOfflineState, isReachable, reduceConnectivity } from "./connectivity";
@@ -100,7 +99,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
             isSignedIn: () => asked.current.isSignedIn,
             raise: () => setResumeTick(nextTick),
             shouldRead: () => !asked.current.isOffline,
-            wake: () => wakeConnections(getClient()),
+            wake: () => getClient().wake(),
         });
 
         returnSignal.current = signal;

@@ -39,6 +39,12 @@ export const uploadHandlers = (options: UploadOptions = {}): HttpHandler[] => {
 
             return new HttpResponse(null, { headers: { ...TUS_HEADERS, "Upload-Offset": String(offset) }, status: 200 });
         }),
+        // A cancelled knowledge upload is terminated, which frees what it reserved.
+        http.delete(`${env.VITE_LUNORA_URL}/uploads/:id`, ({ params }) => {
+            offsets.delete(String(params.id));
+
+            return new HttpResponse(null, { headers: TUS_HEADERS, status: 204 });
+        }),
         http.patch(`${env.VITE_LUNORA_URL}/uploads/:id`, async ({ params, request }) => {
             const id = String(params.id);
             const body = await request.arrayBuffer();

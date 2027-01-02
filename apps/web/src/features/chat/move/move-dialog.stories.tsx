@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
-import { pressable } from "@/storybook/play";
+import { PHONE, pressable } from "@/storybook/play";
 
 import MoveDialog from "./move-dialog";
 
@@ -129,6 +129,25 @@ export const ManyChanges: Story = {
     play: async () => {
         await userEvent.click(await screen.findByRole("button", { name: "Show all 14" }));
         await expect(screen.getByText("module-13.ts")).toBeVisible();
+    },
+};
+
+/** On a phone the list is longer than the sheet, and the keys reach it. */
+export const ManyChangesPhone: Story = {
+    ...ManyChanges,
+    ...PHONE,
+    play: async (context) => {
+        await ManyChanges.play?.(context);
+
+        const list = screen.getByText("module-13.ts").closest<HTMLElement>("[data-slot=responsive-dialog-body]") as HTMLElement;
+
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        for (let stop = 0; stop < 10 && document.activeElement !== list; stop += 1) {
+            await userEvent.tab();
+        }
+
+        await expect(list).toHaveFocus();
     },
 };
 

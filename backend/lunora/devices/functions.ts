@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
-import { type OriginRefusal, ORIGINS } from "../acp/lib/origin";
+import { lacksSearchOff, type OriginRefusal, ORIGINS } from "../acp/lib/origin";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
@@ -51,6 +51,8 @@ import {
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
+import { relayRttOf } from "./lib/relay-rtt";
+import { readCommandEnd, takeCommandEnd } from "./lib/wake";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
 import { loadChangeOf, loadView } from "./lib/load-agents";
@@ -268,6 +270,7 @@ export const listDevices = authQuery
                 ...(isKeyStartCapable(device) && { keyStarts: keySwitchOf(device) !== undefined }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(load !== undefined && { load }),
+                ...(device.relayRttMs !== undefined && { relayRttMs: device.relayRttMs }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
                     scopeProjects: device.projectIds.flatMap((id) => {
@@ -477,6 +480,8 @@ export const heartbeatDevice = authMutation
     .input({
         deviceId: v.id("devices"),
         load: v.optional(v.object({ payload: v.string().max(512), signature: vSignature })),
+        // How long this page's previous beat took to come back (ms). A bad value is dropped, never an error (`lib/relay-rtt.ts`).
+        rttMs: v.optional(v.number()),
         viaDeviceId: vViaDeviceId,
     })
     .output(v.object({ paired: v.boolean() }))
@@ -494,7 +499,10 @@ export const heartbeatDevice = authMutation
             windowMs: DEVICE_SIGNATURE_WINDOW_MS,
         });
 
-        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
+        // A server's beat is sent by the desktop that holds it, so its round trip is the desktop's, not the server's: none is kept for it.
+        const relayRttMs = args.viaDeviceId === undefined ? relayRttOf(args.rttMs) : undefined;
+
+        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, relayRttMs, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
         await ensureDeviceRoute(ctx, device._id as string, ctx.user.userId, ctx.now);
 
         ctx.log.event("devices.heartbeat_device", { paired: true });
@@ -589,6 +597,8 @@ export const storeSignedManifest = async (
         acpOffers: offers,
         // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
         acpRemoteSignIn: remoteSignIn,
+        // `undefined` clears it: an app that stops saying so is not still taken to do it.
+        codexSearchOff: facts.codexSearchOff === true ? true : undefined,
         // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
         contextPush,
         // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
@@ -796,6 +806,14 @@ const commitInputOf = (input: string): Record<string, unknown> => {
 };
 
 /**
+ * Whether a commit that was handed out before is not handed out again: the computer's app now lacks a key the call names, and would drop it and
+ * commit without what it asks for (the check of a plan, or the worktree). The call is not ended for it: the app that had it may still be
+ * running the commit, and its result is taken until the deadline.
+ */
+const isHeldFromApp = (call: Doc<"deviceCalls">, device: Doc<"devices">): boolean =>
+    call.toolName === "acp_commit" && call.claimedAt !== undefined && !canTakeCommit(device, commitInputOf(call.input));
+
+/**
  * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
  * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
  */
@@ -905,6 +923,26 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> =>
     call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, origin: call.origin, userId: call.userId }));
 
+/**
+ * Why a message that goes on with work nobody typed (`holdToAsking`) is not handed out now: it is Codex's, and the app no longer says it starts Codex with web
+ * search off. A call with an origin of its own is judged by that ({@link originRefusalNow}).
+ */
+const continuedRefusalNow = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_send" || call.origin !== undefined || call.input === undefined) {
+        return undefined;
+    }
+
+    const { holdToAsking, sessionId } = JSON.parse(call.input) as { holdToAsking?: unknown; sessionId?: unknown };
+
+    if (holdToAsking !== true || typeof sessionId !== "string") {
+        return undefined;
+    }
+
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: sessionId } });
+
+    return session && lacksSearchOff(device, session.agentKey, session.agentLabel) ? OUTDATED_NOTICE : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -950,6 +988,10 @@ export const claimDeviceCall = authMutation
         if (call?.status === "claimed" && args.claimId !== undefined && call.claimId === args.claimId) {
             const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
+            if (isHeldFromApp(call, holder)) {
+                return { claimed: false };
+            }
+
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
                 await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
@@ -959,7 +1001,8 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
+            const retryRefusal =
+                (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder)) ?? (await continuedRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -967,7 +1010,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            // A commit is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
+            // A commit's chat is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
             return { claimed: true };
         }
 
@@ -984,6 +1027,10 @@ export const claimDeviceCall = authMutation
 
         const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
+        if (isHeldFromApp(call, device)) {
+            return { claimed: false };
+        }
+
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
             await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
@@ -993,7 +1040,8 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
+        const refusal =
+            (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device)) ?? (await continuedRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
@@ -1001,7 +1049,7 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        // A commit's chat is judged at its first hand-out only: one whose lease lapsed while git ran is claimed again and its result is still wanted.
         const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
 
         if (commitRefusal !== undefined) {
@@ -1386,9 +1434,51 @@ export const getDeviceCallByToolCall = authQuery
             deviceName: call.deviceName,
             status: call.status,
             toolName: call.toolName,
-            ...(call.jobExpiresAt !== undefined && call.jobExpiresAt > 0 && { jobExpiresAt: call.jobExpiresAt }),
+            // An ended command stays shown only while a reply about it is still owed.
+            ...(call.jobExpiresAt !== undefined &&
+                call.jobExpiresAt > 0 &&
+                (call.jobEndedAt === undefined || call.jobWake === true) && { jobExpiresAt: call.jobExpiresAt }),
+            ...(call.jobWake === true && (call.jobExpiresAt ?? 0) > 0 && { jobWakes: true }),
+            ...(call.jobEndedAt !== undefined && call.jobWake === true && { jobEnded: true }),
             ...(call.phase !== undefined && { phase: call.phase }),
         };
+    });
+
+/**
+ * The computer's SIGNED report that a command which wakes its chat has ended (`lib/wake.ts`). `settled: false` asks for it again with the next beat. Only the
+ * desktop app itself runs background commands, so no server or `viaDeviceId` reports one.
+ */
+export const reportDeviceJobEnd = authMutation
+    .use(rateLimit("devices/relay"))
+    // The payload holds what the command printed: it stays out of request logs.
+    .input({ deviceId: v.id("devices"), payload: v.sensitive(vResultPayload), signature: vSignature })
+    .output(v.object({ settled: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const device = await requireOwnDevice(ctx, args.deviceId, ctx.user.userId, undefined, { primary: true });
+
+        if (!(await verifyDevicePayload(await deviceSecret(device), "job_end", args.payload, args.signature))) {
+            throw new LunoraError("FORBIDDEN", "Report signature is invalid");
+        }
+
+        const report = parseSignedPayload(args.payload, "job_end", device._id as string);
+        const ended = report === null ? null : readCommandEnd(report);
+
+        if (report === null || ended === null) {
+            throw new LunoraError("BAD_REQUEST", "Report is malformed");
+        }
+
+        const { now } = ctx;
+        const { issuedAt } = report;
+
+        if (typeof issuedAt !== "number" || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS)) {
+            throw new LunoraError("BAD_REQUEST", clockSkewMessage(Number(issuedAt), now), { data: clockSkewData(Number(issuedAt), now) });
+        }
+
+        const settled = await takeCommandEnd(ctx, device, ended);
+
+        ctx.log.event("devices.report_device_job_end", { settled });
+
+        return { settled };
     });
 
 /** Which of the servers this computer runs in the background may go on between answers (`serversToKeep`). Asked with a beat while it runs any. */

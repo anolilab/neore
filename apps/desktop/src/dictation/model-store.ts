@@ -9,6 +9,12 @@ import type { ModelSpec } from "./catalog.js";
 /** A download that delivers nothing for this long is dead. It restarts on every chunk: the model is hundreds of MB, no single deadline fits. */
 const STALL_TIMEOUT_MS = 30_000;
 
+/**
+ * A file changed this short a time ago can be changed again without its change time moving: the clock of a file system ticks, every 16 ms on
+ * Windows and every two seconds on some disks.
+ */
+const CLOCK_TICK_MS = 2000;
+
 const PARTIAL_SUFFIX = ".partial";
 
 const MAX_REDIRECTS = 5;
@@ -71,7 +77,7 @@ export interface ModelStore {
     cancelDownloads: () => Promise<void>;
     /** Downloads over HTTPS, verifies the size and SHA-256, then moves the file into place. A mismatch leaves nothing. */
     download: (spec: ModelSpec, options?: DownloadOptions) => Promise<string>;
-    /** The path of a model whose bytes hash to the pinned checksum; checked once per file state per run. A mismatch deletes the file. */
+    /** The path of a model whose bytes hash to the pinned checksum; checked once per file state per run, and again while the file has only just changed. A mismatch deletes the file. */
     ensureVerified: (spec: ModelSpec) => Promise<string>;
     /** Whether a download of this model is running now. */
     isDownloading: (spec: ModelSpec) => boolean;
@@ -123,11 +129,13 @@ export const createModelStore = ({ directory, fetch: fetchFunction = fetch, stal
     // Partial files a download is writing now: a sweep that starts late must not unlink one.
     const activePartials = new Set<string>();
 
-    const fingerprint = async (file: string): Promise<string> => {
-        const info = await stat(file);
+    /** The state of a file. Not `isTelling` while the same state could still hold other bytes a moment later. */
+    const fingerprint = async (file: string): Promise<{ isTelling: boolean; print: string }> => {
+        // As whole numbers: an index of NTFS, and a time in nanoseconds, are too long for a double.
+        const info = await stat(file, { bigint: true });
 
         // ctime moves on every write and cannot be set back, unlike mtime; ino catches a file renamed over the model.
-        return `${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`;
+        return { isTelling: Date.now() - Number(info.ctimeMs) > CLOCK_TICK_MS, print: `${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.ino}` };
     };
 
     const status = async (spec: ModelSpec): Promise<ModelStatus> => {
@@ -142,15 +150,15 @@ export const createModelStore = ({ directory, fetch: fetchFunction = fetch, stal
 
     const ensureVerified = async (spec: ModelSpec): Promise<string> => {
         const file = pathOf(spec);
-        let print: string;
+        let state: Awaited<ReturnType<typeof fingerprint>>;
 
         try {
-            print = await fingerprint(file);
+            state = await fingerprint(file);
         } catch {
             throw new ModelError("missing", `The speech model ${spec.id} is not downloaded`);
         }
 
-        if (verified.get(file) === print) {
+        if (verified.get(file) === state.print) {
             return file;
         }
 
@@ -163,7 +171,10 @@ export const createModelStore = ({ directory, fetch: fetchFunction = fetch, stal
             throw new ModelError("checksum", `The speech model ${spec.id} on disk does not match its checksum and was removed`);
         }
 
-        verified.set(file, print);
+        // A file that has only just changed is read again the next time.
+        if (state.isTelling) {
+            verified.set(file, state.print);
+        }
 
         return file;
     };

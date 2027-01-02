@@ -1202,19 +1202,35 @@ const runChatStartOnShard = async (
 
             const fileResults = await Promise.all(
                 body.fileIds.map(async (fileId) => {
-                    const { extractedChars, extractedText, extractedTextKey, extractionJobId, extractionReason, extractionStatus, file, filePart, imagePart } =
-                        await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                            ...(attachThreadId && { threadId: attachThreadId }),
-                            unlockProof: body.unlockProof,
-                            userId,
-                        });
+                    const {
+                        extractedChars,
+                        extractedText,
+                        extractedTextKey,
+                        extractionJobId,
+                        extractionReason,
+                        extractionStatus,
+                        file,
+                        filePart,
+                        imagePart,
+                        isTooLargeToSend,
+                    } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
+                        ...(attachThreadId && { threadId: attachThreadId }),
+                        unlockProof: body.unlockProof,
+                        userId,
+                    });
 
                     return {
                         columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
                         filename: file.filename,
                         filePart,
                         imagePart,
-                        unread: unreadDocumentPart(file.filename, { extractionJobId, extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                        unread: unreadDocumentPart(file.filename, {
+                            extractionJobId,
+                            extractionReason,
+                            extractionStatus,
+                            isTooLargeToSend,
+                            mediaType: filePart.mediaType,
+                        }),
                     };
                 }),
             );
@@ -1329,7 +1345,7 @@ const runChatStartOnShard = async (
         access?.outcome === "ok" &&
         (await context.runQuery(internal.source_control.pr_watch_wake_lease.wakeLeaseHeldFor, { threadId: validThreadId as Id<"threads"> })) === true
     ) {
-        return Response.json({ code: "PR_WATCH_WAKING", error: "A pull request watch is replying to this chat. Try again in a moment." }, { status: 409 });
+        return Response.json({ code: "PR_WATCH_WAKING", error: "This chat is being woken. Try again in a moment." }, { status: 409 });
     }
 
     // A goal spends the owner's budget over several rounds, so an impersonating admin cannot start one: refused here, before
@@ -2443,7 +2459,7 @@ const editMessageAttached = async (
         // An edit starts a new reply, so it waits like a send while a pull request watch is waking this chat: refused before anything is
         // written (`source-control/pr-watch-wake-lease.ts`), the same thread-keyed check.
         if ((await context.runQuery(internal.source_control.pr_watch_wake_lease.wakeLeaseHeldFor, { threadId: threadId as Id<"threads"> })) === true) {
-            return Response.json({ code: "PR_WATCH_WAKING", error: "A pull request watch is replying to this chat. Try again in a moment." }, { status: 409 });
+            return Response.json({ code: "PR_WATCH_WAKING", error: "This chat is being woken. Try again in a moment." }, { status: 409 });
         }
 
         const threadAttach = await beginThreadAttach(context, { fileIds, regenerate: false, threadId, unlockProof, userId });
@@ -2572,6 +2588,7 @@ const editMessageAttached = async (
                             file,
                             filePart,
                             imagePart,
+                            isTooLargeToSend,
                         } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
                             threadId: threadId as string,
                             unlockProof,
@@ -2584,7 +2601,13 @@ const editMessageAttached = async (
                             filename: file.filename,
                             filePart,
                             imagePart,
-                            unread: unreadDocumentPart(file.filename, { extractionJobId, extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                            unread: unreadDocumentPart(file.filename, {
+                                extractionJobId,
+                                extractionReason,
+                                extractionStatus,
+                                isTooLargeToSend,
+                                mediaType: filePart.mediaType,
+                            }),
                         };
                     }),
                 );

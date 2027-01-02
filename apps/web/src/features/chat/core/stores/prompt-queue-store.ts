@@ -111,6 +111,7 @@ export const toStoredAttachment = (attachment: PendingAttachment): StoredAttachm
               mediaType: attachment.file.type,
               name: attachment.name,
               size: attachment.restoredSize ?? attachment.file.size,
+              ...(attachment.pageNote && { pageNote: attachment.pageNote }),
               ...(attachment.voiceNote && { voiceNote: attachment.voiceNote }),
           }
         : undefined;
@@ -126,6 +127,7 @@ export const fromStoredAttachment = (stored: StoredAttachment, index: number): P
         restoredSize: stored.size,
         status: "complete",
         type: stored.kind,
+        ...(stored.pageNote && { pageNote: stored.pageNote }),
         ...(stored.voiceNote && { voiceNote: stored.voiceNote }),
     };
 };

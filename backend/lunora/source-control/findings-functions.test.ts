@@ -10,14 +10,15 @@ import { githubDriver } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
 import { createGitlabDriver } from "./drivers/gitlab";
 import { addFindingToReview, dismissFinding, dismissThread, getFindings, reopenFinding, undoThreadDismissal } from "./findings-functions";
-import { endFindings, readOpenFindings, sweepFindings } from "./findings-internal";
+import { claimThreadReply, endFindings, readOpenFindings, sweepFindings } from "./findings-internal";
 import { getPullRequest } from "./functions";
 import { markGuideStep } from "./guide-functions";
 import { beginGuide, saveGuide } from "./guide-internal";
-import { deleteDraftComment, getReviewDraft } from "./review-drafts";
+import { deleteDraftComment, getReviewDraft, saveDraftComment } from "./review-drafts";
 import { claimDraftForSubmit, finishDraftSubmit, releaseDraftSubmit } from "./review-internal";
 import { clampSkip, getQueueFacts, getSkips, MAX_SKIP_MS, MAX_SKIPS, skipPullRequest, unskipPullRequest } from "./queue-functions";
 import { sweepQueueSkips } from "./queue-internal";
+import { REPLY_LEASE_MS } from "./thread-reply";
 
 const { host, registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -68,7 +69,13 @@ const NEXT = "b".repeat(40);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 let harness: ReturnType<typeof lunoraTest>;
-let replyResult: { status: "ok" } | { status: "unconfirmed" };
+/** `gateway`: the host got the reply, and its answer was lost. `read_failed`: a read before it failed, so nothing was sent. */
+let replyResult: { status: "gateway" | "ok" | "read_failed" | "refused" };
+/** What the thread holds on the host. */
+let threadComments: { body: string; canEdit?: boolean; createdAt: number; id: string }[];
+let threadsFail: boolean;
+/** How long the host takes to answer a reply. */
+let replyDelayMs: number;
 let resolveResult: { status: "ok" } | { status: "rejected" };
 let prState: "merged" | "open";
 
@@ -84,7 +91,31 @@ beforeEach(() => {
     replyResult = { status: "ok" };
     resolveResult = { status: "ok" };
     prState = "open";
+    threadComments = [];
+    threadsFail = false;
+    replyDelayMs = 0;
     host.replies = 0;
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: unknown, init: RequestInit) => {
+            if (replyResult.status === "refused") {
+                return Response.json({ message: "Locked" }, { status: 422 });
+            }
+
+            await new Promise((resolve) => {
+                setTimeout(resolve, replyDelayMs);
+            });
+            host.replies += 1;
+            threadComments.push({
+                body: (JSON.parse(String(init.body)) as { body: string }).body,
+                canEdit: true,
+                createdAt: Date.now(),
+                id: `c-${String(host.replies)}`,
+            });
+
+            return replyResult.status === "gateway" ? new Response("", { status: 502 }) : Response.json({ id: 1 });
+        }),
+    );
     host.driver = {
         ...githubDriver,
         getPullRequest: async () => {
@@ -109,15 +140,24 @@ beforeEach(() => {
                 url: "https://github.com/octo/hello/pull/7",
             };
         },
+        listDiscussions: undefined,
         listQueueFacts: async () => [
             { askedAt: null, changedFiles: 3, checks: "unknown", decision: null, mergeState: "unknown", number: 7, ownVerdict: null, repository: "octo/hello" },
         ],
-        replyToThread: async () => {
-            host.replies += 1;
-
-            if (replyResult.status === "unconfirmed") {
+        listThreads: async () => {
+            if (threadsFail) {
                 throw new HostApiError("gateway", 502, false);
             }
+
+            return { endCursor: null, hasMore: false, items: [{ comments: threadComments, id: "t-1", isResolved: false }] } as never;
+        },
+        replyToThread: async (request, _ref, _commentId, body) => {
+            if (replyResult.status === "read_failed") {
+                throw new HostApiError("gateway", 502, false);
+            }
+
+            // The one write: what the host answers is the stubbed `fetch`'s to say.
+            await request("/reply", { json: { body }, method: "POST" });
 
             return { id: "c-1" };
         },
@@ -131,6 +171,7 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -276,6 +317,35 @@ describe("findings of a pull request", () => {
         expect((await findingsOf()).findings[0].inReview).toBe(true);
     });
 
+    it("leave the review draft when they are dismissed, and take nothing else out of it", async () => {
+        await guide();
+
+        const args = { ...PULL, findingId: await idOf() };
+        const own = { ...PULL, body: "Mine", commitId: HEAD, line: 1, path: "src/a.ts", side: "new", startLine: null };
+
+        await as(A).mutation(saveDraftComment as never, own as never);
+        await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never);
+
+        expect(await as(A).mutation(dismissFinding as never, { ...args, note: "", reason: "not_a_problem" } as never)).toEqual({ status: "dismissed" });
+
+        const draft = (await as(A).query(getReviewDraft as never, PULL as never)) as { comments: unknown[] };
+
+        expect(draft.comments).toEqual([expect.objectContaining({ body: "Mine" })]);
+        expect((await findingsOf()).findings[0]).toMatchObject({ inReview: false, state: "dismissed" });
+    });
+
+    it("are not dismissed while the review that holds them is being submitted", async () => {
+        await guide();
+
+        const args = { ...PULL, findingId: await idOf() };
+
+        await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never);
+        await run(async (ctx) => await ctx.runMutation(claimDraftForSubmit, { ...PULL, userId: A }));
+
+        expect(await as(A).mutation(dismissFinding as never, { ...args, note: "", reason: "not_a_problem" } as never)).toEqual({ status: "submitting" });
+        expect((await findingsOf()).findings[0]).toMatchObject({ inReview: true, state: "open" });
+    });
+
     describe("once the host took the review", () => {
         const submit = async (): Promise<{ body: string; id: string }[]> => {
             const claimed = (await run(async (ctx) => await ctx.runMutation(claimDraftForSubmit, { ...PULL, userId: A }))) as {
@@ -385,11 +455,140 @@ describe("a dismissed thread", () => {
         expect(host.replies).toBe(1);
     });
 
-    it("records nothing when the reply's answer never came, and says so was the reply", async () => {
-        replyResult = { status: "unconfirmed" };
+    it("gets one reply from two requests at the same time, and the second says that it is being posted", async () => {
+        replyDelayMs = 150;
 
-        expect(await dismiss()).toEqual({ stage: "reply", status: "unconfirmed" });
-        expect(await findingsOf()).toBeNull();
+        const answers = (await Promise.all([dismiss(), dismiss()])) as { status: string }[];
+
+        expect(host.replies).toBe(1);
+        expect(answers.map(({ status }) => status).toSorted((left, right) => left.localeCompare(right))).toEqual(["busy", "ok"]);
+        expect(await dismiss()).toEqual({ status: "ok" });
+        expect(host.replies).toBe(1);
+    });
+
+    it("gets its reply once more only after a request that never ended is past its time and the thread does not hold it", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(claimThreadReply, { ...PULL, claim: "gone", note: "n", reason: "later", text: "Not needed", threadId: "t-1", userId: A }),
+        );
+
+        expect(await dismiss()).toEqual({ stage: "reply", status: "busy" });
+        expect((await findingsOf()).threads).toEqual([expect.objectContaining({ isReplyUnsure: true, threadId: "t-1" })]);
+
+        vi.setSystemTime(Date.now() + REPLY_LEASE_MS);
+
+        expect(await dismiss()).toEqual({ status: "ok" });
+        expect(host.replies).toBe(1);
+        expect((await findingsOf()).threads).toEqual([expect.objectContaining({ reason: "not_a_problem" })]);
+        expect((await findingsOf()).threads[0]).not.toHaveProperty("isReplyUnsure");
+    });
+
+    describe("whose reply was sent and never answered", () => {
+        beforeEach(async () => {
+            replyResult = { status: "gateway" };
+
+            expect(await dismiss()).toEqual({ stage: "reply", status: "unconfirmed" });
+            expect(host.replies).toBe(1);
+
+            replyResult = { status: "ok" };
+        });
+
+        it("says so to the page, and never shows the text or the claim it keeps for the next try", async () => {
+            const [thread] = (await findingsOf()).threads;
+
+            expect(thread).toEqual({ at: expect.any(Number), isReplyUnsure: true, note: "n", reason: "not_a_problem", threadId: "t-1" });
+        });
+
+        it("is not replied to again when the thread holds it, however the host spaced it, and keeps its first reason", async () => {
+            threadComments[0]!.body = "  Not\n needed ";
+
+            expect(await dismiss({ body: "Other words", reason: "later" })).toEqual({ status: "ok" });
+            expect(host.replies).toBe(1);
+            expect((await findingsOf()).threads).toEqual([expect.objectContaining({ reason: "not_a_problem" })]);
+        });
+
+        it("is replied to when the thread does not hold it", async () => {
+            threadComments = [
+                { body: "Please rename this.", createdAt: Date.now() - DAY_MS, id: "c-0" },
+                { body: "Any news?", createdAt: Date.now(), id: "c-9" },
+            ];
+
+            expect(await dismiss({ reason: "later" })).toEqual({ status: "ok" });
+            expect(host.replies).toBe(2);
+            expect((await findingsOf()).threads).toEqual([expect.objectContaining({ reason: "later" })]);
+        });
+
+        it.each<[string, () => void]>([
+            [
+                "the person wrote something else there since",
+                () => {
+                    threadComments = [{ body: "Not needed any more", canEdit: true, createdAt: Date.now(), id: "c-1" }];
+                },
+            ],
+            [
+                "the same words are there, and not known to be the person's",
+                () => {
+                    threadComments = [{ body: "Not needed", createdAt: Date.now(), id: "c-1" }];
+                },
+            ],
+            [
+                "the thread is not found",
+                () => {
+                    const base = host.driver as HostDriver;
+
+                    host.driver = {
+                        ...base,
+                        listThreads: async () => {
+                            return { endCursor: null, hasMore: false, items: [] };
+                        },
+                    };
+                },
+            ],
+            [
+                "not all of the thread was read",
+                () => {
+                    const base = host.driver as HostDriver;
+
+                    host.driver = {
+                        ...base,
+                        listThreads: async () => ({ endCursor: null, hasMore: false, items: [{ comments: [], commentsComplete: false, id: "t-1" }] }) as never,
+                    };
+                },
+            ],
+        ])("posts nothing and says that it cannot be told when %s", async (_name, arrange) => {
+            arrange();
+
+            expect(await dismiss()).toEqual({ stage: "reply", status: "unclear" });
+            expect(await dismiss()).toEqual({ stage: "reply", status: "unclear" });
+            expect(host.replies).toBe(1);
+        });
+
+        it("posts nothing while the thread cannot be read, and can be tried again", async () => {
+            threadsFail = true;
+
+            expect(await dismiss()).toEqual({ stage: "reply", status: "host_error" });
+
+            threadsFail = false;
+
+            expect(await dismiss()).toEqual({ status: "ok" });
+            expect(host.replies).toBe(1);
+        });
+    });
+
+    it("leaves no claim behind when the host refused the reply, or nothing was sent", async () => {
+        replyResult = { status: "refused" };
+
+        expect(await dismiss()).toMatchObject({ stage: "reply", status: "rejected" });
+
+        replyResult = { status: "read_failed" };
+
+        expect(await dismiss()).toEqual({ stage: "reply", status: "host_error" });
+        expect((await findingsOf()).threads).toEqual([]);
+
+        replyResult = { status: "ok" };
+
+        expect(await dismiss()).toEqual({ status: "ok" });
+        expect(host.replies).toBe(1);
     });
 
     it("is opened again on the host before the record goes", async () => {

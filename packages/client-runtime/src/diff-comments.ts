@@ -265,13 +265,17 @@ const block = (comment: DiffComment, index: number, body: string[] | undefined, 
     return `${heading}\n${fence}diff\n${body.join("\n")}\n${fence}\n${comment.text}`;
 };
 
-/** Lines of a diff as a message to the agent quotes them, for a question the person writes under them. */
-export const quoteDiffLines = (path: string, range: DiffLineRange): string => {
+/** The lines of a range in a fence of their own, under a line that says what they are. */
+export const quoteUnder = (heading: string, range: DiffLineRange): string => {
     const quote = quotedLinesOf(range);
     const fence = fenceFor(quote);
 
-    return `${ASKED_LINES_START}${path}, lines ${describeRange(range, "removed")}:\n${fence}diff\n${quote.join("\n")}\n${fence}`;
+    return `${heading}\n${fence}diff\n${quote.join("\n")}\n${fence}`;
 };
+
+/** Lines of a diff as a message to the agent quotes them, for a question the person writes under them. */
+export const quoteDiffLines = (path: string, range: DiffLineRange): string =>
+    quoteUnder(`${ASKED_LINES_START}${path}, lines ${describeRange(range, "removed")}:`, range);
 
 const intro = (count: number): string =>
     `${REVIEW_MESSAGE_START}${String(count)} ${count === 1 ? "comment" : "comments"} on the diff. Please address ${count === 1 ? "it" : "each one"}.`;

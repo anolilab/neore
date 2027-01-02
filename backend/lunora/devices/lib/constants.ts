@@ -77,6 +77,16 @@ export const ACP_USAGE_TOOLS: ReadonlyArray<string> = ["acp_usage_read", "acp_us
 export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
 export const SHELL_JOB_OUTPUT_TOOL = "shell_job_output";
 
+/** Commands of one chat that wake it, each counted until its end was taken (`MAX_WAKES` in `jobs.rs`). */
+export const MAX_WAKES_PER_THREAD = 2;
+/** How long a command that wakes its chat may run: what one that names no time gets, and the most it may ask for (`WAKE_LIFETIME`). */
+export const WAKE_DEFAULT_MINUTES = 30;
+export const WAKE_MAX_MINUTES = 120;
+/** How long the computer keeps a report nobody took (`REPORT_KEPT` in `jobs.rs`). */
+export const WAKE_REPORT_KEPT_MS = 60 * 60_000;
+/** How much of its output the woken turn gets: the last of it (`WAKE_OUTPUT_BYTES`). */
+export const MAX_WAKE_OUTPUT_BYTES = 8 * 1024;
+
 /** The most commands a computer runs in the background at once (`MAX_RUNNING` in `jobs.rs`). */
 export const MAX_DEVICE_SERVERS = 4;
 
@@ -171,6 +181,13 @@ export const MIN_CONTEXT_PROTOCOL = 4;
  * pins it at or below the Rust constant.
  */
 export const MIN_COMMIT_PROTOCOL = 5;
+
+/**
+ * The first protocol whose `acp_commit` takes a `plan` and a `planToken` (several commits from one set of changes). An older build drops the
+ * token and would commit without comparing the files with what the person was shown, so neither goes to a computer below this (one at
+ * {@link MIN_ASKING_START_PROTOCOL} included): a manifest that reports none is NOT capable. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_COMMIT_PLAN_PROTOCOL = 27;
 
 /**
  * The first protocol whose `acp_start` takes a `worktree`. An older build reads the named keys of a start and drops the rest, so it would

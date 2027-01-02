@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use super::{DeviceState, Outcome};
-use crate::actions::{self, cap_utf8, Action, JobCall, Worded, MAX_OUTPUT_BYTES};
-use crate::envelope::CallEnvelope;
-use crate::jobs::Start;
+use super::{usable_pairing, DeviceState, Outcome};
+use crate::actions::{self, cap_utf8, now_ms, Action, JobCall, Worded, MAX_OUTPUT_BYTES};
+use crate::envelope::{self, CallEnvelope, Domain, Signed};
+use crate::jobs::{Start, Wake, WAKE_DEFAULT_LIFETIME, WAKE_LIFETIME};
 
 pub(super) const READ_TOOL: &str = "shell_job_output";
 pub(super) const STOP_TOOL: &str = "shell_job_stop";
@@ -39,6 +39,20 @@ pub(super) fn tools() -> [Value; 2] {
 
 /// What the `shell_run` tool says about background commands.
 pub(super) const RUN_NOTE: &str = " A command still running at its timeout may keep running in the background: the result then names a job id for shell_job_output and shell_job_stop. A background command stops after 30 minutes, or after 10 minutes without a read. Set background to true to start one that way (a server, a watcher): it can then keep running after your answer, for up to 12 hours, but may still stop after 10 minutes without a read, so read its output before you rely on it.";
+
+/// The inputs of `shell_run` that ask for a wake. The backend takes them out for a run that may not be woken.
+pub(super) fn wake_inputs() -> [(&'static str, Value); 2] {
+    [
+        (
+            "wake",
+            json!({ "type": "boolean", "description": "Set to true for a long command whose result you need, such as a build or a test run: it runs in the background and, when it ends, this chat is woken once with its exit code and last output. Then finish your answer; do not wait for it or poll it. The woken reply has no tools. At most 2 such commands per chat." }),
+        ),
+        (
+            "wakeMinutes",
+            json!({ "type": "integer", "minimum": 1, "maximum": WAKE_LIFETIME.as_secs() / 60, "description": "With wake: how long the command may run before it is stopped and reported. Default 30." }),
+        ),
+    ]
+}
 
 pub(super) fn plan(tool: &str, input: &Value) -> Option<Result<Action, String>> {
     let id = input
@@ -74,11 +88,38 @@ fn in_background(input: &Value) -> bool {
     input.get("background").and_then(Value::as_bool) == Some(true)
 }
 
+fn asks_wake(input: &Value) -> bool {
+    input.get("wake").and_then(Value::as_bool) == Some(true)
+}
+
+/// The wake the call gets: it asked, and the backend signed that it takes the report.
+fn wake_of(call: &CallEnvelope) -> Option<Wake> {
+    if !(call.shell_jobs && call.shell_wake && asks_wake(&call.input)) {
+        return None;
+    }
+
+    let limit = call
+        .input
+        .get("wakeMinutes")
+        .and_then(Value::as_u64)
+        .map_or(WAKE_DEFAULT_LIFETIME, |minutes| {
+            Duration::from_secs(minutes.clamp(1, WAKE_LIFETIME.as_secs() / 60) * 60)
+        });
+
+    Some(Wake {
+        call_id: call.call_id.clone(),
+        limit,
+    })
+}
+
 /// The prompt's text for a `shell_run` that may stay running.
 pub(super) fn detail(action: &Action, call: &CallEnvelope) -> Worded {
     Some(call)
         .filter(|call| call.shell_jobs && call.thread_id.is_some())
-        .and_then(|call| action.background_detail(in_background(&call.input)))
+        .and_then(|call| match wake_of(call) {
+            Some(wake) => action.wake_detail(wake.limit),
+            None => action.background_detail(in_background(&call.input)),
+        })
         .unwrap_or_else(|| action.detail())
 }
 
@@ -126,8 +167,11 @@ impl DeviceState {
                 timeout,
                 ..
             } if call.shell_jobs => {
-                let background = in_background(&call.input);
+                let wake = wake_of(call);
+                let wakes = wake.is_some();
+                let background = wakes || in_background(&call.input);
                 let start = Start {
+                    wake,
                     background,
                     command: &command,
                     cwd: &cwd,
@@ -159,8 +203,16 @@ impl DeviceState {
                 } else {
                     match self.jobs.keep(&id, read.from + read.bytes.len() as u64) {
                         Ok(()) => {
+                            let waking = if wakes {
+                                "; when it ends this chat is woken once with the result, so do not wait for it"
+                            } else if asks_wake(&call.input) {
+                                "; this chat will not be woken when it ends"
+                            } else {
+                                ""
+                            };
+
                             add_note(&mut output, &format!(
-                                "[still running in the background as job {id}; read new output with {READ_TOOL}, stop it with {STOP_TOOL}]"
+                                "[still running in the background as job {id}{waking}; read new output with {READ_TOOL}, stop it with {STOP_TOOL}]"
                             ));
                             outcome.job = Some((id, true));
                         }
@@ -182,6 +234,36 @@ impl DeviceState {
             }
             other => Err(other),
         }
+    }
+
+    /// The ends of the commands that wake their chat which the backend has not taken, each signed for it, with its job id.
+    pub fn shell_wake_reports(&self) -> Vec<(String, Signed)> {
+        let Ok(pairing) = usable_pairing(&self.settings()) else {
+            return Vec::new();
+        };
+
+        self.jobs
+            .wake_reports()
+            .into_iter()
+            .map(|ended| {
+                let payload = json!({
+                    "v": 1, "kind": "job_end", "deviceId": pairing.device_id, "issuedAt": now_ms(),
+                    "callId": ended.call_id, "jobId": ended.job_id, "threadId": ended.thread,
+                    "exitCode": ended.exit_code, "reason": ended.reason, "endedSecondsAgo": ended.ended_seconds_ago,
+                    "output": ended.output, "truncated": ended.truncated,
+                });
+
+                (
+                    ended.job_id,
+                    envelope::sign_value(&pairing.secret, Domain::JobEnd, &payload),
+                )
+            })
+            .collect()
+    }
+
+    /// The backend took the end of this command: it is not told again.
+    pub fn settle_shell_wake_report(&self, job_id: &str) {
+        self.jobs.settle_wake(job_id);
     }
 
     fn read_job(&self, thread: &str, id: &str, wait: Duration, decision: &'static str) -> Outcome {
@@ -283,6 +365,7 @@ mod tests {
         });
 
         let mut calls = 0;
+        let takes_wake = std::cell::Cell::new(false);
         let mut run = |tool: &str, input: Value, jobs: bool| -> Value {
             calls += 1;
 
@@ -291,7 +374,7 @@ mod tests {
                 Domain::Call,
                 &json!({
                     "v": 1, "kind": "call", "callId": format!("c{calls}"), "deviceId": "dev1", "tool": tool,
-                    "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": [], "shellJobs": jobs,
+                    "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": [], "shellJobs": jobs, "shellWake": takes_wake.get(),
                     "issuedAt": now_ms(), "expiresAt": now_ms() + 60_000, "nonce": format!("n{calls}"),
                 }),
             );
@@ -335,7 +418,10 @@ mod tests {
 
         // Only those asked to start in the background are servers.
         assert_eq!(state.shell_servers().len(), crate::jobs::MAX_RUNNING - 1);
-        assert!(state.shell_servers().iter().all(|(_, chat)| chat == "t1"));
+        assert!(state
+            .shell_servers()
+            .iter()
+            .all(|(_, chat, _)| chat == "t1"));
 
         let refused = run(
             "shell_run",
@@ -368,5 +454,64 @@ mod tests {
             run(READ_TOOL, json!({ "jobId": id }), true)["status"],
             "failed"
         );
+
+        update(json!({ "roots": [dir.to_path_buf()] }));
+
+        // A backend that does not sign for it: the command is kept as any other and the model is told so.
+        let quiet = run(
+            "shell_run",
+            json!({ "command": "sleep 60", "wake": true, "background": true }),
+            true,
+        );
+
+        assert!(quiet["output"]
+            .as_str()
+            .unwrap()
+            .contains("this chat will not be woken"));
+        assert!(state.shell_servers().iter().all(|(_, _, wake)| !wake));
+
+        takes_wake.set(true);
+
+        let woken = run(
+            "shell_run",
+            json!({ "command": "sleep 3; echo built", "wake": true }),
+            true,
+        );
+
+        assert!(woken["output"]
+            .as_str()
+            .unwrap()
+            .contains("this chat is woken once"));
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (job, signed) = loop {
+            if let Some(report) = state.shell_wake_reports().pop() {
+                break report;
+            }
+
+            assert!(Instant::now() < deadline, "no report");
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let report: Value = serde_json::from_str(&signed.payload).unwrap();
+
+        assert!(envelope::verify(
+            &secret,
+            Domain::JobEnd,
+            &signed.payload,
+            &signed.signature
+        ));
+        assert_eq!(
+            (&report["kind"], &report["deviceId"], &report["threadId"]),
+            (&json!("job_end"), &json!("dev1"), &json!("t1"))
+        );
+        assert_eq!(report["callId"], woken["callId"]);
+        assert_eq!(report["jobId"], woken["job"]["id"]);
+        assert_eq!(
+            (&report["exitCode"], &report["output"]),
+            (&json!(0), &json!("built\n"))
+        );
+        state.settle_shell_wake_report(&job);
+        assert!(state.shell_wake_reports().is_empty());
+        state.stop_jobs();
     }
 }

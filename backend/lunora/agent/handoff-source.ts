@@ -12,7 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { agentKeyOf, agentSwitchOf } from "./agent-switch-logic";
 import type { AgentSwitchPart } from "./agent-switch-validators";
-import { isStrangersPrompt } from "../chat/lib/attached-text";
+import { isKeyPrompt, isStrangersPrompt } from "../chat/lib/attached-text";
 import { FILE_TOKEN_ESTIMATE_CHARS, IMAGE_TOKEN_ESTIMATE_CHARS } from "../chat/lib/auto-continue";
 import { type ByteMeter, walkPath } from "./branch-rows";
 import { isContextResetRow } from "./context-reset-shape";
@@ -110,6 +110,8 @@ const joinSameRole = (turns: HandoffTurn[]): HandoffTurn[] => {
 export interface HandoffSource {
     /** Who wrote the rows the turns came from: a computer is never handed text someone else wrote. */
     authorIds: string[];
+    /** One of the turns is a prompt an API key sent: Codex is not handed such a conversation (`acp/lib/codex-keys.ts`). */
+    keyPrompted: boolean;
     /** Rows older than the ones read exist, so the summary does not cover the whole thread. */
     omittedEarlier: boolean;
     /** The handoff of the divider a thread that took over from another begins with, when the walk read up to it: the conversation of before, in no turn of its own. */
@@ -119,6 +121,8 @@ export interface HandoffSource {
      * (`acpSessions.originPrompted`).
      */
     originPrompted: boolean;
+    /** The walk ended at a context reset (`/clear`), so nothing from before it is part of the conversation. */
+    reachedReset: boolean;
     /** A user or assistant message (text or not) sits on the rows read, after the newest context reset. */
     sawMessage: boolean;
     /** Newest first. */
@@ -150,6 +154,7 @@ export const collectHandoffSource = async (
     // person cleared reaches another agent or a computer. Stopping there is not leaving turns out.
     let reachedReset = false;
     let originPrompted = false;
+    let keyPrompted = false;
     let opening: string | undefined;
     let pages = 0;
     let sawMessage = false;
@@ -188,6 +193,7 @@ export const collectHandoffSource = async (
             }
 
             originPrompted ||= isStrangersPrompt(row.message as Parameters<typeof isStrangersPrompt>[0]);
+            keyPrompted ||= isKeyPrompt(row.message as Parameters<typeof isKeyPrompt>[0]);
 
             const role = (row.message as { role?: string } | undefined)?.role;
 
@@ -218,8 +224,10 @@ export const collectHandoffSource = async (
     // The walk stops AT `stopAtId`, leaving it as `cursor`: not a row that was left unread.
     return {
         authorIds: [...authorIds],
+        keyPrompted,
         omittedEarlier: !reachedReset && (cutShort || (cursor !== null && cursor._id !== options.stopAtId)),
         originPrompted,
+        reachedReset,
         ...(opening && { opening }),
         sawMessage,
         turns: joinSameRole(turns),

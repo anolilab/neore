@@ -24,7 +24,7 @@ import {
 } from "@/lib/native/device-bridge";
 
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
-import { KEEP_AGENT_SERVERS_FLAG, keepServers } from "../lib/keep-servers";
+import { KEEP_AGENT_SERVERS_FLAG, keepServers, reportCommandEnds } from "../lib/keep-servers";
 
 const idsOf = (key: string): string[] => (key === "" ? [] : key.split(","));
 
@@ -88,10 +88,14 @@ const DeviceRelay: FC = () => {
     const heartbeat = useMutation(crpc.devices.functions.heartbeatDevice.mutationOptions());
     const updateManifest = useMutation(crpc.devices.functions.updateDeviceManifest.mutationOptions());
     const checkServers = useMutation(crpc.devices.functions.checkDeviceServers.mutationOptions());
+    const reportJobEnd = useMutation(crpc.devices.functions.reportDeviceJobEnd.mutationOptions());
     const claim = useMutation(crpc.devices.functions.claimDeviceCall.mutationOptions());
     const complete = useMutation(crpc.devices.functions.completeDeviceCall.mutationOptions());
     const release = useMutation(crpc.devices.functions.releaseDeviceCall.mutationOptions());
     const reportProgress = useMutation(crpc.devices.functions.reportDeviceCallProgress.mutationOptions());
+
+    // How long this computer's last heartbeat took to come back; the next one reports it. Cleared by a failed beat, so an old figure is never sent.
+    const lastRoundTripMs = useRef<number | undefined>(undefined);
 
     // What the relay reads a claimed call's payload with, read at call time like the mutations.
     const reads = useRef({ crpc, queryClient });
@@ -107,6 +111,7 @@ const DeviceRelay: FC = () => {
         complete: complete.mutateAsync,
         heartbeat: heartbeat.mutateAsync,
         release: release.mutateAsync,
+        reportJobEnd: reportJobEnd.mutateAsync,
         reportProgress: reportProgress.mutateAsync,
         updateManifest: updateManifest.mutateAsync,
     });
@@ -118,6 +123,7 @@ const DeviceRelay: FC = () => {
             complete: complete.mutateAsync,
             heartbeat: heartbeat.mutateAsync,
             release: release.mutateAsync,
+            reportJobEnd: reportJobEnd.mutateAsync,
             reportProgress: reportProgress.mutateAsync,
             updateManifest: updateManifest.mutateAsync,
         };
@@ -160,20 +166,33 @@ const DeviceRelay: FC = () => {
                 try {
                     // Only this computer measures itself; a server over SSH sends none.
                     const load = await getNativeDeviceLoad();
-                    const result = await mutations.current.heartbeat({ deviceId: deviceId as Id<"devices">, ...(load && { load }) });
+                    // Timed around the request alone, not the load read above; it goes with the next beat, which is the one that can carry it.
+                    const sentAt = performance.now();
+                    const result = await mutations.current.heartbeat({
+                        deviceId: deviceId as Id<"devices">,
+                        ...(load && { load }),
+                        ...(lastRoundTripMs.current !== undefined && { rttMs: lastRoundTripMs.current }),
+                    });
+
+                    lastRoundTripMs.current = Math.round(performance.now() - sentAt);
 
                     if (!cancelled) {
                         setPaired(result.paired);
 
-                        // Removed on the web: nothing can read or stop its commands any more.
-                        if (!result.paired) {
+                        if (result.paired) {
+                            await keepServers(
+                                async (servers) => await mutations.current.checkServers({ deviceId: deviceId as Id<"devices">, servers }),
+                                keepsServers.current,
+                            );
+                            await reportCommandEnds(async (ended) => await mutations.current.reportJobEnd({ deviceId: deviceId as Id<"devices">, ...ended }));
+                        } else {
+                            // Removed on the web: nothing can read or stop its commands any more.
                             await stopNativeShellJobs();
-                        } else if (keepsServers.current) {
-                            await keepServers(async (servers) => await mutations.current.checkServers({ deviceId: deviceId as Id<"devices">, servers }));
                         }
                     }
                 } catch {
-                    // Offline or rate-limited: the next beat tries again.
+                    // Offline or rate-limited: the next beat tries again, with no round trip to report.
+                    lastRoundTripMs.current = undefined;
                 }
             })();
 

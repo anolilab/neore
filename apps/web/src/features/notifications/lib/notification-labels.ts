@@ -9,6 +9,7 @@ export type NotificationType =
     | "input_needed"
     | "chat_import"
     | "coding_agent"
+    | "command_ended"
     | "connector_sign_in"
     | "daily_brief"
     | "data_export"
@@ -67,6 +68,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                 }
                 case "coding_agent": {
                     return failed ? t`Coding agent run failed` : t`Coding agent run finished`;
+                }
+                case "command_ended": {
+                    return t`A command on your computer ended`;
                 }
                 case "connector_sign_in": {
                     return t`A connector needs you to sign in again`;

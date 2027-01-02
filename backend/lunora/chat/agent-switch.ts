@@ -53,6 +53,10 @@ import { insertAgentSwitchRow, patchThread } from "../agent/table-writes";
 import { requireThreadPermission } from "../agent/thread-read-access";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { claimFence, claimOnce, hasClaim, releaseClaim } from "../lib/claim-once";
+import { closedToModelRequests } from "../lib/model-request-gate";
+import { assertClaimHeld, withRequestBudget } from "../agent/model-request-deadline";
+import { SWITCH_SUMMARY_CLAIM_TTL_MS, SWITCH_SUMMARY_SCOPE } from "../agent/switch-summary-claim";
+import { throwThreadNotFound } from "../lib/error-helpers";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { createRatelimit } from "../lib/rate-limiter";
 import { gatewayFetch } from "../lib/services";
@@ -69,6 +73,8 @@ import { assertNotStreaming, assertReplyStarted } from "./lib/reply-gate";
 
 /** Why a switch was refused, for the client to word: the `data.code` of the error. */
 export const AGENT_SWITCH_UNSUPPORTED = "AGENT_SWITCH_UNSUPPORTED";
+/** The conversation holds an API key's prompt, which Codex takes none of (`acp/lib/codex-keys.ts`). */
+export const AGENT_SWITCH_KEY_CODEX = "AGENT_SWITCH_KEY_CODEX";
 /** The conversation moved on between the plan and the write; the handoff would describe a different path. */
 export const AGENT_SWITCH_STALE = "AGENT_SWITCH_STALE";
 export const AGENT_SWITCH_SUMMARY_FAILED = "AGENT_SWITCH_SUMMARY_FAILED";
@@ -87,9 +93,8 @@ export const AGENT_SWITCH_HOST_OFFLINE = "AGENT_SWITCH_HOST_OFFLINE";
  */
 export const AGENT_SWITCH_CLAIM_TTL_MS = 10 * 60 * 1000;
 
-/** A summary call takes seconds; the claim outlasts a slow one and frees the thread soon after an action that died holding it. */
-const AGENT_SWITCH_SUMMARY_CLAIM_TTL_MS = 2 * 60 * 1000;
-const SUMMARY_CLAIM_SCOPE = "switch-summary";
+/** The summary call's own limit; it is also cut off before its claim (`SWITCH_SUMMARY_CLAIM_TTL_MS`) lapses, which frees the thread soon after an action that died holding it. */
+const SWITCH_SUMMARY_CALL_CAP_MS = 60_000;
 
 /** The preview counts a conversation up to this many tokens; past it the figure is "at least". */
 const PREVIEW_TOKEN_CAP = 250_000;
@@ -236,6 +241,11 @@ export const switchThreadAgentHandler = async (
     }
 
     const { from, leaf, thread, to } = checked;
+
+    // The summary was made while the chat was open; a chat that closed since (the trash, a delete) keeps the agent it had.
+    if (args.handoff?.summarized && closedToModelRequests(thread, { unlocked: args.unlockProof !== undefined })) {
+        throw new LunoraError("CONFLICT", "The conversation changed while it was summarised. Try again.", { data: { code: AGENT_SWITCH_STALE } });
+    }
 
     if (args.expectedLeafId !== undefined && args.expectedLeafId !== leaf._id) {
         throw new LunoraError("CONFLICT", "The conversation changed while the switch was prepared. Try again.", { data: { code: AGENT_SWITCH_STALE } });
@@ -489,10 +499,21 @@ export const commitAgentSwitch = internalMutation
 /**
  * Lets one summary call run for the thread and counts it against `chat/agentSwitchSummary`. Returns the
  * claim's fence for {@link releaseClaim}, or `null` when another summary of the thread is in flight, which is
- * not counted. A summary over the rate limit throws, taking the claim with it.
+ * not counted. A summary over the rate limit throws, taking the claim with it. The caller's access and the chat's state are read in
+ * this transaction, on the thread's own shard: a chat in the trash, going, or locked without the caller's proof is refused, before
+ * the claim and the count, so its text is not sent (`agent/model-requests.ts`).
  */
-export const beginSwitchSummaryHandler = async (ctx: MutationCtx, args: { threadId: Id<"threads">; userId: string }): Promise<number | null> => {
-    const fence = await claimFence(ctx, SUMMARY_CLAIM_SCOPE, args.threadId, { ttlMs: AGENT_SWITCH_SUMMARY_CLAIM_TTL_MS, userId: args.userId });
+export const beginSwitchSummaryHandler = async (
+    ctx: MutationCtx,
+    args: { threadId: Id<"threads">; unlockProof?: string; userId: string },
+): Promise<number | null> => {
+    const { thread } = await requireThreadPermission(ctx, args.threadId, args.userId, "write", args.unlockProof);
+
+    if (closedToModelRequests(thread, { unlocked: args.unlockProof !== undefined })) {
+        return throwThreadNotFound();
+    }
+
+    const fence = await claimFence(ctx, SWITCH_SUMMARY_SCOPE, args.threadId, { ttlMs: SWITCH_SUMMARY_CLAIM_TTL_MS, userId: args.userId });
 
     if (fence === null) {
         return null;
@@ -502,7 +523,7 @@ export const beginSwitchSummaryHandler = async (ctx: MutationCtx, args: { thread
     const { ok } = account ? await createRatelimit(`chat/agentSwitchSummary:${account.tier}`, ctx.db as never).limit(args.userId) : { ok: false };
 
     if (!ok) {
-        await releaseClaim(ctx, SUMMARY_CLAIM_SCOPE, args.threadId, fence);
+        await releaseClaim(ctx, SWITCH_SUMMARY_SCOPE, args.threadId, fence);
 
         throw new LunoraError(
             "TOO_MANY_REQUESTS",
@@ -517,19 +538,22 @@ export const beginSwitchSummaryHandler = async (ctx: MutationCtx, args: { thread
 };
 
 export const beginSwitchSummary = internalMutation
-    .input({ threadId: v.id("threads"), userId: v.string() })
+    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)), userId: v.string() })
     .output(v.union(v.null(), v.number()))
     .mutation(async ({ args, ctx }) => await beginSwitchSummaryHandler(ctx, args));
 
-/** Writes the summary of `older`, or throws a refusal. Costs one utility-model call, metered by the gateway. */
-export type Summarise = (older: HandoffTurn[], omittedEarlier: boolean, limits?: HandoffLimits) => Promise<string>;
+/**
+ * Writes the summary of `older`, or throws a refusal. Costs one utility-model call, metered by the gateway. `claimedAt` is when the
+ * thread's summary claim was taken: the call is cut off before that claim lapses, and is not sent once it has been cancelled.
+ */
+export type Summarise = (older: HandoffTurn[], omittedEarlier: boolean, limits: HandoffLimits | undefined, claimedAt: number) => Promise<string>;
 
 export const summariseWith =
     (
         ctx: Parameters<typeof gatewayFetch>[0] & Pick<ActionCtx, "runQuery">,
         who: { organizationId?: string | null; sessionUnknown?: boolean; threadId: string; userId: string },
     ): Summarise =>
-    async (older, omittedEarlier, limits) => {
+    async (older, omittedEarlier, limits, claimedAt) => {
         try {
             // The history is the owner's and the switch is the caller's, so a model must satisfy both users' rules.
             const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: who.threadId as Id<"threads"> });
@@ -549,12 +573,17 @@ export const summariseWith =
                 who.userId,
                 await getUtilityModel(gatewayFetch(ctx), { rules, threadId: who.threadId, userId: who.userId }),
             );
-            const { text } = await generateText({
-                maxOutputTokens: (limits ?? DEFAULT_HANDOFF_LIMITS).summaryMaxTokens,
-                model,
-                prompt: summaryPromptOf(older, omittedEarlier, limits),
-                system: HANDOFF_SUMMARY_SYSTEM,
-                temperature: 0,
+            const { text } = await withRequestBudget({ claimedAt, ttlMs: SWITCH_SUMMARY_CLAIM_TTL_MS }, SWITCH_SUMMARY_CALL_CAP_MS, async (abortSignal) => {
+                await assertClaimHeld(ctx, { claimedAt, key: who.threadId, scope: SWITCH_SUMMARY_SCOPE });
+
+                return await generateText({
+                    abortSignal,
+                    maxOutputTokens: (limits ?? DEFAULT_HANDOFF_LIMITS).summaryMaxTokens,
+                    model,
+                    prompt: summaryPromptOf(older, omittedEarlier, limits),
+                    system: HANDOFF_SUMMARY_SYSTEM,
+                    temperature: 0,
+                });
             });
 
             if (!text.trim()) {
@@ -619,7 +648,11 @@ const buildHandoff = async (
         throw limitReached();
     }
 
-    const fence = (await ctx.runMutation(internal.chat.agent_switch.beginSwitchSummary, { threadId: args.threadId, userId: args.userId })) as number | null;
+    const fence = (await ctx.runMutation(internal.chat.agent_switch.beginSwitchSummary, {
+        threadId: args.threadId,
+        unlockProof: args.unlockProof,
+        userId: args.userId,
+    })) as number | null;
 
     if (fence === null) {
         throw new LunoraError("CONFLICT", "This conversation is already being prepared for a switch", { data: { code: AGENT_SWITCH_BUSY } });
@@ -627,7 +660,7 @@ const buildHandoff = async (
 
     held.fence = fence;
 
-    const summary = capSummary(await summarise(older, plan.omittedEarlier === true, limits), limits);
+    const summary = capSummary(await summarise(older, plan.omittedEarlier === true, limits, fence), limits);
 
     return { mode: kind, summarized: true, text: assertWithinBudget(composeHandoff({ kind, summary, tail, ...(workState && { workState }) }), limits) };
 };
@@ -686,7 +719,7 @@ export const runAgentSwitch = async (
             // After the commit, so a second click planned in between cannot summarise what this one is writing.
             // A claim that stays is freed by its TTL; it must not turn a finished switch into a failure.
             await ctx
-                .runMutation(internal.lib.claim_once.releaseKey, { claimedAt: held.fence, key: args.threadId, scope: SUMMARY_CLAIM_SCOPE })
+                .runMutation(internal.lib.claim_once.releaseKey, { claimedAt: held.fence, key: args.threadId, scope: SWITCH_SUMMARY_SCOPE })
                 .catch(() => undefined);
         }
     }
