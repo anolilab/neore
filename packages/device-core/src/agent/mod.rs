@@ -74,6 +74,7 @@ mod openai;
 mod provider;
 mod repair;
 mod replay;
+mod retry;
 mod secrets;
 mod toolkit;
 mod tools;
