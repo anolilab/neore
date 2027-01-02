@@ -44,27 +44,27 @@ const marked = (...files: { added: number; path: string; removed: number }[]) =>
         return { ...file, recorded: true };
     });
 
-/** File io that remembers its reads, so a test waits for the read it is about instead of a fixed time. */
+/** File io that remembers its reads by file, so a test waits for the read of the file it is about instead of a fixed time. */
 const watchReads = () => {
-    const started: Promise<Buffer | undefined>[] = [];
+    const started: { name: string; read: Promise<Buffer | undefined> }[] = [];
     const io: FileIo = {
         ...nodeIo,
         readRegular: (file, maxBytes) => {
             const read = nodeIo.readRegular(file, maxBytes);
 
-            started.push(read);
+            started.push({ name: path.basename(file), read });
 
             return read;
         },
     };
 
     return {
-        /** Resolves once a read has started and every read that started has ended. */
-        ended: async () => {
+        /** Resolves once a read of the file `name` has started and every read of it that started has ended (the recorder reads one file after another). */
+        ended: async (name: string) => {
             await vi.waitFor(() => {
-                expect(started.length).toBeGreaterThan(0);
+                expect(started.some((entry) => entry.name === name)).toBe(true);
             });
-            await Promise.allSettled(started);
+            await Promise.allSettled(started.filter((entry) => entry.name === name).map((entry) => entry.read));
         },
         io,
     };
@@ -173,7 +173,7 @@ describe("a turn whose states were recorded", () => {
                 report(recorder, made, "1", ["new.txt", null, "fresh\n"]);
                 recorder.note({ id: "2", kind: "delete", status: "pending" }, { locations: [{ path: path.join(made.folder, "gone.txt") }] });
                 // The delete call's earlier text is read before the file goes.
-                await watched.ended();
+                await watched.ended("gone.txt");
                 made.writer.remove("gone.txt", "any");
                 recorder.note({ id: "2", kind: "delete", status: "completed" }, {});
             },
@@ -536,7 +536,7 @@ describe("a turn with no recorded states", () => {
         report(changes, made, "1", ["a.txt", "two", "TWO"]);
         changes.note({ id: "2", kind: "delete", status: "pending" }, { locations: [{ path: path.join(made.folder, "a.txt") }] });
         // The delete call's earlier text is read before the file goes.
-        await watched.ended();
+        await watched.ended("a.txt");
         made.writer.remove("a.txt", "any");
         changes.note({ id: "2", kind: "delete", status: "completed" }, {});
 
