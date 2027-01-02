@@ -625,7 +625,8 @@ export const vHostActivityHelpers = v.object({
         v.object({
             durationMs: v.optional(v.number()),
             id: v.string().max(128),
-            status: v.union(v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("stopped")),
+            // Absent where it is not known: one left running in the background, or heard again after its end.
+            status: v.optional(v.union(v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("stopped"))),
             title: v.optional(v.string().max(500)),
         }),
     ),

@@ -1622,6 +1622,46 @@ describe("a host turn", () => {
         }
     });
 
+    it("names a helper with no state where none is known: left in the background, or heard again after its end", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const call = (id: string, status: string) => {
+            return { id, kind: "tool", status, title: `Task ${id}`, toolKind: "think" };
+        };
+        const heard = (spawnId: string, text: string) => {
+            return { field: "text", kind: "child_text", spawnId, text };
+        };
+        const events = [
+            START("one"),
+            call("a", "completed"),
+            heard("a", "launched, and still at it"),
+            call("b", "completed"),
+            heard("b", "words"),
+            { durationMs: 2000, kind: "child_end", spawnId: "b", status: "completed" },
+            heard("b", ""),
+        ];
+
+        await expect(turn(device, threadId, "t1", 0, events)).resolves.toMatchObject({ status: 200 });
+
+        const stream = await streamFor("t1");
+        const body = (await as(ownerId).query(streaming.getStreamBody as never, { streamId: stream?._id } as never)) as Record<string, any>;
+
+        expect(body.hostActivity.helpers).toStrictEqual({
+            rows: [
+                { id: "a", title: "Task a" },
+                { id: "b", title: "Task b" },
+            ],
+            running: 0,
+            total: 2,
+        });
+
+        await turn(device, threadId, "t1", events.length, [TEXT("Done."), { helperEvents: "whole", kind: "turn_end", reason: "finished" }]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        expect(reply?.providerMetadata.neore.hostHelpers).toStrictEqual({ untold: true });
+    });
+
     it("marks a turn whose helpers ran and are not told, and counts them only on the computer's word", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
