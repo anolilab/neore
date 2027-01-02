@@ -985,6 +985,11 @@ msgstr "另外 {0} 个"
 msgid "{0} more skills are on this computer and not listed."
 msgstr "这台电脑上还有 {0} 个技能未列出。"
 
+#. placeholder {0}: device.relayRttMs
+#: src/features/devices/components/devices-settings.tsx
+msgid "{0} ms to Neore"
+msgstr "到 Neore {0} 毫秒"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
@@ -25936,6 +25941,11 @@ msgstr "上次运行"
 #: src/features/code/components/host-details.tsx
 msgid "Last seen"
 msgstr "最后在线"
+
+#. placeholder {0}: formatTimeAgo(device.lastSeenAt, i18n.locale, now)
+#: src/features/devices/components/devices-settings.tsx
+msgid "Last seen: {0}"
+msgstr "最后在线：{0}"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Last seen: {lastSeen}"

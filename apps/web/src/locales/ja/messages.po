@@ -985,6 +985,11 @@ msgstr "ほか {0} 件"
 msgid "{0} more skills are on this computer and not listed."
 msgstr "このコンピューターには、一覧にないスキルがあと {0} 件あります。"
 
+#. placeholder {0}: device.relayRttMs
+#: src/features/devices/components/devices-settings.tsx
+msgid "{0} ms to Neore"
+msgstr "Neore まで {0} ms"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
@@ -25936,6 +25941,11 @@ msgstr "前回の実行"
 #: src/features/code/components/host-details.tsx
 msgid "Last seen"
 msgstr "最終確認"
+
+#. placeholder {0}: formatTimeAgo(device.lastSeenAt, i18n.locale, now)
+#: src/features/devices/components/devices-settings.tsx
+msgid "Last seen: {0}"
+msgstr "最終確認: {0}"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Last seen: {lastSeen}"

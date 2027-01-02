@@ -51,6 +51,7 @@ import {
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
+import { relayRttOf } from "./lib/relay-rtt";
 import { readCommandEnd, takeCommandEnd } from "./lib/wake";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
@@ -269,6 +270,7 @@ export const listDevices = authQuery
                 ...(isKeyStartCapable(device) && { keyStarts: keySwitchOf(device) !== undefined }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(load !== undefined && { load }),
+                ...(device.relayRttMs !== undefined && { relayRttMs: device.relayRttMs }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
                     scopeProjects: device.projectIds.flatMap((id) => {
@@ -478,6 +480,8 @@ export const heartbeatDevice = authMutation
     .input({
         deviceId: v.id("devices"),
         load: v.optional(v.object({ payload: v.string().max(512), signature: vSignature })),
+        // How long this page's previous beat took to come back (ms). A bad value is dropped, never an error (`lib/relay-rtt.ts`).
+        rttMs: v.optional(v.number()),
         viaDeviceId: vViaDeviceId,
     })
     .output(v.object({ paired: v.boolean() }))
@@ -495,7 +499,10 @@ export const heartbeatDevice = authMutation
             windowMs: DEVICE_SIGNATURE_WINDOW_MS,
         });
 
-        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
+        // A server's beat is sent by the desktop that holds it, so its round trip is the desktop's, not the server's: none is kept for it.
+        const relayRttMs = args.viaDeviceId === undefined ? relayRttOf(args.rttMs) : undefined;
+
+        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, relayRttMs, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
         await ensureDeviceRoute(ctx, device._id as string, ctx.user.userId, ctx.now);
 
         ctx.log.event("devices.heartbeat_device", { paired: true });
