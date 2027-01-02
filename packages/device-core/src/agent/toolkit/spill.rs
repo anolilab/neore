@@ -2,12 +2,13 @@
 //! path of a file that holds the whole text, and a shell result `bash` cuts is saved the same way. The file is in the agent's
 //! own folder (`Active::scratch`: private, under the person's home, outside every approved folder, which `read_file` may read
 //! and nothing else outside the approved folders), written from text the scrubber already cleaned, and removed with the folder
-//! when the agent ends. With the arm on the files are bounded in total and a crash's leftovers are swept; with it off nothing
-//! here changes what `bash` has always done.
+//! when the agent ends. A file is written under a `.part` name and renamed, so a cancel or a failed write leaves none. With the
+//! arm on the files are bounded in total; with it off nothing here changes what `bash` has always done. A crash's leftovers are
+//! swept at every start, by age, whatever arm is on.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::Toolkit;
@@ -16,6 +17,8 @@ use crate::agent::tools::Ctx;
 
 /// The most the kept files hold together (arm `s3a`): past it the oldest are removed, and a read of one says it is gone.
 const MAX_TOTAL: u64 = 64 * 1024 * 1024;
+/// A kept file is written in parts of this size, with a look at the cancel flag before each.
+const WRITE_CHUNK: usize = 64 * 1024;
 /// Room in the cap for the notes around the head and the tail.
 const NOTE_ROOM: usize = 512;
 /// A folder of a past agent that a crash left behind is removed at start when nothing in it changed for this long.
@@ -74,7 +77,13 @@ impl Toolkit {
     /// `text` as the model gets it, and whether it was cut: whole when it is within the call's cap (or the call has none),
     /// else its head and tail with where the rest is. `spill` says whether the whole may be saved: the read of a kept file
     /// is never saved again, and its note says to ask for a smaller part instead.
-    pub(super) fn cap_result(&self, ctx: &Ctx, text: String, spill: bool) -> (String, bool) {
+    pub(super) fn cap_result(
+        &self,
+        ctx: &Ctx,
+        text: String,
+        spill: bool,
+        cancel: &AtomicBool,
+    ) -> (String, bool) {
         let Some(cap) = ctx.result_cap.filter(|cap| text.len() > *cap) else {
             return (text, false);
         };
@@ -82,7 +91,7 @@ impl Toolkit {
         // scrubs what it gets back, which would no longer find it), and the file is written from this text too.
         let text = self.scrubber.scrub(&text);
         let (head, tail, left_out) = head_tail(&text, cap.saturating_sub(NOTE_ROOM));
-        let end = match spill.then(|| self.keep_whole("result", &text)) {
+        let end = match spill.then(|| self.keep_whole("result", &text, cancel)) {
             Some(Ok(file)) => format!(
                 "the whole result ({} bytes) is in {}; read it with read_file and an offset and a limit",
                 text.len(),
@@ -101,11 +110,21 @@ impl Toolkit {
     /// Writes `text` (already scrubbed) to a new file `<prefix>-<n>.txt` in the agent's folder and returns the file's real
     /// path (the one `read_file` takes). The folder is made again if it is gone (another agent's sweep, a cleaner). With
     /// arm `s3a` the file counts toward the total, and the oldest go first when it is past its bound.
-    pub(super) fn keep_whole(&self, prefix: &str, text: &str) -> Result<PathBuf, String> {
+    ///
+    /// The file appears whole or not at all: the text is written to `<name>.part` (owner-only), in chunks with `cancel` read
+    /// before each, and renamed to its name at the end. A cancel or a failed write removes the part, so neither leaves a
+    /// partial file the model could be pointed to, and a file is counted only once it is whole.
+    pub(super) fn keep_whole(
+        &self,
+        prefix: &str,
+        text: &str,
+        cancel: &AtomicBool,
+    ) -> Result<PathBuf, String> {
         let active = self.active()?;
         let folder = active.scratch.path();
         let n = self.spills.fetch_add(1, Ordering::SeqCst) + 1;
         let file = folder.join(format!("{prefix}-{n}.txt"));
+        let part = folder.join(format!("{prefix}-{n}.txt.part"));
         let own_folder = |folder: &Path| {
             let mut made = std::fs::DirBuilder::new();
 
@@ -115,16 +134,40 @@ impl Toolkit {
 
             made.create(folder)
         };
+        let write_part = || -> std::io::Result<()> {
+            let mut options = std::fs::OpenOptions::new();
+
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+            let mut handle = options.open(&part)?;
+
+            for chunk in text.as_bytes().chunks(WRITE_CHUNK) {
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(std::io::Error::other("cancelled"));
+                }
+
+                std::io::Write::write_all(&mut handle, chunk)?;
+            }
+
+            drop(handle);
+
+            // The last look before the file has its name: a cancel that came while the last chunk was written.
+            if cancel.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("cancelled"));
+            }
+
+            std::fs::rename(&part, &file)
+        };
 
         own_folder(folder)
-            .and_then(|()| {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&file)
-            })
-            .and_then(|mut handle| std::io::Write::write_all(&mut handle, text.as_bytes()))
-            .map_err(|error| format!("could not save the result: {error}"))?;
+            .and_then(|()| write_part())
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&part);
+
+                format!("could not save the result: {error}")
+            })?;
 
         let real = std::fs::canonicalize(&file).map_err(|error| error.to_string())?;
 
@@ -275,6 +318,10 @@ mod tests {
         )
     }
 
+    fn idle() -> AtomicBool {
+        AtomicBool::new(false)
+    }
+
     fn capped(cap: usize) -> Ctx {
         Ctx {
             session: "s".into(),
@@ -298,7 +345,7 @@ mod tests {
         // after it: no line break is near, so the cut falls inside the key.
         let head_len = (20_000 - NOTE_ROOM) / 5 * 3;
         let text = format!("{}{KEY}{}", "a".repeat(head_len - 10), "b".repeat(30_000));
-        let (shown, cut) = kit.cap_result(&capped(20_000), text, true);
+        let (shown, cut) = kit.cap_result(&capped(20_000), text, true, &idle());
 
         assert!(cut && shown.contains("bytes left out of the middle"));
         assert!(!shown.contains("sk-ant"), "half a key is in the head");
@@ -312,10 +359,13 @@ mod tests {
         let text = "x".repeat(5_000);
 
         assert_eq!(
-            kit.cap_result(&capped(5_000), text.clone(), true),
+            kit.cap_result(&capped(5_000), text.clone(), true, &idle()),
             (text.clone(), false)
         );
-        assert!(kit.cap_result(&capped(4_999), text.clone(), true).1);
+        assert!(
+            kit.cap_result(&capped(4_999), text.clone(), true, &idle())
+                .1
+        );
         assert_eq!(
             kit.cap_result(
                 &Ctx {
@@ -323,7 +373,8 @@ mod tests {
                     ..capped(0)
                 },
                 text.clone(),
-                true
+                true,
+                &idle()
             ),
             (text, false)
         );
@@ -338,7 +389,7 @@ mod tests {
 
         let files: Vec<PathBuf> = (0..3)
             .map(|n| {
-                kit.keep_whole("result", &format!("{n}{}", "x".repeat(2_999)))
+                kit.keep_whole("result", &format!("{n}{}", "x".repeat(2_999)), &idle())
                     .unwrap()
             })
             .collect();
@@ -348,20 +399,22 @@ mod tests {
         assert_eq!(kit.kept.lock().unwrap().total, 6_000);
 
         // A single result over the bound is kept (it is the newest), and everything older goes.
-        let big = kit.keep_whole("result", &"y".repeat(9_000)).unwrap();
+        let big = kit
+            .keep_whole("result", &"y".repeat(9_000), &idle())
+            .unwrap();
 
         assert!(big.exists() && !files[1].exists() && !files[2].exists());
         kit.shutdown();
 
         // Without the arm the files are as `bash` always kept them: named by their prefix, never counted, never removed.
         let off = self::kit("spill-off", crate::agent::Scrubber::default(), false);
-        let first = off.keep_whole("bash", "one").unwrap();
-        let second = off.keep_whole("bash", "two").unwrap();
+        let first = off.keep_whole("bash", "one", &idle()).unwrap();
+        let second = off.keep_whole("bash", "two", &idle()).unwrap();
 
         assert!(first.ends_with("bash-1.txt") && second.ends_with("bash-2.txt"));
         assert_eq!(off.kept.lock().unwrap().total, 0);
         off.kept.lock().unwrap().limit = 1;
-        off.keep_whole("bash", "three").unwrap();
+        off.keep_whole("bash", "three", &idle()).unwrap();
         assert!(first.exists() && second.exists());
         off.shutdown();
     }
@@ -369,15 +422,93 @@ mod tests {
     #[test]
     fn a_scratch_folder_that_is_gone_is_made_again_for_the_next_file() {
         let kit = kit("spill-gone", crate::agent::Scrubber::default(), true);
-        let first = kit.keep_whole("result", "one").unwrap();
+        let first = kit.keep_whole("result", "one", &idle()).unwrap();
         let folder = first.parent().unwrap().to_path_buf();
 
         std::fs::remove_dir_all(&folder).unwrap();
 
-        let second = kit.keep_whole("result", "two").unwrap();
+        let second = kit.keep_whole("result", "two", &idle()).unwrap();
 
         assert_eq!(second.parent().unwrap(), folder);
         assert_eq!(std::fs::read_to_string(second).unwrap(), "two");
+        kit.shutdown();
+    }
+
+    fn files_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+
+        names.sort();
+
+        names
+    }
+
+    #[test]
+    fn a_cancel_while_a_result_is_kept_leaves_no_file_and_is_not_counted() {
+        let kit = kit("spill-cancel", crate::agent::Scrubber::default(), true);
+        let folder = kit.keep_whole("result", "one", &idle()).unwrap();
+        let folder = folder.parent().unwrap().to_path_buf();
+        let cancelled = AtomicBool::new(true);
+
+        // Several chunks, so the flag is also looked at between them.
+        let big = "x".repeat(3 * WRITE_CHUNK + 5);
+        let error = kit.keep_whole("result", &big, &cancelled).unwrap_err();
+
+        assert!(error.contains("cancelled"), "{error}");
+        assert_eq!(
+            files_in(&folder),
+            ["result-1.txt"],
+            "no part and no final file of the cancelled one"
+        );
+        assert_eq!(
+            kit.kept.lock().unwrap().total,
+            3,
+            "only the whole file counts"
+        );
+
+        // The same through a capped result: the model is told it could not be saved, and no file is left.
+        let (shown, cut) = kit.cap_result(&capped(1_000), "y".repeat(5_000), true, &cancelled);
+
+        assert!(cut && shown.contains("could not be saved"), "{shown}");
+        assert_eq!(files_in(&folder), ["result-1.txt"]);
+        kit.shutdown();
+    }
+
+    #[test]
+    fn a_write_that_fails_leaves_no_part_file() {
+        let kit = kit("spill-fail", crate::agent::Scrubber::default(), true);
+        let folder = kit
+            .keep_whole("result", "one", &idle())
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+
+        // The next file's name is taken by a folder, so the rename at the end cannot succeed.
+        std::fs::create_dir(folder.join("result-2.txt")).unwrap();
+
+        assert!(kit.keep_whole("result", "two", &idle()).is_err());
+        assert_eq!(files_in(&folder), ["result-1.txt", "result-2.txt"]);
+        assert!(
+            folder.join("result-2.txt").is_dir(),
+            "only the folder is there"
+        );
+        kit.shutdown();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_file_and_its_folder_are_for_the_owner_alone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let kit = kit("spill-mode", crate::agent::Scrubber::default(), false);
+        let file = kit.keep_whole("bash", "one", &idle()).unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(file.parent().unwrap()), 0o700);
         kit.shutdown();
     }
 

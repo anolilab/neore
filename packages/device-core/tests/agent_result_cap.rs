@@ -394,3 +394,289 @@ fn the_default_cap_follows_the_window_between_its_floor_and_its_ceiling() {
         "never over the ceiling"
     );
 }
+
+// --- every tool's result, the folder it is kept in, and who may read it ----------------------------------------------------
+
+/// The arms of `armed` and `s4a` (`search`, `find_files`): their replies are bounded below the smallest cap the policy
+/// makes, so these tests give the call a cap of their own size.
+fn armed_with_search(root: &Path, scrubber: Scrubber) -> Arc<Toolkit> {
+    Toolkit::with_arms(
+        policy(root).resolve(),
+        scrubber,
+        Arms {
+            s3a: true,
+            s4a: true,
+            ..Arms::default()
+        },
+    )
+}
+
+/// `count` files in `sub`, each with a line that holds `needle`.
+fn many_files(root: &Path, sub: &str, count: usize) {
+    std::fs::create_dir_all(root.join(sub)).unwrap();
+
+    for n in 0..count {
+        std::fs::write(
+            root.join(sub)
+                .join(format!("file-with-a-long-name-{n:04}.txt")),
+            format!("line {n} has the needle in it\n"),
+        )
+        .unwrap();
+    }
+}
+
+/// The folder the agent keeps what it cut in, read off the path a capped result names.
+fn scratch_of(result: &str) -> PathBuf {
+    kept_path(result).parent().unwrap().to_path_buf()
+}
+
+fn files_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+
+    names.sort();
+
+    names
+}
+
+#[test]
+fn a_large_list_or_search_result_is_kept_whole_and_a_small_one_is_not() {
+    let dir = folder("cap-list-search");
+    let kit = armed_with_search(&dir, Scrubber::default());
+    let cap = capped(&dir, Some(4_000));
+
+    many_files(&dir, "big", 300);
+    many_files(&dir, "small", 3);
+
+    // A small result is whole, and nothing is written for it: the first file kept is still the first.
+    let small = ok(run(&kit, &cap, "list", json!({ "path": "small" })));
+    let small_hits = ok(run(
+        &kit,
+        &cap,
+        "search",
+        json!({ "pattern": "needle", "path": "small" }),
+    ));
+
+    assert!(!small.contains("left out") && !small_hits.contains("left out"));
+
+    let listing = ok(run(&kit, &cap, "list", json!({ "path": "big" })));
+    let whole = std::fs::read_to_string(kept_path(&listing)).unwrap();
+
+    assert!(listing.len() <= 4_000, "{}", listing.len());
+    assert!(listing.contains("bytes left out of the middle"));
+    assert!(
+        kept_path(&listing).ends_with("result-1.txt"),
+        "the small results kept nothing: {}",
+        kept_path(&listing).display()
+    );
+    assert!(whole.len() > 4_000 && whole.contains("file-with-a-long-name-0150.txt"));
+    assert!(
+        listing.contains(&format!("the whole result ({} bytes) is in ", whole.len())),
+        "the pointer says what and where"
+    );
+
+    let hits = ok(run(
+        &kit,
+        &cap,
+        "search",
+        json!({ "pattern": "needle", "path": "big", "max_results": 200 }),
+    ));
+    let saved = std::fs::read_to_string(kept_path(&hits)).unwrap();
+
+    assert!(hits.len() <= 4_000 && hits.contains("bytes left out of the middle"));
+    assert!(saved.contains("file-with-a-long-name-0100.txt"));
+    // Both are in the one folder of this agent.
+    assert_eq!(scratch_of(&listing), scratch_of(&hits));
+    kit.shutdown();
+}
+
+#[test]
+fn a_kept_result_is_private_and_in_this_agents_own_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = folder("cap-private");
+    let kit = armed(&dir, Scrubber::default());
+
+    big_file(&dir, "m");
+
+    let result = ok(run(
+        &kit,
+        &capped(&dir, Some(20_000)),
+        "read_file",
+        json!({ "path": "big.txt", "limit": 2000 }),
+    ));
+    let file = kept_path(&result);
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let name = file
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy();
+
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(file.parent().unwrap()), 0o700);
+    assert!(
+        name.starts_with(&format!("agent-{}-", std::process::id())),
+        "{name}"
+    );
+    assert_eq!(
+        file.parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap(),
+        "tmp"
+    );
+    kit.shutdown();
+}
+
+#[test]
+fn only_this_agents_own_folder_is_readable_and_only_by_read_file() {
+    let dir = folder("cap-confined");
+    let kit = armed_with_search(&dir, Scrubber::default());
+
+    big_file(&dir, "m");
+
+    let result = ok(run(
+        &kit,
+        &capped(&dir, Some(20_000)),
+        "read_file",
+        json!({ "path": "big.txt", "limit": 2000 }),
+    ));
+    let file = kept_path(&result);
+    let own = file.parent().unwrap().to_path_buf();
+    let plain = capped(&dir, None);
+    // Another agent's folder beside it, a file outside the folder that a link inside it leads to, and a path that leaves
+    // the folder by `..`.
+    let neighbour = own
+        .parent()
+        .unwrap()
+        .join(format!("agent-1-{}-neighbour", std::process::id()));
+    // Outside the approved folder (a link inside the agent's folder to a file inside it would be an ordinary read of it).
+    let elsewhere = folder("cap-confined-elsewhere");
+    let outside = elsewhere.join("outside.txt");
+
+    std::fs::create_dir_all(&neighbour).unwrap();
+    std::fs::write(neighbour.join("result-1.txt"), "another agent's text").unwrap();
+    std::fs::write(&outside, "outside the folder").unwrap();
+    std::os::unix::fs::symlink(&outside, own.join("link.txt")).unwrap();
+
+    // Its own file is read.
+    let own_read = ok(run(
+        &kit,
+        &plain,
+        "read_file",
+        json!({ "path": file, "limit": 3 }),
+    ));
+
+    assert!(own_read.contains("line 0001"), "{own_read}");
+
+    for refused_path in [
+        neighbour.join("result-1.txt"),
+        own.join("..")
+            .join(neighbour.file_name().unwrap())
+            .join("result-1.txt"),
+        own.join("link.txt"),
+    ] {
+        let said = refused(run(
+            &kit,
+            &plain,
+            "read_file",
+            json!({ "path": refused_path }),
+        ));
+
+        assert!(
+            !said.contains("another agent") && !said.contains("outside the folder"),
+            "{said}"
+        );
+    }
+
+    // No other tool reads or searches it, or writes into it.
+    for (tool_name, input) in [
+        ("search", json!({ "pattern": "line", "path": own })),
+        ("search", json!({ "pattern": "line", "path": file })),
+        ("find_files", json!({ "pattern": "txt", "path": own })),
+        ("outline", json!({ "path": file })),
+        ("list", json!({ "path": own })),
+        (
+            "write_file",
+            json!({ "path": own.join("new.txt"), "content": "x" }),
+        ),
+        (
+            "edit_file",
+            json!({ "path": file, "old_string": "line", "new_string": "x" }),
+        ),
+    ] {
+        refused(run(&kit, &plain, tool_name, input));
+    }
+
+    assert!(!own.join("new.txt").exists());
+    kit.shutdown();
+    let _ = std::fs::remove_dir_all(neighbour);
+}
+
+#[test]
+fn a_secret_in_a_large_result_is_not_in_the_file_it_is_kept_in() {
+    let dir = folder("cap-secret-search");
+    let kit = armed_with_search(&dir, Scrubber::new([SECRET.to_owned()]));
+
+    many_files(&dir, "big", 300);
+    // A match in the part that is left out of the middle of the reply.
+    std::fs::write(
+        dir.join("big").join("file-with-a-long-name-0150.txt"),
+        format!("the needle opens {SECRET}\n"),
+    )
+    .unwrap();
+
+    let hits = ok(run(
+        &kit,
+        &capped(&dir, Some(4_000)),
+        "search",
+        json!({ "pattern": "needle", "path": "big", "max_results": 200 }),
+    ));
+    let saved = std::fs::read_to_string(kept_path(&hits)).unwrap();
+
+    assert!(!hits.contains(SECRET) && !saved.contains(SECRET));
+    assert!(
+        saved.contains("the needle opens [secret removed]"),
+        "the line is there without it"
+    );
+    assert!(
+        saved.len() > hits.len(),
+        "the file is the whole reply, the answer a part"
+    );
+    kit.shutdown();
+}
+
+#[test]
+fn a_cancel_leaves_no_file_of_the_result_it_was_keeping() {
+    let dir = folder("cap-cancel");
+    let kit = armed(&dir, Scrubber::default());
+
+    big_file(&dir, "m");
+
+    let input = json!({ "path": "big.txt", "limit": 2000 });
+    let first = ok(run(
+        &kit,
+        &capped(&dir, Some(20_000)),
+        "read_file",
+        input.clone(),
+    ));
+    let own = scratch_of(&first);
+    let before = files_in(&own);
+    let cancelled = tool(&kit, "read_file")
+        .run(&capped(&dir, Some(20_000)), input, &AtomicBool::new(true))
+        .unwrap();
+
+    assert!(
+        cancelled.contains("could not be saved"),
+        "{}",
+        &cancelled[cancelled.len() - 200..]
+    );
+    assert_eq!(files_in(&own), before, "no whole file and no part of one");
+    kit.shutdown();
+}

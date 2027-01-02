@@ -127,7 +127,7 @@ impl Toolkit {
             ));
             text.push_str(tail_utf8(&output, INLINE_BYTES / 2));
 
-            match self.keep_whole("bash", &output) {
+            match self.keep_whole("bash", &output, cancel) {
                 Ok(file) => text.push_str(&format!(
                     "\n[the whole output ({} bytes{}) is in {}; read it with read_file and an offset]",
                     output.len(),

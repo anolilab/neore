@@ -2,6 +2,7 @@
 //! which decides whether it may replace one whole.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{json, Value};
 
@@ -154,6 +155,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         let cwd = self.working(ctx)?;
         let (path, contents) = self.read_contents(&cwd, text_arg(input, "path")?)?;
@@ -221,8 +223,12 @@ impl Toolkit {
         }
 
         // A kept result is read in parts: its own read is cut without a second copy (`spill.rs`).
-        let (shown, cut) =
-            self.cap_result(ctx, out, !path.starts_with(self.active()?.scratch.path()));
+        let (shown, cut) = self.cap_result(
+            ctx,
+            out,
+            !path.starts_with(self.active()?.scratch.path()),
+            cancel,
+        );
 
         // A read the result cap cut (arm `s3a`) shows the model only a head and a tail: it covers nothing and blocks nothing,
         // since the lines can still be read in parts that fit. Reads that together cover the file whole make it known whole,

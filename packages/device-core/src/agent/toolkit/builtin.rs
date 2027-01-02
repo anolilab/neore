@@ -279,8 +279,8 @@ impl Builtin {
                 return Ran {
                     result: self
                         .kit
-                        .read_file(ctx, &input, facts)
-                        .map_err(|text| self.kit.cap_result(ctx, text, true).0),
+                        .read_file(ctx, &input, facts, cancel)
+                        .map_err(|text| self.kit.cap_result(ctx, text, true, cancel).0),
                     command_failed,
                 }
             }
@@ -307,8 +307,8 @@ impl Builtin {
         // The same cap on every other result, an error too (with no cap in the call this changes nothing).
         Ran {
             result: result
-                .map(|text| self.kit.cap_result(ctx, text, true).0)
-                .map_err(|text| self.kit.cap_result(ctx, text, true).0),
+                .map(|text| self.kit.cap_result(ctx, text, true, cancel).0)
+                .map_err(|text| self.kit.cap_result(ctx, text, true, cancel).0),
             command_failed,
         }
     }

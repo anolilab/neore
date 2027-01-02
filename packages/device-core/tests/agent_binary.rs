@@ -293,3 +293,61 @@ fn the_binary_stays_small_while_a_stream_never_ends_its_line() {
         peak.load(Ordering::SeqCst) / 1024
     );
 }
+
+/// What a crashed agent left in its scratch folder (`bash`'s cut output is there whatever arm is on) is removed by age at every
+/// start, with no arm named; a folder that is young, or whose process is alive, or that is not an agent's, stays.
+#[cfg(unix)]
+#[test]
+fn a_start_sweeps_the_scratch_folders_a_crash_left_whatever_arm_is_on() {
+    let home = device_core::test_dir::TestDir::new("agent-sweep-home").canonical();
+    let base = home.join(".neore").join("agent").join("tmp");
+    let mut gone = Command::new("true").spawn().unwrap();
+    let dead_pid = gone.id();
+
+    gone.wait().unwrap();
+
+    let old = std::time::SystemTime::now() - Duration::from_secs(4 * 24 * 60 * 60);
+    let folder = |name: String, age: Option<std::time::SystemTime>| {
+        let path = base.join(name);
+
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("bash-1.txt"), "left behind").unwrap();
+
+        if let Some(age) = age {
+            std::fs::File::open(&path)
+                .unwrap()
+                .set_modified(age)
+                .unwrap();
+        }
+
+        path
+    };
+    let crashed = folder(format!("agent-{dead_pid}-1-0"), Some(old));
+    let young = folder(format!("agent-{dead_pid}-2-0"), None);
+    let alive = folder(format!("agent-{}-3-0", std::process::id()), Some(old));
+    let other = folder("not-an-agent".to_owned(), Some(old));
+    let mock = Mock::start(vec![a_text("done", "end_turn")]);
+    let mut run = Run::start(Start {
+        env: vec![
+            ("HOME", home.to_string_lossy().into_owned()),
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ],
+        policy: Some(json!({ "roots": [std::env::temp_dir()], "dataDir": null })),
+        ..Start::default()
+    });
+    let session = run.open(Path::new("/work"));
+
+    run.prompt(&session, "say hi");
+
+    assert!(
+        !crashed.exists(),
+        "a crash's leftover goes, with no arm named"
+    );
+    assert!(
+        young.exists(),
+        "one nobody has left alone for three days stays"
+    );
+    assert!(alive.exists(), "a folder whose process is alive stays");
+    assert!(other.exists(), "what is not an agent's folder stays");
+}
