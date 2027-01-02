@@ -5,8 +5,6 @@
 import type { PageWords, SpotWords } from "./spot.js";
 
 export const PAGE_NOTE_LIMITS = {
-    /** All pictures of the waiting notes together. */
-    bytes: 10 * 1024 * 1024,
     note: 2000,
     notes: 10,
 } as const;

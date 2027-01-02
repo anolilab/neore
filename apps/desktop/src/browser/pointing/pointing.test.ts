@@ -301,7 +301,7 @@ describe("pointing at a page", () => {
         expect(deliver).not.toHaveBeenCalled();
     });
 
-    it("needs a character of a note, at most ten notes and at most 10 MB of them", async () => {
+    it("needs a character of a note, and takes at most ten notes", async () => {
         const made = await pointing();
 
         await made.pick({ height: 0, width: 0, x: 40, y: 30 });
@@ -321,27 +321,19 @@ describe("pointing at a page", () => {
         }
 
         expect(made.state().notes).toHaveLength(PAGE_NOTE_LIMITS.notes);
-
-        made.discard();
-        picture.bytes = 1024 * 1024;
-
-        for (let index = 0; index < 11; index += 1) {
-            // eslint-disable-next-line no-await-in-loop -- as above
-            await noted(made);
-            made.cancel(made.state().card?.id);
-        }
-
-        expect(made.state().notes).toHaveLength(10);
     });
 
     it("keeps the notes across a reload and the end of pointing, and drops a card that has no picture yet", async () => {
         const made = await pointing();
 
         await noted(made);
+        await made.hover({ height: 0, width: 0, x: 40, y: 30 });
 
+        expect(outlines.at(-1)).toMatchObject({ label: "button “Place order”" });
+
+        // The page is the same document as far as the picture can tell: only the navigation itself drops the card.
         const picking = made.pick({ height: 0, width: 0, x: 40, y: 30 });
 
-        page.document = 2;
         made.navigated();
         await picking;
 
@@ -351,6 +343,16 @@ describe("pointing at a page", () => {
         made.stop();
 
         expect(made.state().notes).toHaveLength(1);
+    });
+
+    it("looks at one place at a time, and of those asked for meanwhile only at the newest", async () => {
+        const made = await pointing();
+
+        done.length = 0;
+        await Promise.all([10, 20, 30].map(async (x) => await made.hover({ height: 0, width: 0, x, y: 30 })));
+
+        // Half the place: the target is zoomed by 2.
+        expect(done.filter((step) => step.startsWith("spot "))).toEqual(["spot 5,15", "spot 15,15"]);
     });
 
     it("forgets everything when it is cleared", async () => {

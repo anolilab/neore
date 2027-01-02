@@ -14,7 +14,7 @@ import { pictureOf } from "./crop.js";
 import type { NoteResult, NoteSpot, PageNote, PageNoteBatch } from "./notes.js";
 import { NO_ANSWER, NOTE_RESULTS, PAGE_NOTE_LIMITS, RESULT_WORDS } from "./notes.js";
 import type { PageWords } from "./spot.js";
-import { labelOf, pageWords, spotWords } from "./spot.js";
+import { glanceLabel, labelOf, pageWords, spotWords } from "./spot.js";
 
 /** How long the site has to say what became of a batch. */
 export const ANSWER_MS = 30_000;
@@ -410,14 +410,6 @@ export class Pointing {
             return;
         }
 
-        const bytes = this.notes.reduce((sum, { picture }) => sum + picture.data.length, card.picture.data.length);
-
-        if (bytes > PAGE_NOTE_LIMITS.bytes) {
-            this.say(FULL);
-
-            return;
-        }
-
         this.notes = [...this.notes, { id: card.id, note: words, page: card.page, picture: card.picture, spot: card.spot }];
         delete (this.session as Session).card;
         this.options.onChange();
@@ -549,9 +541,8 @@ export class Pointing {
         try {
             const spot = await session.target.driver.spotAt(point);
             const glance = await session.target.driver.glance(spot);
-            const words = spotWords({ ...glance, classes: "", id: "", isPrivate: false, path: "", testId: "", text: "" }, spot.frameSite);
 
-            outline = { box: scaled(spot.box, zoom), label: labelOf(words) };
+            outline = { box: scaled(spot.box, zoom), label: glanceLabel(glance) };
         } catch {
             // Nothing there, or the page changed under it.
         }
