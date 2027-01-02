@@ -10,6 +10,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { exitAnimationEnded } from "@/storybook/play";
 
 const PAGE_WAIT = { timeout: 15_000 } as const;
 
@@ -94,8 +95,12 @@ export const Later: Story = {
         await expect(useChatUIStore.getState().composerText).toBe("My own request");
 
         await userEvent.click(canvas.getByRole("button", { name: /^When: Every night/u }));
+
+        const menu = await screen.findByRole("menu");
+
         await userEvent.click(await screen.findByRole("menuitemradio", { name: /^Every Monday/u }));
         await expect(await canvas.findByText("On Monday")).toBeVisible();
+        await exitAnimationEnded(menu);
         await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
 
         await userEvent.click(canvas.getByRole("button", { name: /^When: Every Monday/u }));
