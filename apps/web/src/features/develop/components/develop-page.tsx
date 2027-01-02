@@ -8,6 +8,8 @@ import cn from "@neore/ui/utils/cn";
 import type { KeyboardEvent } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { takeKey } from "@/features/keyboard/lib/review-keys";
+
 import type { PullRef } from "../lib/queue";
 import { keyOf } from "../lib/queue";
 import { focusWhenPresent, isNextKey } from "../lib/queue-keys";
@@ -183,7 +185,7 @@ const ReviewWorkspace = ({
             return;
         }
 
-        event.preventDefault();
+        takeKey(event);
         goNext();
     };
 
