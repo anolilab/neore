@@ -73,7 +73,7 @@ const ChangelogEntryView: FC<ChangelogEntryViewProps> = ({ entry, isUnread, onVi
             {/* Featurebase HTML, sanitised before it reaches the DOM. */}
             <div
                 className="prose prose-xs dark:prose-invert prose-p:my-1 prose-headings:font-medium prose-headings:text-foreground max-w-none text-xs leading-relaxed [&_img]:my-2 [&_img]:rounded-md"
-                // eslint-disable-next-line react/no-danger
+                // eslint-disable-next-line react/no-danger -- the HTML is sanitised by DOMPurify right here
                 dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(entry.content) }}
             />
         </article>

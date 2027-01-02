@@ -178,16 +178,14 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         ctx,
         install._id as Id<"pluginInstalls">,
         install.generation,
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-        { generation, leaseUntil: Date.now() + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
+        { generation, leaseUntil: ctx.now + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
         STALE,
         install.status,
     );
 
     await releaseWhileMerging(ctx, userId, async () => {
         await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            patch: { leaseUntil: Date.now(), status: install.status, updatedAt: ctx.now },
+            patch: { leaseUntil: ctx.now, status: install.status, updatedAt: ctx.now },
             where: { generation },
         });
     });

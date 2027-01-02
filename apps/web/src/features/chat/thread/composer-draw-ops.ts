@@ -53,8 +53,7 @@ const paintStroke = (context: CanvasRenderingContext2D, points: Point[], width: 
     context.stroke();
 };
 
-// Two short paths rebuilt for each arrow: a cached `Path2D` would buy nothing.
-/* eslint-disable unicorn/prefer-path2d */
+/* eslint-disable unicorn/prefer-path2d -- two short paths rebuilt for each arrow: a cached `Path2D` would buy nothing */
 const paintArrow = (context: CanvasRenderingContext2D, from: Point, to: Point, width: number): void => {
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
     const head = width * 4;

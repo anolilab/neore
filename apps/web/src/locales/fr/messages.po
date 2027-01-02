@@ -50783,6 +50783,11 @@ msgstr "Voici la version plus récente, sans vos modifications. Enregistrer main
 msgid "This is too long: up to {valueMax} characters."
 msgstr "C’est trop long : {valueMax} caractères au maximum."
 
+#: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
+msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
+msgstr "C’est trop court ou trop facile à deviner, donc rien n’a été enregistré. En plus d’un mot comme Bearer ou d’un nom d’utilisateur, un secret doit compter au moins 8 caractères, pas seulement des chiffres ni quelques caractères qui se répètent."
+
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "C'est trop court : au moins {minLength} caractères."

@@ -236,7 +236,7 @@ Conventions that keep new code clear of the advisor:
 
 - **Every public procedure logs one `ctx.log.event`** on each success return, written in the
   procedure itself: one in a helper does not count.
-- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation that a client, a cron or the scheduler starts. A mutation or query that an ACTION calls with `ctx.runMutation` / `ctx.runQuery` gets a copy of the action's context, `now` included (`_generated/shard.ts`), so `ctx.now` there is the start of the action, minutes old after a model call: stamps and age checks there read `Date.now()`, each with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.
+- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation. One that an ACTION calls with `ctx.runMutation` / `ctx.runQuery` gets its own `ctx.now`, read when the call begins; what a mutation calls shares that mutation's (`@lunora/codegen` alpha.528 or later, lunora #2412; `_generated/shard.ts` sets `now` in the composed mutation's context and in a composed query's). Before that the composed context was a copy of the action's, `now` included, so `ctx.now` was the start of the action, minutes old after a model call. `lib/shard-clock.guard.test.ts` reads the generated shard and the codegen that wrote it, so a downgrade fails a test. The `Date.now()` that stays in a query or mutation is one read AFTER slow work inside the same mutation (`enableThreadLock` after the passcode hash; the write leases of `chat/pins/functions.ts`), each with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.
 - **Plain ids come from `ctx.newId()`**; only a token or secret takes `crypto`.
 
 `unbounded_string_arg` (now 26) is purely SYNTACTIC: it flags an

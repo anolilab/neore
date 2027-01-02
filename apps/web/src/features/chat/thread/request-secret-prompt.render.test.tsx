@@ -108,6 +108,7 @@ vi.mock("@/lib/toast", () => {
     return { showError: vi.fn() };
 });
 
+const TOO_EASY = /too easy to guess, so nothing was saved/u;
 const SAVE = /^Save$/u;
 const DECLINE = /Decline/u;
 const FILES_ADDRESS = /https:\/\/files\.example\.com\/mcp/u;
@@ -299,6 +300,25 @@ describe("the secret request card", () => {
         expect(await screen.findByText("This server's address changed. Check the address below and save again.")).toBeTruthy();
         expect(await screen.findByText(FILES_V2_ADDRESS)).toBeTruthy();
         expect(screen.queryByText("It was not saved. Paste it again and save.")).toBeNull();
+    });
+
+    it("says plainly why a secret that is too easy to guess was not saved", async () => {
+        const user = userEvent.setup();
+
+        servers.current = [{ name: "Files", url: "https://files.example.com/mcp" }];
+        answer.mockImplementationOnce(async () => {
+            throw Object.assign(new Error("weak"), { data: { code: "SECRET_HEADER_WEAK", field: 0 } });
+        });
+        mountCard(header);
+        await screen.findByText(FILES_ADDRESS);
+        await user.click(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"));
+        await user.paste("Bearer 4711");
+        await user.click(screen.getByRole("button", { name: SAVE }));
+
+        const alert = await screen.findByText(TOO_EASY);
+
+        expect(alert.getAttribute("role")).toBe("alert");
+        expect(screen.getByRole("button", { name: SAVE })).toBeTruthy();
     });
 
     it("says a failed read of the saved servers in the card, tied to the field, and loads them again on retry", async () => {

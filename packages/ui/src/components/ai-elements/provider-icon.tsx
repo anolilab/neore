@@ -22,6 +22,33 @@ const InitialsBadge: React.FC<{ className?: string; initials: string }> = ({ cla
     </div>
 );
 
+const SPRITE_ID = "icon-sprite-sheet";
+
+/** Puts the sheet that holds every provider's logo into the page, once. */
+const addSpriteSheet = (): void => {
+    if (document.querySelector(`#${SPRITE_ID}`)) {
+        return;
+    }
+
+    const sheet = document.createElement("div");
+
+    sheet.id = SPRITE_ID;
+    sheet.innerHTML = spriteSheet;
+    sheet.style.display = "none";
+    document.body.appendChild(sheet);
+};
+
+/** A logo of the sheet. The first one drawn brings the sheet with it, before it is painted, so a page without logos never loads it. */
+const SpriteLogo: React.FC<{ href: string }> = ({ href }) => {
+    React.useLayoutEffect(addSpriteSheet, []);
+
+    return (
+        <svg className="h-full w-full">
+            <use href={href} />
+        </svg>
+    );
+};
+
 export const ProviderIcon: React.FC<ProviderIconProps> = ({ className = "w-5 h-5", provider, providerIcon }) => {
     if (!providerIcon) {
         return <InitialsBadge className={className} initials={provider.slice(0, 2).toUpperCase()} />;
@@ -35,9 +62,7 @@ export const ProviderIcon: React.FC<ProviderIconProps> = ({ className = "w-5 h-5
         if (isSvgIcon(providerIcon)) {
             return (
                 <div className={cn("flex items-center justify-center overflow-hidden rounded bg-white/50 p-0.5", className)}>
-                    <svg className="h-full w-full">
-                        <use href={iconData} />
-                    </svg>
+                    <SpriteLogo href={iconData} />
                 </div>
             );
         }
@@ -52,24 +77,4 @@ export const ProviderIcon: React.FC<ProviderIconProps> = ({ className = "w-5 h-5
 
     // Fallback to initials if no icon is found
     return <InitialsBadge className={className} initials={providerIcon.toUpperCase().slice(0, 2)} />;
-};
-
-// Component to inject the sprite sheet into the DOM
-export const IconSpriteSheet: React.FC = () => {
-    React.useEffect(() => {
-        // Inject the sprite sheet into the DOM if it doesn't exist
-        if (document.querySelector("#icon-sprite-sheet")) {
-            return;
-        }
-
-        const spriteElement = document.createElement("div");
-
-        spriteElement.id = "icon-sprite-sheet";
-        spriteElement.innerHTML = spriteSheet;
-        spriteElement.style.display = "none";
-
-        document.body.appendChild(spriteElement);
-    }, []);
-
-    return null;
 };
