@@ -1764,6 +1764,10 @@ msgstr "{device} jest teraz nieosiągalny. Polecenie zakończy się wkrótce po 
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "Nie można połączyć się z {device}, więc nic nie zostało zatrzymane."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, one {# ukończony} few {# ukończone} many {# ukończonych} other {# ukończonego}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "Przetworzono {done} z {total} wpisów"
@@ -1816,6 +1820,7 @@ msgstr "{editorNames} edytuje tę stronę. Jeśli oboje zmienicie tę samą wers
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, one {+# wiersz więcej} few {+# wiersze więcej} many {+# wierszy więcej} other {+# wiersza więcej}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, one {# nieudany} few {# nieudane} many {# nieudanych} other {# nieudanego}}"
@@ -2321,6 +2326,7 @@ msgstr "{more, plural, one {Jeszcze # plik. Wpisz więcej jego ścieżki.} few {
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, one {Nie pokazano jeszcze # narzędzia.} few {Nie pokazano jeszcze # narzędzi.} many {Nie pokazano jeszcze # narzędzi.} other {Nie pokazano jeszcze # narzędzia.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# inny} few {# inne} many {# innych} other {# innego}}"
@@ -2787,6 +2793,10 @@ msgstr "{rowsNeeded, plural, one {Potrzebujemy # dodatkowego wiersza, aby wklei�
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, one {# z nich może później uruchomić się samoczynnie, na przykład skrypt lub ustawienie.} few {# z nich mogą później uruchomić się samoczynnie, na przykład skrypty lub ustawienia.} many {# z nich może później uruchomić się samoczynnie, na przykład skrypty lub ustawienia.} other {# z nich może później uruchomić się samoczynnie, na przykład skrypty lub ustawienia.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, one {Agenci pomocniczy · # w toku} few {Agenci pomocniczy · # w toku} many {Agenci pomocniczy · # w toku} other {Agenci pomocniczy · # w toku}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2888,6 +2898,10 @@ msgstr "{stateLabel} Zatrzymaj tryb głosowy bez użycia rąk"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "{STEP} wierszy w górę"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, one {# zatrzymany} few {# zatrzymane} many {# zatrzymanych} other {# zatrzymanego}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3004,6 +3018,10 @@ msgstr "{toSet, plural, one {# plik nie określa, kiedy obowiązuje} few {# plik
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, one {# komentarz} few {# komentarze} many {# komentarzy} other {# komentarza}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, one {# agent pomocniczy} few {# agentów pomocniczych} many {# agentów pomocniczych} other {# agenta pomocniczego}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, one {# zgłoszenie} few {# zgłoszenia} many {# zgłoszeń} other {# zgłoszenia}}"
@@ -3044,6 +3062,7 @@ msgstr "{totalReplies} w ostatnim roku ({activeDays}), wydano {totalCost}."
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# zatwierdzenie, ale nie wiadomo, dla którego commita.} few {# zatwierdzenia, ale nie wiadomo, dla którego commita.} many {# zatwierdzeń, ale nie wiadomo, dla którego commita.} other {# zatwierdzenia, ale nie wiadomo, dla którego commita.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, one {# niedokończony} few {# niedokończone} many {# niedokończonych} other {# niedokończonego}}"
@@ -16487,6 +16506,7 @@ msgstr "Nie używaj swoich domyślnych instrukcji w tym projekcie"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16513,6 +16533,10 @@ msgstr "Wykonano automatycznie"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "{device}: gotowe"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "Gotowe, {duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19142,6 +19166,7 @@ msgstr "Niezaliczone"
 msgid "failed"
 msgstr "niezaliczone"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19980,6 +20005,10 @@ msgstr "Nie udało się przesłać pliku. Spróbuj ponownie."
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "Nie udało się przesłać plików. Spróbuj ponownie."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "Niepowodzenie, {duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22875,6 +22904,14 @@ msgstr "Pomóż mi napisać profesjonalny e-mail do mojego przełożonego"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "Pomóż AI lepiej cię zrozumieć, dzieląc się informacjami o sobie. Są one używane do personalizowania odpowiedzi we wszystkich zadaniach."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "Agent pomocniczy"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "Agenci pomocniczy"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -40237,6 +40274,7 @@ msgstr "Uruchom przepływ pracy"
 msgid "Run your workflow to see execution history here."
 msgstr "Uruchom przepływ pracy, aby zobaczyć tutaj historię wykonań."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -45161,6 +45199,7 @@ msgstr "Zatrzymać to, co pozostawił „{name}”?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx

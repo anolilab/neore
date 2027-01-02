@@ -12,7 +12,8 @@ import type { HostChanges } from "./changes";
 import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "./host-steers";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
-import { type CheckCalls, hostCheckOf } from "./reply-check";
+import { hostCheckOf } from "./reply-check";
+import { savedHelpersOf, type TurnTallies } from "./reply-helpers";
 import { hostStepsOf } from "./reply-steps";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
@@ -47,8 +48,6 @@ export interface HostMedia {
 }
 
 export interface HostTranscript {
-    /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
-    calls?: CheckCalls;
     /**
      * The tool calls that started a child of the agent's own that said or did something (§4.7). Only that it did: what a child wrote, thought or ran is
      * the person's own computer's and is never kept with the reply.
@@ -60,6 +59,8 @@ export interface HostTranscript {
     reasoning: string;
     /** Where in `text` the person's added words were taken (`steer` events), in the order they came. */
     steers?: SavedHostSteer[];
+    /** The turn's tool calls and the agent's own helpers (`reply-check.ts`, `reply-helpers.ts`); absent when the stream was not read whole. */
+    tallies?: TurnTallies;
     text: string;
 }
 
@@ -67,7 +68,7 @@ export interface HostTranscript {
 const asCode = (name: string): string => `\`${name.replaceAll(/[`\r\n]/gu, " ").trim()}\``;
 
 export const emptyTranscript = (): HostTranscript => {
-    return { children: new Set(), media: [], reasoning: "", text: "" };
+    return { children: new Set(), media: [], reasoning: "", tallies: { calls: new Map(), helpers: new Map() }, text: "" };
 };
 
 /**
@@ -304,6 +305,8 @@ export const buildHostReply = (input: {
     durationMs?: number;
     /** Why the turn failed; on a turn that finished, why its output did not arrive whole. */
     error?: string;
+    /** The computer's word on whether all the agent's own helpers sent is in the turn; absent where it said nothing. */
+    helperEvents?: "lost" | "whole";
     /** Why there is no whole answer ({@link hostStopOf}). */
     hostStop?: HostStop;
     /** The computer dropped events of the turn while the backend was out of reach. */
@@ -339,9 +342,11 @@ export const buildHostReply = (input: {
     // The one rule for whatever the reply says about what the turn did (its check, its steps): said only when the stored events are the whole turn. A
     // computer that was out of reach says it dropped some (`dropped`, and `error` on a finished turn whose words were among them).
     const isWholeTurn = input.missedEvents !== true && !CUT_SHORT.has(input.reason) && !(input.reason === "finished" && Boolean(input.error?.trim()));
-    const { calls } = input.transcript;
+    const { tallies } = input.transcript;
+    const calls = tallies?.calls;
     const hostCheck = isWholeTurn && input.changes !== undefined ? lineFromCalls("check line", () => hostCheckOf(calls)) : undefined;
     const hostSteps = isWholeTurn ? lineFromCalls("step counts", () => hostStepsOf(calls, input.durationMs)) : undefined;
+    const hostHelpers = lineFromCalls("helper counts", () => savedHelpersOf({ helperEvents: input.helperEvents, isWholeTurn, tallies }));
 
     let error: string | undefined;
 
@@ -420,6 +425,7 @@ export const buildHostReply = (input: {
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(hostCheck !== undefined && { hostCheck }),
                 ...(hostSteps !== undefined && { hostSteps }),
+                ...(hostHelpers !== undefined && { hostHelpers }),
                 ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(hostSteers.length > 0 && { hostSteers }),

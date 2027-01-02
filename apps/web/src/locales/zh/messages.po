@@ -1764,6 +1764,10 @@ msgstr "目前无法连接 {device}。它恢复连接后，该命令很快就会
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "无法连接到 {device}，因此未停止任何内容。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, other {# 个已完成}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "已处理 {done} / {total} 条"
@@ -1816,6 +1820,7 @@ msgstr "{editorNames} 正在编辑此页面。如果你们修改了同一个版�
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, other {+另外 # 行}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, other {# 个失败}}"
@@ -2321,6 +2326,7 @@ msgstr "{more, plural, other {还有 # 个文件。请输入更多路径。}}"
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {另有 # 个工具未列出。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {另外 # 个}}"
@@ -2787,6 +2793,10 @@ msgstr "{rowsNeeded, plural, other {需要再添加 # 行才能粘贴剪贴板�
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, other {其中 # 个以后可能会自行运行，例如脚本或设置。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, other {辅助智能体 · # 个运行中}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2888,6 +2898,10 @@ msgstr "{stateLabel} 停止免提语音模式"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "向上 {STEP} 行"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, other {# 个已停止}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3004,6 +3018,10 @@ msgstr "{toSet, plural, other {# 个文件未说明何时适用}}：请设置描
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, other {# 条评论}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, other {# 个辅助智能体}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, other {# 个 Issue}}"
@@ -3044,6 +3062,7 @@ msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}�
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {# 个批准，但不知道针对哪个提交。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, other {# 个未完成}}"
@@ -16487,6 +16506,7 @@ msgstr "在此项目中不使用你的默认指令"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16513,6 +16533,10 @@ msgstr "自动执行"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "已在 {device} 上完成"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "完成，{duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19142,6 +19166,7 @@ msgstr "失败"
 msgid "failed"
 msgstr "失败"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19980,6 +20005,10 @@ msgstr "上传文件失败，请重试。"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "上传文件失败，请重试。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "失败，{duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22875,6 +22904,14 @@ msgstr "帮我给经理写一封专业的邮件"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "分享一些关于你的信息，帮助 AI 更好地了解你。这些信息会用于在所有任务中个性化回复。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "辅助智能体"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "辅助智能体"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -40237,6 +40274,7 @@ msgstr "运行工作流"
 msgid "Run your workflow to see execution history here."
 msgstr "运行你的工作流后，可在此查看执行历史。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -45161,6 +45199,7 @@ msgstr "停止“{name}”留下的程序？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx

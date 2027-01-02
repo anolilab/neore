@@ -5,7 +5,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { MAX_REPLY_STEER_CHARS } from "../../acp/lib/host-steers";
-import { vHostState } from "../../acp/validators";
+import { vHostActivityHelpers, vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
 import { orgReaderStreamBody } from "../../agent/org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess } from "../../agent/thread-read-access";
@@ -65,6 +65,7 @@ const vStreamBody = v.object({
     /** A coding agent's running turn only: its latest plan and its tool calls (`acp/lib/activity.ts`). Never for a public viewer. */
     hostActivity: v.optional(
         v.object({
+            helpers: v.optional(vHostActivityHelpers),
             plan: v.optional(
                 v.array(
                     v.object({
