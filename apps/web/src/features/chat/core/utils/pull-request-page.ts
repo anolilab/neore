@@ -9,8 +9,6 @@ import { takePullRequestLines } from "@neore/client-runtime";
 
 import { MAX_PAGE_CHARS } from "./page-budget";
 
-export { MAX_PAGE_CHARS };
-
 /** What the server asks of an address; for a quote whose own was edited away. */
 const NO_ADDRESS = "https://unknown.invalid/";
 /** What is asked when nothing but lines was sent: a message needs words. Not translated, since the model reads it. */
@@ -59,3 +57,5 @@ export const withPages = (text: string, linesOf: string | undefined, attached: P
 
 /** Whether the lines in a text fit the one page a message can carry. */
 export const fitsPullRequestPage = (text: string): boolean => (takePullRequestLines(text)?.quotes.join("\n\n").length ?? 0) <= MAX_PAGE_CHARS;
+
+export { MAX_PAGE_CHARS } from "./page-budget";

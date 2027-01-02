@@ -18,8 +18,10 @@ import { claimKeyboard, followKeyboard, handBackKeyboard, KeyboardTrail, wirePic
 export const WINDOW_DIR = path.join(__dirname, "browser-window");
 export const PAGE = path.join(WINDOW_DIR, "browser.html");
 const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
+
 export const PICKER_PAGE = path.join(WINDOW_DIR, "picker.html");
 const PICKER_PRELOAD = path.join(WINDOW_DIR, "picker-preload.cjs");
+
 /** In memory (no `persist:` prefix), and its own: the controls load nothing but their own files. */
 export const CONTROLS_PARTITION = "browser-controls";
 
@@ -81,10 +83,12 @@ export const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone
     const followed = new WeakSet<WebContents>();
     /** Each page once: it may come on screen and go under again. */
     const follow = (contents: WebContents, place: "ours" | "page" | "site"): void => {
-        if (!followed.has(contents)) {
-            followed.add(contents);
-            followKeyboard(trail, contents, place);
+        if (followed.has(contents)) {
+            return;
         }
+
+        followed.add(contents);
+        followKeyboard(trail, contents, place);
     };
 
     follow(win.webContents, "site");

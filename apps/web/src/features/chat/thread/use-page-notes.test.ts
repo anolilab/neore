@@ -52,7 +52,9 @@ describe("which composer takes notes on places of a page", () => {
 
                 return 19;
             },
-            prepare: () => order.push("restore"),
+            prepare: () => {
+                order.push("restore");
+            },
         });
 
         expect(refusePageNotes(counted, 2)).toBe("too-many-files");

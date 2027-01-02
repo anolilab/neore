@@ -43,6 +43,7 @@ const MAX_NODES = 60_000;
 const MAX_BOXES = 2000;
 const MAX_DEPTH = 1000;
 const FRAMES: ReadonlySet<string> = new Set(["embed", "fencedframe", "frame", "iframe", "object"]);
+
 /** The elements that hold what a person types or chooses. One list for the pictures and for the words of a pointed-at place (`page-scripts.ts`). */
 export const FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
 

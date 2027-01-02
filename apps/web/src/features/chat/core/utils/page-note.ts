@@ -107,7 +107,14 @@ export const pageNoteLabel = ({ name, role, tag, text }: PageNoteSpot): string =
     const kind = ["", "generic", "none"].includes(role) ? tag : role;
     const words = name === "" ? text : name;
 
-    return words === "" ? kind : `${kind} “${words.length > 60 ? `${cutText(words, 60)}…` : words}”`;
+    if (words === "") {
+        return kind;
+    }
+
+    // As the desktop app's own label: a cut name ends in an ellipsis.
+    const shown = words.length > 60 ? `${cutText(words, 60)}…` : words;
+
+    return `${kind} “${shown}”`;
 };
 
 /** What identifies the place, on one line. Written for the model, so it is not translated. */

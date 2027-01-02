@@ -87,9 +87,9 @@ export interface PageNotesState {
     accountId: string | undefined;
     /** Files and references in the draft, counted when asked: after the composer has its stored draft back. */
     attachedCount: () => number;
+    hasFanOutPick: boolean;
     isDisabled: boolean;
     isEditing: boolean;
-    hasFanOutPick: boolean;
     isStateless: boolean;
     isTextMode: boolean;
     maxFiles: number;

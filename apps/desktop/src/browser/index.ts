@@ -569,8 +569,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         isExempt?: (channel: string) => boolean;
         refusal: string;
         url: string;
-    }) => {
-        return <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
+    }) => <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
             ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
                 if (!isOwnFrame(event, contents(), url)) {
                     throw new Error(refusal);
@@ -583,7 +582,6 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 return handler(...args);
             });
         };
-    };
     const handle = registrar({
         contents: () => current?.panel.controls.webContents,
         // The controls read the view while a sign-out runs, to show that it does.

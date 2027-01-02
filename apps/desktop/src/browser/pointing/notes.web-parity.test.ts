@@ -26,6 +26,6 @@ describe("the notes the desktop app hands over, and what the site takes", () => 
         const site = { ...spot, height: 1, kind: "element" as const, width: 1 };
 
         expect(pageNoteLabel(site)).toBe(labelOf(spot));
-        expect(pageNoteLabel({ ...site, name: "", text: "Total", role: "generic", tag: "div" })).toBe(labelOf({ ...spot, name: "", role: "generic", tag: "div", text: "Total" }));
+        expect(pageNoteLabel({ ...site, name: "", role: "generic", tag: "div", text: "Total" })).toBe(labelOf({ ...spot, name: "", role: "generic", tag: "div", text: "Total" }));
     });
 });

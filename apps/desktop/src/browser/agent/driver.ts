@@ -765,7 +765,11 @@ export class PageDriver {
     /** Whether a click at the point reaches the element, in its own process and through every frame it is in. */
     private async isHit(element: ElementRef, point: Point): Promise<boolean> {
         const access = { send: async (method: string, parameters: object, session: string | undefined) => await this.send(method, parameters, session) };
-        const hitAt = async (at: Point, session: string | undefined): Promise<number> => (await nodeAt(access, at, session)).backendNodeId;
+        const hitAt = async (at: Point, session: string | undefined): Promise<number> => {
+            const { backendNodeId } = await nodeAt(access, at, session);
+
+            return backendNodeId;
+        };
         const hit = await hitAt(point, this.sessionOf(element.process));
 
         const isOwn = hit === element.node || (await this.run(element, IS_HIT, [{ node: hit }])) === true;
