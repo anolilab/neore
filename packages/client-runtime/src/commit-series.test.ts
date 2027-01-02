@@ -8,7 +8,6 @@ import {
     isSeriesReady,
     moveFile,
     oneCommitOf,
-    outcomeOfFailedCommit,
     plannedFilesOf,
     SERIES_COMMITS_MAX,
 } from "./commit-series";
@@ -131,16 +130,5 @@ describe(commitsFromAnswer, () => {
 
         expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX), many)).toHaveLength(SERIES_COMMITS_MAX);
         expect(commitsFromAnswer(commitsOf(SERIES_COMMITS_MAX + 1), many)).toBeUndefined();
-    });
-});
-
-describe(outcomeOfFailedCommit, () => {
-    it("never says a commit was not made when it may have been", () => {
-        expect(outcomeOfFailedCommit("Git could not make the commit (a hook or signing may have refused it).")).toBe("not_made");
-        expect(outcomeOfFailedCommit("A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.")).toBe("not_pushed");
-        expect(outcomeOfFailedCommit("The commit was made here, but the push was refused or failed, and nothing was forced.")).toBe("push_unknown");
-        expect(outcomeOfFailedCommit("Git did not finish in time.")).toBe("unknown");
-        expect(outcomeOfFailedCommit("The computer's answer was not one this app can read.")).toBe("unknown");
-        expect(outcomeOfFailedCommit(undefined)).toBe("unknown");
     });
 });

@@ -7,11 +7,13 @@ import {
     checkCommitInput,
     checkCommitPaths,
     COMMIT_MESSAGE_MAX_BYTES,
+    COMMIT_CANCELLED_REASON,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,
     COMMIT_REASONS,
     COMMIT_PATH_MAX_BYTES,
     COMMIT_PATHS_MAX,
+    commitOutcomeOf,
     commitReasonOf,
     parseCommitDetail,
 } from "./commit-input";
@@ -125,6 +127,34 @@ describe(commitReasonOf, () => {
         expect(commitReasonOf({ error: "fatal: not a git repository: /home/me/secret", status: "failed" })).toBe("The computer could not commit and push.");
         expect(commitReasonOf({ error: undefined, status: "failed" })).toBe("The computer could not commit and push.");
         expect(commitReasonOf({ error: undefined, status: "expired" })).toBe("The computer did not answer.");
+    });
+});
+
+describe(commitOutcomeOf, () => {
+    const failed = (error: string | undefined) => commitOutcomeOf({ error, status: "failed" });
+
+    it("says a commit was made, or may have been, only for the phrases that leave one", () => {
+        expect(failed("a hook changed what the commit holds, so it was not pushed; the commit stays on this computer")).toBe("not_pushed");
+        expect(failed("the commit was made here, but the push was refused or failed, and nothing was forced")).toBe("push_unknown");
+        expect(failed("git did not finish in time")).toBe("unknown");
+        expect(failed("the app restarted before the commit finished, so the commit or the push may or may not have been made")).toBe("unknown");
+        expect(failed(COMMIT_CANCELLED_REASON)).toBe("unknown");
+    });
+
+    it("says not made for every other listed phrase, with or without the refusal prefix", () => {
+        const others = [...COMMIT_REASONS].filter((phrase) => failed(phrase) === "not_made");
+
+        expect(others).toContain("git could not make the commit (a hook or signing may have refused it)");
+        expect(others).toContain("this is the default branch; start a branch for this work first");
+        expect(failed("refused: other files are already staged in this repository")).toBe("not_made");
+        // The five that leave a commit made, or possibly made, or say nothing either way.
+        expect(COMMIT_REASONS.size - others.length).toBe(5);
+    });
+
+    it("says unknown for an unlisted phrase, no phrase and a call nobody answered", () => {
+        expect(failed("fatal: not a git repository: /home/me/secret")).toBe("unknown");
+        expect(failed(undefined)).toBe("unknown");
+        expect(commitOutcomeOf({ error: undefined, status: "expired" })).toBe("unknown");
     });
 });
 

@@ -146,12 +146,22 @@ describe(commitStateOf, () => {
         expect(commitStateOf({ ...base, callId: "c1", status: { state: "done" } })).toStrictEqual({ callId: "c1", kind: "running" });
     });
 
-    it("carries the computer's own phrase when it failed", () => {
-        expect(commitStateOf({ ...base, callId: "c1", status: { reason: "Git is not installed on this computer.", state: "failed" } })).toStrictEqual({
+    it("carries the computer's own phrase and the backend's word on what became of the commit when it failed", () => {
+        expect(
+            commitStateOf({ ...base, callId: "c1", status: { outcome: "not_made", reason: "Git is not installed on this computer.", state: "failed" } }),
+        ).toStrictEqual({
             kind: "failed",
+            outcome: "not_made",
             reason: "Git is not installed on this computer.",
         });
-        expect(commitStateOf({ ...base, callId: "c1", status: { state: "failed" } })).toStrictEqual({ kind: "failed" });
+        expect(commitStateOf({ ...base, callId: "c1", status: { outcome: "push_unknown", state: "failed" } })).toStrictEqual({
+            kind: "failed",
+            outcome: "push_unknown",
+        });
+    });
+
+    it("reads a failure the backend gave no outcome for as not known, never as not made", () => {
+        expect(commitStateOf({ ...base, callId: "c1", status: { state: "failed" } })).toStrictEqual({ kind: "failed", outcome: "unknown" });
     });
 
     it("is unknown when the backend no longer knows the call, the read fails or the wait ran out", () => {

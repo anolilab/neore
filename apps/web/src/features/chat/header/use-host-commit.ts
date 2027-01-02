@@ -195,7 +195,10 @@ const useHostCommit = (threadId: string) => {
 
         if (announceable.current === callId && isOutcome(kind)) {
             announceable.current = undefined;
-            notice(kind);
+            // A commit that may have been made, or pushed, is told as not known, as a series tells it.
+            notice(
+                state.kind === "failed" && (state.outcome === undefined || state.outcome === "unknown" || state.outcome === "push_unknown") ? "unknown" : kind,
+            );
         }
     });
 

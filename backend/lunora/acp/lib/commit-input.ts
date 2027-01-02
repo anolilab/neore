@@ -156,6 +156,36 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
 
 const OTHER_COMMIT_REASON = "The computer could not commit and push.";
 
+/**
+ * What became of a commit that did not succeed: certainly not made, made on the computer but certainly not pushed, made with nothing saying whether
+ * the push arrived, or not known at all. Read by the clients from `getHostCommit`, never worked out from the phrase there.
+ */
+export type CommitOutcome = "not_made" | "not_pushed" | "push_unknown" | "unknown";
+
+/**
+ * The phrases of {@link COMMIT_REASONS} that are not "certainly not made": a push that git says failed may have arrived (a connection can drop
+ * after the server took it), and a call that timed out, restarted or was cancelled says nothing either way. Every other phrase is a refusal
+ * before the commit was made.
+ */
+const OUTCOME_OF_REASON: ReadonlyMap<string, Exclude<CommitOutcome, "not_made">> = new Map([
+    ["a hook changed what the commit holds, so it was not pushed; the commit stays on this computer", "not_pushed"],
+    ["git did not finish in time", "unknown"],
+    ["the app restarted before the commit finished, so the commit or the push may or may not have been made", "unknown"],
+    ["the commit was made here, but the push was refused or failed, and nothing was forced", "push_unknown"],
+    [COMMIT_CANCELLED_REASON, "unknown"],
+]);
+
+/** The outcome of a call that did not complete, by the same reading of it as {@link commitReasonOf}. A phrase not on the fixed list, or a call nobody answered, is `unknown`. */
+export const commitOutcomeOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): CommitOutcome => {
+    if (call.status === "expired") {
+        return "unknown";
+    }
+
+    const signed = (call.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+
+    return COMMIT_REASONS.has(signed) ? (OUTCOME_OF_REASON.get(signed) ?? "not_made") : "unknown";
+};
+
 /** The phrase to show for a call that did not complete. */
 export const commitReasonOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): string => {
     if (call.status === "expired") {

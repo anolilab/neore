@@ -813,7 +813,7 @@ describe("several commits from one set of changes", () => {
         dialog.redraw();
         await waitFor(() => expect(hook.start).toHaveBeenCalledTimes(2));
 
-        setState({ kind: "failed", reason: "Git could not make the commit (a hook or signing may have refused it)." }, IDLE, "c2");
+        setState({ kind: "failed", outcome: "not_made", reason: "Git could not make the commit (a hook or signing may have refused it)." }, IDLE, "c2");
         dialog.redraw();
 
         expect(screen.getByText("Committed as 11111111 and pushed")).toBeTruthy();
@@ -827,13 +827,17 @@ describe("several commits from one set of changes", () => {
     });
 
     it.each([
-        ["The commit was made here, but the push was refused or failed, and nothing was forced.", "Made on the computer. It may or may not have been pushed."],
-        ["A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.", "Made on the computer, not pushed"],
-    ])("says what is known of a commit that ended with: %s", async (reason, told) => {
+        [
+            "push_unknown",
+            "The commit was made here, but the push was refused or failed, and nothing was forced.",
+            "Made on the computer. It may or may not have been pushed.",
+        ],
+        ["not_pushed", "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.", "Made on the computer, not pushed"],
+    ] as const)("says what is known of a commit that ended %s: %s", async (outcome, reason, told) => {
         const { dialog, user } = await openTwo();
 
         await user.click(inOrder(2));
-        setState({ kind: "failed", reason }, IDLE, "c1");
+        setState({ kind: "failed", outcome, reason }, IDLE, "c1");
         dialog.redraw();
 
         expect(screen.getByText(told)).toBeTruthy();

@@ -2,17 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { PlannedFile, ProposedCommit } from "@neore/client-runtime";
-import {
-    addCommit,
-    commitMessageFits,
-    commitPathsOf,
-    commitsFromAnswer,
-    dropCommit,
-    isCommittable,
-    moveFile,
-    outcomeOfFailedCommit,
-    SERIES_COMMITS_MAX,
-} from "@neore/client-runtime";
+import { addCommit, commitMessageFits, commitPathsOf, commitsFromAnswer, dropCommit, isCommittable, moveFile, SERIES_COMMITS_MAX } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -330,7 +320,7 @@ export const CommitSeriesRun: FC<{ isRunning: boolean; run: SeriesRun; state: Ho
             return t`Not made`;
         }
 
-        switch (outcomeOfFailedCommit(state.kind === "failed" ? state.reason : undefined)) {
+        switch (state.kind === "failed" ? (state.outcome ?? "unknown") : "unknown") {
             case "not_made": {
                 return t`Not made`;
             }
