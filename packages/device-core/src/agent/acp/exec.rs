@@ -364,7 +364,7 @@ impl Agent {
 
         if asks {
             // A call that is refused, or that the person declines, never ran: what was read differently is not said of it.
-            let preview = match tool.preview(&ctx, input) {
+            let mut preview = match tool.preview(&ctx, input) {
                 Ok(preview) => preview,
                 // A call that cannot be made is answered with the reasons, not asked about.
                 Err(reason) => {
@@ -373,12 +373,19 @@ impl Agent {
                     return Ok(Begun::Answer(self.refuse_unasked(turn, id, &reason)));
                 }
             };
-            let request = self.request_call(id, &title, tool.kind(), input, preview.as_ref());
+            let mut request = self.request_call(id, &title, tool.kind(), input, preview.as_ref());
 
             if preview.is_some() && details_len(&request) > DETAILS_SHOWN_BYTES {
-                turn.repairs.remove(id);
+                // A preview that only names a command (arm `s12`) is not worth refusing a call for that was asked about whole without it:
+                // the call is asked bare, with the title it always had, and nothing is formatted (no yes was given to a command).
+                if tool.preview_is_extra() {
+                    preview = None;
+                    request = self.request_call(id, &tool.title(input), tool.kind(), input, None);
+                } else {
+                    turn.repairs.remove(id);
 
-                return Ok(Begun::Answer(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)")));
+                    return Ok(Begun::Answer(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)")));
+                }
             }
 
             match self.ask(turn, request)? {

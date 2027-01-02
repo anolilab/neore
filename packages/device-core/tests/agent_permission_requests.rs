@@ -244,3 +244,67 @@ fn a_request_that_names_a_formatter_is_not_one_the_fixed_rules_read() {
         client.response(prompt);
     }
 }
+
+/// A write that is asked about whole without a formatter is not refused for being too large to show because a formatter's command
+/// would be shown with it: it is asked bare, and nothing is formatted. A patch, which is always shown, is refused as before.
+#[test]
+fn a_large_write_is_asked_bare_when_only_the_formatters_command_makes_it_too_large() {
+    use device_core::agent::Arms;
+    use device_core::agent_policy::AgentPolicy;
+
+    let dir = folder("agent-permission-format-large");
+
+    put(&dir, ".prettierrc", "{}\n");
+    put(
+        &dir,
+        "node_modules/.bin/prettier",
+        "#!/bin/sh\ntouch ran.marker\ncat\n",
+    );
+
+    let kit = device_core::agent::Toolkit::with_arms(
+        AgentPolicy::parse(&json!({ "roots": [&*dir], "dataDir": null }).to_string())
+            .unwrap()
+            .resolve(),
+        Scrubber::default(),
+        Arms {
+            s12: true,
+            s4a: true,
+            ..Arms::default()
+        },
+    );
+    // Under the 15 KiB the person is shown, and over it once the command is shown with it.
+    let content = "a".repeat(14_800) + "\n";
+    let input = json!({ "path": "big.ts", "content": content });
+    let mock = Mock::start(vec![
+        a_tool("t1", "write_file", &input.to_string(), "tool_use"),
+        a_text("finished", "end_turn"),
+    ]);
+    let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+    let session = client.open_in(&dir.to_string_lossy());
+    let prompt = client.prompt(&session, "go");
+    let request = client.permission_request();
+    let call = &request["params"]["toolCall"];
+
+    assert!(
+        call.get("content").is_none() && call.get("locations").is_none(),
+        "{call}"
+    );
+    assert_eq!(call["title"], "Write big.ts");
+    assert_eq!(
+        read(Agent::Neore, &request["params"]),
+        Some(Asked::Change("big.ts".into()))
+    );
+
+    client.write(json!({
+        "id": request["id"],
+        "result": { "outcome": { "outcome": "selected", "optionId": "allow" } },
+    }));
+    client.response(prompt);
+
+    assert_eq!(
+        std::fs::read_to_string(dir.join("big.ts")).unwrap(),
+        content,
+        "written as it was, not formatted"
+    );
+    assert!(!dir.join("ran.marker").exists(), "no command was run");
+}

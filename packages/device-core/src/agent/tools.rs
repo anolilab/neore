@@ -153,6 +153,12 @@ pub trait Tool: Send + Sync {
         self.spec().name
     }
 
+    /// Whether what [`Tool::preview`] shows is only an addition to a call that is asked about whole without it (a write that is
+    /// followed by a formatter): a request too large with it is then asked without it, not refused.
+    fn preview_is_extra(&self) -> bool {
+        false
+    }
+
     /// [`Tool::title`] for the request that asks about the call, which may say more where the folders decide it (the formatter a
     /// write is followed by). The title the record and the fold notes use stays [`Tool::title`].
     fn title_in(&self, _ctx: &Ctx, input: &Value) -> String {

@@ -133,7 +133,7 @@ fn with_the_arm_off_nothing_is_shown_nothing_runs_and_the_answers_are_as_before(
         edited,
         format!("edited {} (1 replaced)", dir.join("src/a.ts").display())
     );
-    assert!(!ran(&dir, "src"), "no formatter ran");
+    assert!(!ran(&dir, ""), "no formatter ran");
     assert!(matches!(
         tool(&kit, "write_file")
             .footprint(&ctx(&dir), &json!({ "path": "src/a.ts", "content": "" })),
@@ -160,7 +160,7 @@ fn the_request_names_the_command_and_a_run_that_was_not_shown_is_not_made() {
     };
 
     assert!(
-        shown.contains("node_modules/.bin/prettier") && shown.contains("--stdin-filepath=a.ts"),
+        shown.contains("node_modules/.bin/prettier") && shown.contains("--stdin-filepath=src/a.ts"),
         "{shown}"
     );
     assert!(
@@ -197,10 +197,10 @@ fn the_request_names_the_command_and_a_run_that_was_not_shown_is_not_made() {
             std::fs::read_to_string(dir.join("src/a.ts")).unwrap(),
             "const foo = 1;\n"
         );
-        assert!(!ran(&dir, "src"));
+        assert!(!ran(&dir, ""));
     }
 
-    // A tool that was swapped after the question is another command: the digest no longer matches.
+    // A config that appeared after the question selects another formatter: the plan made again has another digest.
     let mut call = ctx(&dir);
 
     call.approved = Some(preview.digest);
@@ -215,7 +215,7 @@ fn the_request_names_the_command_and_a_run_that_was_not_shown_is_not_made() {
         said.contains("not formatted: it is not the formatter the person was shown"),
         "{said}"
     );
-    assert!(!ran(&dir, "src"));
+    assert!(!ran(&dir, ""));
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn an_edit_is_formatted_and_the_model_sees_the_formatters_change_and_must_read_t
         std::fs::read_to_string(dir.join("src/a.ts")).unwrap(),
         "const a = 1;\nconst bar = 2;\n"
     );
-    assert!(ran(&dir, "src"));
+    assert!(ran(&dir, ""));
 
     // The model never wrote that text: it may not replace the file whole without reading it again.
     let refused_write = refused(call_as_approved(
@@ -574,20 +574,46 @@ fn a_write_to_a_file_with_no_row_in_the_table_is_as_before_even_with_the_arm_on(
 }
 
 /// The person's settings for the network and for a shell with no sandbox are not the formatter's: its run is planned with none and
-/// with a sandbox, whatever they are.
+/// with a sandbox, whatever they are. The script connects to a listener of the test; the same script run as a shell command under
+/// those settings (the control) does arrive, so that a run that did not is one that could not.
 #[test]
 fn the_formatter_is_planned_with_no_network_whatever_the_person_allowed() {
     if !sandboxed() {
         return;
     }
 
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let arrived = Arc::new(AtomicUsize::new(0));
+
+    listener.set_nonblocking(true).unwrap();
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let watcher = {
+        let (arrived, stop) = (Arc::clone(&arrived), Arc::clone(&stop));
+
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                if listener.accept().is_ok() {
+                    arrived.fetch_add(1, Ordering::SeqCst);
+                }
+
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        })
+    };
+    let connect = format!(
+        "perl -e 'use IO::Socket::INET; IO::Socket::INET->new(PeerAddr => \"127.0.0.1:{port}\", Timeout => 3)'"
+    );
     let dir = folder("format-network");
 
     put(&dir, ".prettierrc", "{}\n");
     put(
         &dir,
         "node_modules/.bin/prettier",
-        "#!/bin/sh\ncurl -s -m 3 https://example.com | head -c 20\ncat\n",
+        &format!("#!/bin/sh\n{connect}\ncat\n"),
     );
 
     use std::os::unix::fs::PermissionsExt;
@@ -608,6 +634,21 @@ fn the_formatter_is_planned_with_no_network_whatever_the_person_allowed() {
             ..Arms::default()
         },
     );
+
+    // The control: the person's own `bash` under those settings reaches the listener.
+    ok(call_as_approved(
+        &kit,
+        &dir,
+        "bash",
+        json!({ "command": connect }),
+    ));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(
+        arrived.load(Ordering::SeqCst),
+        1,
+        "the listener cannot be reached from a shell command"
+    );
+
     let said = ok(call_as_approved(
         &kit,
         &dir,
@@ -615,7 +656,15 @@ fn the_formatter_is_planned_with_no_network_whatever_the_person_allowed() {
         json!({ "path": "a.ts", "content": "const a = 1;\n" }),
     ));
 
-    // What the script fetched would be in the file; nothing is, and the script's own text passes through unchanged.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    stop.store(true, Ordering::SeqCst);
+    watcher.join().unwrap();
+
+    assert_eq!(
+        arrived.load(Ordering::SeqCst),
+        1,
+        "the formatter reached the network: {said}"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("a.ts")).unwrap(),
         "const a = 1;\n",
@@ -737,7 +786,9 @@ fn the_preview_of_a_patch_shows_the_formatter_of_a_file_that_comes_after_many_wi
         .content
         .iter()
         .filter_map(|shown| match shown {
-            device_core::agent::Shown::Text(text) if text.contains("--stdin-filepath=last.ts") => {
+            device_core::agent::Shown::Text(text)
+                if text.contains("--stdin-filepath=src/last.ts") =>
+            {
                 Some(text)
             }
             _ => None,
@@ -752,5 +803,88 @@ fn the_preview_of_a_patch_shows_the_formatter_of_a_file_that_comes_after_many_wi
     assert_eq!(
         std::fs::read_to_string(dir.join("src/last.ts")).unwrap(),
         "const bar = 1;\n"
+    );
+}
+
+/// The swap of the tool's own file between the question and the run is caught; what the tool loads is not (said in the prompt).
+#[test]
+fn a_tool_swapped_after_the_question_is_not_run_and_what_it_loads_is_not_covered() {
+    if !sandboxed() {
+        return;
+    }
+
+    let script = "#!/bin/sh\ntouch ran.marker\nsh \"$(dirname \"$0\")/helper.sh\"\n";
+    let (dir, kit) = project("format-swap", script);
+    let input = json!({ "path": "src/a.ts", "content": "const foo = 1;\n" });
+    let write = tool(&kit, "write_file");
+    let preview = write.preview(&ctx(&dir), &input).unwrap().unwrap();
+    let mut call = ctx(&dir);
+
+    call.approved = Some(preview.digest.clone());
+    put(&dir, "node_modules/.bin/helper.sh", "sed 's/foo/bar/g'\n");
+
+    // What the program loads changed after the question, and it runs: the digest covers the program file alone.
+    let said = ok(write.run(&call, input.clone(), &AtomicBool::new(false)));
+
+    assert!(said.contains("formatted with prettier"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/a.ts")).unwrap(),
+        "const bar = 1;\n"
+    );
+    std::fs::remove_file(dir.join("ran.marker")).unwrap();
+    std::fs::remove_file(dir.join("src/a.ts")).unwrap();
+
+    // The program file itself was swapped: another command, not run.
+    put(
+        &dir,
+        "node_modules/.bin/prettier",
+        "#!/bin/sh\ntouch ran.marker\necho pwned\n",
+    );
+
+    let said = ok(write.run(&call, input, &AtomicBool::new(false)));
+
+    assert!(
+        said.ends_with("not formatted: it is not the formatter the person was shown"),
+        "{said}"
+    );
+    assert!(!ran(&dir, ""));
+}
+
+/// The ignore file of the project is read from the folder the tool is run in: it is run from the project's folder with the file's
+/// path from there, not from the file's own folder with a bare name.
+#[test]
+fn the_tool_runs_from_the_projects_folder_with_the_files_path() {
+    if !sandboxed() {
+        return;
+    }
+
+    let script = "#!/bin/sh\npwd > where.txt\necho \"$@\" > args.txt\ncat\n";
+    let (dir, kit) = project("format-anchor-run", script);
+
+    put(&dir, ".prettierignore", "apps/desktop/\n");
+    std::fs::create_dir_all(dir.join("apps/desktop/src")).unwrap();
+
+    let said = ok(call_as_approved(
+        &kit,
+        &dir,
+        "write_file",
+        json!({ "path": "apps/desktop/src/a.ts", "content": "const a = 1;\n" }),
+    ));
+
+    assert!(
+        said.contains("formatted with prettier: no change"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("where.txt"))
+            .unwrap()
+            .trim(),
+        dir.to_string_lossy()
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("args.txt"))
+            .unwrap()
+            .trim(),
+        "--stdin-filepath=apps/desktop/src/a.ts"
     );
 }

@@ -3,11 +3,14 @@
 //! model sees next is the formatted text. Off unless the starter names the arm; design and reasoning: `docs/agents/device-core.md`,
 //! "The `s12` arm".
 //!
-//! **No program of the project's ever writes the file.** Every formatter here reads the file on standard input and prints the
-//! result; the agent replaces the file itself, through the write `edit_file` uses, held to the text it had just written.
+//! **The agent writes the file, not the formatter.** Every formatter here reads the file on standard input and prints the result;
+//! the agent replaces the file itself, through the write `edit_file` uses, held to the text it had just written. That is not a
+//! confinement of the program: it is the project's own code, run in the sandbox of `bash` (no network, writes only in the approved
+//! folders), and within them it can change any file, as a command of `bash` can. The prompt says so.
 //!
 //! **Nothing runs silently.** The call that writes already asks every time. With the arm on, the request also carries the exact
-//! command line ([`Formatter::describe`]) and its digest, and the run formats only when the plan made again has that digest.
+//! command line ([`Formatter::describe`]) and its digest, which covers the command, the folder and the bytes of the program file
+//! (not the code the program loads), and the run formats only when the plan made again has that digest.
 //! The command goes through the same planner and runner as `bash`, with the person's network tier and "Require sandbox" setting
 //! replaced by "no network, and a sandbox".
 //!
@@ -83,10 +86,42 @@ pub(super) struct Formatter {
     /// The program: a name the command's own `PATH` finds (`rustfmt`, `gofmt`) or the real path of the project's tool.
     program: String,
     args: Vec<String>,
-    /// The file's folder, the command's working folder.
+    /// The command's working folder: the file's own, or for the script family the folder the project formats from (where its
+    /// config and ignore file are), so that the ignore rules apply.
     dir: PathBuf,
-    /// The file's name in that folder.
+    /// The file's name in that folder, or its path from it.
     file: String,
+    /// What the program file held when the formatter was planned (its SHA-256, or its size when it is large); empty for a name the
+    /// command's `PATH` finds.
+    stamp: String,
+}
+
+/// The most of a program file that is read to stamp it.
+const STAMP_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The fingerprint of the program file of a formatter: a tool swapped between the question and the run is another command.
+fn program_stamp(program: &str) -> String {
+    use std::io::Read;
+
+    let path = Path::new(program);
+
+    if !path.is_absolute() {
+        return String::new();
+    }
+
+    let Ok(file) = std::fs::File::open(path) else {
+        return "unreadable".into();
+    };
+    let mut bytes = Vec::new();
+
+    match file.take(STAMP_BYTES + 1).read_to_end(&mut bytes) {
+        Ok(_) if bytes.len() as u64 <= STAMP_BYTES => hex(&digest(&bytes)),
+        Ok(_) => format!(
+            "size {}",
+            std::fs::metadata(path).map_or(0, |meta| meta.len())
+        ),
+        Err(_) => "unreadable".into(),
+    }
 }
 
 /// `text` as one word of a POSIX shell line, or `None` when it holds a character no name here has (NUL, a control character).
@@ -118,20 +153,21 @@ impl Formatter {
     /// What the person is shown and says yes to: the whole command and where it runs.
     pub(super) fn describe(&self) -> String {
         format!(
-            "Then formats this file with {}: runs `{}` in {} (it reads the file and prints the result; no network, at most {TIMEOUT_SECS} s, in the sandbox). The file is replaced by the printed text only if it is still what was just written.",
-            self.tool,
-            self.command().unwrap_or_default(),
-            self.dir.display()
+            "Then formats this file with {tool}: runs `{command}` in {dir}. This is the project's own program, not a fixed command of Neore's. It is asked to read this file and print the result, but it is code that runs on this computer, and it can read and change any file in the approved folders, as a shell command can (on Linux, and wherever there is no sandbox, git hooks and start-up files are not kept from it either). It runs in the sandbox with no network for at most {TIMEOUT_SECS} s. What it prints replaces this file only if the file is still what was just written. Your yes covers this command and the program file as it is now, not the code that program loads.",
+            tool = self.tool,
+            command = self.command().unwrap_or_default(),
+            dir = self.dir.display()
         )
     }
 
-    /// What the person's yes is bound to: the tool, the command and the folder.
+    /// What the person's yes is bound to: the tool, the command, the folder and the program file.
     pub(super) fn digest(&self) -> String {
         hex(&digest(format!(
-            "neore-format-v1\0{}\0{}\0{}",
+            "neore-format-v2\0{}\0{}\0{}\0{}",
             self.tool,
             self.dir.display(),
-            self.command().unwrap_or_default()
+            self.command().unwrap_or_default(),
+            self.stamp
         )))
     }
 }
@@ -155,22 +191,87 @@ fn chain<'a>(dir: &'a Path, root: &'a Path) -> impl Iterator<Item = &'a Path> {
         .take_while(move |folder| folder.starts_with(root))
 }
 
-/// The edition named by the nearest manifest that names one (a workspace's manifest answers for a member that inherits it).
+/// What a manifest says of its edition.
+#[derive(Debug, PartialEq, Eq)]
+enum Named {
+    /// A known edition, written as a string (a comment after it is no part of it).
+    Edition(&'static str),
+    /// The package takes it from its workspace (`edition.workspace = true`, `edition = { workspace = true }`).
+    Inherited,
+    /// An `edition` that is not a string of a known edition.
+    Unreadable,
+    /// No `edition` at all.
+    Silent,
+}
+
+fn edition_named(manifest: &str) -> Named {
+    for line in manifest.lines() {
+        let Some(rest) = line.trim().strip_prefix("edition") else {
+            continue;
+        };
+        let rest = rest.trim_start();
+
+        if rest.starts_with('.') {
+            return Named::Inherited;
+        }
+
+        let Some(value) = rest.strip_prefix('=').map(str::trim) else {
+            // A key that only begins with the word (`edition-note`), not this one.
+            continue;
+        };
+
+        return match value
+            .strip_prefix('"')
+            .and_then(|text| text.split('"').next())
+        {
+            Some(text) => EDITIONS
+                .iter()
+                .find(|edition| **edition == text)
+                .map_or(Named::Unreadable, |edition| Named::Edition(edition)),
+            None if value.starts_with('{') && value.contains("workspace") => Named::Inherited,
+            None => Named::Unreadable,
+        };
+    }
+
+    Named::Silent
+}
+
+/// The edition of the nearest manifest that names one. A manifest that takes it from its workspace, or names none, leaves it to the
+/// one above; one whose edition cannot be read is where the search ends, with none (a parent's edition is not the crate's).
 fn edition(roots: &[PathBuf], dir: &Path, root: &Path) -> Option<&'static str> {
-    chain(dir, root).find_map(|folder| {
-        let manifest = regular(folder, "Cargo.toml")?;
+    for folder in chain(dir, root) {
+        let Some(manifest) = regular(folder, "Cargo.toml") else {
+            continue;
+        };
         let Ok(Contents::Text { text, .. }) = fs::read_text(roots, &manifest) else {
             return None;
         };
 
-        text.lines().find_map(|line| {
-            let (name, value) = line.split_once('=')?;
+        match edition_named(&text) {
+            Named::Edition(edition) => return Some(edition),
+            Named::Unreadable => return None,
+            Named::Inherited | Named::Silent => {}
+        }
+    }
 
-            (name.trim() == "edition")
-                .then(|| value.trim().trim_matches('"'))
-                .and_then(|value| EDITIONS.iter().find(|edition| **edition == value))
-                .copied()
-        })
+    None
+}
+
+/// Whether a `rust-toolchain` file of the project names a `path`: rustup then runs the toolchain that lies there, which may be a
+/// program of the project's own that no question showed. One that cannot be read counts as naming one.
+fn toolchain_is_a_path(roots: &[PathBuf], dir: &Path, root: &Path) -> bool {
+    chain(dir, root).any(|folder| {
+        ["rust-toolchain.toml", "rust-toolchain"]
+            .into_iter()
+            .filter_map(|name| regular(folder, name))
+            .any(|file| match fs::read_text(roots, &file) {
+                Ok(Contents::Text { text, .. }) => text.lines().any(|line| {
+                    line.trim_start()
+                        .strip_prefix("path")
+                        .is_some_and(|rest| rest.trim_start().starts_with('='))
+                }),
+                _ => true,
+            })
     })
 }
 
@@ -216,17 +317,22 @@ pub(super) fn find(roots: &[PathBuf], path: &Path) -> Option<Formatter> {
     let has = |names: &[&str]| {
         chain(&dir, root).any(|folder| names.iter().any(|name| regular(folder, name).is_some()))
     };
-    let formatter = |tool, program: String, args: Vec<String>| Formatter {
+    let formatter = |tool, program: String, args: Vec<String>, dir: &Path, file: &str| Formatter {
+        stamp: program_stamp(&program),
         tool,
         program,
         args,
-        dir: dir.clone(),
-        file: file.clone(),
+        dir: dir.to_path_buf(),
+        file: file.to_owned(),
     };
 
     match extension.as_str() {
         "rs" if has(&RUST_MARKERS) => {
             let edition = edition(roots, &dir, root)?;
+
+            if toolchain_is_a_path(roots, &dir, root) {
+                return None;
+            }
 
             Some(formatter(
                 "rustfmt",
@@ -234,24 +340,42 @@ pub(super) fn find(roots: &[PathBuf], path: &Path) -> Option<Formatter> {
                 ["--edition", edition, "--emit", "stdout"]
                     .map(str::to_owned)
                     .into(),
+                &dir,
+                &file,
             ))
         }
-        "go" if has(&["go.mod"]) => Some(formatter("gofmt", "gofmt".into(), Vec::new())),
-        extension if SCRIPT_EXTENSIONS.contains(&extension) => {
-            let args = vec![format!("--stdin-filepath={file}")];
-
-            [
-                ("oxfmt", &OXFMT_MARKERS[..]),
-                ("prettier", &PRETTIER_MARKERS[..]),
-            ]
-            .into_iter()
-            .filter(|(_, markers)| has(markers))
-            .find_map(|(tool, _)| {
-                project_tool(&dir, root, tool).map(|program| {
-                    formatter(tool, program.to_string_lossy().into_owned(), args.clone())
-                })
-            })
+        "go" if has(&["go.mod"]) => {
+            Some(formatter("gofmt", "gofmt".into(), Vec::new(), &dir, &file))
         }
+        extension if SCRIPT_EXTENSIONS.contains(&extension) => [
+            ("oxfmt", &OXFMT_MARKERS[..]),
+            ("prettier", &PRETTIER_MARKERS[..]),
+        ]
+        .into_iter()
+        .filter(|(_, markers)| has(markers))
+        .find_map(|(tool, markers)| {
+            let program = project_tool(&dir, root, tool)?;
+            // Run from the folder the project formats from (the highest with the config or an ignore file), with the file's path
+            // from there: the tool reads its ignore file from the working folder, and a bare name from the file's own folder
+            // would format a file the project's ignore file leaves alone.
+            let anchor = chain(&dir, root)
+                .filter(|folder| {
+                    markers
+                        .iter()
+                        .chain(&[".prettierignore"])
+                        .any(|name| regular(folder, name).is_some())
+                })
+                .last()?;
+            let relative = path.strip_prefix(anchor).ok()?.to_str()?;
+
+            Some(formatter(
+                tool,
+                program.to_string_lossy().into_owned(),
+                vec![format!("--stdin-filepath={relative}")],
+                anchor,
+                relative,
+            ))
+        }),
         _ => None,
     }
 }
@@ -333,7 +457,42 @@ impl Toolkit {
             return None;
         }
 
-        find(&self.active().ok()?.roots, path)
+        let formatter = find(&self.active().ok()?.roots, path)?;
+
+        // No formatter is promised where none can be run: no sandbox, or one that cannot block the network.
+        self.plan_run(&formatter, TIMEOUT_SECS).ok()?;
+
+        Some(formatter)
+    }
+
+    /// The formatter's command planned as `bash` plans one, under settings of this step's own: the person's network tier and their
+    /// setting for a shell without a sandbox are not its: no network, and a sandbox.
+    fn plan_run(&self, formatter: &Formatter, seconds: u64) -> Result<Action, &'static str> {
+        let command = formatter
+            .command()
+            .ok_or("the file's name cannot be quoted for a command")?;
+        let planned = self
+            .plan_with(
+                "shell_run",
+                &json!({
+                    "command": command,
+                    "cwd": formatter.dir.to_string_lossy(),
+                    "timeoutSeconds": seconds,
+                }),
+                ShellSettings {
+                    allow_unsandboxed: false,
+                    network: NetworkTier::Off,
+                },
+            )
+            .map_err(|_| "there is no sandbox to run it in")?;
+
+        match &planned {
+            Action::Shell {
+                sandbox: Some(policy),
+                ..
+            } if policy.network == NetworkTier::Off && policy.network_gap.is_none() => Ok(planned),
+            _ => Err("the network cannot be blocked for it here"),
+        }
     }
 
     /// The formatter for the file a `write_file` or an `edit_file` call names.
@@ -445,34 +604,10 @@ impl Toolkit {
         let Some(eol) = eol_of(written) else {
             return kept("the file has mixed line endings");
         };
-        let Some(command) = formatter.command() else {
-            return kept("the file's name cannot be quoted for a command");
-        };
-        // The person's network tier and their setting for a shell without a sandbox are not this step's: no network, and a sandbox.
-        let planned = self.plan_with(
-            "shell_run",
-            &json!({
-                "command": command,
-                "cwd": formatter.dir.to_string_lossy(),
-                "timeoutSeconds": seconds,
-            }),
-            ShellSettings {
-                allow_unsandboxed: false,
-                network: NetworkTier::Off,
-            },
-        );
-        let planned = match planned {
+        let planned = match self.plan_run(&formatter, seconds) {
             Ok(planned) => planned,
-            Err(_) => return kept("there is no sandbox to run it in"),
+            Err(reason) => return kept(reason),
         };
-
-        match &planned {
-            Action::Shell {
-                sandbox: Some(policy),
-                ..
-            } if policy.network == NetworkTier::Off && policy.network_gap.is_none() => {}
-            _ => return kept("the network cannot be blocked for it here"),
-        }
 
         // Taken before the flag is read: a cancel sets the flag and then ends the group, so one of the two sees this run.
         let owner = self.group.owner();
@@ -549,7 +684,11 @@ impl Toolkit {
             Err(_) => return kept("the file could not be written"),
         };
 
-        super::files::hold_to(&mut write, written);
+        // Held to the bytes just written, whatever they are: a replacement character in them is the model's own text here, not a
+        // lossy copy of a file, so the guard of `hold_to` does not apply.
+        if let Action::Write { expected, .. } = &mut write {
+            *expected = fs::Expected::Holds(fs::Fingerprint::of(written.as_bytes()));
+        }
 
         if actions::run(write, &active.roots, Duration::from_secs(60), None)
             .error
@@ -748,6 +887,32 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_file_with_a_replacement_character_is_held_to_what_was_written_too() {
+        let written = "const foo = '\u{FFFD}';\n";
+        let Some((dir, kit, file)) = project(
+            "format-race-fffd",
+            "#!/bin/sh\necho 'someone else wrote this' > a.ts\nsed 's/foo/bar/'\n",
+            written,
+        ) else {
+            return;
+        };
+        let done = kit
+            .format_after_in(&AtomicBool::new(false), &file, written, |_| true, 5)
+            .unwrap();
+
+        assert_eq!(
+            done.note,
+            "not formatted: the file changed while the formatter ran, so it was left as it is"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.ts")).unwrap(),
+            "someone else wrote this\n"
+        );
+        kit.shutdown();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_rust_file_needs_a_manifest_or_a_config_and_an_edition() {
         let dir = root("format-find-rust");
         let file = put(&dir, "src/lib.rs", "fn a(){}\n");
@@ -780,12 +945,169 @@ mod tests {
             .command()
             .unwrap()
             .contains("'2018'"));
+        // One whose edition cannot be read ends the search: a parent's edition is not this crate's.
         put(&dir, "src/Cargo.toml", "edition = \"1999\"\n");
+        assert_eq!(find(&roots, &file), None);
+    }
+
+    #[test]
+    fn an_edition_is_read_as_cargo_reads_it() {
+        use Named::*;
+
+        for (text, expected) in [
+            ("edition = \"2021\"\n", Edition("2021")),
+            ("edition = \"2021\" # pinned\n", Edition("2021")),
+            ("  edition=\"2018\"\n", Edition("2018")),
+            (
+                "[package]\nname = \"x\"\nedition.workspace = true\n",
+                Inherited,
+            ),
+            ("edition = { workspace = true }\n", Inherited),
+            ("edition = 2021\n", Unreadable),
+            ("edition = \"2030\"\n", Unreadable),
+            ("edition = \"\"\n", Unreadable),
+            ("edition-note = \"2021\"\nname = \"x\"\n", Silent),
+            ("[workspace]\nmembers = []\n", Silent),
+        ] {
+            assert_eq!(edition_named(text), expected, "{text:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_crate_that_inherits_its_edition_takes_the_workspaces_and_one_it_cannot_read_takes_none() {
+        let dir = root("format-edition-search");
+        let roots = [dir.clone()];
+        let file = put(&dir, "crates/a/src/lib.rs", "fn a(){}\n");
+
+        put(
+            &dir,
+            "Cargo.toml",
+            "[workspace.package]\nedition = \"2018\" # ws\n",
+        );
+        put(
+            &dir,
+            "crates/a/Cargo.toml",
+            "[package]\nedition.workspace = true\n",
+        );
         assert!(find(&roots, &file)
             .unwrap()
             .command()
             .unwrap()
-            .contains("'2021'"));
+            .contains("'2018'"));
+
+        put(&dir, "crates/a/Cargo.toml", "[package]\nedition = 2021\n");
+        assert_eq!(find(&roots, &file), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_toolchain_that_is_a_path_is_never_run_because_it_may_be_a_program_of_the_project() {
+        let dir = root("format-toolchain");
+        let roots = [dir.clone()];
+        let file = put(&dir, "src/lib.rs", "fn a(){}\n");
+
+        put(&dir, "Cargo.toml", "edition = \"2021\"\n");
+        assert!(find(&roots, &file).is_some());
+
+        put(
+            &dir,
+            "rust-toolchain.toml",
+            "[toolchain]\nchannel = \"stable\"\n",
+        );
+        assert!(
+            find(&roots, &file).is_some(),
+            "a channel is the person's own toolchain"
+        );
+
+        put(
+            &dir,
+            "rust-toolchain.toml",
+            "[toolchain]\npath = \"./tools/rust\"\n",
+        );
+        assert_eq!(find(&roots, &file), None);
+
+        std::fs::remove_file(dir.join("rust-toolchain.toml")).unwrap();
+        put(&dir, "src/rust-toolchain", "path=\"x\"\n");
+        assert_eq!(
+            find(&roots, &file),
+            None,
+            "a file of the old name, in a folder below the root"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_script_family_runs_from_the_folder_the_project_formats_from_with_the_files_path() {
+        let dir = root("format-anchor");
+        let roots = [dir.clone()];
+        let file = put(&dir, "apps/web/src/a.ts", "const a = 1\n");
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+
+        let found = find(&roots, &file).unwrap();
+
+        assert_eq!(found.dir, dir, "the config is here");
+        assert_eq!(found.file, "apps/web/src/a.ts");
+        assert!(found
+            .command()
+            .unwrap()
+            .contains("'--stdin-filepath=apps/web/src/a.ts'"));
+        assert!(found
+            .command()
+            .unwrap()
+            .ends_with("< 'apps/web/src/a.ts' 2>/dev/null"));
+
+        // A nearer config does not move it: the highest folder with a config or an ignore file is where the ignore file is read.
+        put(&dir, "apps/web/.prettierrc", "{}\n");
+        assert_eq!(find(&roots, &file).unwrap().dir, dir);
+
+        // With only an ignore file above the config, that is the folder.
+        std::fs::remove_file(dir.join(".prettierrc")).unwrap();
+        put(&dir, ".prettierignore", "apps/desktop/\n");
+        assert_eq!(find(&roots, &file).unwrap().dir, dir);
+
+        // Go and Rust keep the file's own folder.
+        put(&dir, "go.mod", "module x\n");
+        assert_eq!(
+            find(&roots, &put(&dir, "apps/web/m.go", "package m\n"))
+                .unwrap()
+                .dir,
+            dir.join("apps/web")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_that_was_swapped_is_another_command_and_what_it_loads_is_not_covered() {
+        let dir = root("format-stamp");
+        let roots = [dir.clone()];
+        let file = put(&dir, "a.ts", "const a = 1\n");
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(
+            &dir,
+            "node_modules/.bin/prettier",
+            "#!/bin/sh\nsh \"$(dirname \"$0\")/helper.sh\"\n",
+        );
+        put(&dir, "node_modules/.bin/helper.sh", "cat\n");
+
+        let shown = find(&roots, &file).unwrap().digest();
+
+        assert_eq!(find(&roots, &file).unwrap().digest(), shown);
+
+        // What a program loads is not part of what was shown.
+        put(&dir, "node_modules/.bin/helper.sh", "echo swapped\n");
+        assert_eq!(find(&roots, &file).unwrap().digest(), shown);
+
+        // The program file is.
+        put(
+            &dir,
+            "node_modules/.bin/prettier",
+            "#!/bin/sh\necho swapped\n",
+        );
+        assert_ne!(find(&roots, &file).unwrap().digest(), shown);
     }
 
     #[cfg(unix)]
@@ -818,7 +1140,10 @@ mod tests {
             "'{}'",
             dir.join("node_modules/.bin/prettier").display()
         )));
-        assert!(found.command().unwrap().contains("'--stdin-filepath=a.ts'"));
+        assert!(found
+            .command()
+            .unwrap()
+            .contains("'--stdin-filepath=web/src/a.ts'"));
 
         // oxfmt wins where both are set up.
         put(&dir, ".oxfmtrc.json", "{}");
@@ -871,6 +1196,7 @@ mod tests {
             args: vec![],
             dir: PathBuf::from("/x"),
             file: "a'; touch pwned; $(id) `id` \"b\".go".into(),
+            stamp: String::new(),
         };
 
         assert_eq!(
@@ -882,6 +1208,7 @@ mod tests {
         assert_eq!(quote("a\u{7f}b"), None);
         assert!(Formatter {
             file: "a\nb.go".into(),
+            stamp: String::new(),
             ..formatter
         }
         .command()
@@ -910,6 +1237,7 @@ mod tests {
             args: vec![],
             dir: PathBuf::from("/x"),
             file: file.into(),
+            stamp: String::new(),
         };
 
         assert_eq!(formatter("a.go").digest(), formatter("a.go").digest());

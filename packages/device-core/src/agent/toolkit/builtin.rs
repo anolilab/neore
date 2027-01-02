@@ -132,6 +132,10 @@ impl Tool for Builtin {
         }
     }
 
+    fn preview_is_extra(&self) -> bool {
+        matches!(self.kind, Kind::Write | Kind::Edit)
+    }
+
     fn title_in(&self, ctx: &Ctx, input: &Value) -> String {
         let title = self.title(input);
 

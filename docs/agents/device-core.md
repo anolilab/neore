@@ -1207,29 +1207,39 @@ project's hooks would enforce, and what the model sees next is the formatted res
 
 **The table** (`format.rs`; an extension with no row here is never formatted). Every row is a formatter that reads the file on
 standard input and prints the result on standard output, never one that rewrites the file itself, so the file is replaced by the
-agent, through the same write as `edit_file`, and by no program of the project's. Each was run inside the agent's own sandbox on
-macOS (standard input in, `2>/dev/null`).
+agent, through the same write as `edit_file`. **That is not a confinement of the program:** it is the project's own code, run in
+the sandbox of `bash`, and inside the approved folders it can change any file, as a command of `bash` can (and on Linux, and
+wherever there is no sandbox, it is not kept from `.git/hooks` and the shell start-up files either: `sandbox::protect_gap`). The
+prompt says so. Each row was run inside the agent's own sandbox on macOS (standard input in, `2>/dev/null`).
 
-| Extension | Formatter | Found by | Command (the file's folder is the working folder) |
+| Extension | Formatter | Found by | Command |
 | --- | --- | --- | --- |
-| `.rs` | `rustfmt` | a `Cargo.toml`, `rustfmt.toml` or `.rustfmt.toml` in the file's folder or above it, inside the approved folder, **and** an `edition = "NNNN"` line (2015, 2018, 2021 or 2024) in the nearest `Cargo.toml` that has one; without it rustfmt parses as 2015 and fails on `async` | `rustfmt --edition NNNN --emit stdout < file` |
+| `.rs` | `rustfmt` | a `Cargo.toml`, `rustfmt.toml` or `.rustfmt.toml` in the file's folder or above it, inside the approved folder, **and** an edition: the nearest `Cargo.toml` that names one as a string (2015, 2018, 2021 or 2024; a trailing comment is no part of it). A manifest that takes it from its workspace (`edition.workspace = true`) or names none leaves it to the one above; one whose edition cannot be read ends the search with none. Without an edition rustfmt parses as 2015 and fails on `async`. **Never** where a `rust-toolchain` or `rust-toolchain.toml` of the project names a `path` (rustup would run a toolchain that lies there, which may be a program of the project's own that no question showed) | `rustfmt --edition NNNN --emit stdout < file` (the file's folder is the working folder) |
 | `.go` | `gofmt` | a `go.mod` above the file | `gofmt < file` |
-| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder | `<real path of the tool> --stdin-filepath=<file name> < file` |
+| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder | `<real path of the tool> --stdin-filepath=<path> < <path>`, run **from the highest folder (inside the approved one) that holds the tool's config or a `.prettierignore`**, with the file's path from there: the tool reads its ignore file from the working folder, and a bare name run from the file's own folder formats a file the project's ignore file leaves alone |
 
 Left out, because the invocation cannot be verified here: the `package.json` `prettier` key, `pnpm exec` and `npx` (a package
 manager may fetch a program), any other language, and a formatter found only on the person's `PATH` for the JavaScript family.
-`rustfmt` and `gofmt` are found by name on the command's own `PATH`; in the sandbox a program under the person's home that the
+`rustfmt` and `gofmt` are found by name on the command's own `PATH` (rustup's `rustfmt` is a proxy that picks a toolchain, by the person's own setting or the project's `rust-toolchain`); in the sandbox a program under the person's home that the
 profile does not allow fails, and that is reported as a failure, never worked around.
 
 **Permission flow.** No command runs silently. A write, an edit and a patch already ask every time (a request never offers
 "Always allow"). With the arm on and a formatter planned for the file, the request also carries a `Preview` that names the
 formatter and the exact command line, its limits and the file, and the request's title says "then formatted by `<tool>`".
-The digest of the plan (path, program, arguments) is what the person said yes to (`Ctx::approved`); the run formats only if the
-plan made again at that moment has that digest (a config file or a tool that appeared or changed in between means "not
-formatted", said in one line). `apply_patch`'s digest also covers the formatter of every file. A request that carries a preview has
+The digest of the plan is what the person said yes to (`Ctx::approved`): the tool, the working folder, the command line and a
+fingerprint of the program file (its SHA-256; its size when it is over 4 MiB). The run formats only if the plan made again at that
+moment has that digest, so a config that appeared, a tool that was swapped and a program file that changed between the question
+and the run mean "not formatted", said in one line. **What the program loads is not covered** (its plugins, the modules it imports,
+a helper it runs): the prompt says "your yes covers this command and the program file as it is now, not the code that program
+loads". The request's text says plainly that this is the project's own code that can read and change any file in the approved
+folders, and not a fixed command of Neore's. `apply_patch`'s digest also covers the formatter of every file. A request that carries a preview has
 `content` and `locations` besides the fields of a plain change, so the reader of fixed rules (`request_rules/reader.rs#neore`),
 which knows only the bare shape, reads it as "ask": no run nobody is there for can allow a formatter. A call with a formatter
-planned is a barrier for the calls of one reply that run together (`Footprint::Exclusive`), as a command is.
+planned is a barrier for the calls of one reply that run together (`Footprint::Exclusive`), as a command is. **A formatter is
+planned only where it can be run** (`plan_run` at selection: a sandbox that can be planned and one that blocks the network), so
+no command is promised where none would run. A write or an edit that was asked about whole without a formatter and is over the
+size the person is shown (15 KiB) only because of the formatter's text is asked **bare**, with the title it always had, and is
+not formatted (nothing was said yes to); `apply_patch`, which is always shown, is refused for its size as before.
 
 **The run.** The command goes through `actions::plan_builtin_with("shell_run")` and `actions::run_as`, the way `bash` does, with
 what the person's settings say replaced: the network is `Off` whatever tier they chose, and a run with no sandbox, or with
@@ -1239,7 +1249,7 @@ command is quoted strictly (single quotes; a name with a control character is ne
 (`2>/dev/null`), since the outcome's text mixes it with the output.
 
 **What is written back.** The formatter's text replaces the file only through `fs::write_with`, held to the fingerprint of the
-text the tool had just written (`hold_to`), with the tool's own write rules: a file that changed in between is left as it is
+bytes the tool had just written (set directly, so a text with a replacement character is held too), with the tool's own write rules: a file that changed in between is left as it is
 (said in one line). Line endings and a byte order mark are restored: a file that is all LF or all CRLF keeps it (a file with
 both is not formatted), a BOM is kept or left out as it was. Nothing is formatted when the name matches the secret-name rules
 (`looks_secret`, the files view's list), when the text is not valid UTF-8, or when it is over 1 MiB. A formatter that exits
