@@ -1215,3 +1215,14 @@ export const addRecordedFileToHostEventChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A stored host event's shape gained one optional key: `durationMs` on `turn_end`, which the chunk never keeps. Nothing is rewritten, so the migration
+ * only records the added key in the baseline.
+ */
+export const addTurnDurationToHostEventChunks = defineMigration({
+    id: "add-turn-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
