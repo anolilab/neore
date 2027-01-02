@@ -57,6 +57,7 @@ const KEYS: [string, () => string][] = [
     ["a Proxmox token", () => `PVEAPIToken=root@pam!mon=${uuid()}`],
     ["a numbered token", () => `Bearer 12|${alphanumeric(40)}`],
     ["two tokens", () => `FlyV1 ${["fm2", randomBytes(40).toString("base64")].join("_")},${["fm2", randomBytes(40).toString("base64")].join("_")}`],
+    ["an Azure token", () => `SharedAccessSignature sr=x.example&sig=${encodeURIComponent(randomBytes(32).toString("base64"))}&skn=p&se=1767312000`],
     ["a DeepL key", () => `DeepL-Auth-Key ${uuid()}:fx`],
     ["a key beside an organization", () => `key=${hex(16)};org=acme`],
     ["a passphrase with two spaces", () => "Bearer correct  horse battery"],
@@ -74,6 +75,15 @@ const expectBlanked = (value: string): void => {
 
 /** What a server that reads the header apart would say of it. */
 const ALONE: [string, string, string][] = [
+    ["a Proxmox token of a longer user", "PVEAPIToken=automation@pve!mcp-server1=279a2e9d-83b3-c416-7e2d-f721593e42a0", "279a2e9d-83b3-c416-7e2d-f721593e42a0"],
+    ...[
+        "SSESS59ba36ad0b7cbd1f3f0e4a3a9c7e0e1f",
+        "wordpress_logged_in_59ba36ad0b7cbd1f3f0e4a3a9c7e0e1f",
+        "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
+        "oauth2_access_token",
+        "__Secure-next-auth.session-token.0",
+        "sb-abcdefgh12345678-auth-token",
+    ].map((name): [string, string, string] => [`the cookie ${name}`, `theme=dark; ${name}=k3xq9zvT12m4pw8rtY99`, "k3xq9zvT12m4pw8rtY99"]),
     ["a Proxmox token", "PVEAPIToken=root@pam!mon=279a2e9d-83b3-c416-7e2d-f721593e42a0", "279a2e9d-83b3-c416-7e2d-f721593e42a0"],
     ["a numbered token", "Bearer 12|k3xq9zvT12m4pw8rtY99", "k3xq9zvT12m4pw8rtY99"],
     ["the first of two tokens", "FlyV1 k3xq9zvT12m4,pw8rtY99Zq7L", "k3xq9zvT12m4"],
@@ -111,6 +121,9 @@ describe("a header's secret", () => {
         ["a number", "4711471147114711"],
         ["a number in groups", "+49 (170) 123-45-67"],
         ["a date", "2027-01-01"],
+        ["a short token after a number", "Bearer 12|hunter2"],
+        ["a number as a cookie with a long name", "SSESS59ba36ad0b7cbd1f3f0e4a3a9c7e0e1f=82641937"],
+        ["a short value in a field with a long name", "oauth2_access_token=hunter2"],
         ["a number in quotes", 'Bearer "82641937"'],
         ["a number with a sign after it", "82641937;"],
         ["a number with a sign before it", "#82641937"],

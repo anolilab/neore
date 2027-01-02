@@ -21,13 +21,17 @@ const ONLY_PADDING = /^=*$/u;
 const FIELD_NAME = /^[\w-]+$/u;
 /** Fields that say something about the caller and hold no secret (`Token="…", Client="cli", Version="1"`). */
 const SETTING = /^(?:account|algorithm|email|lang|locale|org|project|realm|region|tenant|theme|type|user(?:name)?|workspace)$/iu;
+/** When it ends and who made it, as in an Azure signature, and a mark that somebody is signed in. */
+const SETTING_OF_TOKEN = /^(?:exp|expires|logged_in|se|skn)$/iu;
 /** `sentry_version`, `DeviceId`. */
 const SETTING_ENDING = /(?:^|[_-])(?:client|device|timestamp|version)$|^(?:client|device|key|project|tenant|user)[_-]?id$/iu;
 /** What stands after the colon where the key is before it: a word in place of a password, or a mark of the key's kind (`<key>:fx`). */
-const NO_PASSWORD = /^(?:-|api|fx|ignored|none|random|unused|x+)?$/iu;
+const NO_PASSWORD = /^(?:-|api(?:_?key)?|fx|ignored|none|random|unused|x+)?$/iu;
 const NUMBER_BEFORE = /^\d{1,19}\|/u;
-const DIGIT = /\d/u;
-const LETTER = /[a-z]/iu;
+/** The checksum some keys end in, after a `=`. Only after a name no field has: those of cookies hold digits and are up to some 60 characters long. */
+const CHECKSUM = /^[\da-f]{8}$/iu;
+const MIN_CHECKED_KEY_CHARS = 100;
+const NAME_END = /[&=]/u;
 const NOT_HEX = /[^\P{L}a-f]/iu;
 /** As long as a short key. */
 const MIN_KEY_CHARS = 16;
@@ -85,30 +89,49 @@ const partsOfLogin = (login: string): HeaderPart[] => {
     ];
 };
 
+const isSetting = (name: string): boolean => SETTING.test(name) || SETTING_OF_TOKEN.test(name) || SETTING_ENDING.test(name);
+
 /** What stands after a `=`. After something that is no name it is a part only if it is blanked, and then it is held to the rule too: no part is blanked unjudged. */
 const partAfter = (field: string, equals: number): HeaderPart[] => {
     const text = field
         .slice(equals + 1)
         .trim()
         .replaceAll('"', "");
-    const name = field.slice(0, equals).trim().split(SPACES).at(-1)?.split("=").at(-1) ?? "";
 
-    // `abc==` is a value in base64 and no field, and after a key stands a checksum of it (`<key>=924CCDCD`).
-    if (ONLY_PADDING.test(text) || (name.length >= MIN_KEY_CHARS && DIGIT.test(name) && LETTER.test(name))) {
+    // `abc==` is a value in base64 and no field.
+    if (ONLY_PADDING.test(text)) {
         return [];
     }
 
-    return [{ isSecret: FIELD_NAME.test(name) ? !SETTING.test(name) && !SETTING_ENDING.test(name) : text.length >= MIN_SECRET_CHARS, text }];
+    const name = field.slice(0, equals).trim().split(SPACES).at(-1)?.split(NAME_END).at(-1) ?? "";
+
+    if (!FIELD_NAME.test(name)) {
+        return [{ isSecret: text.length >= MIN_SECRET_CHARS, text }];
+    }
+
+    const isChecksum = name.length >= MIN_CHECKED_KEY_CHARS && CHECKSUM.test(text);
+
+    return [{ isSecret: !isChecksum && !isSetting(name), text }];
 };
 
-/** The value of a field, and of the last one in it (`PVEAPIToken=<user>=<key>`). */
-const partsOfField = (field: string): HeaderPart[] =>
-    [...new Set([field.indexOf("="), field.lastIndexOf("=")])].flatMap((equals) => (equals === -1 ? [] : partAfter(field, equals)));
+/** The value of a field, and what stands after the last `=` in it where that is long enough to be blanked (`PVEAPIToken=<user>=<key>`). */
+const partsOfField = (field: string): HeaderPart[] => {
+    const first = field.indexOf("=");
+    const last = field.lastIndexOf("=");
 
-/** Tokens in a row (`FlyV1 <token>,<token>`), and one after its number (`12|<token>`): those that are blanked. */
+    return [
+        ...(first === -1 ? [] : partAfter(field, first)),
+        ...(last === first ? [] : partAfter(field, last).filter(({ text }) => text.length >= MIN_SECRET_CHARS)),
+    ];
+};
+
+/** Tokens in a row (`FlyV1 <token>,<token>`), those long enough to be blanked, and one after its number (`12|<token>`). */
 const partsOfList = (credential: string, fields: string[]): HeaderPart[] =>
-    [...(fields.length > 1 ? fields.map((field) => field.trim().split(SPACES).at(-1) ?? "") : []), credential.replace(NUMBER_BEFORE, "")]
-        .filter((text) => text.length >= MIN_SECRET_CHARS && !withoutPadding(text).includes("="))
+    [
+        ...(fields.length > 1 ? fields.map((field) => field.trim().split(SPACES).at(-1) ?? "").filter((text) => text.length >= MIN_SECRET_CHARS) : []),
+        credential.replace(NUMBER_BEFORE, ""),
+    ]
+        .filter((text) => !withoutPadding(text).includes("="))
         .map((text) => {
             return { isSecret: true, text };
         });
