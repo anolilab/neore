@@ -1,6 +1,6 @@
 "use client";
 
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
+import { createRequestChannel } from "@/lib/request-channel";
 
 import type { CatalogServer } from "./types";
 

@@ -4,7 +4,8 @@ import { confirmThenUpdate } from "./confirm-then-update";
 
 const question = (agentLabel: string, folderLabel: string): string =>
     `Let your tasks in Neore start ${agentLabel} in “${folderLabel}” while you are away? What it asks waits for you in this window, unless you tick a rule for it below. `
-    + "What the agent's own settings allow, it does without asking, and Neore cannot see those rules.";
+    + "Some commands run without asking: Claude Code runs some that only read, and Codex any that changes nothing and needs no network, which can read whatever your account can read. "
+    + "What the agent's own settings allow, it also does without asking (a Codex “allow” rule with no sandbox), and Neore cannot see those rules.";
 
 const stopQuestion = (count: number, agentLabel: string, folderLabel: string): string =>
     (count === 1
@@ -17,7 +18,7 @@ export const OTHERS_SWITCH = "Also by webhooks, with text others wrote";
 const othersQuestion = (agentLabel: string, folderLabel: string): string =>
     `Let your webhooks in Neore start ${agentLabel} in “${folderLabel}” while you are away? Whoever can send to such a webhook writes part of what the agent reads, and can try to make it do something else. `
     + "No rule you ticked answers in such a run: all it asks waits for you in this window. "
-    + `But what ${agentLabel}'s own settings allow happens unasked: its “allow” rules, its hooks, and a mode that skips its questions. Neore cannot see those. Look at them first.`;
+    + `But commands that only read can run without it, and what ${agentLabel}'s own settings allow happens unasked: its “allow” rules, its hooks, and a mode that skips its questions. Neore cannot see those. Look at them first.`;
 
 interface UnattendedPair {
     agentKey: string;

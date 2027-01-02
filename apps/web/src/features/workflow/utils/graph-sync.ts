@@ -95,19 +95,45 @@ export const sameStep = (a: SavedNode, b: SavedNode): boolean => {
     return same;
 };
 
-const SIGNED_LINK = /^https?:\/\/[^?#]*\?/u;
+/** A field that holds a link to a stored file (`url`, `imageUrl`, `imageUrls`, …): the only place a signed address is written. */
+const URL_FIELD_NAME = /urls?$/iu;
 
-/** The value with the signature taken off every link in it: a link is signed anew on every read, so two reads of one step never agree on it. */
-const withoutSignatures = (value: unknown): unknown => {
+const SIGNATURE_PARAMETERS = ["bucket", "exp", "method", "sig"] as const;
+
+/** An address our storage signed (`?exp=…&method=GET&bucket=…&sig=…`) without those four parameters; anything else, and every other parameter, stays. */
+const withoutSignature = (text: string): string => {
+    if (!/^https?:\/\//iu.test(text) || !text.includes("?")) {
+        return text;
+    }
+
+    try {
+        const url = new URL(text);
+
+        if (!SIGNATURE_PARAMETERS.every((name) => url.searchParams.has(name))) {
+            return text;
+        }
+
+        for (const name of SIGNATURE_PARAMETERS) {
+            url.searchParams.delete(name);
+        }
+
+        return url.toString();
+    } catch {
+        return text;
+    }
+};
+
+/** The value with the signature taken off every stored-file link in it: a link is signed anew on every read, so two reads of one step never agree on it. Text that only looks like an address is left as it is. */
+const withoutSignatures = (value: unknown, inUrlField = false): unknown => {
     if (typeof value === "string") {
-        return SIGNED_LINK.test(value) ? value.slice(0, value.indexOf("?")) : value;
+        return inUrlField ? withoutSignature(value) : value;
     }
 
     if (Array.isArray(value)) {
-        return value.map((item) => withoutSignatures(item));
+        return value.map((item) => withoutSignatures(item, inUrlField));
     }
 
-    return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutSignatures(inner)])) : value;
+    return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutSignatures(inner, URL_FIELD_NAME.test(key))])) : value;
 };
 
 const likenessMemo = new WeakMap<object, WeakMap<object, boolean>>();
@@ -134,6 +160,12 @@ export const alike = (a: SavedNode, b: SavedNode): boolean => {
 
     return same;
 };
+
+/** A save that went out and whose answer never came back to this tab. */
+export interface Sent {
+    baseRevision: number;
+    changes: WorkflowPatch;
+}
 
 const samePlace = (a: SavedNode, b: SavedNode): boolean => a.position.x === b.position.x && a.position.y === b.position.y;
 
@@ -328,6 +360,87 @@ interface Arrival extends SyncGraph {
 }
 
 /**
+ * The base with what this tab sent and got no answer for, where the arrival shows the server has it: a step, a removal or a wire that came back
+ * as this tab sent it is the person's own, not news from elsewhere. Without this, a step added and deleted again before the push arrives comes
+ * back, and one typed over meanwhile is a conflict with oneself.
+ */
+const adoptSent = (base: Base, arrival: Arrival, unanswered: ReadonlyArray<Sent>): Base => {
+    if (unanswered.length === 0) {
+        return base;
+    }
+
+    const puts = new Map<string, SavedNode>();
+    const gone = new Set<string>();
+    const wires = new Map<string, SavedEdge>();
+    const wiresGone = new Set<string>();
+
+    for (const { changes } of unanswered) {
+        for (const node of changes.putNodes ?? []) {
+            puts.set(node.id, node);
+            gone.delete(node.id);
+        }
+
+        for (const { id } of changes.removeNodes ?? []) {
+            gone.add(id);
+            puts.delete(id);
+        }
+
+        for (const edge of changes.putEdges ?? []) {
+            wires.set(edge.id, edge);
+            wiresGone.delete(edge.id);
+        }
+
+        for (const id of changes.removeEdges ?? []) {
+            wiresGone.add(id);
+            wires.delete(id);
+        }
+    }
+
+    const remote = byId(arrival.nodes);
+    const remoteEdges = byId(arrival.edges);
+    const known = new Set(base.nodes.map((node) => node.id));
+    const adopts = (id: string, before: SavedNode | undefined): SavedNode | undefined => {
+        const theirs = remote.get(id);
+        const put = puts.get(id);
+
+        return theirs !== undefined && put !== undefined && (before === undefined || revOf(theirs) > revOf(before)) && alike(put, theirs) ? theirs : undefined;
+    };
+    const nodes = base.nodes.flatMap((node) => {
+        if (gone.has(node.id) && !remote.has(node.id)) {
+            return [];
+        }
+
+        return [adopts(node.id, node) ?? node];
+    });
+
+    for (const id of puts.keys()) {
+        const adopted = known.has(id) ? undefined : adopts(id, undefined);
+
+        if (adopted !== undefined) {
+            nodes.push(adopted);
+        }
+    }
+
+    const baseEdges = new Map(base.edges.map((edge) => [edge.id, edge] as const));
+
+    for (const [id, edge] of wires) {
+        const theirs = remoteEdges.get(id);
+
+        if (theirs !== undefined && sameEdge(edge, theirs)) {
+            baseEdges.set(id, theirs);
+        }
+    }
+
+    for (const id of wiresGone) {
+        if (!remoteEdges.has(id)) {
+            baseEdges.delete(id);
+        }
+    }
+
+    return { ...base, edges: [...baseEdges.values()], nodes };
+};
+
+/**
  * Takes an arrival into the canvas, three ways against the base. A step is changed remotely when its `rev` is newer than the base's (a graph sent
  * back as it was is not a change, whatever its links' signatures say); with `compare` (a graph taken anew, when the revisions no longer line up) when its `rev` is another one, not only newer.
  * - changed remotely, not here: taken over (a place this side moved stays);
@@ -335,7 +448,15 @@ interface Arrival extends SyncGraph {
  * - both, alike: nothing; both, differently, or removed on one side: a conflict.
  * A step in `held` stays as it is, its `theirs` updated. A step I removed that they changed is shown again as theirs until the person chooses.
  */
-export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: ReadonlyMap<string, Conflict> = new Map(), compare = false): Reconciled => {
+export const reconcile = (
+    earlier: Base,
+    local: SyncGraph,
+    arrival: Arrival,
+    held: ReadonlyMap<string, Conflict> = new Map(),
+    compare = false,
+    unanswered: ReadonlyArray<Sent> = [],
+): Reconciled => {
+    const base = adoptSent(earlier, arrival, unanswered);
     const baseNodes = byId(base.nodes);
     const localNodes = byId(local.nodes);
     const remoteNodes = byId(arrival.nodes);
@@ -506,6 +627,7 @@ export const acknowledge = (
     result: WorkflowPatchResult,
     local: SyncGraph,
     held: ReadonlyMap<string, Conflict> = new Map(),
+    unanswered: ReadonlyArray<Sent> = [],
 ): Reconciled => {
     const refusedIds = new Set(result.refused.map((refusal) => refusal.id));
     const kept = new Set(result.keptEdges);
@@ -522,10 +644,13 @@ export const acknowledge = (
     );
     // A wire the server dropped (a step of it is gone there) is not sent again at once: it stays in the base until what removed the step arrives.
     const dropped = (sent.putEdges ?? []).filter((edge) => result.droppedEdges.includes(edge.id));
+    // A step the server refused stays as this tab last knew it, whatever the merge did to it on the way (a member of a removed group is stamped with the new
+    // revision there): the step as it now stands is taken in as an arrival below, and is newer than this.
+    const original = byId(base.nodes);
     const next: Base = {
         viewport: sent.viewport ?? base.viewport,
         edges: [...taken.content.edges, ...dropped],
-        nodes: keepingObjects(base.nodes, taken.content.nodes),
+        nodes: keepingObjects(base.nodes, taken.content.nodes).map((node) => (refusedIds.has(node.id) ? (original.get(node.id) ?? node) : node)),
         revision: Math.max(base.revision, result.revision),
     };
     const current = new Map(result.refused.map((refusal) => [refusal.id, refusal.current] as const));
@@ -541,7 +666,7 @@ export const acknowledge = (
         }
     }
 
-    const merged = reconcile(next, local, { edges: next.edges, nodes, revision: next.revision }, held);
+    const merged = reconcile(next, local, { edges: next.edges, nodes, revision: next.revision }, held, false, unanswered);
 
     for (const refusal of result.refused) {
         if (refusal.reason === "group" && sent.putNodes?.some((node) => node.id === refusal.id) === true && !merged.conflicts.has(refusal.id)) {

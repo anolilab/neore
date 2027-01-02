@@ -9,14 +9,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { REMOTE_CONFIG_ALL_ON, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
 import { BEARER_PAGE_EXTENSION_OPTIONS, guardBearerPage } from "@/providers/analytics-provider";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "56".repeat(32);
 
 type Report = (metric: { name: string; value: number }) => void;

@@ -1,5 +1,5 @@
 import type { PaginationResult } from "lunorash/server";
-import { carriesQuotedLines } from "../chat/lib/attached-text";
+import { asOutsideAgentText, carriesQuotedLines, isKeyPrompt } from "../chat/lib/attached-text";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -740,11 +740,13 @@ export const saveEditedSiblingHandler = async (
     const parent = await parentOf(ctx, threadId, original);
     // What the edit keeps of a masked row holds its placeholders, also once the chat is private again.
     const maskOwner = args.maskOwner ?? original.maskOwner;
+    // An edit of what an API key wrote can keep any of its words, so they stay marked (`chat/lib/attached-text.ts#isKeyPrompt`).
+    const message = isKeyPrompt(original.message as Message) ? asOutsideAgentText(args.message) : args.message;
     const { messages } = await addMessagesHandler(ctx, {
         editedFrom: extractText(original.message as Message) ?? "",
         fromUser: true,
         ...(maskOwner !== undefined && { maskOwner }),
-        messages: [{ fileIds: args.fileIds, message: args.message, status: "success" }],
+        messages: [{ fileIds: args.fileIds, message, status: "success" }],
         parentMessageId: parent?._id ?? BRANCH_ROOT,
         threadId,
         userId: args.userId,

@@ -197,7 +197,7 @@ describe("an arrival that removes what this tab changed", () => {
 
 describe("a step this tab sent that comes back newly signed", () => {
     const signed = (label: string, signature: string): SavedNode =>
-        step("a", label, { data: { imageUrl: `https://files.example/storage/k?sig=${signature}`, label } });
+        step("a", label, { data: { imageUrl: `https://files.example/storage/k?exp=1900000001&method=GET&bucket=b&sig=${signature}`, label } });
 
     it("is not a conflict with oneself: the same step differing only in the signature of its links is the same step", () => {
         const stored = base([withRev(signed("A", "1"), 1)], [], 1);
@@ -206,6 +206,39 @@ describe("a step this tab sent that comes back newly signed", () => {
         const merged = reconcile(stored, { edges: [], nodes: [mine] }, { edges: [], nodes: [echoed], revision: 2 });
 
         expect(merged.conflicts.size).toBe(0);
+    });
+
+    it("is a conflict when two different texts start with the same address: only the signature of a stored file's link is left out", () => {
+        const text = (content: string): SavedNode => step("a", "A", { data: { content, label: "A" } });
+        const stored = base([withRev(text("https://example.com/page?topic=one"), 1)], [], 1);
+        const merged = reconcile(
+            stored,
+            { edges: [], nodes: [text("https://example.com/page?topic=mine")] },
+            { edges: [], nodes: [withRev(text("https://example.com/page?topic=theirs"), 2)], revision: 2 },
+        );
+
+        expect(merged.conflicts.get("a")?.kind).toBe("edited");
+    });
+
+    it("keeps the other parameters of a stored file's link, and reads a link in a field that holds one as a link only", () => {
+        const file = (url: string): SavedNode => step("a", "A", { data: { imageUrl: url, label: "A" } });
+        const signature = "exp=1900000001&method=GET&bucket=b&sig=";
+        const stored = base([withRev(file(`https://files.example/k?page=1&${signature}1`), 1)], [], 1);
+
+        expect(
+            reconcile(
+                stored,
+                { edges: [], nodes: [file(`https://files.example/k?page=2&${signature}1`)] },
+                { edges: [], nodes: [withRev(file(`https://files.example/k?page=3&${signature}2`), 2)], revision: 2 },
+            ).conflicts.size,
+        ).toBe(1);
+        expect(
+            reconcile(
+                stored,
+                { edges: [], nodes: [file(`https://files.example/k?page=2&${signature}1`)] },
+                { edges: [], nodes: [withRev(file(`https://files.example/k?page=2&${signature}2`), 2)], revision: 2 },
+            ).conflicts.size,
+        ).toBe(0);
     });
 
     it("is still a conflict when the step differs in more than a signature", () => {

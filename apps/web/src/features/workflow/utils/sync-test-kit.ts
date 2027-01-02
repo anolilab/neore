@@ -44,11 +44,18 @@ export class FakeServer {
     /** The view stored with the graph. */
     viewport: SavedViewport | undefined;
 
+    /** Whether a link to a stored file is signed anew on every read, as the server does: `?exp=..&method=GET&bucket=..&sig=..`. */
+    signLinks = false;
+
+    private signatures = 0;
+
     /** Runs once, right after a save is taken and before its answer: another tab's save landing in between. */
     afterNextSave: (() => void) | undefined;
 
     /** Saves the server refuses because the account saves too often, and how long it says to wait. */
     throttle = { retryAfterMs: 0, times: 0 };
+
+    private held: Promise<void> | undefined;
 
     private readonly listeners = new Set<(arrival: Arrival) => void>();
 
@@ -61,7 +68,9 @@ export class FakeServer {
 
     /** `getWorkflow` with revisions: what a tab reads. */
     read(): Arrival {
-        return clone({ edges: this.edges, nodes: this.nodes, revision: this.revision, viewport: this.viewport });
+        const nodes = this.signLinks ? this.nodes.map((node) => this.signed(node)) : this.nodes;
+
+        return clone({ edges: this.edges, nodes, revision: this.revision, viewport: this.viewport });
     }
 
     /** What a tab that asks for no revisions reads. */
@@ -76,6 +85,25 @@ export class FakeServer {
         this.listeners.add(listener);
 
         return () => this.listeners.delete(listener);
+    }
+
+    /** The next save is slow: it reaches the server only when the returned function is called. */
+    hold(): () => void {
+        let release = (): void => {};
+
+        this.held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        return release;
+    }
+
+    /** Waits out a `hold`, once. */
+    async arrive(): Promise<void> {
+        const { held } = this;
+
+        this.held = undefined;
+        await held;
     }
 
     /** `saveWorkflowPatch`, with the checks of `writeGraph`. */
@@ -94,6 +122,17 @@ export class FakeServer {
         }
 
         const entry: (typeof this.saves)[number] = { at: Date.now(), kind: "patch", patch: clone(patch) };
+
+        if (this.signLinks) {
+            // The server keeps a reference to the file, not its signed address.
+            for (const node of patch.putNodes ?? []) {
+                const data = node.data as { imageUrl?: unknown };
+
+                if (typeof data.imageUrl === "string") {
+                    data.imageUrl = data.imageUrl.split("?")[0];
+                }
+            }
+        }
 
         this.saves.push(entry);
 
@@ -163,6 +202,25 @@ export class FakeServer {
         const held = this.nodes.find((other) => other.id === id);
 
         this.savePatch(this.revision, { removeNodes: [{ id, rev: held?.rev }] });
+    }
+
+    /** A step with the links of its URL fields signed, each time with another signature. */
+    private signed(node: SavedNode): SavedNode {
+        const data = node.data as { imageUrl?: unknown };
+
+        if (typeof data.imageUrl !== "string" || data.imageUrl.length === 0) {
+            return node;
+        }
+
+        this.signatures += 1;
+
+        return {
+            ...node,
+            data: {
+                ...node.data,
+                imageUrl: `${data.imageUrl.split("?")[0]}?exp=${String(1_900_000_000 + this.signatures)}&method=GET&bucket=b&sig=s${String(this.signatures)}`,
+            },
+        };
     }
 
     private publish(): void {
@@ -242,11 +300,26 @@ const attempt = async <T>(call: () => T): Promise<T> => {
     return call();
 };
 
+/** A second copy of the store and of its history, for a second editor that can undo. */
+export const freshModules = async (): Promise<{ history: typeof import("../stores/history-store"); store: typeof useWorkflowStore }> => {
+    vi.resetModules();
+
+    const workflow = await import("../stores/workflow-store");
+    const history = await import("../stores/history-store");
+
+    return { history, store: workflow.useWorkflowStore };
+};
+
 /** An editor open on the server's workflow: its canvas loaded, its engine started and listening. */
 export const openEditor = (
     server: FakeServer,
     store: typeof useWorkflowStore,
-    options: Partial<Pick<SyncOptions, "debounceMs" | "isOnline" | "minIntervalMs" | "onLeftFailed" | "projectId" | "retryFirstMs" | "retryMaxMs">> & {
+    options: Partial<
+        Pick<
+            SyncOptions,
+            "debounceMs" | "isOnline" | "lefts" | "minIntervalMs" | "onHeld" | "onLeftFailed" | "projectId" | "retryFirstMs" | "retryMaxMs" | "userId"
+        >
+    > & {
         listen?: boolean;
     } = {},
 ): TestEditor => {
@@ -262,7 +335,11 @@ export const openEditor = (
         store,
         transport: {
             reload: async () => await attempt(() => server.read()),
-            savePatch: async (baseRevision, changes) => await attempt(() => server.savePatch(baseRevision, changes)),
+            savePatch: async (baseRevision, changes) => {
+                await server.arrive();
+
+                return await attempt(() => server.savePatch(baseRevision, changes));
+            },
         },
         ...engineOptions,
     });

@@ -208,6 +208,8 @@ export const PhonePreviewDialog: Story = {
 
         const image = await dialog.findByRole("img", { name: "Generated image" });
 
+        // On a busy machine the dialog can be found before its fade has begun, and then there was no animation to wait for yet.
+        await waitFor(() => expect(image).toBeVisible(), PAGE_WAIT);
         await expectInPage(image);
         await expect(image.getBoundingClientRect().width).toBeGreaterThan(300);
 

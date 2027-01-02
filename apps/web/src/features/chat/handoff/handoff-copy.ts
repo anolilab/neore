@@ -22,6 +22,7 @@ const reasonLines = (): Record<HandoffReason, MessageDescriptor> => {
         failed: msg`The files could not be saved. This chat stays where it is. Try again.`,
         fork_running: msg`A fork of this chat is still opening. Try again in a moment.`,
         interrupted: msg`Saving the files was interrupted. This chat stays where it is. Try again.`,
+        key_codex_refused: msg`This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer.`,
         large_in_commits: msg`A local commit holds a file over 5 MB, or one kept in large file storage. Push your commits yourself, then try again.`,
         locked: msg`This chat is locked. Unlock it, then try again.`,
         moving: msg`This chat is moving, or an earlier list of its files is still being read. Try again in a moment.`,

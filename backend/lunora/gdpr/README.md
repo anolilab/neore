@@ -280,7 +280,7 @@ Consent is managed via the `c15t` React library, which provides:
 
 **UI Component:** `app/src/features/settings/components/privacy/consent-preferences.tsx`
 
-**Configuration:** `app/src/routes/__root.tsx` (`ConsentProvider`)
+**Configuration:** `apps/web/src/lib/consent/consent-island.tsx` (`ConsentProvider`), loaded after the page (`apps/web/src/lib/consent/README.md`)
 
 ### Audit Logging
 

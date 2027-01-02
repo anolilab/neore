@@ -16,6 +16,8 @@ export const RUN_FAILURE_TEXT: Readonly<Record<NonNullable<ReturnType<typeof tur
 /** What the person can do about a refusal, where its own words do not say. */
 const WHAT_TO_DO: Partial<Record<OriginRefusal, string>> = {
     project_untrusted: "The person looks at it under Coding agents in the Neore window there, then it can be sent again.",
+    web_search_on:
+        "The person quits Neore on the computer and opens it again, then it can be sent again, or it goes to a new chat. If a new chat says this too, the agent there needs an update.",
 };
 
 /** `mode`: beside `agent_mode`, the name of the one the person is to choose. */

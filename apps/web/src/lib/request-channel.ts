@@ -10,8 +10,8 @@
  * is consumed once: with several subscribers, the first takes it.
  */
 
-import type { StoreApi, UseBoundStore } from "zustand";
-import { create } from "zustand";
+import type { StoreApi } from "zustand";
+import { createStore } from "zustand";
 
 interface RequestChannelState<T> {
     /** Wrapped so requesting an identical payload twice still notifies. */
@@ -28,11 +28,12 @@ export interface RequestChannel<T> {
      */
     consume: (handler: (payload: T) => void, accepts?: (payload: T) => boolean) => () => void;
     request: (payload: T) => void;
-    store: UseBoundStore<StoreApi<RequestChannelState<T>>>;
+    /** Read in a component with `useStore(channel.store, …)`. Not callable itself: the React Compiler takes `channel.store(…)` for a plain call and skips it. */
+    store: StoreApi<RequestChannelState<T>>;
 }
 
 export const createRequestChannel = <T>(): RequestChannel<T> => {
-    const store = create<RequestChannelState<T>>()((set, get) => {
+    const store = createStore<RequestChannelState<T>>()((set, get) => {
         return {
             pending: null,
             request: (payload) => set({ pending: { payload } }),

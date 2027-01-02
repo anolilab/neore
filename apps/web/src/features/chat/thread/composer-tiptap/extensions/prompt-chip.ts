@@ -12,14 +12,18 @@
  * one only when it holds, word for word, a prompt this editor was given. Any other is pasted as the text it is, all of it on screen.
  */
 import { secretTokenParts, stripHiddenText } from "@neore/ai/utils";
+import { pullRequestOfLines, wholePullRequestLines } from "@neore/client-runtime";
 import type { Editor } from "@tiptap/core";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
+import { revealHidden } from "@/lib/reveal-hidden";
+
 import { isLongPaste } from "../../composer-paste/paste-plan";
 import { readComposerText } from "../composer-text";
+import { plainTextToHtml } from "../plain-text";
 import { endOfText, isEmptyLine, repaintChipWith } from "./block-chip";
 
 export interface PromptChipLabels {
@@ -207,7 +211,12 @@ const PromptChip = Node.create<PromptChipOptions, PromptChipStorage>({
                 replaceWith([]);
             });
             dom.appendChild(name);
-            dom.appendChild(edit);
+
+            // Lines of a pull request stay as they are, under the line that says whose they are: a send knows them by it.
+            if (pullRequestOfLines(String(node.attrs.text ?? "")) === undefined) {
+                dom.appendChild(edit);
+            }
+
             dom.appendChild(remove);
             dom.appendChild(prompt);
             repaintChipWith(dom, paint);
@@ -326,6 +335,16 @@ const contentOf = (draft: string, chips: ReadonlyArray<ChipPrompt>): object[] =>
     }
 
     return linesOf(draft);
+};
+
+/** A text from outside the editor as its content: lines of a pull request in it are chips, the rest is plain text. */
+export const composerContent = (text: string): object | string => {
+    const { quotes } = wholePullRequestLines(text);
+    const chips = quotes.map(({ label, text: quote }) => {
+        return { label: revealHidden(label).text, text: quote };
+    });
+
+    return chips.length === 0 ? plainTextToHtml(text) : { content: contentOf(text, chips), type: "doc" };
 };
 
 /**

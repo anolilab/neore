@@ -9,10 +9,10 @@
 import { getErrorCode, getRetryAfterMs, isRateLimitedError } from "@lunora/react";
 
 import type { useWorkflowStore } from "../stores/workflow-store";
-import type { Base, Changes, Conflict, SavedEdge, SavedNode, SyncGraph, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
+import type { Base, Changes, Conflict, SavedEdge, SavedNode, Sent, SyncGraph, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
 import { acknowledge, baseOf, diffGraphs, firstChunk, isEmptyChange, isEmptyPatch, outOfGroup, reconcile, sameStep, stable } from "./graph-sync";
-import type { LeftState } from "./left-save";
-import { dropLeft, keepLeft, takeBackLeft } from "./left-save";
+import type { Lefts } from "./left-save";
+import { pageLefts } from "./left-save";
 import { stripResolvedImageUrl } from "./resolved-image";
 
 export interface Viewport {
@@ -68,6 +68,8 @@ export interface SyncOptions {
     debounceMs?: number;
     /** Whether the network is there. Offline, nothing is sent: a call made then is parked until it comes back, and the page would say "saving" for ever. */
     isOnline?: () => boolean;
+    /** Where the workflows this page left are kept; the page's own unless a test asks for another. */
+    lefts?: Lefts;
     /** The shortest time between two saves made by autosave: a free account may save 20 times a minute. */
     minIntervalMs?: number;
     now?: () => number;
@@ -83,6 +85,8 @@ export interface SyncOptions {
     retryMaxMs?: number;
     store: typeof useWorkflowStore;
     transport: SyncTransport;
+    /** Whose workflow this is: what is left of one account is never taken back by another. */
+    userId?: string;
 }
 
 const DEFAULT_DEBOUNCE_MS = 1500;
@@ -91,6 +95,7 @@ const DEFAULT_RETRY_FIRST_MS = 1000;
 const DEFAULT_RETRY_MAX_MS = 30_000;
 const MAX_LOOPS = 200;
 const MAX_RELOADS = 3;
+const MAX_UNANSWERED = 6;
 
 /** Codes of a save that no later try mends: the same request gets the same answer. */
 const FINAL_CODES: ReadonlySet<string> = new Set(["FORBIDDEN", "NOT_FOUND", "PAYLOAD_TOO_LARGE", "UNAUTHORIZED"]);
@@ -130,6 +135,9 @@ export class SyncEngine {
 
     private held = new Map<string, Conflict>();
 
+    /** The save that is out now, until its answer comes. */
+    private inFlight: Sent | undefined;
+
     private lastSentAt = -Infinity;
 
     private limitedUntil = 0;
@@ -149,7 +157,14 @@ export class SyncEngine {
 
     private stashed: Arrival | undefined;
 
+    /** Saves that went out and whose answer never came (the answer was lost, or the page was left): the server may have them, and an arrival that holds them is the person's own. */
+    private unanswered: Sent[] = [];
+
     private stop: (() => void) | undefined;
+
+    private get lefts(): Lefts {
+        return this.options.lefts ?? pageLefts;
+    }
 
     constructor(options: SyncOptions) {
         this.options = {
@@ -175,13 +190,14 @@ export class SyncEngine {
      */
     start(arrival: Arrival): void {
         const { projectId, store } = this.options;
-        const left = takeBackLeft(projectId);
+        const left = this.lefts.takeBack(this.options.userId, projectId);
 
         this.base = baseOf(normalized(arrival), arrival.revision, arrival.viewport);
 
         if (left !== undefined) {
             this.base = left.base;
             this.held = new Map(left.held);
+            this.unanswered = [...left.unanswered];
             this.applyToCanvas({ edges: left.graph.edges, nodes: left.graph.nodes, removeEdgeIds: [], removeNodeIds: [] }, true);
             this.publishHeld();
             this.report("pending");
@@ -369,7 +385,7 @@ export class SyncEngine {
 
         if (unsent || this.loop !== undefined || this.held.size > 0) {
             // Kept per workflow until it gets there: opening the workflow again takes it back.
-            keepLeft(projectId, this);
+            this.lefts.keep(this.options.userId, projectId, this);
             void this.run(true);
         }
     }
@@ -382,7 +398,9 @@ export class SyncEngine {
         clearTimeout(this.saveTimer);
         clearTimeout(this.retryTimer);
 
-        return base === undefined || frozen === undefined ? undefined : { base, graph: frozen.graph, held: new Map(this.held) };
+        const unanswered = this.inFlight === undefined ? this.unanswered : [...this.unanswered, this.inFlight];
+
+        return base === undefined || frozen === undefined ? undefined : { base, graph: frozen.graph, held: new Map(this.held), unanswered: [...unanswered] };
     }
 
     /** The graph as the canvas has it, or as it was when the page was left. */
@@ -433,7 +451,7 @@ export class SyncEngine {
             return;
         }
 
-        const merged = reconcile(base, this.local(), normalized(arrival), this.held, compare);
+        const merged = reconcile(base, this.local(), normalized(arrival), this.held, compare, this.unanswered);
 
         this.commit(merged.base, merged.changes, merged.conflicts);
     }
@@ -570,7 +588,7 @@ export class SyncEngine {
     /** A workflow that was left is no longer kept once everything of it is saved. */
     private endLeft(): void {
         if (this.closed && !this.abandoned && this.held.size === 0 && this.base !== undefined && isEmptyPatch(this.unsent(this.base))) {
-            dropLeft(this.options.projectId, this);
+            this.lefts.drop(this.options.userId, this.options.projectId, this);
         }
     }
 
@@ -593,7 +611,7 @@ export class SyncEngine {
             this.report("failed");
 
             if (this.closed) {
-                dropLeft(this.options.projectId, this);
+                this.lefts.drop(this.options.userId, this.options.projectId, this);
                 this.options.onLeftFailed?.(this.options.projectId);
             }
 
@@ -655,17 +673,27 @@ export class SyncEngine {
 
             let result: WorkflowPatchResult;
 
+            const sent: Sent = { baseRevision: base.revision, changes: chunk };
+
+            this.inFlight = sent;
+
             try {
                 result = await transport.savePatch(base.revision, chunk);
             } catch (error) {
+                this.inFlight = undefined;
+
                 if (getErrorCode(error) === "BAD_REQUEST" && reloads < MAX_RELOADS) {
                     reloads += 1;
                     await this.reloaded();
                     continue;
                 }
 
+                this.wonder(sent, error);
+
                 return this.failed(error);
             }
+
+            this.inFlight = undefined;
 
             this.attempt = 0;
             this.retryAt = null;
@@ -682,7 +710,7 @@ export class SyncEngine {
                 continue;
             }
 
-            const acked = acknowledge(base, chunk, result, this.local(), this.held);
+            const acked = acknowledge(base, chunk, result, this.local(), this.held, this.unanswered);
 
             this.commit(acked.base, acked.changes, acked.conflicts);
 
@@ -703,6 +731,18 @@ export class SyncEngine {
         }
 
         return this.abandoned ? { ok: false, reason: "stopped" } : this.failed(new Error("The save did not finish"));
+    }
+
+    /** A save that may have reached the server without its answer reaching this tab is kept, so what comes back of it is known for the person's own. */
+    private wonder(sent: Sent, error: unknown): void {
+        const code = getErrorCode(error);
+
+        // A refusal before the server looked at it (too many saves, a request it never accepted) has nothing to remember.
+        if (code === "BAD_REQUEST" || code === "TOO_MANY_REQUESTS" || (code !== undefined && FINAL_CODES.has(code))) {
+            return;
+        }
+
+        this.unanswered = [...this.unanswered, sent].slice(-MAX_UNANSWERED);
     }
 
     /** Reads the graph again and merges it the way a graph taken anew is: by its revs, since the revisions no longer line up. */

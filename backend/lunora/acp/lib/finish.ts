@@ -19,7 +19,6 @@ import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { RunCounts } from "../validators";
-import { HOST_END_LATE_MS } from "./constants";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { scheduleChangedFiles } from "./file-overlap";
@@ -33,7 +32,7 @@ import { settleRun } from "./run-origin";
 import {
     addMediaToTranscript,
     addSteerToTranscript,
-    appendChildEvent,
+    noteChildEvent,
     appendToTranscript,
     buildHostReply,
     changesCountText,
@@ -79,7 +78,7 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
                 appendToTranscript(transcript, chunk);
             }
         } else if (isChildEvent(chunk.event)) {
-            appendChildEvent(transcript, chunk.event);
+            noteChildEvent(transcript, chunk.event);
         }
 
         transcript.calls ??= new Map();
@@ -176,9 +175,9 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 interface HostTurnEnd {
     /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
-    /** The post that began the turn here also ended it: this server saw nothing of how long it took. */
-    atOnce?: boolean;
     changes?: HostChanges;
+    /** How long the agent had the turn, as its computer timed it (`turn_end.durationMs`). The server measures none of its own. */
+    durationMs?: number;
     error?: string;
     /** The computer dropped events of the turn (`turn_end.dropped`). */
     missedEvents?: boolean;
@@ -197,16 +196,6 @@ interface HostTurnEnd {
 }
 
 /**
- * How long the turn was, or undefined where its end may have reached this server late: the turn was taken up again after its computer was out of reach
- * (`revive.ts`), or nothing was heard of the computer for longer than a posting one is ever quiet (`HOST_END_LATE_MS`).
- */
-const durationOf = (stream: Stream, heardAt: number | undefined, now: number): number | undefined => {
-    const isLate = stream.hostRevivedAt !== undefined || now - Math.max(stream._creationTime, heardAt ?? 0) >= HOST_END_LATE_MS;
-
-    return isLate ? undefined : now - stream._creationTime;
-};
-
-/**
  * Saves the reply through the agent write surface, so branches apply: a regenerate points the thread at the
  * prompt first and fails the earlier pending step, which makes the new reply the prompt's SIBLING
  * (the rule `saveLocalTurnHandler` follows). Returns what the agent said, whether or not there was a row to save, and the row if one was.
@@ -214,8 +203,7 @@ const durationOf = (stream: Stream, heardAt: number | undefined, now: number): n
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { atOnce, changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
-    now: number,
+    { changes, durationMs, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -251,8 +239,7 @@ const saveHostReply = async (
     const reply = buildHostReply({
         agentKey: session?.agentKey ?? "host",
         changes,
-        // A turn the agent began itself is heard of when its computer can post, which may be long after it began.
-        durationMs: isOwnTurn || atOnce === true ? undefined : durationOf(stream, session?.lastEventAt, now),
+        durationMs,
         error,
         hostStop,
         missedEvents,
@@ -391,7 +378,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     const neverSent = told.neverSent === true && stream.hostState !== "running";
     const end = { ...told, neverSent };
 
-    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end, now);
+    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);

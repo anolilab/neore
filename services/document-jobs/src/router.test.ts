@@ -319,6 +319,47 @@ describe("routes", () => {
     });
 });
 
+describe("a runtime without jurisdictions", () => {
+    const refusal = new Error("Jurisdiction restrictions are not implemented in workerd.");
+
+    const refusing = (thrown: Error, environment?: string) => {
+        const plain = vi.fn(() => ({ getStatus: () => Promise.resolve(status) }));
+        const jurisdiction = vi.fn(() => {
+            throw thrown;
+        });
+        const env = { ENVIRONMENT: environment, ExtractionJob: { getByName: plain, jurisdiction }, INTERNAL_SECRET: SECRET } as unknown as Env;
+
+        return { env, jurisdiction, plain };
+    };
+
+    it("uses the plain namespace in development", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const { env, jurisdiction, plain } = refusing(refusal, "development");
+
+        expect((await call(env, "/jobs/job-1")).status).toBe(200);
+        expect(jurisdiction).toHaveBeenCalledWith("eu");
+        expect(plain).toHaveBeenCalledWith("job-1");
+        expect(warn).toHaveBeenCalledOnce();
+
+        warn.mockRestore();
+    });
+
+    it("never drops the pin outside development, or for any other error", async () => {
+        for (const [error, environment] of [
+            [refusal, undefined],
+            [refusal, "production"],
+            [refusal, "preview"],
+            [new Error("Jurisdiction restrictions are not implemented in workerd. Or so."), "development"],
+            [new Error("invalid jurisdiction"), "development"],
+        ] as const) {
+            const { env, plain } = refusing(error, environment);
+
+            await expect(call(env, "/jobs/job-1")).rejects.toBe(error);
+            expect(plain).not.toHaveBeenCalled();
+        }
+    });
+});
+
 describe("the dev URL", () => {
     const hooks = () => ({
         destroy: vi.fn(() => Promise.resolve()),

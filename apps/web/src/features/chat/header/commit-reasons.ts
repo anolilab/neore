@@ -21,6 +21,7 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
         "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.",
         msg`A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.`,
     ],
+    ["A merge or cherry-pick is in progress; finish or abort it first.", msg`A merge or cherry-pick is in progress; finish or abort it first.`],
     ["Git could not make the commit (a hook or signing may have refused it).", msg`Git could not make the commit (a hook or signing may have refused it).`],
     ["Git could not stage this chat's files.", msg`Git could not stage this chat's files.`],
     ["Git did not finish in time.", msg`Git did not finish in time.`],
@@ -43,6 +44,10 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ],
     ["The computer could not commit and push.", msg`The computer could not commit and push.`],
     ["The computer did not answer.", msg`The computer did not answer.`],
+    [
+        "The files changed since this was proposed, so nothing more was committed.",
+        msg`The files changed since this was proposed, so nothing more was committed.`,
+    ],
     ["The pairing changed before the commit started, so it was not made.", msg`The pairing changed before the commit started, so it was not made.`],
     ["The repository's origin is not an https address this app will push to.", msg`The repository's origin is not an https address this app will push to.`],
     [

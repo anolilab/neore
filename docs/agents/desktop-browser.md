@@ -174,6 +174,53 @@ answer is cut off its end at 64 KiB (`sign_result`), which a long page in a scri
 - **The video** is made in the player's window by Chromium's encoder (VP8) and put in a WebM file of our own making (`webm.ts`): a media recorder would take as
   long as the video lasts and leave out its length, and the player could not jump in it. It leaves the app only where the person saves it.
 
+## Pointing at a page
+
+A person clicks a thing on a page, writes a note, and puts the notes in the message box. One picture and one allow-listed set of words per note.
+
+- **Our own view over the page**, not the protocol's highlighter (`Overlay`): that one draws in the page's surface, runs per frame process and has
+  no place for a note. The view is see-through only where nothing is drawn, takes all input, and is a second local page with its own sender check.
+- **Second layer.** The page drops its own mouse events while pointing (`before-mouse-event` with `preventDefault`, Electron 45) and cancels
+  every key (`before-input-event`); our wheel turn goes in through the protocol and is let through by a flag. **Touch and pen have no such
+  hook**: only the view holds them back. Not known: that the view takes a real mouse and shows the page through on a real screen of each system.
+- **A page that loads takes the keyboard** (`focusOnNavigation` of the person's profile, and `panel.navigate` focuses it): a dev server reloading
+  mid-note would have had the rest of the note and `Enter` typed into a signed-in site, and a hostile page can time that. The keys are
+  cancelled, and the focus goes back to the picker on the next tick (from inside the `focus` event the tab would keep it). Text that arrives
+  without a key (an input method, dictation) is covered by the focus going back only.
+- **Why not the protocol's `Input.setIgnoreInputEvents`** (tried in Electron 45.8.2): with it on, our own wheel turn no longer scrolled the
+  page, and text inserted without a key still arrived.
+- **Only in the window in front** is the keyboard given to the picker: focusing a view brings its window forward, and a dev page that reloads on
+  every save would pull the app over the person's editor. The keys are cancelled either way.
+- **An end the person did not choose** is any but Done, Escape, the button, the shortcut and the hand-over: a login a fetch asks for, a download, a
+  dialog, a crashed picker, a tab that went. The person may still be typing what was for our view, and the page can reload and take the keyboard.
+  So the keyboard goes to the controls if the picker had it (a crashed one cannot say, and counts unless the app beside it has it), and the page's
+  keys stay cancelled. Not stopped: a touch tap releases nothing, and text that arrives without a key (an input method, dictation) is not held back.
+- **Nothing releases by a change of screen.** A page closes its own tab, or its opener does, and the tab behind it comes on screen with the
+  person's next words on their way. So the hold moves to whatever is shown, and only these end it: a mouse press that reaches the page, and what
+  the person does in the panel: switching, opening or closing a tab, closing or toggling the panel, the address row, back, forward, reload, stop
+  (`Ctrl`+`R` and `Ctrl`+`W` in the page too). Answering the page's question does not. A link the app opens in the panel does not either: the
+  site may open one by itself, so it waits for a press. An agent's own keys and links go on working.
+- **A held tab that closes itself** hands the controls the keyboard. Where it was is no guide: a focused page that is destroyed has passed it to
+  the app before anybody hears of it. The last one leaves a blank tab, not a closed panel, which would give the app the keyboard for good.
+- **In the controls it lands on nothing** (`dropKeyboard`): it goes to the line that says the keys are held, last in the document, so `Tab` wraps
+  to the panel's edge. A bare blur left `Tab` going on from the button or field that had it, to "Open in system browser" or a question.
+- **No window of its own** for a tab that is pointed at or held (`mayOpen`): `window.open` needs no gesture, and the new tab would take the front,
+  end pointing and put the keys in its own field. The page's request is refused, not queued. An agent's tab opens it in place.
+- **Half a second more** of dropped mouse events after pointing ends: "Put notes in message" takes our view away within 3 ms, and the second
+  click of a double click would press what lies there. An agent's own input is let through.
+- **Why `everyField` and not "the person worked here".** A driver forgets that at every navigation (to `contents.isFocused()`, which is false
+  while our view has the keyboard), and the picture is tried again after one. `everyField` holds on every try.
+- **A place inside a frame** of another site is looked up in that frame's own session, if the frame lies upright and unscaled; otherwise the frame
+  is the element and its site is named. Same-site frames the hit test enters by itself.
+- **What is left in a picture:** anything the page writes as plain text, a secret included. The person sees the picture before it goes and again in
+  the message box.
+- **To the site.** The shell holds the batch, sends an event without content, and the page takes it once and answers one fixed word. Without an
+  answer in 30 seconds, or a refusal, the notes stay. The button shows only while a document of the main window subscribed, so a site without
+  this half shows no button.
+- The site turns each note into an ordinary attachment that carries the words (`page-note.ts` there) and sends them as `pageContext`, which the
+  backend already wraps as untrusted and counts as web taint. A coding agent gets the words as quote lines and no picture: nothing on that way
+  carries one.
+
 ## Checked in a real Electron
 
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
@@ -188,6 +235,11 @@ while the person holds the tab. The core's side of it (signature, prompt, switch
 
 `e2e/certificate.spec.ts`: the warning, its safe default and the mark in the address row; the page with its script, socket and worker; none of them for another untrusted server, for the
 site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question; a page that keeps sending a tab there; a blank window filled by such a page.
+
+`e2e/pointing.spec.ts` (the Linux desktop job runs it): no window of its own and no key for the page through a reload, an asked password and
+a lost picker, and what releases the keys; then, at 100 % and 150 %, the label under the pointer, a picture over filled and password fields and a frame of another site with
+no trace of them, that frame's element named, the wheel, no mouse event in the page, also one sent straight to it, and a batch a stand-in site
+refused coming back.
 
 `e2e/agent-recording.spec.ts`: the colours of a recording's pictures where secrets were, in a frame of another site as well; the player; the saved video, read back by
 Chromium with its length and a jump in it.

@@ -16,6 +16,7 @@ const TaskComputerNotes: FC = () => {
             <li>
                 {t`What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on.`}
             </li>
+            <li>{t`Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all.`}</li>
             <li>{t`What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules.`}</li>
             <li>{t`Only you can set up, change or start such a task, signed in to the Neore app.`}</li>
         </ul>

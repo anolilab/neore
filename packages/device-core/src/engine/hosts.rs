@@ -1852,6 +1852,8 @@ impl DeviceState {
                 "protocol": crate::envelope::BACKEND_PROTOCOL_VERSION,
                 // The pairs approved for this server, so the web and the phone can start an agent on it.
                 "acpOffers": super::host_agents::host_offers(host),
+                // As in the computer's own manifest: the same app runs the agents on this server.
+                "codexSearchOff": true,
                 // Whether the person lets the backend send this server's agents account guidance with a prompt.
                 "acpContext": host.acp_context,
             }),
