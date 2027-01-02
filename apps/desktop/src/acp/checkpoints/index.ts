@@ -122,11 +122,14 @@ const STORE_READ_MS = 5000;
 /** How often every store is looked at while the app is open; it is at launch too. */
 const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
 
-/** A block undo the app stopped in is on its turn's record only once it is finished. */
-const noteFinishedBlock = async (store: CheckpointStore, { blocksUndone, checkpointId, ops }: Journal): Promise<void> => {
+/**
+ * A block undo the app stopped in is on its turn's record only once it is finished. The journal of an undo of it copies `blocksUndone`, but
+ * what it finishes is the file given back: it records nothing.
+ */
+const noteFinishedBlock = async (store: CheckpointStore, { blocksUndone, checkpointId, ops, undoOf }: Journal): Promise<void> => {
     const [op] = ops;
 
-    if (blocksUndone === undefined || op?.entry === undefined) {
+    if (blocksUndone === undefined || undoOf !== undefined || op?.entry === undefined) {
         return;
     }
 

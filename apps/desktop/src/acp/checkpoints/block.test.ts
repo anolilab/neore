@@ -316,6 +316,35 @@ describe("undoing one block", () => {
         expect(bytesOf(made, "a.txt")).toBe(numbered({ 38: "THIRTY-EIGHT" }));
     });
 
+    it("does not record a block as undone when the window's Undo of the stopped undo is itself stopped and then finished", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+        const [first, second, third] = blocks as [string, string, string];
+
+        await expect(said(made, checkpointId, first)).resolves.toBe("restored");
+
+        made.crashIn(1);
+        await expect(made.checkpoints.block(made.root, checkpointId, second, false)).rejects.toThrow("the app stopped here");
+
+        const [stopped] = await made.checkpoints.interrupted(made.root);
+
+        // The Undo that would put the second block back is cut off as well, so the window offers its Finish.
+        made.crashIn(1);
+        await expect(made.checkpoints.undo(made.root, stopped?.id ?? "")).rejects.toThrow("the app stopped here");
+
+        const [undoOfIt] = await made.checkpoints.interrupted(made.root);
+
+        expect(undoOfIt?.undoOf).toBe(stopped?.id);
+        await expect(made.checkpoints.finish(made.root, undoOfIt?.id ?? "")).resolves.toMatchObject({ phrase: "restored" });
+        expect(bytesOf(made, "a.txt")).toBe(numbered({ 20: "TWENTY", 38: "THIRTY-EIGHT" }));
+
+        const [record] = await made.checkpoints.list(made.root);
+
+        expect(record?.undone).toStrictEqual([first]);
+        await expect(said(made, checkpointId, third)).resolves.toBe("restored");
+        expect(bytesOf(made, "a.txt")).toBe(numbered({ 20: "TWENTY" }));
+    });
+
     it("compares the file's own bytes: a rewrite of the same size and time, which the capture cannot see, is refused", async () => {
         const made = world();
         const file = path.join(made.folder, "a.txt");
