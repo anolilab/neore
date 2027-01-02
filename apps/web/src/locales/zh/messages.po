@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "无法向本地模型询问这些行。请选择其他模型来发送。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "询问这些行"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "一条消息无法容纳更多引用行。请先发送其中已有的行。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -7312,6 +7324,10 @@ msgstr "提出旁支问题"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "询问第 {lines} 行"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "询问 {path} 中的行"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -21403,6 +21419,14 @@ msgstr "来自 {title}"
 msgid "From my computer"
 msgstr "从我的电脑"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "来自页面"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "来自页面 {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "此后，其请求只能在你的电脑上允许，不能在网页或手机上允许。"
@@ -32441,6 +32465,10 @@ msgstr "备注"
 msgid "Note (optional)"
 msgstr "备注（可选）"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "备注 {number}：{label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "给下次运行的备注（可选）"
@@ -32473,6 +32501,11 @@ msgstr "笔记与决策"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "供参与本项目的所有人使用的笔记与决策。本项目中的聊天会读取它们。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "页面备注只能随文本消息发送给云端模型，并且对话需保留历史记录。请移除备注后再发送。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -36235,6 +36268,10 @@ msgstr "按 Shift+Enter 发送"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "请过几秒在页面中再按一次。在你刚输入之后,页面的回答会被暂时拦下。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "先按第一行，再按最后一行，然后选择要提问的聊天。这些行会放入该聊天的消息框，暂时不会发送任何内容。"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -48932,6 +48969,10 @@ msgstr "无法下载 PDF。"
 msgid "The picture is a drawn example."
 msgstr "图片为绘制的示例。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "备注中的图片已省略：编程代理只接收文本。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "在图片、视频和音乐提示词以及文字转语音中，占位符会代替你的敏感词。负责绘制、拍摄、作曲或配音的模型永远看不到这些词，因此图片、视频片段、曲目或语音可能无法呈现或读出它们。默认关闭。"
@@ -49832,6 +49873,10 @@ msgstr "这些评论过长，无法作为一条消息发送。请移除或缩短
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "这些说明有 {length} 个字符，超过了任务可容纳的 {INSTRUCTIONS_MAX} 个。请缩短后再保存任务。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "这些行会在回复结束后作为单独的消息发送。"
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

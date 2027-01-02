@@ -75,6 +75,7 @@ const makeEnv = (overrides: Record<string, unknown> = {}): SendMessageEnv =>
             guestNoteNotLocal: () => "",
             localTextOnly: () => "",
             ownerRequestOpen: () => "",
+            pageNotesRefused: () => "page notes refused",
             paused: () => "paused",
             sessionNotReady: () => "",
         },

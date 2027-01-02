@@ -38,6 +38,8 @@ import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import { pageContextOf } from "../utils/page-note";
+import { withPages } from "../utils/pull-request-page";
 import { voiceTranscriptOf } from "../utils/voice-note";
 import useComparisonRefusalMessage from "./use-comparison-refusal-message";
 
@@ -219,6 +221,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 // Prepare file IDs from attachments
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
                 const voiceTranscript = voiceTranscriptOf(attachments);
+                const notesPage = pageContextOf(attachments);
 
                 // Create child threads and send messages in parallel
                 const branchPromises = models.map(async (model): Promise<{ branch: ComparisonBranch; created: boolean; outcome: ComparisonSendOutcome }> => {
@@ -256,7 +259,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                             fileIds,
                             language: pendingSettings?.language,
                             model,
-                            prompt: text,
+                            ...withPages(text, undefined, notesPage),
                             ...(draftFrom !== undefined && { draftFrom }),
                             voiceTranscript,
                             reasoningEffort,
@@ -379,6 +382,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
                 const voiceTranscript = voiceTranscriptOf(attachments);
+                const notesPage = pageContextOf(attachments);
 
                 const outcomes = await Promise.all(
                     children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
@@ -389,7 +393,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                                 fileIds,
                                 language: pendingSettings?.language,
                                 model,
-                                prompt: text,
+                                ...withPages(text, undefined, notesPage),
                                 ...(draftFrom !== undefined && { draftFrom }),
                                 voiceTranscript,
                                 reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),

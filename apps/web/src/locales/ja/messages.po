@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "ローカルモデルにはこれらの行について質問できません。送信するには別のモデルを選んでください。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "行について質問"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "1 件のメッセージにこれ以上の引用行は入りません。先に今ある行を送信してください。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -7312,6 +7324,10 @@ msgstr "サイドクエスチョンをする"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "{lines} 行について質問"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "{path} の行について質問"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -21403,6 +21419,14 @@ msgstr "{title} から"
 msgid "From my computer"
 msgstr "コンピューターから"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "ページから"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "ページから {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "以後、このチャットのリクエストを許可できるのはお使いのコンピュータだけで、Web やスマートフォンからは許可できません。"
@@ -32441,6 +32465,10 @@ msgstr "メモ"
 msgid "Note (optional)"
 msgstr "メモ（任意）"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "メモ {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "次回の実行へのメモ（任意）"
@@ -32473,6 +32501,11 @@ msgstr "メモと決定事項"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "このプロジェクトに携わる全員のためのメモと決定事項です。このプロジェクトのチャットはこれらを読み込みます。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "ページへのメモは、履歴を保持するチャットで、クラウドモデルへのテキストメッセージとしてのみ送信できます。送信するにはメモを削除してください。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -36235,6 +36268,10 @@ msgstr "Shift+Enter キーで送信"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "数秒後にページ内でもう一度押してください。入力した直後は、ページからの回答が保留されます。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "最初の行、最後の行の順に押し、質問するチャットを選んでください。行はそのメッセージ欄に入り、まだ何も送信されません。"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -48932,6 +48969,10 @@ msgstr "PDF をダウンロードできませんでした。"
 msgid "The picture is a drawn example."
 msgstr "画像は描画した例です。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "メモの画像は省きました。コーディングエージェントはテキストのみを受け取ります。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "画像・動画・音楽のプロンプトと読み上げでは、機密用語の代わりにプレースホルダーが使われます。描画、映像化、作曲、音声化を行うモデルにはその語が渡らないため、画像、映像、楽曲、音声にその語が表示されたり発音されたりしないことがあります。初期設定はオフです。"
@@ -49832,6 +49873,10 @@ msgstr "これらのコメントは長すぎて、1 つのメッセージとし�
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "この指示は {length} 文字あり、タスクが保持できる {INSTRUCTIONS_MAX} 文字を超えています。タスクを保存するには短くしてください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "これらの行は、返信のあとに別のメッセージとして送信されます。"
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

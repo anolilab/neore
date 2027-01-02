@@ -13,6 +13,18 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Local models cannot be asked about these lines. Choose another model to send them."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Ask about lines"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "A message cannot hold more quoted lines. Send the ones in it first."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -7311,6 +7323,10 @@ msgstr "Ask a side question"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Ask about lines {lines}"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "Ask about lines of {path}"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -21402,6 +21418,14 @@ msgstr "From {title}"
 msgid "From my computer"
 msgstr "From my computer"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "From the page"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "From the page {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -32440,6 +32464,10 @@ msgstr "Note"
 msgid "Note (optional)"
 msgstr "Note (optional)"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "Note {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "Note for the next run (optional)"
@@ -32472,6 +32500,11 @@ msgstr "Notes and decisions"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "Notes and decisions for everyone who works on this project. Chats in this project read them."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -36234,6 +36267,10 @@ msgstr "Press Shift+Enter to send"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -48931,6 +48968,10 @@ msgstr "The PDF could not be downloaded."
 msgid "The picture is a drawn example."
 msgstr "The picture is a drawn example."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "The pictures of your notes were left out: a coding agent takes text only."
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
@@ -49831,6 +49872,10 @@ msgstr "These comments are too long to send as one message. Remove or shorten so
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "These lines are sent as a message of their own, after the reply."
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

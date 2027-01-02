@@ -2,6 +2,8 @@ import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtim
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { samplePageNote } from "@/features/chat/core/utils/page-note.test-kit";
+
 import { peekComposerDraft, saveComposerDraft } from "../../split/composer-drafts";
 import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
@@ -382,6 +384,30 @@ describe("useComparisonChat not-typed mark", () => {
             [["f1"], "Move it"],
             [["f1"], "Move it"],
             [["f1"], "Move it"],
+        ]);
+    });
+
+    it("sends a page note's words to every column, new and existing", async () => {
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
+        const noted = {
+            file: new File([], "page-note-1.jpg"),
+            fileId: "f1",
+            id: "a1",
+            name: "page-note-1.jpg",
+            pageNote: samplePageNote(1),
+            status: "complete",
+            type: "image",
+        } as const;
+
+        await act(async () => {
+            await result.current.sendComparisonMessage("1. Wrong colour", ["model-a", "model-b"], [noted]);
+            await result.current.sendToExistingChildren("1. Wrong colour", [{ model: "model-a", threadId: "child-1" }], [noted]);
+        });
+
+        expect(bodies().map((body) => (body.pageContext as { url?: string } | undefined)?.url)).toStrictEqual([
+            "https://shop.example/cart",
+            "https://shop.example/cart",
+            "https://shop.example/cart",
         ]);
     });
 

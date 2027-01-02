@@ -6,6 +6,7 @@ import { CardContent } from "@neore/ui/components/card";
 import { StatusMessage } from "@neore/ui/components/status-message";
 import type { FC } from "react";
 import { useEffect } from "react";
+import { useStore } from "zustand";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { consentDialogRequests, useConsentCodeStatus } from "@/lib/consent/consent-requests";
@@ -15,7 +16,7 @@ const ConsentPreferences: FC = () => {
     // Asks the one `<ConsentDialog />` to open; a controlled second dialog could not close itself. Its code loads after the
     // page (`lib/consent/consent-host.tsx`), so the request waits here until it has arrived.
     const status = useConsentCodeStatus((state) => state.status);
-    const isRequested = consentDialogRequests.store((state) => state.pending !== null);
+    const isRequested = useStore(consentDialogRequests.store, (state) => state.pending !== null);
 
     // Left before the code arrived: the dialog must not open later on another page.
     useEffect(

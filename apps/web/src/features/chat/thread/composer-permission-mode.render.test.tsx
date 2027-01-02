@@ -43,7 +43,7 @@ const state = vi.hoisted(() => {
 });
 
 vi.mock("@neore/client-runtime", () => {
-    return { useUnlockProof: () => "proof-1" };
+    return { pullRequestOfLines: () => undefined, useUnlockProof: () => "proof-1" };
 });
 vi.mock("@/features/admin/hooks/use-admin", () => {
     return {

@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Non è possibile chiedere ai modelli locali di queste righe. Scegli un altro modello per inviarle."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Chiedi informazioni su righe"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "Un messaggio non può contenere altre righe citate. Invia prima quelle già presenti."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modello: {modelFilter}"
@@ -7312,6 +7324,10 @@ msgstr "Fai una domanda a parte"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Chiedi delle righe {lines}"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "Chiedi informazioni su righe di {path}"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -21403,6 +21419,14 @@ msgstr "Da {title}"
 msgid "From my computer"
 msgstr "Dal mio computer"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "Dalla pagina"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "Dalla pagina {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "Da quel momento le sue richieste potranno essere consentite solo sul tuo computer, non dal web né dal telefono."
@@ -32441,6 +32465,10 @@ msgstr "Nota"
 msgid "Note (optional)"
 msgstr "Nota (facoltativa)"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "Nota {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "Nota per la prossima esecuzione (facoltativa)"
@@ -32473,6 +32501,11 @@ msgstr "Note e decisioni"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "Note e decisioni per chiunque lavori a questo progetto. Le chat di questo progetto le leggono."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "Le note su una pagina si inviano solo con un messaggio di testo a un modello cloud, in una chat che conserva la cronologia. Rimuovile per inviare."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -36235,6 +36268,10 @@ msgstr "Premi Maiusc+Invio per inviare"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "Premilo di nuovo nella pagina tra qualche secondo. Subito dopo che scrivi, le risposte di una pagina vengono trattenute."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "Premi la prima riga e poi l’ultima, quindi scegli la chat in cui chiedere. Le righe vanno nella sua casella del messaggio e non viene ancora inviato nulla."
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -48932,6 +48969,10 @@ msgstr "Impossibile scaricare il PDF."
 msgid "The picture is a drawn example."
 msgstr "L’immagine è un esempio disegnato."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "Le immagini delle tue note sono state omesse: un agente di programmazione accetta solo testo."
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt per immagini, video e musica e nella sintesi vocale. Il modello che disegna, filma, compone o dà loro voce non vede mai le parole, quindi immagine, clip, brano o voce potrebbero non mostrarle o pronunciarle. Disattivato per impostazione predefinita."
@@ -49832,6 +49873,10 @@ msgstr "Questi commenti sono troppo lunghi per essere inviati come un unico mess
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "Queste istruzioni sono lunghe {length} caratteri, più dei {INSTRUCTIONS_MAX} che un'attività può contenere. Accorciale per salvare l'attività."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "Queste righe vengono inviate come messaggio a sé, dopo la risposta."
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
