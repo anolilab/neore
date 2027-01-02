@@ -72,28 +72,18 @@ them. A vector written with `ctx.vectors.upsert` still gets one attempt.
 keeps its direct read (`useProjectConfirm`, `apps/mobile/src/projects/use-projects.ts`): the write controls also wait
 after a network change that never dropped the socket, where no answer comes, and that read is what turns them back on.
 
-**Not public: the client's wake-up.** `LunoraClient` cuts short a socket's reconnect delay on a browser's `online` and
-`visibilitychange` only, through `globalThis.document`, so it does nothing in React Native. The method behind it,
-`wakeConnections`, is private, and the mobile app calls it by name on a return to the front and on a network change
-(`apps/mobile/src/lib/wake-client.ts`; its test fails if an update drops the method). A public `wake()` on the client, or an
-injectable wake source, would replace that call.
+**Fixed ([#2411](https://github.com/anolilab/lunora/pull/2411), `@lunora/client@alpha.361`): a public `client.wake()`.** A socket
+waiting for its next attempt reconnects at once; one that looks open is sent a ping and replaced, resuming from its last cursor,
+if no frame comes within `wakeProbeTimeoutMs` (5 s). The client listens to `document` only, so it does nothing by itself in
+React Native, and on a desktop wake that fires no browser event. Callers: the desktop's wake event
+(`packages/client-runtime/src/wake-check.ts`) and the phone's return to the front and network change
+(`apps/mobile/src/offline/offline-provider.tsx`). The browser's own `online` probes, but its `visibilitychange` only cuts short a
+reconnect delay: a plain web tab that becomes visible again with a dead open socket is still left to the heartbeat.
 
 **Fixed ([#2145](https://github.com/anolilab/lunora/issues/2145)): the identity store can be seeded from SSR** with
 `<LunoraProvider initialAuth>`. `apps/web/src/features/auth/components/optimistic-auth-gate.tsx` stays: a seed needs the
 user, which our SSR does not load, and it makes `useAuth` read as signed in before the server has confirmed it, which
 `AuthRecovery` (`__root.tsx`) takes as confirmed. The gate also covers a start where the server could not read the session.
-
-**Not public: replacing a socket that looks open.** `LunoraClient` reopens a socket when it closes, and finds a silent one
-only through its heartbeat (`heartbeatIntervalMs`, 30 s): at a tick more than 2.5 intervals (75 s) after its last frame, it
-closes the socket and reconnects. After a short sleep that is up to about a minute after the wake; after a long one, the first
-tick, up to 30 s after it. The method behind the browser's `online` and `visibilitychange`, `wakeConnections`, is private and
-only cuts short a reconnect delay; the desktop's wake event calls it by name (`packages/client-runtime/src/wake-check.ts`;
-its test fails if an update drops it). Nothing public probes a socket or replaces one that looks open. `setWsTicket` and the
-private `bounceShardSocket` only call `close()` and wait for the `close` event, which a dead peer can hold back, where the
-heartbeat does not wait; `bounceShardSockets` also closes supplementary sockets without asking. The private re-authentication
-(`reauthenticateShardSocket`) asks the server over HTTP whether it still knows the connection, not whether frames arrive, so
-it proves nothing about the socket. The client would need a public `wake()` that also pings each open socket and, if no
-frame comes within a few seconds, closes it as the heartbeat does, so it reconnects and resumes from its last `seq`.
 
 **Fixed upstream ([#1628](https://github.com/anolilab/lunora/issues/1628)): `.global()` writes and live queries.** Every
 `.global()` write re-runs the subscriptions on the writer's own shard since `@lunora/shard-engine@alpha.201`, and other
