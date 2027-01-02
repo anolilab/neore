@@ -8,15 +8,20 @@
  * turn is already claimed and the lock waits, the way a title or follow-up model request is dispatched (`agent/thread-title.ts`).
  * The same lease keeps a second claim off a thread another watch's turn is running in. Only the links with a live lease are read
  * (`wakeLeaseHeld`), so a thread with many links neither hides a held lease nor is blocked without one.
+ *
+ * The woken turn of a background command holds a chat the same way (`devices/lib/wake-lease.ts`), and is answered for here, so
+ * that whatever waits for one waits for both.
  */
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { LunoraError, v } from "lunorash/server";
 
+import { commandWakeHeld } from "../devices/lib/wake-lease";
+
 /**
- * Whether a wake lease is held on a link of the thread at `now`, other than `exceptLinkId`. Only the links whose lease time is later
- * than `now` are read (an index on the thread and the lease time), so the answer depends on the live leases and not on how many links the
+ * Whether a wake holds the thread at `now`: a background command's, or a lease on a link of the thread other than
+ * `exceptLinkId`. Only the links whose lease time is later than `now` are read (an index on the thread and the lease time), so the answer depends on the live leases and not on how many links the
  * thread has: none live is `false`, however many links there are, and a live lease on any link of the thread is always found. Two rows
  * are enough to see past the excepted link. A read that fails throws, and the caller's lock, delete or claim does not go ahead.
  */
@@ -27,6 +32,10 @@ export const wakeLeaseHeld = async (
     now: number,
     exceptLinkId?: Id<"pullRequestThreads">,
 ): Promise<boolean> => {
+    if (await commandWakeHeld(ctx, userId, threadId, now)) {
+        return true;
+    }
+
     const live = await ctx.db
         .query("pullRequestThreads")
         .withIndex("by_user_thread_and_wakeLease", (q) => q.eq("userId", userId).eq("threadId", threadId).gt("watchWakeLeaseUntil", now))
@@ -56,6 +65,6 @@ export const wakeLeaseHeldFor = internalQuery
  */
 export const refuseWhileWaking = async (ctx: Pick<QueryCtx, "db"> & { now: number }, userId: string, threadId: Id<"threads">): Promise<void> => {
     if (await wakeLeaseHeld(ctx, userId, threadId, ctx.now)) {
-        throw new LunoraError("CONFLICT", "A pull request watch is writing to this chat. Try again in a moment.");
+        throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
     }
 };

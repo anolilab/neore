@@ -453,7 +453,7 @@ export const isKeyPrompt = (message: MessageLike | undefined): boolean => {
     return messageCarriesOutsideAgentText(message) || taskAuthorOf(message) === "key" || isCopied;
 };
 
-type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; taskBy?: TaskAuthor } }; text: string; type: "text" };
+type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; commandOutput?: true; taskBy?: TaskAuthor } }; text: string; type: "text" };
 
 /**
  * A prompt the app wrote and saves as a user row though no person typed it in the composer: a task's instructions, a
@@ -461,14 +461,25 @@ type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; taskBy
  * chat's opening message. Stored on the part (`providerOptions.neore.appWritten`), so `typedTextOf` leaves it out: the row
  * has no `typedText`, no prompt search lists it, and no memory quotes it ({@link promptCannotBeQuoted}).
  */
-export const appWrittenTextPart = (text: string, taskBy?: TaskAuthor): AppWrittenTextPart => {
-    return { providerOptions: { neore: { appWritten: true, ...(taskBy !== undefined && { taskBy }) } }, text, type: "text" };
+export const appWrittenTextPart = (text: string, taskBy?: TaskAuthor, marks?: { commandOutput?: true }): AppWrittenTextPart => {
+    return { providerOptions: { neore: { appWritten: true, ...(taskBy !== undefined && { taskBy }), ...marks } }, text, type: "text" };
 };
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
-export const appWrittenPrompt = (text: string, taskBy?: TaskAuthor): [{ content: [AppWrittenTextPart]; role: "user" }] => [
-    { content: [appWrittenTextPart(text, taskBy)], role: "user" },
+export const appWrittenPrompt = (text: string, taskBy?: TaskAuthor, marks?: { commandOutput?: true }): [{ content: [AppWrittenTextPart]; role: "user" }] => [
+    { content: [appWrittenTextPart(text, taskBy, marks)], role: "user" },
 ];
+
+/**
+ * A background command's report that woke the chat (`devices/wake.ts`): nobody typed it, and it quotes what a computer
+ * printed. A stored part carries the mark under `providerOptions`, a served one under `providerMetadata`.
+ */
+export const isCommandOutputPart = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
+    [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { commandOutput?: unknown } } | undefined)?.neore?.commandOutput === true);
+
+/** Whether a stored message is a command's report ({@link isCommandOutputPart}). */
+export const messageCarriesCommandOutput = (message: MessageLike | undefined): boolean =>
+    message?.role === "user" && Array.isArray(message.content) && (message.content as ReadonlyArray<ContentPart>).some((part) => isCommandOutputPart(part));
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {

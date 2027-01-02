@@ -26,6 +26,7 @@ import { v } from "lunorash/server";
 import type { Infer } from "lunorash/server";
 
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { isCommandOutputPart } from "./attached-text";
 import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
 
 /**
@@ -127,6 +128,11 @@ const projectPart = (raw: unknown, role: "assistant" | "user", isMediaCleared: b
             return isSafeUrl(part.url) ? { title: optionalString(part.title), type: "source-url", url: part.url } : undefined;
         }
         case "text": {
+            // A command's report is a computer's output, not the owner's words: like a tool's output, it is not published.
+            if (isCommandOutputPart(part)) {
+                return undefined;
+            }
+
             const text = typeof part.text === "string" ? part.text : "";
 
             return text.trim().length === 0 || MEDIA_GENERATING_MARKERS.has(text.trim()) ? undefined : { text, type: "text" };

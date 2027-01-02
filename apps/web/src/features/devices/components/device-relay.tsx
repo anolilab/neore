@@ -24,7 +24,7 @@ import {
 } from "@/lib/native/device-bridge";
 
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
-import { KEEP_AGENT_SERVERS_FLAG, keepServers } from "../lib/keep-servers";
+import { KEEP_AGENT_SERVERS_FLAG, keepServers, reportCommandEnds } from "../lib/keep-servers";
 
 const idsOf = (key: string): string[] => (key === "" ? [] : key.split(","));
 
@@ -88,6 +88,7 @@ const DeviceRelay: FC = () => {
     const heartbeat = useMutation(crpc.devices.functions.heartbeatDevice.mutationOptions());
     const updateManifest = useMutation(crpc.devices.functions.updateDeviceManifest.mutationOptions());
     const checkServers = useMutation(crpc.devices.functions.checkDeviceServers.mutationOptions());
+    const reportJobEnd = useMutation(crpc.devices.functions.reportDeviceJobEnd.mutationOptions());
     const claim = useMutation(crpc.devices.functions.claimDeviceCall.mutationOptions());
     const complete = useMutation(crpc.devices.functions.completeDeviceCall.mutationOptions());
     const release = useMutation(crpc.devices.functions.releaseDeviceCall.mutationOptions());
@@ -107,6 +108,7 @@ const DeviceRelay: FC = () => {
         complete: complete.mutateAsync,
         heartbeat: heartbeat.mutateAsync,
         release: release.mutateAsync,
+        reportJobEnd: reportJobEnd.mutateAsync,
         reportProgress: reportProgress.mutateAsync,
         updateManifest: updateManifest.mutateAsync,
     });
@@ -118,6 +120,7 @@ const DeviceRelay: FC = () => {
             complete: complete.mutateAsync,
             heartbeat: heartbeat.mutateAsync,
             release: release.mutateAsync,
+            reportJobEnd: reportJobEnd.mutateAsync,
             reportProgress: reportProgress.mutateAsync,
             updateManifest: updateManifest.mutateAsync,
         };
@@ -165,11 +168,15 @@ const DeviceRelay: FC = () => {
                     if (!cancelled) {
                         setPaired(result.paired);
 
-                        // Removed on the web: nothing can read or stop its commands any more.
-                        if (!result.paired) {
+                        if (result.paired) {
+                            await keepServers(
+                                async (servers) => await mutations.current.checkServers({ deviceId: deviceId as Id<"devices">, servers }),
+                                keepsServers.current,
+                            );
+                            await reportCommandEnds(async (ended) => await mutations.current.reportJobEnd({ deviceId: deviceId as Id<"devices">, ...ended }));
+                        } else {
+                            // Removed on the web: nothing can read or stop its commands any more.
                             await stopNativeShellJobs();
-                        } else if (keepsServers.current) {
-                            await keepServers(async (servers) => await mutations.current.checkServers({ deviceId: deviceId as Id<"devices">, servers }));
                         }
                     }
                 } catch {

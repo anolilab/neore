@@ -11,7 +11,15 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { setInputNeeded } from "../../agent/table-writes";
 import { decryptKey } from "../../lib/encryption";
 import { isThreadLocked } from "../../lib/thread-lock";
-import { DEVICE_CALL_DEADLINE_MS, NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL, SHELL_JOB_STOP_TOOL } from "./constants";
+import {
+    DEVICE_CALL_DEADLINE_MS,
+    NO_SUCH_JOB_ERROR,
+    SHELL_JOB_OUTPUT_TOOL,
+    SHELL_JOB_STOP_TOOL,
+    WAKE_DEFAULT_MINUTES,
+    WAKE_MAX_MINUTES,
+    WAKE_REPORT_KEPT_MS,
+} from "./constants";
 import { isDeviceInScope, resolveThreadProject } from "./scope";
 import { signDevicePayload } from "./signing";
 import { OPEN_CALL_STATUSES } from "./state";
@@ -25,6 +33,26 @@ export const SHELL_SERVER_LIFETIME_MS = 12 * 60 * 60_000;
 const JOB_ROWS = 100;
 
 type JobCtx = Pick<MutationCtx, "db">;
+
+/** Whether the computer can report a command's end: its own `shell_run` says so by taking `wake`. An older app's does not. */
+export const offersWake = (device: Pick<Doc<"devices">, "manifest">): boolean =>
+    device.manifest?.some(
+        (tool) => tool.name === "shell_run" && (tool.inputSchema as { properties?: Record<string, unknown> }).properties?.wake !== undefined,
+    ) === true;
+
+const inputOf = (input: string): { background?: unknown; wake?: unknown; wakeMinutes?: unknown } => (JSON.parse(input) as Record<string, unknown> | null) ?? {};
+
+export const asksWake = (input: string): boolean => inputOf(input).wake === true;
+
+const wakeLifetimeMs = (input: string): number => {
+    const { wakeMinutes } = inputOf(input);
+    const minutes = typeof wakeMinutes === "number" ? wakeMinutes : WAKE_DEFAULT_MINUTES;
+
+    return Math.min(WAKE_MAX_MINUTES, Math.max(1, minutes)) * 60_000;
+};
+
+/** When a wake's report can no longer come: the command started within its call's deadline, ran to its limit, and the computer kept the report. */
+export const wakeReportDeadlineMs = (input: string): number => DEVICE_CALL_DEADLINE_MS + wakeLifetimeMs(input) + WAKE_REPORT_KEPT_MS;
 
 /** Writes one call and signs it with the device's secret. Every check on whether it may be made is the caller's. */
 export const insertSignedCall = async (
@@ -40,9 +68,11 @@ export const insertSignedCall = async (
         threadTitle: string;
         toolCallId?: string;
         toolName: string;
+        /** The command's end wakes the chat (`wake.ts`): the computer is told this backend takes its report. */
+        wake?: boolean;
     },
 ): Promise<Id<"deviceCalls">> => {
-    const { agent, device, input, now, taintedBy, threadId, threadTitle, toolCallId, toolName } = args;
+    const { agent, device, input, now, taintedBy, threadId, threadTitle, toolCallId, toolName, wake } = args;
     const deadline = now + DEVICE_CALL_DEADLINE_MS;
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the row takes the owner of the device row its caller read for that owner, never request input
     const callId = await ctx.db.insert("deviceCalls", {
@@ -59,6 +89,7 @@ export const insertSignedCall = async (
         toolName,
         userId: device.userId,
         ...(toolCallId !== undefined && { toolCallId }),
+        ...(wake === true && { jobWake: true }),
     });
     const envelope = JSON.stringify({
         ...(agent !== undefined && { agentId: agent.id, agentName: agent.name.slice(0, 80) }),
@@ -71,6 +102,7 @@ export const insertSignedCall = async (
         nonce: crypto.randomUUID(),
         // This backend can stop background commands, so the computer may leave one running.
         shellJobs: true,
+        ...(wake === true && { shellWake: true }),
         taintedBy,
         threadId,
         threadTitle,
@@ -102,6 +134,13 @@ const openRunCalls = async (ctx: JobCtx, threadId: Id<"threads">): Promise<Doc<"
     );
 
     return pages.flatMap(({ page }) => page).filter((call) => call.toolName === "shell_run");
+};
+
+/** The chat's commands that still owe it a woken turn, those of calls not answered yet included. One asleep past `at` is left out. */
+export const wakingCalls = async (ctx: JobCtx, threadId: Id<"threads">, at: number): Promise<Doc<"deviceCalls">[]> => {
+    const [open, live] = await Promise.all([openRunCalls(ctx, threadId), liveJobCalls(ctx, threadId, at)]);
+
+    return [...open, ...live].filter((call) => call.jobWake === true);
 };
 
 const signStop = async (ctx: JobCtx, device: Doc<"devices">, from: Doc<"deviceCalls">, input: Record<string, unknown>, now: number): Promise<void> => {
@@ -139,7 +178,8 @@ const serverUntil = (call: Doc<"deviceCalls">): number => {
  * ({@link serversToKeep}). The row keeps its button until the computer has answered.
  */
 const noteStop = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: number): Promise<void> => {
-    await ctx.db.patch("deviceCalls", call._id, { jobStopAskedAt: now });
+    // Whoever stops a command wants nothing more of it.
+    await ctx.db.patch("deviceCalls", call._id, { jobStopAskedAt: now, ...(call.jobWake === true && { jobWake: false }) });
 };
 
 /**
@@ -151,7 +191,9 @@ export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: 
     // Every command that has not been said to have ended, on a computer that sleeps as well.
     const left = await liveJobCalls(ctx, threadId, now - SHELL_SERVER_LIFETIME_MS);
 
-    await Promise.all([...open, ...left].filter((call) => serverUntil(call) > now).map(async (call) => await noteStop(ctx, call, now)));
+    await Promise.all(
+        [...open, ...left].filter((call) => serverUntil(call) > now || call.jobWake === true).map(async (call) => await noteStop(ctx, call, now)),
+    );
 
     const running = [...open, ...left.filter((call) => (call.jobExpiresAt ?? 0) > now)];
 
@@ -170,6 +212,30 @@ export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: 
             }
         } catch (error) {
             console.error("[devices] Failed to stop a computer's background commands:", error);
+        }
+    }
+};
+
+/**
+ * The chat is deleted or in the trash: the commands that would wake it are stopped. A computer that cannot be told now ends them by itself soon after it is
+ * back, as {@link serversToKeep} no longer names them.
+ */
+export const stopWakeJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<void> => {
+    const calls = await wakingCalls(ctx, threadId, now - SHELL_SERVER_LIFETIME_MS);
+
+    for (const call of calls) {
+        await noteStop(ctx, call, now);
+
+        // Deleting a chat must not fail because one computer could not be told.
+        try {
+            const device = await stoppableDevice(ctx, call);
+
+            if (device) {
+                // A call not answered yet names no job: every command of the chat there is stopped.
+                await signStop(ctx, device, call, call.jobId === undefined ? { all: true } : { jobId: call.jobId }, now);
+            }
+        } catch (error) {
+            console.error("[devices] Failed to stop a deleted chat's background command:", error);
         }
     }
 };
@@ -203,8 +269,11 @@ export const stopJobOfCall = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: 
 /** How much of its time a server's row has left when it is given more: not with every question of the computer. */
 const EXTEND_BELOW_MS = SHELL_JOB_LIFETIME_MS / 2;
 
+/** Until when the computer may be told to let a command go on: its own limit when it wakes its chat, else a server's. */
+const keptUntil = (call: Doc<"deviceCalls">): number => (call.jobWake === true ? call.createdAt + wakeLifetimeMs(call.input) : serverUntil(call));
+
 /**
- * Which of a computer's servers may go on between answers: those a call of a chat left running that is still there and not locked, on a computer that may still
+ * Which of a computer's servers, and of its commands that wake their chat, may go on between answers: those a call of a chat left running that is still there and not locked, on a computer that may still
  * work for it, not older than a server may be, and that nobody has asked to stop. The computer asks while it runs some; what is not named here ends by itself
  * soon after (`IDLE` in `jobs.rs`). The row of one that goes on is good for another half hour, so a computer that stops asking leaves none that says "still
  * running" for longer than it did before there were any.
@@ -233,7 +302,7 @@ export const serversToKeep = async (
                 resolveThreadProject(ctx, thread, device.userId, [device], { primary: true }),
             ]);
             const call = calls.find((candidate) => candidate.deviceId === device._id && candidate.jobId === id);
-            const until = call === undefined ? 0 : serverUntil(call);
+            const until = call === undefined ? 0 : keptUntil(call);
 
             if (call === undefined || until <= now || call.jobStopAskedAt !== undefined || !isDeviceInScope(device, projectId)) {
                 return undefined;
@@ -250,8 +319,9 @@ export const serversToKeep = async (
     return kept.filter((id) => id !== undefined);
 };
 
+/** The command no longer runs, and whoever read or stopped it knows: it wakes nobody. */
 const clearJob = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<void> => {
-    await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0 });
+    await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0, ...(call.jobWake === true && { jobWake: false }) });
 };
 
 /** When the last command the chat has running in the background will have ended, or `undefined` when none runs. */
@@ -273,7 +343,12 @@ export const recordJobResult = async (
 
     if (call.toolName === "shell_run") {
         if (id !== undefined && job?.running === true) {
-            await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: now + SHELL_JOB_LIFETIME_MS, jobId: id });
+            const until = call.jobWake === true ? Math.min(now + SHELL_JOB_LIFETIME_MS, keptUntil(call)) : now + SHELL_JOB_LIFETIME_MS;
+
+            await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: until, jobId: id });
+        } else if (call.jobWake === true) {
+            // It ended within its call, or never ran.
+            await ctx.db.patch("deviceCalls", call._id, { jobWake: false });
         }
 
         return;

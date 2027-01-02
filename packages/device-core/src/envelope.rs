@@ -24,6 +24,8 @@ pub enum Domain {
     Manifest,
     /// Where a call is on this device (`prompting` / `running`), for the chat.
     Progress,
+    /// That a background command which wakes its chat has ended, with the last of its output (`engine/shell_jobs.rs`).
+    JobEnd,
     /// A batch of a coding agent's turn output, posted by the main process straight to the backend.
     Turn,
     /// One request to the backend's device upload route (`/hosts/uploads`), signed over what the route checks it against.
@@ -51,6 +53,7 @@ impl Domain {
             Domain::Result => "neore-device:result:v1\n",
             Domain::Manifest => "neore-device:manifest:v1\n",
             Domain::Progress => "neore-device:progress:v1\n",
+            Domain::JobEnd => "neore-device:job_end:v1\n",
             Domain::Turn => "neore-device:turn:v1\n",
             Domain::Upload => "neore-device:upload:v1\n",
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
@@ -201,6 +204,10 @@ pub struct CallEnvelope {
     /// leaves it out and a command is stopped at its timeout.
     #[serde(default)]
     pub shell_jobs: bool,
+    /// The backend takes the signed report of a command's end ([`Domain::JobEnd`]) and may wake the chat for this call. Signed
+    /// only for a call of a turn the person started.
+    #[serde(default)]
+    pub shell_wake: bool,
     pub kind: String,
     pub nonce: String,
     /// Who asked, when it was not the person in the app. Only ever with `v: 2`, see [`CallOrigin::fits`].
@@ -581,6 +588,10 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Progress, r#"{"v":1,"kind":"progress"}"#),
             "11754e18ca1e841537e220af075d8908a42cb8bca86d8f0f133068e3a5d479c0"
+        );
+        assert_eq!(
+            sign(SECRET, Domain::JobEnd, r#"{"v":1,"kind":"job_end"}"#),
+            "7b2e94284850d02e5f694e691e3ccd665a79f07b70350d27f7f0ccb65b855df4"
         );
         assert_eq!(
             sign(SECRET, Domain::Service, r#"{"v":1,"kind":"service"}"#),

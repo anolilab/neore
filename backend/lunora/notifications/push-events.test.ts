@@ -80,6 +80,7 @@ describe("pushEventOf", () => {
         const always = [
             "archived_chats",
             "chat_import",
+            "command_ended",
             "connector_sign_in",
             "daily_brief",
             "data_export",

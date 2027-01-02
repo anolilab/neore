@@ -3685,6 +3685,11 @@ msgstr "A coding-agent chat runs on your computer and cannot be shared."
 msgid "A collection holds at most 25 chats."
 msgstr "A collection holds at most 25 chats."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "A command on your computer ended"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "A command on your computer needs you"
@@ -9304,6 +9309,10 @@ msgstr "Cancel invitation"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "Cancel or close"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Cancel reply"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
@@ -44967,6 +44976,10 @@ msgstr "still running"
 msgid "Still running in the background on {device}"
 msgstr "Still running in the background on {device}"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Still running in the background on {device}. The assistant replies here when it ends."
+
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"
 msgstr "Still running. Force stop?"
@@ -47868,6 +47881,10 @@ msgstr "The command line on the computer below will be signed in as {email}, wit
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "The command line was not signed in. You can close this tab."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "The command on {device} ended. The assistant replies here when the chat is free."
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"

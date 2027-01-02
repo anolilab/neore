@@ -11677,6 +11677,12 @@
           "optional": false,
           "unique": false
         },
+        "jobEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "jobExpiresAt": {
           "kind": "number",
           "nullable": false,
@@ -11691,6 +11697,12 @@
         },
         "jobStopAskedAt": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "jobWake": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -11984,6 +11996,76 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "wakeEnd": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "exitCode": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "output": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "reason": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "truncated": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
+        "wakeLeaseUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "wakeRefund": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "keys": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "windowEnds": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
         }
       },
       "indexes": {
@@ -12025,6 +12107,14 @@
           "fields": [
             "userId",
             "createdAt"
+          ],
+          "unique": false
+        },
+        "by_userId_threadId_wakeLease": {
+          "fields": [
+            "userId",
+            "threadId",
+            "wakeLeaseUntil"
           ],
           "unique": false
         },
@@ -20455,6 +20545,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"coding_agent\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"command_ended\""
             },
             {
               "kind": "literal",

@@ -464,7 +464,9 @@ const makeCore = () => {
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
+        settleShellWakeReport: vi.fn(),
         shellServers: vi.fn(() => '[{"id":"job-1","threadId":"t1"}]'),
+        shellWakeReports: vi.fn(() => '[{"jobId":"job-1a-2","payload":"{}","signature":"s"}]'),
         signAgentUsage: vi.fn((payload: string) => `au:${String(payload.length)}`),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
@@ -623,7 +625,15 @@ describe("what coding agents used on this computer", () => {
 
 describe("relay channels (the site window)", () => {
     it("refuse every sender but the site", () => {
-        for (const channel of [DEVICE_CHANNEL.status, DEVICE_CHANNEL.manifest, DEVICE_CHANNEL.openSettings, DEVICE_CHANNEL.shellServers, DEVICE_CHANNEL.keepShellServers]) {
+        for (const channel of [
+            DEVICE_CHANNEL.status,
+            DEVICE_CHANNEL.manifest,
+            DEVICE_CHANNEL.openSettings,
+            DEVICE_CHANNEL.shellServers,
+            DEVICE_CHANNEL.keepShellServers,
+            DEVICE_CHANNEL.shellWakeReports,
+            DEVICE_CHANNEL.settleShellWakeReport,
+        ]) {
             expect(() => invoke(channel, foreignEvent())).toThrow("device: untrusted sender");
         }
 
@@ -631,6 +641,15 @@ describe("relay channels (the site window)", () => {
         expect(() => invoke(DEVICE_CHANNEL.execute, foreignEvent(), {})).toThrow("device: untrusted sender");
         expect(core.execute).not.toHaveBeenCalled();
         expect(core.pair).not.toHaveBeenCalled();
+    });
+
+    it("hand the site the command ends the core signed, and settle only an id of one", async () => {
+        expect(await invoke(DEVICE_CHANNEL.shellWakeReports, siteEvent())).toEqual([{ jobId: "job-1a-2", payload: "{}", signature: "s" }]);
+
+        await invoke(DEVICE_CHANNEL.settleShellWakeReport, siteEvent(), "../job");
+        await invoke(DEVICE_CHANNEL.settleShellWakeReport, siteEvent(), "job-1a-2");
+
+        expect(core.settleShellWakeReport.mock.calls).toEqual([["job-1a-2"]]);
     });
 
     it("pass a trusted call to the core unchanged", async () => {
