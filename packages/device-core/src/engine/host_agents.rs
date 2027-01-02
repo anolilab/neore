@@ -916,6 +916,7 @@ mod tests {
             send(HOST_SECRET, host).refusal.as_deref(),
             Some("context_off")
         );
+        assert_eq!(manifest(host)["codexSearchOff"], true);
         assert_eq!(manifest(host)["acpContext"], false);
         assert_eq!(
             manifest(host)["protocol"],

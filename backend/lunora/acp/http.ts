@@ -24,6 +24,7 @@ import type { HttpActionCtx, Infer } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { isDeviceSignature } from "../devices/lib/signing";
+import { omit } from "../lib/collections";
 import { vCapabilityReport } from "../lib/capability-report";
 import { accountRepoKey } from "../lib/encryption";
 import { isUploadId } from "../lib/chat-upload-staging";
@@ -39,7 +40,7 @@ import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { workPlaceOf } from "./lib/retire-result";
 import type { CloseReason } from "./validators";
-import { readStoppedBy, vHostEvent } from "./validators";
+import { isTurnDuration, readStoppedBy, vHostEvent } from "./validators";
 
 export const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
@@ -178,6 +179,15 @@ const optionalString = (value: unknown): string | undefined | null => {
     return typeof value === "string" ? value : null;
 };
 
+/** A `turn_end` keeps the length its computer timed only when it is one: a bad value costs the time, never the post. */
+const withValidDuration = (raw: unknown): unknown => {
+    if (!isRecord(raw) || raw.kind !== "turn_end" || raw.durationMs === undefined || isTurnDuration(raw.durationMs)) {
+        return raw;
+    }
+
+    return omit(raw, ["durationMs"]);
+};
+
 /**
  * A `session_open` whose capability report does not validate keeps the session: the report is stored as "all
  * unknown" (every control hidden) and the failure is logged, instead of the whole post being refused. Its
@@ -266,7 +276,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
             continue;
         }
 
-        const parsed = vHostEvent.safeParse(withValidReport(raw, deviceId, logged));
+        const parsed = vHostEvent.safeParse(withValidDuration(withValidReport(raw, deviceId, logged)));
 
         if (!parsed.ok) {
             return null;
@@ -583,7 +593,7 @@ const MAX_FORK_HOLD_BYTES = 4096;
  * It has no `events`, so the ingest refuses it as a post. The checks run in the ingest's order (flood guard, route owner,
  * signature, then the per-device limit and the owner comparisons inside `checkForkHold`); the answer is `{ pending: boolean, reservationId?, pendingHandoff? }`:
  * a clear answer reserves the chat against a fork (`lib/fork-reservation.ts`) and, for a chat whose agent has not been sent its handoff yet, carries it
- * as `pendingHandoff: { text }` for the computer to put in front of its prompt (the post that starts that prompt's turn says `carriesHandoff: true`, which delivers it, `ingest.ts`), and the same route releases it with
+ * as `pendingHandoff: { text, keyWords? }` for the computer to put in front of its prompt (the post that starts that prompt's turn says `carriesHandoff: true`, which delivers it, `ingest.ts`), and the same route releases it with
  * `check: "fork_release"` and the `reservationId` (answered `{ released }`), and extends a live one with `check: "fork_renew"` (answered `{ renewed }`).
  */
 export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {

@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OFFERS, type Row, state } from "../../test/key-chat-fixtures";
+import { CODEX, OFFERS, type Row, state } from "../../test/key-chat-fixtures";
 import { signedIn, signedInNotOwn } from "../../test/signed-in";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { MIN_UNATTENDED_PROTOCOL } from "../devices/lib/constants";
@@ -33,7 +33,7 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 });
 
 const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
-const { callsOf, clear, envelopeOf, insertUser, internally, newestSession, patch, post, report, reset, rows, run, typed } = await keyChatFixtures();
+const { callsOf, clear, envelopeOf, insertUser, internally, newestSession, patch, post, report, reset, rows, run, settle, typed } = await keyChatFixtures();
 const devices = await import("../devices/functions");
 const { onAcpCallEnded } = await import("../acp/lib/calls");
 const { expireHostStream } = await import("../acp/lib/reap");
@@ -46,7 +46,7 @@ const tasks = await import("./functions");
 const { insertTask } = tasks;
 const { OWN_SIGN_IN_ONLY } = await import("./worker");
 const { refuseComputerRound, startComputerRound } = await import("./computer-start");
-const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
+const { HOST_START_CODES, OUTDATED_NOTICE, startCodeOf } = await import("../acp/lib/start");
 const { setEverythingPaused } = await import("../chat/pause-scope");
 const { collectTasksForExport } = await import("./gdpr");
 const { checkDueTasks, claimRound, completeRound } = await import("./internal");
@@ -1252,5 +1252,118 @@ describe("the export", () => {
             { computer: { agent: "Claude Code", computer: "Laptop", counts: { changed: 1, placesLeft: 9, runLater: 0 }, folder: "neore" }, status: "finished" },
         ]);
         expect(JSON.stringify(exported)).not.toContain(state.deviceId);
+    });
+});
+
+describe("a run of Codex, which reads files without asking", () => {
+    const codex = { agentKey: "codex", folderId: "f1" };
+    /** The computer with Codex beside the other agent, both approved for runs. */
+    const withCodex = async (fields: Row = {}): Promise<void> =>
+        await reportOn({
+            acpOffers: [...OFFERS, CODEX].map((offer) => {
+                return { ...offer, worktrees: true, worktreesLeft: 10 };
+            }),
+            unattended: [
+                { ...PLACE, switchId: SWITCH_ID },
+                { ...codex, switchId: SWITCH_ID },
+            ],
+            ...fields,
+        });
+    const ofCodex = () => {
+        return { computerAgent: { ...codex, deviceId: state.deviceId } };
+    };
+
+    it("is not set up for an app that does not say it starts Codex with web search off, which another agent does not need", async () => {
+        await withCodex();
+
+        await expect(create(ofCodex())).rejects.toThrow("too old");
+        await expect(create()).resolves.toEqual(expect.any(String));
+
+        await withCodex({ codexSearchOff: true });
+        await expect(create(ofCodex())).resolves.toEqual(expect.any(String));
+    });
+
+    it("is left out once the app stops saying so", async () => {
+        await withCodex({ codexSearchOff: true });
+
+        const taskId = await create(ofCodex());
+
+        await withCodex();
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+
+        await expect(callsOf("acp_start")).resolves.toHaveLength(0);
+        await expect(history(taskId)).resolves.toMatchObject([{ skipped: { reason: "computer_outdated" }, status: "skipped" }]);
+    });
+
+    it("is not handed to such an app, also where its calls wait already or are claimed once more", async () => {
+        const claimed = async (claimId: string): Promise<Row> => {
+            const [call] = await callsOf("acp_start");
+
+            await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId, deviceId: state.deviceId } as never);
+
+            const [now] = await rows("deviceCalls", { _id: call!._id });
+
+            return now as Row;
+        };
+
+        await withCodex({ codexSearchOff: true });
+
+        const taskId = await create(ofCodex());
+
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+        await expect(claimed("c1")).resolves.toMatchObject({ status: "claimed" });
+
+        // The lease lapsed, and the computer came back as the app from before.
+        const [call] = await callsOf("acp_start");
+
+        await patch("deviceCalls", call!._id as string, { claimedAt: Date.now() - MINUTE, status: "pending" });
+        await withCodex();
+        await expect(claimed("c2")).resolves.toMatchObject({ error: "unattended_outdated", status: "failed" });
+    });
+
+    it("is not gone on with on such an app either, also by a message that waits for the computer already", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+
+        await withCodex({ codexSearchOff: true });
+
+        const taskId = await create(ofCodex());
+
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+
+        const [round] = await rows("taskRuns", { taskId });
+        const threadId = round!.threadId as string;
+
+        await ends({ streamId: round!.computer.streamId, threadId }, {});
+        await clear("deviceCalls");
+        await withCodex();
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "outdated" });
+        await expect(callsOf("acp_send")).resolves.toHaveLength(0);
+
+        await withCodex({ codexSearchOff: true });
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+
+        const [call] = await callsOf("acp_send");
+        const claim = async (claimId: string): Promise<unknown> =>
+            await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId, deviceId: state.deviceId } as never);
+
+        await expect(claim("c1")).resolves.toMatchObject({ claimed: true });
+        // The same window asks again, now the app from before.
+        await withCodex();
+        await expect(claim("c1")).resolves.toMatchObject({ claimed: false });
+        await expect(rows("deviceCalls", { _id: call!._id })).resolves.toMatchObject([{ error: OUTDATED_NOTICE, status: "failed" }]);
+
+        // And one the app never claimed before it went back.
+        await settle();
+        await withCodex({ codexSearchOff: true });
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+        await withCodex();
+
+        const [queued] = await callsOf("acp_send");
+
+        await own().mutation(devices.claimDeviceCall as never, { callId: queued!._id, claimId: "c2", deviceId: state.deviceId } as never);
+        await expect(rows("deviceCalls", { _id: queued!._id })).resolves.toMatchObject([{ error: OUTDATED_NOTICE, status: "failed" }]);
     });
 });

@@ -9,14 +9,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { everythingStoredOrSent, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "cd".repeat(32);
 const ORIGIN = globalThis.location.origin;
 

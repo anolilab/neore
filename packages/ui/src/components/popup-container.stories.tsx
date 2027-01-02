@@ -100,7 +100,9 @@ const exitEnded = async (part: Element): Promise<void> => {
 /** Escape is for what is open on top: the drawer and what was typed in it stay. */
 const escapeCloses = async (popup: HTMLElement): Promise<void> => {
     await userEvent.keyboard("{Escape}");
-    await exitEnded(popup);
+    await waitFor(() => expect(popup.isConnected && popup.dataset["open"] !== undefined).toBe(false));
+    // It fades as the browser draws frames, which a loaded machine holds back for longer than a wait lasts.
+    await Promise.allSettled(popup.getAnimations({ subtree: true }).map(async (animation) => await animation.finished));
     // A closed select stays in the page, hidden.
     await waitFor(() => expect(popup).not.toBeVisible());
     await expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Bring a coat");

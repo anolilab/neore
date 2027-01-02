@@ -11,7 +11,7 @@ import {
     SECRET_SERVER_NAME_MAX,
 } from "../chat/tools/request-secret-constants";
 import { vCapabilityReport } from "../lib/capability-report";
-import { MAX_PATCH_CHARS, MAX_SUMMARY_FILES } from "./lib/constants";
+import { HOST_TURN_MAX_MS, MAX_PATCH_CHARS, MAX_SUMMARY_FILES } from "./lib/constants";
 import { isFolderRelativePath } from "./lib/changes";
 import { fieldsAreWellFormed } from "./lib/question-answers";
 import {
@@ -276,6 +276,7 @@ export const vOriginRefusal = v.union(
     v.literal("agent_mode_left"),
     v.literal("agent_outdated"),
     v.literal("already_sent"),
+    v.literal("key_codex_refused"),
     v.literal("key_revoked"),
     v.literal("key_starts_not_here"),
     v.literal("key_starts_off"),
@@ -289,8 +290,10 @@ export const vOriginRefusal = v.union(
     v.literal("unattended_not_here"),
     v.literal("unattended_off"),
     v.literal("unattended_others_full"),
+    v.literal("unattended_outdated"),
     v.literal("unattended_turns_full"),
     v.literal("unattended_unanswered"),
+    v.literal("web_search_on"),
 );
 
 /**
@@ -376,6 +379,7 @@ export const vHandoffReason = v.union(
     v.literal("failed"),
     v.literal("fork_running"),
     v.literal("interrupted"),
+    v.literal("key_codex_refused"),
     v.literal("large_in_commits"),
     v.literal("locked"),
     v.literal("moving"),
@@ -614,6 +618,10 @@ export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"
 
 /** Where a gateway token stands in the ledger: not yet stored at the gateway, given out, or refused (`schema.ts#acpGatewayTokens`). */
 export const vGatewayTokenState = v.union(v.literal("pending"), v.literal("active"), v.literal("revoked"));
+
+/** A turn's length as its computer may send it (`turn_end.durationMs`): whole milliseconds, up to the longest a turn may run. */
+export const isTurnDuration = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= HOST_TURN_MAX_MS;
 
 /**
  * One event of a host turn, as the desktop posts it. `text` and `reasoning` become the chunk's text; every
@@ -937,6 +945,9 @@ export const vHostEvent = v.union(
         askingMode: v.optional(v.string().max(40)),
         // Events of the turn were dropped while the backend was out of reach.
         dropped: v.optional(v.boolean()),
+        // How long the agent had the turn, as its computer timed it; waiting for the person included. The route drops one that is no such length
+        // (`http.ts`), and an older desktop app sends none.
+        durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid turn length" })),
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),

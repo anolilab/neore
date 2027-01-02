@@ -100,6 +100,7 @@ export const collectTriggersForExport = internalQuery
                 return {
                     botComputer: trigger.botComputer ?? null,
                     botId: trigger.botId ?? null,
+                    byKey: trigger.byKey ?? null,
                     computerAgent: trigger.computerAgent ? placeNames(trigger.computerAgent) : null,
                     createdAt: trigger.createdAt,
                     createdBy: trigger.createdBy ?? null,

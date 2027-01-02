@@ -1,3 +1,4 @@
+import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
@@ -6,13 +7,16 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { apiKeyHandlers } from "@/storybook/fixtures/api-keys";
-import { APP_SETTINGS, appSettingsFixtures } from "@/storybook/fixtures/app-settings";
+import { APP_SETTINGS, appSettingsFixtures, KNOWLEDGE_ENDED_FILES, KNOWLEDGE_READING_FILES } from "@/storybook/fixtures/app-settings";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
+import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraHandlers } from "@/storybook/lunora";
+import type { LunoraFixture } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { pressable, transitionsEnded } from "@/storybook/play";
 
 // A tab's content waits for the modal's chunk, then its own, then its data; with four browser projects running at once
 // that can outlast a few seconds.
@@ -117,6 +121,112 @@ export const Knowledge: Story = {
     play: async () => {
         await settingsDialog();
         await expect(await screen.findByText("Product spec v3.pdf", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** The knowledge tab over `files`, with the large-file flag on and Stop and Try again answering. */
+const knowledgeWith = (
+    files: typeof KNOWLEDGE_READING_FILES | typeof KNOWLEDGE_ENDED_FILES,
+    stop: LunoraFixture = lunora(api.knowledge.extraction_jobs.stopKnowledgeFile, null),
+) => {
+    return {
+        featureFlags: ["knowledgeParserJobs"],
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures({ settings: APP_SETTINGS }),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    ...appSettingsFixtures(),
+                    lunora(api.knowledge.functions.listFiles, files),
+                    stop,
+                    lunora(api.knowledge.extraction_jobs.retryKnowledgeFile, null),
+                    lunora(api.knowledge.uploads.finalizeKnowledgeUpload, "file_uploaded" as never),
+                ),
+            },
+        },
+    };
+};
+
+/** Large files being read, indexed and cleared: each says how far it is, and the ones being read or indexed can be stopped. */
+export const KnowledgeReading: Story = {
+    args: openAt("chat-knowledge"),
+    parameters: knowledgeWith(KNOWLEDGE_READING_FILES),
+    play: async () => {
+        const dialog = within(await settingsDialog());
+
+        await expect(await dialog.findByText("Reading — page 1,240 of 4,397", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(dialog.getByText("Reading — page 12")).toBeVisible();
+        await expect(dialog.getByText("Indexing — 2,816 passages")).toBeVisible();
+        await expect(dialog.getByText("Clearing the previous passages…")).toBeVisible();
+        // No page is done yet, although the file has a page count.
+        await expect(dialog.getByText("Reading…")).toBeVisible();
+        await expect(dialog.getAllByRole("button", { name: /^Stop reading / })).toHaveLength(4);
+
+        await userEvent.click(await pressable(dialog, "Stop reading Service manual.pdf"));
+        await lunoraAnswered(api.knowledge.extraction_jobs.stopKnowledgeFile);
+    },
+};
+
+/** A file over 5 MB on its way: how far it is, and a Cancel. */
+export const KnowledgeUploading: Story = {
+    args: openAt("chat-knowledge"),
+    parameters: {
+        featureFlags: ["knowledgeParserJobs"],
+        msw: { handlers: { ...knowledgeWith([]).msw.handlers, uploads: uploadHandlers({ delayMs: 4000 }) } },
+    },
+    play: async () => {
+        const dialog = within(await settingsDialog());
+
+        // The larger limit is offered once the flag is known.
+        await dialog.findByText("Up to 2GB a file", undefined, PAGE_WAIT);
+
+        const dataTransfer = new DataTransfer();
+
+        dataTransfer.items.add(new File([new Uint8Array(12 * 1024 * 1024)], "Service manual.pdf", { type: "application/pdf" }));
+        // The browser's own event: the test library's `fireEvent.drop` loses a real `DataTransfer`'s files.
+        dialog.getByText("Drag & drop files here, or click to browse").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+
+        await expect(await dialog.findByRole("progressbar", { name: "Uploading Service manual.pdf" })).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Cancel upload of Service manual.pdf" })).toBeEnabled();
+        await expect(
+            dialog.getByText("Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."),
+        ).toBeVisible();
+    },
+};
+
+/** A Stop the server refuses, as for a file that finished meanwhile: its own words are shown. */
+export const KnowledgeStopRefused: Story = {
+    args: openAt("chat-knowledge"),
+    parameters: knowledgeWith(
+        KNOWLEDGE_READING_FILES,
+        lunoraError(api.knowledge.extraction_jobs.stopKnowledgeFile, "BAD_REQUEST", "This file is not being read."),
+    ),
+    play: async () => {
+        const dialog = within(await settingsDialog());
+
+        await userEvent.click(await dialog.findByRole("button", { name: "Stop reading Service manual.pdf" }, PAGE_WAIT));
+
+        const toast = await screen.findByText("This file is not being read.", undefined, PAGE_WAIT);
+
+        await transitionsEnded(toast.closest("li") ?? toast);
+        await expect(toast).toBeVisible();
+    },
+};
+
+/** A stopped file and one the reader failed on offer Try again; one the parser failed on does not. */
+export const KnowledgeEnded: Story = {
+    args: openAt("chat-knowledge"),
+    parameters: knowledgeWith(KNOWLEDGE_ENDED_FILES),
+    play: async () => {
+        const dialog = within(await settingsDialog());
+
+        await expect(await dialog.findByText("Stopped", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(dialog.queryByText("Stopped.")).toBeNull();
+        await expect(dialog.getAllByRole("button", { name: /^Try again: / })).toHaveLength(2);
+
+        await userEvent.click(await pressable(dialog, "Try again: Service manual.pdf"));
+        await lunoraAnswered(api.knowledge.extraction_jobs.retryKnowledgeFile);
     },
 };
 

@@ -28,7 +28,7 @@ import { defineQueue } from "@lunora/queue";
 import type { QueueMessage } from "@lunora/queue";
 
 import { isSafeJobPath } from "./lib/document-job-id";
-import { CONSUME_EXTRACTION_MESSAGE_REF } from "./lib/document-jobs-refs";
+import { CONSUME_EXTRACTION_MESSAGE_REF, CONSUME_KNOWLEDGE_MESSAGE_REF } from "./lib/document-jobs-refs";
 import { withTransportRetry } from "./lib/job-dispatch";
 import { LAPSE_UNCLAIMED_JOB_REF, RUN_JOB_ONCE_REF } from "./lib/job-once-refs";
 import { JOB_DISPATCH_TIMEOUT_MS } from "./lib/job-queue-config";
@@ -165,6 +165,25 @@ export interface DocumentExtractionMessage {
 
 const TYPES: ReadonlySet<unknown> = new Set(["done", "failed", "progress"]);
 
+/** A knowledge file's id to the Worker: `knowledge:<userId>:<knowledgeFileId>`. Every other id is a chat file's. */
+const KNOWLEDGE_FILE_REF = /^knowledge:([\w-]{1,64}):([\w-]{1,64})$/u;
+
+/**
+ * The function a message goes to, its args, and the shard it runs on: a chat file's on the root shard, a knowledge file's on its
+ * uploader's, which holds its row.
+ */
+export const extractionDispatchOf = (message: DocumentExtractionMessage): { args: Record<string, unknown>; ref: string; shardKey?: string } => {
+    const knowledge = KNOWLEDGE_FILE_REF.exec(message.fileId);
+
+    if (!knowledge) {
+        return { args: { ...message }, ref: CONSUME_EXTRACTION_MESSAGE_REF };
+    }
+
+    const [fileRef, userId, fileId] = knowledge;
+
+    return { args: { ...message, fileId, fileRef }, ref: CONSUME_KNOWLEDGE_MESSAGE_REF, shardKey: userId };
+};
+
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /** The message, or `undefined` for a body that is not one: nothing is applied from it. */
@@ -199,8 +218,9 @@ export const parseDocumentExtractionMessage = (body: unknown): DocumentExtractio
 
 /**
  * Progress, done and failed messages of the document-jobs Worker (`services/document-jobs`), at least once and not in order. Each valid message
- * is handed to `agent/extraction-jobs.ts#consumeExtractionMessage`, which applies it in one mutation that drops what is not for the row's current
- * job; a malformed body is logged and acked, since nothing can be applied from it and a retry would be the same. The queue exists only where the
+ * is handed to `agent/extraction-jobs.ts#consumeExtractionMessage`, or for a knowledge file to
+ * `knowledge/extraction-jobs.ts#consumeKnowledgeExtractionMessage` on its uploader's shard ({@link extractionDispatchOf}); each applies it in
+ * one mutation that drops what is not for the row's current job; a malformed body is logged and acked, since nothing can be applied from it and a retry would be the same. The queue exists only where the
  * Worker is deployed (`alchemy.run.ts`, `DOCUMENT_JOBS_ENABLED`), and its consumer and dead-letter queue are declared there, not here: the
  * messages are the Worker's, not Lunora's, so there is no `JobMessage` and no `runJobOnce` around them.
  */
@@ -217,9 +237,12 @@ export const documentExtractions = defineQueue<unknown>({
                     return;
                 }
 
+                const { args, ref, shardKey } = extractionDispatchOf(parsed);
+
                 await withTransportRetry(
-                    async () => await message.run({ __lunoraRef: CONSUME_EXTRACTION_MESSAGE_REF }, { ...parsed }, { timeoutMs: JOB_DISPATCH_TIMEOUT_MS }),
-                    `${CONSUME_EXTRACTION_MESSAGE_REF} (message ${message.id})`,
+                    async () =>
+                        await message.run({ __lunoraRef: ref }, args, { timeoutMs: JOB_DISPATCH_TIMEOUT_MS, ...(shardKey !== undefined && { shardKey }) }),
+                    `${ref} (message ${message.id})`,
                 );
                 message.ack();
             }),
