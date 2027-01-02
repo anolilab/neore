@@ -12,7 +12,7 @@ const useHostSendErrorMessages = (): Record<HostSendError, string> => {
         context_unsupported: t`Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again.`,
         earlier_session: t`This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message.`,
         fork_pending: t`A fork of this chat is still opening. Try again in a moment.`,
-        key_codex_refused: t`This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent.`,
+        key_codex_refused: t`This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent. If your own words are refused too, start a new chat with Codex.`,
         left_organization: t`You are no longer a member of this chat's organization, so its agent cannot run.`,
         locked: t`This chat is locked. Unlock it to send.`,
         moving: t`This chat is moving to its worktree. You can send in a moment.`,

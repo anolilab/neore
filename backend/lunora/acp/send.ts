@@ -25,7 +25,7 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import { extractText } from "../agent/shared";
-import { messageCarriesAppWrittenText, promptOriginOf } from "../chat/lib/attached-text";
+import { isKeyPrompt, messageCarriesAppWrittenText, promptOriginOf } from "../chat/lib/attached-text";
 import { type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -464,6 +464,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             isUnwatched: args.isUnwatched,
             // Signed for the computer, which may know the agent as Codex where its name here does not.
             keyWords: repeatsKeys || (args.origin === undefined && handsOverKeys),
+            // What a key wrote in a cloud chat, or a task it made, names no key (`sentAgainFrom`): the new prompt keeps the outside agent's mark instead.
+            ofKey:
+                sentAgainFrom === undefined &&
+                sentAgain !== null &&
+                sentAgain !== undefined &&
+                isKeyPrompt(sentAgain.message as Parameters<typeof isKeyPrompt>[0]),
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},

@@ -102,7 +102,7 @@ A run that left no whole answer ends in `error`, and its `code` says whether you
 | `lost` | The agent finished, but its answer did not arrive |
 | `usage_limit`, `failed`, `interrupted`, `timeout`, `revoked` | The run broke off |
 
-After any code but those of the first five rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
+After any code but those of the first six rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
 
 Starts and messages count against the same limits as those you make in the app, and against the key's own. What `threads:read` returns for a chat on a computer has not changed: its messages, like those of any chat.
 

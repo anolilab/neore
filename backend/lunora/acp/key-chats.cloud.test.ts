@@ -46,6 +46,8 @@ const { patchRow } = await import("../lib/patch");
 const { dropBranchLinks, settleForkFallback } = await import("./lib/fork-fallback");
 const { checkForkHold } = await import("./fork-hold");
 const { userTextContent } = await import("../lib/not-typed-text");
+const { rerunIdOf } = await import("./lib/stopped-turn");
+const { clearHostSessionHandler } = await import("./switch");
 
 const CONTINUE = { own: true, text: "Continue where you left off." };
 const KEY_PROMPT = [outsideAgentTextPart("Fix the build")];
@@ -583,6 +585,39 @@ describe("Codex and a cloud chat a key wrote to", () => {
         const restored = await cloudChat(userTextContent("Fix the build", { draft: "collaborator" }));
 
         await expect(switchTo(restored, agent(CODEX))).resolves.toBeDefined();
+    });
+
+    it("is moved to Codex once the chat that came from the key's one was cleared", async () => {
+        const onClaude = await moved(await cloudChat(KEY_PROMPT));
+
+        await patchNewest(onClaude, { status: "idle" });
+        await run(
+            async (ctx) =>
+                await clearHostSessionHandler({ ...ctx, log: { event: () => {} } } as never, {
+                    clientId: "clear-1",
+                    threadId: onClaude as never,
+                    userId: state.ownerId,
+                }),
+        );
+        await settle();
+
+        await expect(switchTo(onClaude, agent(CODEX))).resolves.toBeDefined();
+    });
+
+    it("keeps the mark of a key's prompt that is run again in another chat, so that one is not moved to Codex either", async () => {
+        const cloud = await cloudChat([appWrittenTextPart("Update the packages", "key")]);
+        const { _id } = await messageOf(cloud, "user");
+        const onClaude = await moved(await cloudChat("Look around"));
+        const sent = await typed(onClaude, { requestId: rerunIdOf(_id as string, _id as string), text: "Update the packages" });
+
+        expect(sent.outcome).toBe("sent");
+
+        const [saved] = await rows("messages", { _id: sent.messageId });
+
+        expect(saved).toMatchObject({ message: { content: [{ providerOptions: { neore: { outsideAgent: true } }, text: "Update the packages" }] } });
+        expect(saved).not.toHaveProperty("typedHere");
+        await answered(sent);
+        await expect(switchTo(onClaude, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
     });
 
     it("is not held for a chat of the person's own, moved to Codex", async () => {

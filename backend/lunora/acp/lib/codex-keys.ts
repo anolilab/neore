@@ -34,9 +34,12 @@ export const goesOnWithKeysPrompt = async (
 export const isNewToCodex = (agent: { agentKey: string; agentLabel: string }, from: { agentKey: string; agentLabel: string } | undefined): boolean =>
     isCodex(agent.agentKey, agent.agentLabel) && (from === undefined || !isCodex(from.agentKey, from.agentLabel));
 
-/** Whether the conversation holds a key's prompt: in what is handed over of this chat (`source`), or in the chat it was moved or branched from. */
-export const holdsKeyPrompt = async (ctx: QueryCtx, threadId: Id<"threads">, source: Pick<HandoffSource, "keyPrompted">): Promise<boolean> =>
-    source.keyPrompted || (await comesFromUntypedChat(ctx, threadId, { isKeysAlone: true }));
+/**
+ * Whether the conversation holds a key's prompt: in what is handed over of this chat (`source`), or in the chat it was moved or branched from. Nothing of that
+ * earlier chat is part of it once this one was cleared (`/clear`).
+ */
+export const holdsKeyPrompt = async (ctx: QueryCtx, threadId: Id<"threads">, source: Pick<HandoffSource, "keyPrompted" | "reachedReset">): Promise<boolean> =>
+    source.keyPrompted || (!source.reachedReset && (await comesFromUntypedChat(ctx, threadId, { isKeysAlone: true })));
 
 /** Whether what a handoff of this chat is made of holds a key's prompt ({@link holdsKeyPrompt}). */
 export const handsOverKeysPrompt = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<boolean> => {

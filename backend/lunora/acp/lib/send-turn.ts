@@ -6,7 +6,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { setActiveLeafHandler } from "../../agent/branches";
 import { addMessagesHandler } from "../../agent/messages";
-import { originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
+import { asOutsideAgentText, originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
@@ -18,7 +18,10 @@ import { touchSession } from "./sessions";
 import { beginsNoWork, goesOnWithUntypedWork, UNTYPED_WORK } from "./untyped-work";
 
 /** The saved prompt, marked by who wrote it. */
-const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
+const promptContent = (
+    text: string,
+    by: { appWritten?: boolean; marks?: NotTypedMarks; ofKey?: boolean; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin },
+) => {
     if (by.origin !== undefined) {
         return [originTextPart(text, by.origin)];
     }
@@ -27,7 +30,9 @@ const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotType
         return [sentAgainTextPart(text, by.sentAgainFrom, by.marks ?? {})];
     }
 
-    return by.appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, by.marks ?? {});
+    const content = by.appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, by.marks ?? {});
+
+    return by.ofKey === true ? asOutsideAgentText({ content }).content : content;
 };
 
 /**
@@ -62,6 +67,8 @@ export const queueHostTurn = async (
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
         origin: TurnOrigin | undefined;
+        /** The person runs or sends again a key's prompt that names no key: it is saved as an outside agent's still, and never as typed. */
+        ofKey?: boolean;
         /** Nothing but what the owner typed, and commands they picked, is in the text: what `typed` says, or a little less. Saved as `messages.ownHere`. */
         own?: boolean;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
@@ -81,12 +88,12 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, keyWords, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, keyWords, ofKey, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
     // What nobody typed stays so, also when the person sends it again.
     const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
-    const mayBeOwn = appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+    const mayBeOwn = appWritten !== true && ofKey !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
     const isTyped = args.typed === true && mayBeOwn;
     const isOwn = isTyped || (args.own === true && mayBeOwn);
     // Whatever no client vouches for may hold words of others, so the computer has the agent take it as it is written: no name in it calls a command, an agent or a
@@ -170,7 +177,7 @@ export const queueHostTurn = async (
         fromUser: true,
         messages: [
             {
-                message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
+                message: { content: promptContent(text, { appWritten, marks: args.marks, ofKey, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
                 // A command is no work, and it says something new only where it brought the agent the conversation.
                 ...(leavesUntypedWork && (isContinue || handoff !== undefined) && { providerMetadata: UNTYPED_WORK }),
                 status: "success",

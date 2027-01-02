@@ -50654,8 +50654,8 @@ msgid "This goal was deleted since you opened it"
 msgstr "Dieses Ziel wurde gelöscht, seit du es geöffnet hast"
 
 #: src/features/chat/host/host-send-errors.ts
-msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent."
-msgstr "Damit ginge es mit einer Nachricht weiter, die ein API-Schlüssel gesendet hat, und Codex nimmt keine an: Es liest Dateien auf dem Computer ohne Rückfrage. Schreib in eigenen Worten, was zu tun ist, oder wechsle zu einem anderen Agenten."
+msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent. If your own words are refused too, start a new chat with Codex."
+msgstr "Damit ginge es mit einer Nachricht weiter, die ein API-Schlüssel gesendet hat, und Codex nimmt keine an: Es liest Dateien auf dem Computer ohne Rückfrage. Schreib in eigenen Worten, was zu tun ist, oder wechsle zu einem anderen Agenten. Werden auch deine eigenen Worte abgelehnt, beginne einen neuen Chat mit Codex."
 
 #: src/features/develop/components/guide-tab.tsx
 #~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

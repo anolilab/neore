@@ -121,6 +121,8 @@ export interface HandoffSource {
      * (`acpSessions.originPrompted`).
      */
     originPrompted: boolean;
+    /** The walk ended at a context reset (`/clear`), so nothing from before it is part of the conversation. */
+    reachedReset: boolean;
     /** A user or assistant message (text or not) sits on the rows read, after the newest context reset. */
     sawMessage: boolean;
     /** Newest first. */
@@ -225,6 +227,7 @@ export const collectHandoffSource = async (
         keyPrompted,
         omittedEarlier: !reachedReset && (cutShort || (cursor !== null && cursor._id !== options.stopAtId)),
         originPrompted,
+        reachedReset,
         ...(opening && { opening }),
         sawMessage,
         turns: joinSameRole(turns),
