@@ -116,6 +116,60 @@ export const KNOWLEDGE_FILES = [
     },
 ];
 
+interface ReaderFields {
+    chunksDone?: number;
+    error?: string;
+    pagesDone?: number;
+    pagesTotal?: number;
+    phase: "clearing" | "indexing" | "reading";
+    status?: string;
+    stopped?: boolean;
+}
+
+/** A file over 5 MB, which the document reader reads: `documentJob` is what says so. */
+const readerFile = (id: string, name: string, fields: ReaderFields) => {
+    const { chunksDone = 0, error, pagesDone = 0, pagesTotal = 0, phase, status = "processing", stopped } = fields;
+
+    return {
+        _creationTime: CREATED,
+        _id: rowId(id),
+        chunkCount: undefined,
+        collectionId: undefined,
+        createdAt: NOW - HOUR,
+        documentJob: true,
+        error,
+        ingestProgress: { chunksDone, pagesDone, pagesTotal, phase, ...(stopped && { stopped }) },
+        mimeType: "application/pdf",
+        name,
+        size: 48_000_000,
+        status,
+        userId: OWNER,
+    };
+};
+
+/** Large files on their way: read with and without a page count or a first page, indexed, and cleared before a new try. */
+export const KNOWLEDGE_READING_FILES = [
+    readerFile("file_reading", "Service manual.pdf", { pagesDone: 1240, pagesTotal: 4397, phase: "reading" }),
+    readerFile("file_counting", "Field reports.pdf", { pagesDone: 12, phase: "reading" }),
+    readerFile("file_indexing", "Parts catalogue.pdf", { chunksDone: 2816, pagesDone: 900, pagesTotal: 900, phase: "indexing" }),
+    readerFile("file_clearing", "Wiring diagrams.pdf", { phase: "clearing" }),
+    readerFile("file_opening", "Annual report.pdf", { pagesTotal: 800, phase: "reading" }),
+];
+
+/** Large files that ended: stopped by their owner, failed in the reader, and a small one failed in the parser, which has no new try. */
+export const KNOWLEDGE_ENDED_FILES = [
+    readerFile("file_stopped", "Service manual.pdf", {
+        error: "Stopped.",
+        pagesDone: 1240,
+        pagesTotal: 4397,
+        phase: "reading",
+        status: "failed",
+        stopped: true,
+    }),
+    readerFile("file_unread", "Archive scan.pdf", { error: "The file is password protected.", phase: "reading", status: "failed" }),
+    ...KNOWLEDGE_FILES.filter((file) => file.status === "failed"),
+];
+
 /** The owner's learned procedures, in their own scope: an unlocked one, one they edited, and an archived one. */
 const LEARNED = [
     {

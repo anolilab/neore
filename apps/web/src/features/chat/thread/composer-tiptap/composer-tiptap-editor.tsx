@@ -62,7 +62,7 @@ import EmojiShortcode from "./extensions/emoji-shortcode";
 import type { FileMentionMatch } from "./extensions/file-mention";
 import FileMention from "./extensions/file-mention";
 import GhostCompletion, { getGhostCompletion } from "./extensions/ghost-completion";
-import PromptChip from "./extensions/prompt-chip";
+import PromptChip, { composerContent } from "./extensions/prompt-chip";
 import PromptHistoryKeys from "./extensions/prompt-history-keys";
 import PromptSearchKey from "./extensions/prompt-search-key";
 import PullRequestChip from "./extensions/pull-request-chip";
@@ -79,7 +79,6 @@ import FileMentionPopup from "./file-mention-popup";
 import type { GhostController, GhostEligibility, GhostRequest } from "./ghost-completion-controller";
 import { createGhostController, shouldAnnounceGhost } from "./ghost-completion-controller";
 import { appendPlainText, composerCoreExtensionOptions, pastePlainText } from "./paste-plain-text";
-import { plainTextToHtml } from "./plain-text";
 import SlashCommandPopup from "./slash-command-popup";
 import { useEmojiShortcode } from "./use-emoji-shortcode";
 import useMentionPrefetch from "./use-mention-prefetch";
@@ -629,7 +628,7 @@ const ComposerTiptapEditor = ({
         if (currentText !== value) {
             // Convert plain text to paragraphs
             if (value) {
-                editor.commands.setContent(plainTextToHtml(value), { emitUpdate: false });
+                editor.commands.setContent(composerContent(value), { emitUpdate: false });
             } else {
                 editor.commands.clearContent();
                 // A prompt sent from normal mode must not leave the next one in normal mode, where typed letters are commands.

@@ -1805,6 +1805,8 @@ impl DeviceState {
                 "protocol": crate::envelope::BACKEND_PROTOCOL_VERSION,
                 // The pairs the user approved for coding agents, so the web and the phone can offer them.
                 "acpOffers": self.acp_offers(),
+                // The app starts Codex with web search off for what nobody typed; the backend hands such a run to no app that does not say so.
+                "codexSearchOff": true,
                 // Whether the person lets the backend send this computer's agents account guidance with a prompt.
                 "acpContext": self.settings().acp_context,
                 // Whether the person lets their other devices check and start a coding agent's sign-in here.

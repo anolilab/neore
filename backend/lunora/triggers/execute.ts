@@ -630,6 +630,7 @@ export const executeTrigger = internalAction
                     origin: "trigger",
                     personalization: trigger.fromComputer === true ? "none" : "full",
                     prompt: inputMessage,
+                    ...(trigger.byKey && { promptAuthor: "key" as const }),
                     system: systemPrompt,
                     thread: { tags: [TRIGGER_THREAD_TAG], title: `Trigger: ${trigger.name}` },
                     toolAllowlist: useComputer ? SANDBOX_TOOLS : undefined,

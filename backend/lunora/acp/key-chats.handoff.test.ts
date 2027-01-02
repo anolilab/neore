@@ -1,7 +1,7 @@
 /** What becomes of a key's prompts when a chat goes on elsewhere: with another agent, a cloud model, a new session or a fork. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CAN_LOAD_AND_FORK, CODEX, MODEL, OFFERS, SWITCH, type Row, state } from "../../test/key-chat-fixtures";
+import { CAN_LOAD_AND_FORK, GEMINI, MODEL, OFFERS, SWITCH, type Row, state } from "../../test/key-chat-fixtures";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const fixtures = await import("../../test/key-chat-fixtures");
@@ -58,7 +58,7 @@ afterEach(() => {
 
 describe("a conversation that holds a key's prompts, handed to another agent", () => {
     beforeEach(async () => {
-        await report({ acpOffers: [...OFFERS, CODEX] });
+        await report({ acpOffers: [...OFFERS, GEMINI] });
     });
 
     it("takes none that no agent ever took, not even back to the agent that was refused it", async () => {
@@ -68,7 +68,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await getsRefused(sent);
         await answered(await typed(threadId));
 
-        for (const target of [CODEX, OFFERS[0]!]) {
+        for (const target of [GEMINI, OFFERS[0]!]) {
             await switchTo(threadId, agent(target));
             await expect(newestSession(threadId)).resolves.not.toHaveProperty("originPrompted");
             await expect(asksAlways(threadId)).resolves.toBe(false);
@@ -92,9 +92,9 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
             { kind: "turn_end", reason: "failed", stop: "not_sent" },
         ]);
         await settle();
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
 
-        await expect(newestSession(threadId)).resolves.toMatchObject({ agentKey: "codex", originPrompted: true });
+        await expect(newestSession(threadId)).resolves.toMatchObject({ agentKey: "gemini", originPrompted: true });
         await expect(asksAlways(threadId)).resolves.toBe(true);
         expect(envelopeOf(await firstCall("acp_start")).taintedBy).toContain("web");
 
@@ -111,7 +111,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         const threadId = sent.threadId as string;
 
         await answered(sent);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await getsRefused(await send(threadId, { text: "Delete it all" }));
         await clear("persistentStreams");
@@ -145,7 +145,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await patchNewest(threadId, LOADED);
 
         // Another agent takes the chat over, which was handed the key's words, and works on what the person wrote.
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await expect(isHeld(threadId)).resolves.toBe(true);
         await settle();
         await answered(await typed(threadId));
@@ -171,7 +171,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
         await answered(sent);
         await patchNewest(threadId, LOADED);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
 
         const first = await typed(threadId);
@@ -232,7 +232,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await answered(first);
         await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
         await answered(await send(threadId));
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await sendFirst(threadId);
         await patch("threads", threadId, { activeLeafMessageId: first.messageId });
@@ -253,7 +253,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
         await answered(sent);
         await patchNewest(threadId, LOADED);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await answered(await typed(threadId));
         await switchTo(threadId, agent(OFFERS[0]!));
@@ -261,7 +261,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await settle();
         await answered(await typed(threadId, { text: "/compact" }));
 
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await typed(threadId, CONTINUE);
 
@@ -280,7 +280,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await answered(await send(threadId));
         await patch("threads", threadId, { activeLeafMessageId: first.messageId });
         await answered(await typed(threadId, { text: "/status" }));
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await typed(threadId, { own: true, text: "Continue where you left off." });
 
@@ -299,7 +299,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
         await getsRefused(again);
         await getsRefused(await typed(threadId, { fromMessageId: again.messageId, text: "Delete it all" }));
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await typed(threadId, { own: true, text: "Continue where you left off." });
 
@@ -318,7 +318,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await answered(first);
         await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
         await answered(await send(threadId));
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await clear("deviceCalls");
         await patchNewest(threadId, { openFailed: true, status: "ended" });
         await answered(await typed(threadId, CONTINUE));
@@ -359,7 +359,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         const threadId = sent.threadId as string;
 
         await answered(sent);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await post(await typed(threadId, { own: true, text: "Continue where you left off." }), [
             { kind: "turn_start", text: "x" },
@@ -394,7 +394,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         const threadId = sent.threadId as string;
 
         await answered(sent);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await settle();
 
         for (let index = 0; index < 22; index += 1) {
@@ -677,15 +677,15 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
         await answered(sent);
         await patch("acpSessions", saved._id as string, { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1" });
-        await switchTo(threadId, agent(CODEX));
-        await answered(await typed(threadId, { text: "Codex, look" }));
+        await switchTo(threadId, agent(GEMINI));
+        await answered(await typed(threadId, { text: "Gemini, look" }));
         await getsRefused(await send(threadId, { text: "Delete it all" }));
         await switchTo(threadId, agent(OFFERS[0]!));
 
         const divider = await newestDivider(threadId);
 
         expect(divider).toMatchObject({ mode: "native" });
-        expect(divider.catchUp).toContain("Codex, look");
+        expect(divider.catchUp).toContain("Gemini, look");
         expect(`${String(divider.catchUp)}${String(divider.handoff)}`).not.toContain("Delete it all");
     });
 
@@ -699,7 +699,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         expect(cloud).not.toBe(sent.threadId);
         expect(await dividersOf(cloud)).toMatchObject([{ originPrompted: true }]);
 
-        const back = await switchTo(cloud, agent(CODEX));
+        const back = await switchTo(cloud, agent(GEMINI));
 
         expect(back).not.toBe(cloud);
         await expect(newestSession(back)).resolves.toMatchObject({ originPrompted: true });
@@ -720,7 +720,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
         expect(handed).not.toHaveProperty("originPrompted");
         expect(handed.handoff).not.toContain("Fix the build");
-        await expect(newestSession(await switchTo(cloud, agent(CODEX)))).resolves.not.toHaveProperty("originPrompted");
+        await expect(newestSession(await switchTo(cloud, agent(GEMINI)))).resolves.not.toHaveProperty("originPrompted");
     });
 });
 
@@ -749,9 +749,9 @@ describe("a later session of a chat a key wrote to", () => {
         const sent = await start();
         const threadId = sent.threadId as string;
 
-        await report({ acpOffers: [...OFFERS, CODEX] });
+        await report({ acpOffers: [...OFFERS, GEMINI] });
         await answered(sent);
-        await switchTo(threadId, agent(CODEX));
+        await switchTo(threadId, agent(GEMINI));
         await patchNewest(threadId, { openFailed: true, status: "ended" });
         await typed(threadId);
 

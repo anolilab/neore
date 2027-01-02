@@ -59,7 +59,7 @@ Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.m
 
 - `tasks.scope` (`scope.ts`) limits tools, files and skills. A list only narrows; absent it limits nothing, empty (or all gone) it leaves nothing. `updateTask` without `scope` KEEPS it (`null` removes it).
 - Runs read it from the task row by `chainSource` (`task:<id>`), never from an argument, so repairs, sub-agents and resumed children are held to it: tools in `buildAgentTools`, knowledge in `searchKnowledgeBase`, rule files in `runProjectFor` (which also drops the project's team notes under a file limit), a sub-agent's skill in `sub-agents/execute.ts`. A read that fails gives nothing. A new way to read a person's files in a headless run must ask it too.
-- A coding-agent task takes none: its sandbox has its own tools. `chainTaskRunId` carries the round to the tools and, as ids only, to MCP servers (`mcp-task-meta.ts`).
+- A coding-agent task takes none: its sandbox has its own tools. `chainTaskRunId` carries the round to the tools and, as ids only, to MCP servers (`mcp-task-meta.ts`). `tasks.byKey` says who made a task: a run's saved prompt is the person's only with nothing of others in it (`execute.ts`), and a new text a prompt takes in joins that test.
 
 ## WHERE A RUN GOES, AND ITS EFFORT
 

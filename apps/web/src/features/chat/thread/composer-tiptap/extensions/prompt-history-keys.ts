@@ -18,7 +18,7 @@ import { Extension } from "@tiptap/core";
 
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
 
-import { plainTextToHtml } from "../plain-text";
+import { composerContent } from "./prompt-chip";
 
 export interface PromptHistoryKeysOptions {
     /** Returns the text to show, or `null` to let the key through. */
@@ -38,7 +38,7 @@ const isCollapsedAt = (editor: Editor, edge: "end" | "start"): boolean => {
 
 const show = (editor: Editor, text: string, cursor: "end" | "start"): void => {
     // emitUpdate so the composer store (and `onChange`) see the recalled text.
-    editor.commands.setContent(text ? plainTextToHtml(text) : "", { emitUpdate: true });
+    editor.commands.setContent(text ? composerContent(text) : "", { emitUpdate: true });
     // A separate command, not chained: in a chain `focus` compares against the selection from before the new content
     // and, finding the cursor already at "start" of the empty document, leaves it where `setContent` put it (the end).
     editor.commands.focus(cursor);

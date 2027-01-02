@@ -55,7 +55,7 @@ export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }
     const menu = (
         <SidebarTrigger
             className="text-muted-foreground hover:text-foreground"
-            icon={<SidebarSimpleIcon mirrored />}
+            icon={<SidebarSimpleIcon className="-scale-x-100" />}
             label={t`Toggle chat details`}
             name="right"
         />
@@ -186,7 +186,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <ThreadShareButton threadId={actualThreadId} />
             <SidebarTrigger
                 className="text-muted-foreground hover:text-foreground"
-                icon={<SidebarSimpleIcon mirrored />}
+                icon={<SidebarSimpleIcon className="-scale-x-100" />}
                 label={t`Toggle chat details`}
                 name="right"
             />

@@ -17,18 +17,66 @@
  * object may briefly outlive its row. Nothing reads objects without their row, so
  * that window is invisible. A delete that fails is recorded with its key
  * (`chatFileObjectDeletes`), and the sweep repeats it until the object is gone.
+ *
+ * An upload's state is the one object that is more than itself: it alone names
+ * the upload's unfinished multipart upload, so whatever deletes it aborts that
+ * first ({@link abortMultipartUploadOf}).
  */
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
+import { UPLOAD_STATE_PREFIX } from "./chat-upload-staging";
 import { storageLogger } from "./logger";
 
 /** Failed keys one mutation records: each is a `.global()` insert, which counts against the invocation's D1 statements. */
 const RECORDED_PER_CALL = 10;
 
+/** What an abort reads of the state `@lunora/storage`'s R2 provider keeps per upload. */
+interface UploadState {
+    file?: { name?: string };
+    upload?: { uploadId?: string };
+}
+
+/** Whether `key` is an upload's state, `upload-state/<userId>/<id>.json`. Its buffered segments sit a level below, under `<id>/`. */
+const isUploadStateKey = (key: string): boolean =>
+    key.startsWith(UPLOAD_STATE_PREFIX) && key.endsWith(".json") && key.slice(UPLOAD_STATE_PREFIX.length).split("/").length === 2;
+
+/**
+ * Where `key` is an upload's state, aborts the multipart upload it names. Call it before the state is deleted: parts left behind are
+ * billed, and counted against no quota, until the bucket's lifecycle rule ends them. Best effort: a failure is logged, and the state
+ * is deleted as before.
+ */
+export const abortMultipartUploadOf = async (storage: Pick<ActionCtx["storage"], "download" | "resumeMultipartUpload">, key: string): Promise<void> => {
+    if (!isUploadStateKey(key)) {
+        return;
+    }
+
+    try {
+        const object = await storage.download(key);
+
+        if (!object) {
+            return;
+        }
+
+        const { file, upload } = (await new Response(object.body).json()) as UploadState;
+
+        if (file?.name && upload?.uploadId) {
+            await storage.resumeMultipartUpload(file.name, upload.uploadId).abort();
+        }
+    } catch (error) {
+        storageLogger.warn(`Failed to abort the multipart upload of ${key}; the bucket's lifecycle rule ends it`, error);
+    }
+};
+
 export const deleteObjects = internalAction.input({ keys: v.array(v.string()) }).action(async ({ args, ctx }) => {
     const failed: string[] = [];
+
+    // All of them before any delete, so a chunk still being written cannot complete an object that was just deleted.
+    for (const key of args.keys) {
+        await abortMultipartUploadOf(ctx.storage, key);
+    }
 
     // Sequential, and no failure ends the loop: one key must not strand the rest of the batch.
     for (const key of args.keys) {

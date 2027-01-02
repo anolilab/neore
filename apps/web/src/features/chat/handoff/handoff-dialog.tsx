@@ -24,6 +24,7 @@ import type { FC, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import { switchRefusalText } from "@/features/chat/host/switch-refusal";
 import { worktreeReasonText } from "@/features/chat/host/worktree-reasons";
 import FileList from "@/features/chat/move/file-list";
 import { moreOf, splitRows, sumOf } from "@/features/chat/move/move-plan";
@@ -223,7 +224,7 @@ const TargetBody: FC<TargetProps> = ({ onClose, onRetry, target, threadId }) => 
     const [refusal, setRefusal] = useState<HandoffReason | undefined>(sameRepository ? undefined : "different_repository");
     const [failure, setFailure] = useState<string | undefined>();
     const onError = (error: Error) => {
-        setFailure(getLocalizedError({ error, t }));
+        setFailure(switchRefusalText(error, i18n) ?? getLocalizedError({ error, t }));
     };
 
     const { mutate: requestPlan } = useMutation({

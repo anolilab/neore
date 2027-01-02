@@ -360,6 +360,22 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", ...end });
     });
 
+    it.each([
+        ["end_turn", "finished"],
+        ["failed", "failed"],
+        ["cancelled", "cancelled"],
+    ] as const)("sends with the end of a turn that ended %s how long the agent had it", async (reason, sent) => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.turnEnded("s1", "t1", reason, undefined, { durationMs: 61_000 });
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ durationMs: 61_000, kind: "turn_end", reason: sent });
+    });
+
     it("tells the backend why a prompt nobody typed was refused, and the mode to choose as a field of its own", async () => {
         const { fetcher } = withUploads();
         const host = poster(media(async () => PNG), fetcher);
@@ -2645,6 +2661,10 @@ describe("asking whether a fork of a session's chat is being copied", () => {
 
         await expect(withChat(handoff.fetcher).forkHold("s1")).resolves.toMatchObject({ hold: "clear", pendingHandoff: { text: "Earlier: a question" } });
         await expect(withChat(plain.fetcher).forkHold("s1")).resolves.not.toHaveProperty("pendingHandoff");
+
+        const ofKey = asker(() => Response.json({ pending: false, pendingHandoff: { keyWords: true, text: "Earlier: a question" }, reservationId: "res-1" }));
+
+        await expect(withChat(ofKey.fetcher).forkHold("s1")).resolves.toMatchObject({ pendingHandoff: { keyWords: true, text: "Earlier: a question" } });
     });
 
     it("fails closed on a pending handoff it cannot use: not text, empty, too long, or with no reservation to hold the chat", async () => {

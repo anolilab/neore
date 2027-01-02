@@ -165,9 +165,11 @@ const buildEnv = (live: Live, threadId: string, thread: ThreadRow): SendMessageE
             guestNoteNotSendable: noText,
             guestNoteSessionNotReady: noText,
             localImagesOnly: noText,
+            localNoLines: noText,
             mediaRunNotSent: noText,
             messageIdReused: noText,
             ownerRequestOpen: noText,
+            pageNotesRefused: noText,
             paused: noText,
             sendInProgress: noText,
             sessionNotReady: noText,
@@ -337,6 +339,7 @@ const OffscreenQueueSender: FC = () => {
                     draftFrom: head.draftFrom,
                     // Still taken in by an earlier send of it: back in the queue under its id (below), not an error.
                     keepWhenInProgress: true,
+                    linesOf: head.linesOf,
                     ...overrides,
                 }),
         });

@@ -8,14 +8,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { everythingStoredOrSent, flagRequestBodies, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "34".repeat(32);
 
 describe("PostHog's flag requests on a snapshot link", () => {

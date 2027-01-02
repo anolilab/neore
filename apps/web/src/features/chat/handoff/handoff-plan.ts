@@ -22,6 +22,7 @@ export const HANDOFF_REASONS = [
     "failed",
     "fork_running",
     "interrupted",
+    "key_codex_refused",
     "large_in_commits",
     "locked",
     "moving",

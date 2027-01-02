@@ -34,14 +34,22 @@ export const CHANNEL = {
     openSharedPreview: "neore:open-shared-preview",
     /** Opens one thread in its own window; the site passes the thread id, the shell builds the URL. */
     openThreadWindow: "neore:open-thread-window",
+    /** Notes on places of a page are waiting (`browser/pointing`): the page then calls `takePageNotes`. */
+    pageNotes: "neore:page-notes",
+    /** The page subscribed to `pageNotes`: only then does the panel offer pointing at a page. */
+    pageNotesReady: "neore:page-notes-ready",
+    pageNotesUnready: "neore:page-notes-unready",
     /** Quick Composer only: its own page sends these, nothing else. */
     quickCompose: "neore:quick-compose",
     /** The dock / launcher badge: the site reports how many chats wait for the person. */
     setBadge: "neore:set-badge",
+    /** What became of a batch of notes: its id and one fixed word. */
+    settlePageNotes: "neore:settle-page-notes",
     signIn: "neore:sign-in",
     startBrowserSignIn: "neore:start-browser-sign-in",
     /** The accent colour changed: the same payload as `getSystemAccentColor`, sent to every site window. */
     systemAccentColor: "neore:system-accent-color",
+    takePageNotes: "neore:take-page-notes",
     takePendingCompose: "neore:take-pending-compose",
     takePendingDraft: "neore:take-pending-draft",
     takePendingFiles: "neore:take-pending-files",

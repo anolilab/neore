@@ -1,5 +1,5 @@
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
 import type { MessagePosition } from "@/features/chat/thread/message-windowing";
+import { createRequestChannel } from "@/lib/request-channel";
 
 export interface ScrollToMessageDetail {
     /** Where the message goes in the view: the middle, or its start at the top, which shows a message taller than the view from its first line. */
