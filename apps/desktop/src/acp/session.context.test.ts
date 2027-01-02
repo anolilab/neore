@@ -124,7 +124,7 @@ describe("a send with account guidance", () => {
         await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
 
         expect(JSON.stringify(told)).not.toContain("tabs");
-        expect(told.find(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-1", "failed", "the agent did not take the prompt"]);
+        expect(told.find(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-1", "failed", "the agent did not take the prompt", { durationMs: expect.any(Number) }]);
     });
 
     it("leaves the agent's stderr out of why a session that received guidance ended, and keeps it for one that did not", async () => {
@@ -166,7 +166,7 @@ describe("a send with account guidance", () => {
         await expect.poll(() => told.filter(([name]) => name === "turnEnded").length).toBe(2);
 
         expect(JSON.stringify(told)).not.toContain("tabs");
-        expect(told.findLast(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-2", "failed", "the agent did not take the prompt"]);
+        expect(told.findLast(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-2", "failed", "the agent did not take the prompt", { durationMs: expect.any(Number) }]);
     });
 
     it("leaves the agent's stderr out of why a session that may hold guidance failed to start, and keeps it for any other", async () => {

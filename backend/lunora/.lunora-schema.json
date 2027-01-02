@@ -48,6 +48,7 @@
     "add-task-run-computer",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-duration-persistent-chunks",
     "add-turn-end-asking-mode",
     "add-turn-end-run-counts",
     "add-turn-end-stop-persistent-chunks",
@@ -28242,6 +28243,13 @@
                   "nullable": false,
                   "optional": true,
                   "unique": false
+                },
+                "durationMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 },
                 "error": {
                   "kind": "string",

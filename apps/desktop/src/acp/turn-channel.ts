@@ -201,7 +201,7 @@ export class TurnChannel {
     }
 
     /** Queues the end of the turn. The channel takes nothing after it. */
-    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "run" | "stop" | "summary" | "usageLimit">): void {
+    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "durationMs" | "run" | "stop" | "summary" | "usageLimit">): void {
         if (this.sealed) {
             return;
         }

@@ -363,7 +363,7 @@ export const hostStopOf = (end: {
 export const buildHostReply = (input: {
     agentKey: string;
     changes?: HostChanges;
-    /** How long the turn was, from its prompt to its end; absent where that is not known. */
+    /** How long the agent had the turn, as its computer timed it; absent where it sent none. */
     durationMs?: number;
     /** Why the turn failed; on a turn that finished, why its output did not arrive whole. */
     error?: string;

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cutText } from "@neore/ai/utils/cut-text";
 
 import type { AllowedChange, HeldTo, OriginPrompt, OriginRefusal } from "./origin-prompts";
+import { TurnClock } from "./turn-clock";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -57,6 +58,9 @@ export class Turn implements TurnState {
 
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
+
+    /** Times the agent's work on it (`turn-clock.ts`): started when its prompt goes to the agent, or when the agent begins it. */
+    public clock: TurnClock | undefined;
 
     /** Whether a field reached the cap: it was rewritten, masked and cut, and nothing is added to it any more. */
     private readonly capped = new Set<"text" | "thought">();
@@ -159,6 +163,11 @@ export class Turn implements TurnState {
         this.heldTo = kind;
     }
 
+    /** The agent has the turn from now. */
+    public startClock(): void {
+        this.clock = new TurnClock();
+    }
+
     /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */
     public leave(): void {
         this.hasLeft = true;
@@ -175,6 +184,7 @@ export class Turn implements TurnState {
 
     /** The first reason wins: a turn that ended does not end again. */
     public end(reason: StopReason): void {
+        this.clock?.stop();
         this.stopReason ??= reason;
     }
 }
