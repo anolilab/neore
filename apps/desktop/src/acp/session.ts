@@ -1185,6 +1185,8 @@ export class AgentSession {
             this.dropQueue();
         }
 
+        // Before the open calls are marked below, which would read as an agent that does nothing.
+        this.stopOwnClock(this.current);
         this.cancelRequested = true;
         this.rememberStopped(this.current.id);
 
@@ -2251,8 +2253,9 @@ export class AgentSession {
 
         try {
             this.hasActedSincePrompt = false;
+            turn.startClock();
 
-            const response = await this.askAgent(given, context);
+            const response = await this.askAgent(turn, given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2281,13 +2284,15 @@ export class AgentSession {
     }
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
-    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+    private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
         const guidance = context === undefined ? undefined : this.asWritten.guidanceOf(context);
 
         try {
             return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, guidance));
         } finally {
             this.runTurn.end();
+            // The agent is done, well or not: what is looked after from here on is not part of its turn's length.
+            turn.clock?.stop();
         }
     }
 
@@ -2306,6 +2311,7 @@ export class AgentSession {
 
         this.guard.beginOwnTurn(turn);
         this.runTurn.begins(turn);
+        turn.startClock();
 
         this.spokeLast = false;
         this.ownTurnAt = Date.now();
@@ -2333,7 +2339,13 @@ export class AgentSession {
 
         clearTimeout(this.ownTurnTimer);
 
-        if (turn?.own !== true || this.cancelRequested || this.isWaiting()) {
+        if (turn?.own !== true) {
+            return;
+        }
+
+        turn.clock?.heard();
+
+        if (this.cancelRequested || this.isWaiting()) {
             return;
         }
 
@@ -2362,11 +2374,25 @@ export class AgentSession {
             turn.handOver();
         }
 
+        turn.clock?.stopAtLastHeard();
         this.finishTurn(turn, failure === undefined ? "end_turn" : "failed", failure);
 
         // Set last: the end above frees the session, which forgets a turn that nothing came to take over.
         if (turn.isHandedOver) {
             this.takenOver = turn;
+        }
+    }
+
+    /** No answer follows a Stop of a turn of the agent's own: its length ends at the Stop, or at its last word where it only waits out its quiet. */
+    private stopOwnClock(turn: Turn): void {
+        if (!turn.own) {
+            return;
+        }
+
+        if (this.worksOn(turn) || this.isWaiting()) {
+            turn.clock?.stop();
+        } else {
+            turn.clock?.stopAtLastHeard();
         }
     }
 
@@ -3056,6 +3082,7 @@ export class AgentSession {
 
         // A turn the agent began itself has no answer to miss: one that was only waiting out the quiet is whole.
         if (wasRunning?.own === true && !this.cancelRequested && !this.worksOn(wasRunning) && !this.isWaiting()) {
+            wasRunning.clock?.stopAtLastHeard();
             wasRunning.end("end_turn");
         }
 
@@ -3380,11 +3407,12 @@ export class AgentSession {
         const { askingMode, originRefusal, resetAt } = turn;
         const neverSent = !turn.own && !turn.hasLeft;
         const run = turn.origin?.rules?.counts();
+        const durationMs = turn.clock?.lengthMs();
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 
