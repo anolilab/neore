@@ -1,22 +1,5 @@
 {
     "cached-rejection": {},
-    "date-now-in-transaction": {
-        "backend/lunora/acp/functions.ts": 1,
-        "backend/lunora/acp/switch.ts": 2,
-        "backend/lunora/agent/thread-lock.ts": 1,
-        "backend/lunora/agent/thread-search.ts": 2,
-        "backend/lunora/agent/thread-vector-archived.ts": 1,
-        "backend/lunora/agent/threads.ts": 1,
-        "backend/lunora/billing/customers.ts": 1,
-        "backend/lunora/chat/agent-switch.ts": 1,
-        "backend/lunora/chat/functions.ts": 1,
-        "backend/lunora/chat/lib/clear-context-row.ts": 1,
-        "backend/lunora/chat/lib/reply-gate.ts": 1,
-        "backend/lunora/connectors/store.ts": 1,
-        "backend/lunora/notifications/daily-brief.ts": 1,
-        "backend/lunora/notifications/notify.ts": 2,
-        "backend/lunora/notifications/phone-delivery.ts": 1
-    },
     "endless-mutation-loop": {},
     "fire-event-for-user-input": {
         "apps/web/src/components/command-palette.render.test.tsx": 1,
@@ -166,12 +149,9 @@
     "host-matched-as-text": {},
     "long-agents-md-item": {
         "apps/desktop/AGENTS.md": 3,
-        "apps/web/src/features/chat/AGENTS.md": 3,
         "backend/lunora/acp/AGENTS.md": 2,
         "backend/lunora/agent/AGENTS.md": 3,
         "backend/lunora/chat/AGENTS.md": 10,
-        "backend/lunora/connectors/AGENTS.md": 1,
-        "backend/lunora/lib/AGENTS.md": 1,
         "backend/lunora/memory/AGENTS.md": 6,
         "backend/lunora/notifications/AGENTS.md": 1,
         "backend/lunora/projects/AGENTS.md": 2,

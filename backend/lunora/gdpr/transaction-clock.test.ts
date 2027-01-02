@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteBillingRows } from "../billing/gdpr";
 import schema from "../schema";
 
-/** `ctx.now` of a mutation an action calls is the action's start, years back here; the wall clock is ten minutes on. */
+/** The wall clock is ten minutes on from where the harness began: a stamp in such a step is the time of the call. */
 const STARTED = 1_700_000_000_000;
 const LATER = STARTED + 10 * 60_000;
 
@@ -14,7 +14,7 @@ describe("an erasure step of an action that has run for a while", () => {
 
     beforeEach(() => {
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
-        harness = lunoraTest(schema as never, { now: STARTED });
+        harness = lunoraTest(schema as never);
     });
 
     afterEach(() => {
