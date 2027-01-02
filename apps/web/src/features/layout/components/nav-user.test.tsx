@@ -8,6 +8,7 @@ import { hasLastAccountHint, writeLastAccountHint } from "@/features/auth/lib/la
 import { draftGeneration } from "@/features/chat/split/composer-drafts";
 import { releaseThreadListWrites, writeThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
 import FeedbackHost from "@/features/feedback/components/feedback-host";
+import { registerLargeUploadStore } from "@/features/knowledge/lib/large-upload-session";
 
 import NavUser from "./nav-user";
 
@@ -287,6 +288,26 @@ describe("NavUser sign-out", () => {
         vi.unstubAllGlobals();
         expect(localStorage.getItem(MINE)).toBeNull();
         expect(localStorage.getItem(THEIRS)).toBe("{}");
+    });
+
+    it("cancels the large knowledge uploads before the request is made", async () => {
+        const cancelAll = vi.fn();
+        let cancelledAtRequest = 0;
+
+        const user = userEvent.setup();
+
+        registerLargeUploadStore(cancelAll);
+        auth.signOut.mockImplementation(async () => {
+            cancelledAtRequest = cancelAll.mock.calls.length;
+        });
+        render(<NavUser />);
+
+        await user.click(screen.getByText("Log out"));
+
+        await vi.waitFor(() => {
+            expect(auth.signOut).toHaveBeenCalled();
+        });
+        expect(cancelledAtRequest).toBe(1);
     });
 
     it("clears it before the request is made", async () => {
