@@ -87,13 +87,16 @@ import {
 } from "./chat-upload-staging";
 import { isFeatureFlagEnabled } from "./feature-flag";
 import { inShard } from "./http-shard";
-import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES, MAX_REFERENCE_MEDIA_BYTES, REFERENCE_MEDIA_MIME_TYPES, referenceMediaLimitFor } from "./document-limits";
+import {
+    KNOWLEDGE_JOBS_FLAG,
+    MAX_KNOWLEDGE_JOB_UPLOAD_BYTES,
+    MAX_REFERENCE_MEDIA_BYTES,
+    REFERENCE_MEDIA_MIME_TYPES,
+    referenceMediaLimitFor,
+} from "./document-limits";
 import { runAfterOnShard } from "./shard-scheduler";
 
 const UPLOAD_PURPOSES: ReadonlySet<string> = new Set(["chat", "knowledge", "reference-media"]);
-
-/** The PostHog flag that opens the document-jobs path for a person's large knowledge uploads (`lib/feature-flag.ts`: off on any failure). */
-export const KNOWLEDGE_JOBS_FLAG = "knowledgeParserJobs";
 
 /**
  * Whether the document-jobs path is open for `userId`: the `documentJobs` binding (an HTTP action has no `ctx.services`, so the Worker's

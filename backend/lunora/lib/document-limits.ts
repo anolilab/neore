@@ -181,3 +181,9 @@ export const chatAttachmentLimit = (mimeType: string): ChatAttachmentLimit => {
  * file is read on a container, in slices (`knowledge/extraction-jobs.ts`), whose own object limit is the same 2 GiB.
  */
 export const MAX_KNOWLEDGE_JOB_UPLOAD_BYTES = 2 * 1024 * MEGABYTE;
+
+/**
+ * The PostHog flag that opens the document-jobs path for a person's large knowledge uploads. `lib/upload-route.ts` decides on each upload;
+ * the web app reads it only to widen what its dropzone takes.
+ */
+export const KNOWLEDGE_JOBS_FLAG = "knowledgeParserJobs";
