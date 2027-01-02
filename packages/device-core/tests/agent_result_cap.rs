@@ -426,6 +426,15 @@ fn many_files(root: &Path, sub: &str, count: usize) {
 }
 
 /// The folder the agent keeps what it cut in, read off the path a capped result names.
+/// A folder that is removed when it goes out of scope, a panic included.
+struct Removed(PathBuf);
+
+impl Drop for Removed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn scratch_of(result: &str) -> PathBuf {
     kept_path(result).parent().unwrap().to_path_buf()
 }
@@ -552,16 +561,22 @@ fn only_this_agents_own_folder_is_readable_and_only_by_read_file() {
     let plain = capped(&dir, None);
     // Another agent's folder beside it, a file outside the folder that a link inside it leads to, and a path that leaves
     // the folder by `..`.
-    let neighbour = own
-        .parent()
-        .unwrap()
-        .join(format!("agent-1-{}-neighbour", std::process::id()));
+    // A process that has ended, so that a folder this test leaves behind by a panic is one the sweep removes; the guard removes
+    // it at the end of the test in any case.
+    let mut ended = std::process::Command::new("true").spawn().unwrap();
+    let neighbour = Removed(
+        own.parent()
+            .unwrap()
+            .join(format!("agent-{}-1-0", ended.id())),
+    );
+
+    ended.wait().unwrap();
     // Outside the approved folder (a link inside the agent's folder to a file inside it would be an ordinary read of it).
     let elsewhere = folder("cap-confined-elsewhere");
     let outside = elsewhere.join("outside.txt");
 
-    std::fs::create_dir_all(&neighbour).unwrap();
-    std::fs::write(neighbour.join("result-1.txt"), "another agent's text").unwrap();
+    std::fs::create_dir_all(&neighbour.0).unwrap();
+    std::fs::write(neighbour.0.join("result-1.txt"), "another agent's text").unwrap();
     std::fs::write(&outside, "outside the folder").unwrap();
     std::os::unix::fs::symlink(&outside, own.join("link.txt")).unwrap();
 
@@ -576,9 +591,9 @@ fn only_this_agents_own_folder_is_readable_and_only_by_read_file() {
     assert!(own_read.contains("line 0001"), "{own_read}");
 
     for refused_path in [
-        neighbour.join("result-1.txt"),
+        neighbour.0.join("result-1.txt"),
         own.join("..")
-            .join(neighbour.file_name().unwrap())
+            .join(neighbour.0.file_name().unwrap())
             .join("result-1.txt"),
         own.join("link.txt"),
     ] {
@@ -616,7 +631,6 @@ fn only_this_agents_own_folder_is_readable_and_only_by_read_file() {
 
     assert!(!own.join("new.txt").exists());
     kit.shutdown();
-    let _ = std::fs::remove_dir_all(neighbour);
 }
 
 #[test]

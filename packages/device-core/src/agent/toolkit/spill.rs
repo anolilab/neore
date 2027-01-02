@@ -120,6 +120,17 @@ impl Toolkit {
         text: &str,
         cancel: &AtomicBool,
     ) -> Result<PathBuf, String> {
+        self.keep_whole_until(prefix, text, &|| cancel.load(Ordering::SeqCst))
+    }
+
+    /// [`Toolkit::keep_whole`] with the question "has it been cancelled?" as a function, so a test can answer yes between two
+    /// chunks.
+    fn keep_whole_until(
+        &self,
+        prefix: &str,
+        text: &str,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<PathBuf, String> {
         let active = self.active()?;
         let folder = active.scratch.path();
         let n = self.spills.fetch_add(1, Ordering::SeqCst) + 1;
@@ -144,7 +155,7 @@ impl Toolkit {
             let mut handle = options.open(&part)?;
 
             for chunk in text.as_bytes().chunks(WRITE_CHUNK) {
-                if cancel.load(Ordering::SeqCst) {
+                if cancelled() {
                     return Err(std::io::Error::other("cancelled"));
                 }
 
@@ -154,7 +165,7 @@ impl Toolkit {
             drop(handle);
 
             // The last look before the file has its name: a cancel that came while the last chunk was written.
-            if cancel.load(Ordering::SeqCst) {
+            if cancelled() {
                 return Err(std::io::Error::other("cancelled"));
             }
 
@@ -473,6 +484,44 @@ mod tests {
 
         assert!(cut && shown.contains("could not be saved"), "{shown}");
         assert_eq!(files_in(&folder), ["result-1.txt"]);
+        kit.shutdown();
+    }
+
+    #[test]
+    fn a_cancel_between_two_chunks_removes_the_part_already_written() {
+        let kit = kit("spill-cancel-mid", crate::agent::Scrubber::default(), true);
+        let folder = kit
+            .keep_whole("result", "one", &idle())
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let looked = std::cell::Cell::new(0);
+        // Yes from the third look on: two chunks are on disk by then.
+        let cancelled = || {
+            looked.set(looked.get() + 1);
+
+            if looked.get() == 3 {
+                assert!(
+                    files_in(&folder).iter().any(|name| name.ends_with(".part")),
+                    "a part is on disk while it is written"
+                );
+            }
+
+            looked.get() >= 3
+        };
+        let error = kit
+            .keep_whole_until("result", &"x".repeat(5 * WRITE_CHUNK), &cancelled)
+            .unwrap_err();
+
+        assert!(error.contains("cancelled"), "{error}");
+        assert_eq!(looked.get(), 3);
+        assert_eq!(
+            files_in(&folder),
+            ["result-1.txt"],
+            "no part, no final file"
+        );
+        assert_eq!(kit.kept.lock().unwrap().total, 3);
         kit.shutdown();
     }
 
