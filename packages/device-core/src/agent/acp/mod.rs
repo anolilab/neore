@@ -46,6 +46,7 @@ use super::provider::{
     Request, Role, Stop, ToolSpec,
 };
 use super::repair;
+use super::retry;
 use super::secrets::Scrubber;
 use super::tools::{
     self, Ctx, PlanEntry, Preview, Ran, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
