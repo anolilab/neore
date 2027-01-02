@@ -5,10 +5,12 @@
 import { linkSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { RecordedReader } from "./changes";
 import { MAX_PATCH_BYTES, TurnChanges } from "./changes";
+import type { FileIo } from "./folder-files";
+import { nodeIo } from "./folder-files";
 import { turnEndEvent } from "./host-events";
 import type { World } from "./testing/checkpoint-world";
 import { trackedWorlds } from "./testing/checkpoint-world";
@@ -42,11 +44,37 @@ const marked = (...files: { added: number; path: string; removed: number }[]) =>
         return { ...file, recorded: true };
     });
 
+/** File io that remembers its reads, so a test waits for the read it is about instead of a fixed time. */
+const watchReads = () => {
+    const started: Promise<Buffer | undefined>[] = [];
+    const io: FileIo = {
+        ...nodeIo,
+        readRegular: (file, maxBytes) => {
+            const read = nodeIo.readRegular(file, maxBytes);
+
+            started.push(read);
+
+            return read;
+        },
+    };
+
+    return {
+        /** Resolves once a read has started and every read that started has ended. */
+        ended: async () => {
+            await vi.waitFor(() => {
+                expect(started.length).toBeGreaterThan(0);
+            });
+            await Promise.allSettled(started);
+        },
+        io,
+    };
+};
+
 /** One turn: the folder is recorded, `work` is the agent (its writes and what it reports), and the folder is recorded again. */
-const turn = async (made: World, work: (changes: TurnChanges) => Promise<void> | void, scrub: (text: string) => string = (text) => text) => {
+const turn = async (made: World, work: (changes: TurnChanges) => Promise<void> | void, scrub: (text: string) => string = (text) => text, io?: FileIo) => {
     await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t1" });
 
-    const changes = new TurnChanges(made.folder, scrub);
+    const changes = new TurnChanges(made.folder, scrub, io);
 
     await work(changes);
     await made.checkpoints.afterTurn(made.root, "t1");
@@ -137,17 +165,21 @@ describe("a turn whose states were recorded", () => {
 
         made.write("gone.txt", "was here\n");
 
-        const changes = await turn(made, async (recorder) => {
-            made.write("new.txt", "fresh\n");
-            report(recorder, made, "1", ["new.txt", null, "fresh\n"]);
-            recorder.note({ id: "2", kind: "delete", status: "pending" }, { locations: [{ path: path.join(made.folder, "gone.txt") }] });
-            // The delete call's earlier text is read before the file goes.
-            await new Promise((resolve) => {
-                setTimeout(resolve, 100);
-            });
-            made.writer.remove("gone.txt", "any");
-            recorder.note({ id: "2", kind: "delete", status: "completed" }, {});
-        });
+        const watched = watchReads();
+        const changes = await turn(
+            made,
+            async (recorder) => {
+                made.write("new.txt", "fresh\n");
+                report(recorder, made, "1", ["new.txt", null, "fresh\n"]);
+                recorder.note({ id: "2", kind: "delete", status: "pending" }, { locations: [{ path: path.join(made.folder, "gone.txt") }] });
+                // The delete call's earlier text is read before the file goes.
+                await watched.ended();
+                made.writer.remove("gone.txt", "any");
+                recorder.note({ id: "2", kind: "delete", status: "completed" }, {});
+            },
+            (text) => text,
+            watched.io,
+        );
         const summary = await changes.summary(recordedOf(made));
 
         expect(summary?.files).toEqual(marked({ added: 0, path: "gone.txt", removed: 1 }, { added: 1, path: "new.txt", removed: 0 }));
@@ -377,7 +409,10 @@ describe("a turn whose states were recorded", () => {
                 throw new Error("the store is gone");
             },
         ],
-        ["does not fit the turn's room", (made) => async (paths, limits) => await made.checkpoints.turnFiles(made.root, "t1", paths, { ...limits, maxBytes: 10 })],
+        [
+            "does not fit the turn's room",
+            (made) => async (paths, limits) => await made.checkpoints.turnFiles(made.root, "t1", paths, { ...limits, maxBytes: 10 }),
+        ],
     ])("falls back to what was reported when the record %s", async (_name, reader) => {
         const made = world();
 
@@ -494,14 +529,14 @@ describe("a turn with no recorded states", () => {
 
     it("shows a file deleted after a passage edit as gone, with what it held when it went", async () => {
         const made = world();
-        const changes = new TurnChanges(made.folder, (text) => text);
+        const watched = watchReads();
+        const changes = new TurnChanges(made.folder, (text) => text, watched.io);
 
         made.write("a.txt", "one\nTWO\n");
         report(changes, made, "1", ["a.txt", "two", "TWO"]);
         changes.note({ id: "2", kind: "delete", status: "pending" }, { locations: [{ path: path.join(made.folder, "a.txt") }] });
-        await new Promise((resolve) => {
-            setTimeout(resolve, 100);
-        });
+        // The delete call's earlier text is read before the file goes.
+        await watched.ended();
         made.writer.remove("a.txt", "any");
         changes.note({ id: "2", kind: "delete", status: "completed" }, {});
 
