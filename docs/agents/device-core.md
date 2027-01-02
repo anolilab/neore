@@ -717,6 +717,41 @@ to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of u
 dbus; its musl and Windows builds were not tried. About 250 lines do what the tools need, so it was not added; revisit if the subset
 turns out to miss rules people write.
 
+**How long the file tools take** (measured 2027-01-02; `tests/agent_tool_latency.rs`, an ignored test that prints this table, run as
+its header says). Machine: Apple M4, 10 cores, 24 GiB, macOS 27.2.1, release build `--no-default-features --features agent` of base
+`a0158f4836`, `rg` 16.0.0 (`--hidden -g '!.git'`, output discarded). **The machine was not quiet:** load average 32 on 10 cores
+before and after (other builds, a browser), so wall time is 3 to 6 times the processor time of a single-threaded call. The
+processor time is the figure to trust; the wall median and minimum are given to show the spread. Each call was made once, then 5
+times; "cold" could not be measured (emptying the page cache needs root), so every number is warm (the first call of a row was often
+slower, by the noise of the load, and is in the test's output). Times are in ms, processor time (median of 5) / wall (median, minimum).
+
+| Where (entries) | `search`, a word no file holds | `rg -F` / `rg -F -j1` (processor) | `search`, a word most files hold | the walk alone (`find_files`, no name matches) |
+| --- | --- | --- | --- | --- |
+| `packages/device-core/src` (338) | 97 / 470, 244 | 26 / 23 | 12 / 20, 13 | 10 / 36, 16 |
+| `apps/web/src` (3,965) | 771 / 2,690, 2,167 | 214 / 177 | 120 / 321, 298 | 114 / 482, 380 |
+| this repository's root (17,779 tracked files) | 934 / 5,011 (5 s limit, 20,000 entries) | 1,036 / 1,075 | 683 / 2,696, 2,354 (20,000 entries) | 693 / 4,080 (5 s limit in some runs) |
+| 50,000 generated small files, one set of 10,200 entries | 769 / 5,003 (5 s limit) | 481 / 441 | 103 / 955, 830 | 110 / 1,147, 992 |
+| the same, all 50,000 files | 609 / 5,012 (5 s limit) | 2,944 / 4,543 | 196 / 1,481 (20,000 entries) | 186 / 819 (20,000 entries) |
+
+`read_file` of a file of 1,000 lines (81 KB): 0.5 ms. `edit_file` of one line in it: 2.3 ms of processor time, 12 ms of wall time
+(the rest is waiting; not looked into). `list`: under 1 ms. `find_files` with a name that matches at once (`*.rs`): 1 to 3 ms.
+
+What this says, and does not say:
+
+- **`search` is not fast enough to leave unmeasured.** In a folder of a few hundred entries it answers in about 100 ms of processor
+  time when nothing matches and 10 to 20 ms when the reply fills; in a folder of a few thousand files it takes 0.1 s to 0.8 s of
+  processor time, 4 times what `rg -j1` spends for the same files; over the repository's root or a set of ten thousand files it
+  stops at a limit (20,000 entries, or the 5 s limit, which this loaded machine reaches with 0.6 to 0.9 s of processor time
+  spent). Whether a quiet machine would finish the ten-thousand-file set inside 5 s was not measured.
+- **Not the walk alone.** The walk is about 15% of a search of a few thousand files (114 of 771 ms); the rest is opening each file
+  through the confined gate, reading it whole, and matching line by line. `search` also walks the whole tree BEFORE it reads the
+  first file, so a word most files hold costs about as much as the walk (103 against 110 ms in the set of ten thousand files) though
+  the reply is full after 3 files; reading files as the walk finds them would end such a search sooner. That is a change in
+  behaviour and not part of this measurement.
+- **`find_files`, `list`, `read_file` and `edit_file` are fast** (the walk alone is 10 ms for a few hundred entries and 0.1 s for a few
+  thousand; the rest are under 15 ms wall time).
+- Not measured: a cold cache, a quiet machine, Linux and Windows, a network volume.
+
 ## The `outline` and `plan` tools
 
 Same arm (`s4a`); `toolkit/outline.rs`, `toolkit/plan.rs`, and what the read tools share in `toolkit/confined.rs`.
