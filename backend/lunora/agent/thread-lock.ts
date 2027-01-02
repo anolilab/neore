@@ -25,7 +25,7 @@ import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/
 import { scheduleFileLinkBackfill } from "./file-link-backfill";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { fileAttachInFlight, fileAttachInThread } from "./file-attach-claim";
-import { refuseWhileModelRequestInFlight } from "./model-requests";
+import { cancelModelRequests, refuseWhileModelRequestInFlight } from "./model-requests";
 import { wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { clearRecordedTitleAnswers } from "./thread-title";
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
@@ -148,6 +148,9 @@ export const enableThreadLock = authMutation
         if (await threadIsShared(context, thread)) {
             throw new LunoraError("BAD_REQUEST", "Remove shared access before you lock this chat.");
         }
+
+        // The summaries and the hand-over being made for this chat are not waited for: their claims end here, so no more text is sent.
+        await cancelModelRequests(context, threadId);
 
         const epoch = newPasscodeEpoch();
         const { hash, iterations, salt } = await hashPasscode(passcode);
@@ -295,7 +298,9 @@ export const changeThreadPasscode = authMutation
             return { ok: false, retryAfterMs: verdict.retryAfterMs };
         }
 
-        // A new salt AND a new epoch: the old hash and every proof minted under it are dead.
+        // A new salt AND a new epoch: the old hash and every proof minted under it are dead, and so is a summary made under one.
+        await cancelModelRequests(context, threadId);
+
         const epoch = newPasscodeEpoch();
         const { hash, iterations, salt } = await hashPasscode(newPasscode);
 

@@ -18,7 +18,7 @@ import { MAX_COLLECTED_THREADS_READ, MAX_COLLECTIONS_PER_USER } from "../chat/co
 import { capSearchTerms, matchesPhrases, phraseTermsOf } from "../chat/lib/search-terms";
 import { isChildRunThread, ownChatsFirst } from "../chat/lib/typed-chat-kind";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
-import { refuseWhileModelRequestInFlight } from "./model-requests";
+import { cancelModelRequests, refuseWhileModelRequestInFlight } from "./model-requests";
 import { threadSharedWithOthers } from "./live-grant";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
@@ -847,6 +847,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
         }
 
+        await cancelModelRequests(context, args.threadId);
+
         let claimStatements = 0;
 
         if (host) {
@@ -1232,6 +1234,8 @@ export const softDeleteThread = internalMutation
         if (oldThread.userId !== undefined && (await wakeLeaseHeld(ctx, oldThread.userId, args.threadId, ctx.now))) {
             throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
         }
+
+        await cancelModelRequests(ctx, args.threadId);
 
         // `snapshotsEndedAt` is the durable end of the chat's snapshot links: a restore makes it shareable again but never
         // revives the links of this stretch (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run.

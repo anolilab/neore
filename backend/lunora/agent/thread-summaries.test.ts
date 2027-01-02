@@ -12,7 +12,8 @@ import schema from "../schema";
 import { formatPageContextPart } from "../chat/lib/page-context";
 import { threadSummaryTaint } from "./thread-summary-taint";
 import { deleteAllForThreadIdAsync } from "./threads";
-import { eraseUserThreadSummaries, getThreadSummaryForContext, runThreadSummary } from "./thread-summaries";
+import { cancelModelRequests } from "./model-requests";
+import { eraseUserThreadSummaries, getThreadSummaryForContext, prepareThreadSummary, runThreadSummary, summariseTranscript } from "./thread-summaries";
 import { SUMMARIES_KEPT_PER_THREAD, SUMMARY_MAX_CHARS } from "./thread-summary-logic";
 
 const { generateText, limits, registry } = vi.hoisted(() => {
@@ -173,6 +174,7 @@ beforeAll(async () => {
     registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "agent_thread_summaries", await import("./thread-summaries"));
     registerModule(registry, "agent_threads", await import("./threads"));
+    registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
 });
 
 beforeEach(() => {
@@ -1230,5 +1232,70 @@ describe("a context reset (/clear) ends the notes about the turns before it", ()
         await storeSummary(20, "notes about the turns after the clear");
 
         expect(await contextSummary()).toBe("notes about the turns after the clear");
+    });
+});
+
+describe("an idle summary and a chat that closes", () => {
+    const foldClaims = async (): Promise<unknown[]> =>
+        await harness.run(async (ctx: any) => {
+            const claims = await ctx.db.query("idempotencyClaims").collect();
+
+            return claims.filter((claim: any) => claim.scope === "thread-fold" || claim.scope === "thread-cut");
+        });
+
+    it.each([
+        ["in the trash", { deletedAt: 1 }],
+        ["going", { deletingAt: 1 }],
+    ])("makes none for a chat %s, and takes no claim", async (_state, fields) => {
+        expect.assertions(3);
+
+        await seedThread(ROWS, fields);
+        await runJob(rowIds.at(-1)!);
+
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await summaries()).toEqual([]);
+        expect(await foldClaims()).toEqual([]);
+    });
+
+    it("stores nothing, and leaves no claim, when a path that closes the chat cancels it while the call is out", async () => {
+        expect.assertions(3);
+
+        await seedThread(ROWS);
+        generateText.mockImplementationOnce(async () => {
+            // The trash, a delete or the lock asks the question in its own mutation: it ends the claim and lands.
+            await harness.run(async (ctx: any) => await cancelModelRequests(ctx, threadId as never));
+
+            return { text: "A summary nobody reads.", usage: { inputTokens: 10, outputTokens: 5 } };
+        });
+        await runJob(rowIds.at(-1)!);
+
+        expect(generateText).toHaveBeenCalledTimes(1);
+        expect(await summaries()).toEqual([]);
+        expect(await foldClaims()).toEqual([]);
+    });
+
+    it("sends nothing when the claim is cancelled before the call", async () => {
+        expect.assertions(2);
+
+        await seedThread(ROWS);
+        // Between the cut being claimed and the call: the utility model is resolved there.
+        const prepared = (await harness.run(
+            async (ctx: any) => await ctx.runMutation(prepareThreadSummary, { afterMessageId: rowIds.at(-1), threadId }),
+        )) as any;
+
+        expect(prepared).not.toBeNull();
+        await harness.run(async (ctx: any) => await cancelModelRequests(ctx, threadId as never));
+        await expect(
+            harness.action(
+                async (ctx: any) =>
+                    await summariseTranscript(ctx, {
+                        claimedAt: prepared.foldClaimedAt,
+                        previous: undefined,
+                        threadId: threadId as never,
+                        transcript: prepared.transcript,
+                        userId: OWNER,
+                    }),
+            ),
+        ).rejects.toThrow("closed to model requests");
     });
 });

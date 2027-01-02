@@ -16,7 +16,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { modelRequestInFlight } from "../agent/model-requests";
+import { cancelModelRequests, modelRequestInFlight } from "../agent/model-requests";
 import { beginThreadDelete, removeThreadRelationship } from "../agent/threads";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
@@ -298,6 +298,8 @@ export const deleteAnnouncedChat = internalMutation
         if ((await modelRequestInFlight(ctx, threadId)) !== null) {
             return "later";
         }
+
+        await cancelModelRequests(ctx, threadId);
 
         await ctx.db.delete("archivedChatRetention", rowId);
         await beginThreadDelete(ctx, threadId);

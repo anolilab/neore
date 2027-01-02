@@ -11,11 +11,16 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { FOLLOWUP_DISPATCH_TTL_MS, beginFollowupDispatch, endFollowupDispatch } from "../agent/followup-suggestions";
 import { modelRequestInFlight } from "../agent/model-requests";
-import { enableThreadLock } from "../agent/thread-lock";
+import { SWITCH_SUMMARY_CLAIM_TTL_MS, SWITCH_SUMMARY_SCOPE } from "../agent/switch-summary-claim";
+import { beginSwitchSummaryHandler } from "./agent-switch";
+import { changeThreadPasscode, enableThreadLock } from "../agent/thread-lock";
+import { THREAD_FOLD_CLAIM_SCOPE, THREAD_FOLD_CLAIM_TTL_MS } from "../agent/thread-compaction-logic";
+import { claimCut } from "../agent/thread-summaries";
 import { beginTitleDispatch, endTitleDispatch, TITLE_DISPATCH_TTL_MS } from "../agent/thread-title";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { _deletePageForUserId } from "../agent/users";
 import { deleteUserThreadCascade } from "../gdpr/steps/deletion-steps";
+import { claimFence } from "../lib/claim-once";
 import { beginRememberDispatch, endRememberDispatch } from "../memory/functions";
 import { REMEMBER_DISPATCH_TTL_MS } from "../memory/remember-dispatch";
 import schema from "../schema";
@@ -67,8 +72,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const OWNER = "owner";
+const CLOSED_CHAT_REFUSAL = /^(?:FORBIDDEN|NOT_FOUND)$/u;
 const NOW = 1_800_000_000_000;
-const DISPATCH_SCOPES = new Set(["followup-dispatch", "memory-remember-dispatch", "title-dispatch"]);
+const DISPATCH_SCOPES = new Set(["followup-dispatch", "memory-remember-dispatch", SWITCH_SUMMARY_SCOPE, THREAD_FOLD_CLAIM_SCOPE, "title-dispatch"]);
 
 let harness: ReturnType<typeof lunoraTest>;
 const prompts = new Map<string, string>();
@@ -281,7 +287,7 @@ describe("the question", () => {
 
         expect(result).toBeNull();
         expect(cost.global).toBe(0);
-        expect(cost.statements).toBeLessThanOrEqual(4);
+        expect(cost.statements).toBeLessThanOrEqual(6);
     });
 });
 
@@ -427,5 +433,166 @@ describe("an account's erasure", () => {
 
         await expect(walkToTheEnd()).resolves.toMatchObject({ held: false });
         await expect(row(threadId)).resolves.toBeNull();
+    });
+});
+
+/**
+ * The requests a path that closes the chat cancels instead of waiting for: a summary or compaction of the chat and the summary of a hand-over
+ * run up to a minute, and nobody reads their result once the chat is closed. The path lands at once and the claim is gone, so the run
+ * does not send and stores nothing after.
+ */
+const CANCELLED_KINDS = [
+    {
+        /** The begin of every fold: the claim is taken in the transaction that reads the chat. */
+        begin: async (threadId: string): Promise<unknown> =>
+            await harness.run(async (ctx: any) => {
+                const thread = await ctx.db.get("threads", threadId);
+
+                return thread === null ? null : await claimCut(ctx, thread, prompts.get(threadId) as never);
+            }),
+        name: "a summary or a compaction",
+        scope: THREAD_FOLD_CLAIM_SCOPE,
+        ttl: THREAD_FOLD_CLAIM_TTL_MS,
+    },
+    {
+        /** The claim the hand-over's begin takes (`beginSwitchSummaryHandler`, tested with a real account in `agent-switch.handoff.test.ts`). */
+        begin: async (threadId: string): Promise<unknown> =>
+            await harness.run(async (ctx: any) => await claimFence(ctx, SWITCH_SUMMARY_SCOPE, threadId, { ttlMs: SWITCH_SUMMARY_CLAIM_TTL_MS, userId: OWNER })),
+        name: "the summary of a hand-over",
+        scope: SWITCH_SUMMARY_SCOPE,
+        ttl: SWITCH_SUMMARY_CLAIM_TTL_MS,
+    },
+];
+
+/** The claims of `scope` that still stand: a lapsed one that the purge has not reached yet holds nothing. */
+const claimsOf = async (scope: string): Promise<unknown[]> => {
+    const claims = await claimRows();
+
+    return claims.filter((claim: any) => claim.scope === scope && claim.expiresAt > Date.now());
+};
+
+describe.each(PATHS)("$name and a request it cancels", ({ landed, run }) => {
+    describe.each(CANCELLED_KINDS)("$name", (kind) => {
+        it("the request begun first does not hold the path back: it lands at once and the claim is gone", async () => {
+            const threadId = await chat();
+
+            await expect(kind.begin(threadId)).resolves.toEqual(expect.anything());
+            expect(await claimsOf(kind.scope)).toHaveLength(1);
+
+            await run(threadId);
+
+            expect(landed(await row(threadId))).toBe(true);
+            expect(await claimsOf(kind.scope)).toEqual([]);
+        });
+
+        it("lands the same with no claim at all, and with one that died and lapsed", async () => {
+            const threadId = await chat();
+
+            await kind.begin(threadId);
+            vi.setSystemTime(NOW + kind.ttl + 1000);
+            await run(threadId);
+
+            expect(landed(await row(threadId))).toBe(true);
+            expect(await claimsOf(kind.scope)).toEqual([]);
+        });
+
+        it("keeps the claim when the path is refused for a request it has to wait for: a refusal takes nothing back but its own", async () => {
+            const threadId = await chat();
+
+            await kind.begin(threadId);
+            await KINDS[1]!.begin(threadId);
+
+            await expect(run(threadId)).rejects.toMatchObject({ code: "CONFLICT", data: { code: MODEL_REQUEST_BUSY_CODE } });
+            expect(landed(await row(threadId))).toBe(false);
+            expect(await claimsOf(kind.scope)).toHaveLength(1);
+        });
+    });
+});
+
+describe.each(PATHS)("$name landing first, and the claims of a fold and a hand-over", ({ run }) => {
+    it("leaves no request to begin: both are refused and no claim is left", async () => {
+        const threadId = await chat();
+
+        await run(threadId);
+
+        await expect(CANCELLED_KINDS[0]!.begin(threadId)).resolves.toBeNull();
+        await expect(
+            harness.run(async (ctx: any) => await beginSwitchSummaryHandler(ctx, { threadId: threadId as never, userId: OWNER })),
+        ).rejects.toMatchObject({ code: expect.stringMatching(CLOSED_CHAT_REFUSAL) });
+        await expect(claimsOf(THREAD_FOLD_CLAIM_SCOPE)).resolves.toEqual([]);
+        await expect(claimsOf(SWITCH_SUMMARY_SCOPE)).resolves.toEqual([]);
+    });
+});
+
+describe("a chat closed to model requests refuses the claim of a summary or a compaction", () => {
+    it.each([
+        ["locked", { lockedAt: 1 }],
+        ["in the trash", { deleted: true, deletedAt: 1 }],
+        ["being deleted", { deletingAt: 1 }],
+    ])("a chat that is %s", async (_state, fields) => {
+        const threadId = await chat(fields);
+
+        await expect(CANCELLED_KINDS[0]!.begin(threadId)).resolves.toBeNull();
+        await expect(claimsOf(THREAD_FOLD_CLAIM_SCOPE)).resolves.toEqual([]);
+    });
+});
+
+describe("a bulk delete and a request it cancels", () => {
+    it.each(CANCELLED_KINDS)("deletes a chat with $name in flight, and names none as busy", async (kind) => {
+        const threadId = await chat();
+        const other = await chat();
+
+        await kind.begin(threadId);
+
+        const result = await as(OWNER).mutation(deleteThreads as never, { threadIds: [threadId, other] } as never);
+
+        expect(result).toMatchObject({ busyIds: [], deletedIds: expect.arrayContaining([threadId, other]) });
+        expect(await claimsOf(kind.scope)).toEqual([]);
+    });
+});
+
+describe("an account's erasure and a request it cancels", () => {
+    it.each(CANCELLED_KINDS)("does not wait for $name: it marks the chat, cancels the claim and finishes", async (kind) => {
+        const threadId = await chat();
+
+        await kind.begin(threadId);
+        await mutate(deleteUserThreadCascade, { userId: OWNER });
+
+        let at: any = { isDone: false, threadInProgress: null };
+
+        for (let pages = 0; pages < 60 && !at.isDone; pages += 1) {
+            expect(at.held).toBeUndefined();
+            at = await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(_deletePageForUserId, {
+                        messagesCursor: null,
+                        streamsInProgress: at.streamsInProgress,
+                        threadInProgress: at.threadInProgress,
+                        threadsCursor: null,
+                        userId: OWNER,
+                    }),
+            );
+        }
+
+        expect(at.isDone).toBe(true);
+        expect(await row(threadId)).toBeNull();
+        expect(await claimsOf(kind.scope)).toEqual([]);
+    });
+});
+
+describe("a passcode changed while a hand-over is being summarised", () => {
+    it("ends the claim: the proof the hand-over began with is dead, and no more of the chat is sent", async () => {
+        const threadId = await chat();
+
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "correct horse battery", threadId } as never);
+        await CANCELLED_KINDS[1]!.begin(threadId);
+        expect(await claimsOf(SWITCH_SUMMARY_SCOPE)).toHaveLength(1);
+
+        await as(OWNER).mutation(
+            changeThreadPasscode as never,
+            { currentPasscode: "correct horse battery", newPasscode: "another long passcode", threadId } as never,
+        );
+
+        expect(await claimsOf(SWITCH_SUMMARY_SCOPE)).toEqual([]);
     });
 });
