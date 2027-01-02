@@ -22,6 +22,8 @@ import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import SetupChecklist from "@/features/onboarding/components/setup-checklist";
 import { CodingAgentSwitch } from "@/features/settings/components/chat/coding-agent-switch";
+import { scrollToAnchorWhenRendered } from "@/features/settings/lib/settings-link";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeDevicePlatform, NativeDeviceStatus, NativeHostReconnect, NativeHostSpec } from "@/lib/native/bridge";
 import {
@@ -39,6 +41,8 @@ import { buildDeviceDiagnostics, routeOf } from "../lib/device-diagnostics";
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import { groupSignInSteps } from "../lib/group-device-calls";
 import type { DeviceLoad } from "../lib/load-warnings";
+import type { AddDeviceKind } from "./add-device-menu";
+import AddDeviceMenu from "./add-device-menu";
 import AgentSignIn from "./agent-sign-in";
 import DeviceKeyStarts from "./device-key-starts";
 import DeviceLoadWarnings from "./device-load-warnings";
@@ -655,6 +659,8 @@ const DevicesSettings: FC = () => {
     const now = useNow();
     const [native, setNative] = useState<NativeDeviceStatus | undefined>(undefined);
     const [pairing, setPairing] = useState(false);
+    const page = useRef<HTMLDivElement>(null);
+    const ownBrowser = useFeatureFlagEnabled("agent-own-browser") === true;
     const { data: devices } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
     const register = useMutation(crpc.devices.functions.registerDevice.mutationOptions());
     const revoke = useMutation(crpc.devices.functions.revokeDevice.mutationOptions());
@@ -708,14 +714,68 @@ const DevicesSettings: FC = () => {
         }
     };
 
+    const serversShown = pairedHere !== undefined && Boolean(native?.deviceId);
+    let computerOff: string | undefined;
+
+    if (native === undefined) {
+        computerOff = t`Open Neore in the desktop app to pair this computer.`;
+    } else if (pairedHere !== undefined) {
+        computerOff = t`This computer is already paired.`;
+    } else if (session?.user?.isAnonymous === true) {
+        computerOff = t`Sign in to pair a computer.`;
+    }
+
+    const addKinds: AddDeviceKind[] = [
+        {
+            description: t`Let the agent use its files, a terminal and local MCP servers, through the desktop app.`,
+            key: "computer",
+            label: t`This computer`,
+            off: computerOff,
+            onSelect: () => {
+                if (!pairing) {
+                    // `pairThisComputer` reports its own failures.
+                    pairThisComputer().catch(() => {});
+                }
+            },
+        },
+        {
+            description: t`Go to the form for a server you reach with your own SSH client and keys.`,
+            key: "ssh",
+            label: t`Server over SSH`,
+            off: serversShown ? undefined : t`Pair this computer first: a server is added through it.`,
+            onSelect: () => {
+                scrollToAnchorWhenRendered(
+                    () => page.current,
+                    "devices-ssh",
+                    () => {},
+                );
+            },
+        },
+        ...(ownBrowser
+            ? [
+                  {
+                      description: t`Let the agent use sites you are signed in to, with your say on each one.`,
+                      key: "browser",
+                      label: t`Your browser`,
+                      onSelect: () => toast.info(t`In the Neore extension, open the side panel and turn on “Agents in this browser”.`),
+                  },
+              ]
+            : []),
+    ];
+
     return (
-        <div className="space-y-6">
-            <SetupChecklist serverFormShown={pairedHere !== undefined && Boolean(native?.deviceId)} />
+        <div className="space-y-6" ref={page}>
+            <SetupChecklist serverFormShown={serversShown} />
             <SettingsCard
                 description={t`Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them.`}
                 id="devices-pairing"
                 title={t`Devices`}
             >
+                <SettingsRow
+                    control={<AddDeviceMenu kinds={addKinds} />}
+                    description={t`Pair a computer, add a server you reach over SSH, or use your browser.`}
+                    title={t`Add a device`}
+                />
                 {native === undefined && (
                     <SettingsRow title={t`Open Neore in the desktop app to pair this computer. Devices you paired before are listed below.`} />
                 )}

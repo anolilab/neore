@@ -4686,6 +4686,10 @@ msgstr "Ajouter un commit"
 msgid "Add a decision"
 msgstr "Ajouter une décision"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "Ajouter un appareil"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "Ajouter un domaine"
@@ -4830,6 +4834,10 @@ msgstr "Ajoutez des commentaires sur une ligne du diff, puis envoyez."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "Ajouter une décision"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "Ajouter un appareil"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -22150,6 +22158,10 @@ msgstr "Aller à l’étape {0}"
 msgid "Go to step {step}"
 msgstr "Aller à l’étape {step}"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "Aller au formulaire d'un serveur auquel vous accédez avec votre propre client SSH et vos clés."
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
 msgstr "Aller au guide"
@@ -24186,6 +24198,10 @@ msgstr "Dans le message, tel que saisi"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "Au matin"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "Dans l'extension Neore, ouvrez le panneau latéral et activez « Agents in this browser »."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26349,6 +26365,14 @@ msgstr "Autoriser les outils dans les réponses"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "Laissez l'agent utiliser des fichiers, un terminal et des serveurs MCP locaux sur votre propre ordinateur via l'application de bureau Neore. Chaque action vous demande d'abord votre accord sur cet ordinateur, et les discussions partagées et les tâches en arrière-plan ne peuvent pas les utiliser."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "Permettre à l'agent d'utiliser les fichiers, un terminal et les serveurs MCP locaux de cet ordinateur, via l'application de bureau."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "Permettre à l'agent d'utiliser les sites où vous êtes connecté, avec votre accord pour chacun."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -33716,6 +33740,10 @@ msgid "Open model picker"
 msgstr "Ouvrir le sélecteur de modèle"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "Ouvrez Neore dans l'application de bureau pour associer cet ordinateur."
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "Ouvrez Neore dans l'application de bureau pour associer cet ordinateur. Les appareils déjà associés sont listés ci-dessous."
 
@@ -34880,6 +34908,10 @@ msgstr "Appairer un ordinateur"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "Appairez un ordinateur dans l’application de bureau Neore pour que les agents puissent travailler sur vos fichiers. Vous confirmez l’appairage sur cet ordinateur, et l’étape est terminée dès qu’un ordinateur est appairé à votre compte."
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "Associez un ordinateur, ajoutez un serveur accessible en SSH ou utilisez votre navigateur."
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "Associez-en un dans les paramètres"
@@ -34887,6 +34919,10 @@ msgstr "Associez-en un dans les paramètres"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "Associez l’application de bureau dans Paramètres → Appareils pour importer depuis un ordinateur."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "Associez d'abord cet ordinateur : un serveur s'ajoute par son intermédiaire."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -42927,6 +42963,10 @@ msgstr "Connectez-vous pour dupliquer ce workflow"
 msgid "Sign in to make your own copy"
 msgstr "Connectez-vous pour créer votre propre copie"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "Connectez-vous pour associer un ordinateur."
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "Connectez-vous pour voir vos discussions."
@@ -50265,14 +50305,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "Cette conversation n’a aucune {requestNoun} ouverte à attendre."
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "Cette discussion contient peut-être un message envoyé par une clé d’API : elle ne peut donc pas passer à Codex, qui lit les fichiers de l’ordinateur sans demander. Choisissez un autre agent sur cet ordinateur."
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "Cette discussion contient peut-être un message envoyé par une clé d’API : elle ne peut donc pas passer à Codex, qui lit les fichiers de l’ordinateur sans demander. Utilisez un autre agent, ou commencez une nouvelle discussion avec Codex."
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "Ce chat est archivé. Restaurez-le, puis réessayez."
@@ -50363,6 +50395,14 @@ msgstr "Cette discussion est trop longue pour être partagée sous forme d'insta
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "Ce chat se charge lorsqu’il est visible."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "Cette discussion contient peut-être un message envoyé par une clé d’API : elle ne peut donc pas passer à Codex, qui lit les fichiers de l’ordinateur sans demander. Choisissez un autre agent sur cet ordinateur."
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "Cette discussion contient peut-être un message envoyé par une clé d’API : elle ne peut donc pas passer à Codex, qui lit les fichiers de l’ordinateur sans demander. Utilisez un autre agent, ou commencez une nouvelle discussion avec Codex."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50591,6 +50631,10 @@ msgstr "Cet ordinateur n’a aucun fichier de réglages pour les agents choisis.
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "Cet ordinateur a encore de la marge"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "Cet ordinateur est déjà associé."
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
