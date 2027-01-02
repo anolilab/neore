@@ -9,7 +9,7 @@ import { toast } from "sonner";
 
 import type { DocumentCandidate, EncodedDocument } from "@/features/knowledge/lib/documents";
 import { encodeDocument, MAX_DOCUMENTS_PER_IMPORT, MAX_REQUEST_DOCUMENT_BYTES, toBatches } from "@/features/knowledge/lib/documents";
-import { classifyImportBatchError, knowledgeErrorKind } from "@/features/knowledge/lib/import-batch-error";
+import { classifyImportBatchError, knowledgeWriteErrorText } from "@/features/knowledge/lib/import-batch-error";
 import { listArchiveEntries, notionDocuments } from "@/features/knowledge/lib/notion-export";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { loadJsZip } from "@/lib/zip";
@@ -32,24 +32,6 @@ const wait = async (ms: number): Promise<void> => {
     await new Promise<void>((resolve) => {
         setTimeout(resolve, ms);
     });
-};
-
-/**
- * The toast for a failed single write: the quota and the rate limit in the
- * user's language, any other server message as it came, else `fallback`.
- */
-const knowledgeWriteErrorText = (error: unknown, texts: { fallback: string; quota: string; rateLimited: string }): string => {
-    const kind = knowledgeErrorKind(error);
-
-    if (kind === "quota") {
-        return texts.quota;
-    }
-
-    if (kind === "rate-limited") {
-        return texts.rateLimited;
-    }
-
-    return error instanceof Error && error.message ? error.message : texts.fallback;
 };
 
 /**

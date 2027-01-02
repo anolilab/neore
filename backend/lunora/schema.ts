@@ -47,6 +47,7 @@ import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoa
 import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vKnowledgeIngestProgress } from "./knowledge/schema";
 import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
 import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
@@ -2516,8 +2517,27 @@ export const schema = defineSchema({
         collectionId: v.optional(v.id("knowledgeCollections")),
         createdAt: v.number(),
         error: v.optional(v.string()),
+        // Where a document job is in its batches: the next passage to index, and what the passages before it leave for the ones after.
+        ingestCursor: v.optional(
+            v.object({
+                chunkCount: v.number(),
+                chunkInSlice: v.number(),
+                headingAtSliceStart: v.optional(v.string()),
+                slice: v.number(),
+                sliceCount: v.number(),
+                // Tables of the slices before this one, so an appended table keeps the number it has in the document.
+                tablesBefore: v.number(),
+            }),
+        ),
         // Digest of what the last ingest read (bytes, parser version, settings): the same digest with chunks in place skips the ingest.
         ingestDigest: v.optional(v.string()),
+        // The file id the document-jobs Worker writes under (`knowledge:<userId>:<rowId>`), stored once: a move can change the row's owner.
+        ingestFileRef: v.optional(v.string()),
+        // Set on a file a document job reads (`knowledge/job-state.ts`); such a row is never written by the parser. Never cleared.
+        ingestJobId: v.optional(v.string()),
+        // What the job's pages and index batches are read and cut with, fixed when it starts.
+        ingestPinned: v.optional(v.object({ headings: v.boolean(), pages: v.boolean(), parserVersion: v.number() })),
+        ingestProgress: v.optional(vKnowledgeIngestProgress),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
@@ -2539,6 +2559,19 @@ export const schema = defineSchema({
         .index("by_userId_collectionId", ["userId", "collectionId"])
         .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
+
+    knowledgeUploadReservations: defineTable({
+        // The size the TUS create declared: counted against the quota until a finalize or the reap removes the row.
+        bytes: v.number(),
+        createdAt: v.number(),
+        // The create found the document-jobs path open (`KNOWLEDGE_JOBS_FLAG`, binding, secret). The finalize reads it here, never the flag again.
+        jobs: v.optional(v.boolean()),
+        uploadId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_uploadId", ["userId", "uploadId"])
+        .index("by_createdAt", ["createdAt"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
     // They are notes, not instructions: scrubbed when written, framed as data when shown to a model.

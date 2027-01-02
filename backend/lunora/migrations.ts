@@ -1218,6 +1218,17 @@ export const addRecordedFileToHostEventChunks = defineMigration({
 });
 
 /**
+ * A stored host event's shape gained one optional key: `durationMs` on `turn_end`, which the chunk never keeps. Nothing is rewritten, so the migration
+ * only records the added key in the baseline.
+ */
+export const addTurnDurationToHostEventChunks = defineMigration({
+    id: "add-turn-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A coding agent's reply stored what the agent's own helpers wrote, thought and ran under `providerMetadata.neore.subagentTranscripts`, which nothing read and
  * which can hold commands from a person's computer. New replies do not carry it (`acp/lib/reply.ts`); this removes it from the stored ones: that one key, and
  * nothing else of the row. It reads every message of a shard, whatever its chat (archived, trashed, a branch, a copy), and rewrites only a row that holds the

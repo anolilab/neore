@@ -1,3 +1,4 @@
+import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES } from "@neore/backend/document-limits";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES } from "@neore/backend/upload-file-types";
 
 import ownValue from "@/lib/own-value";
@@ -15,6 +16,9 @@ import { uploadAccept, uploadFormatLabels } from "@/lib/upload/upload-accept";
 
 export const MAX_DOCUMENTS_PER_BATCH = 25;
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+/** The largest file the knowledge dropzone takes. One over {@link MAX_DOCUMENT_BYTES} goes to the upload route's `knowledge` purpose, not the vault. */
+export const knowledgeDropLimit = (readsLargeFiles: boolean): number => (readsLargeFiles ? MAX_KNOWLEDGE_JOB_UPLOAD_BYTES : MAX_DOCUMENT_BYTES);
 
 /**
  * What one batch may take in its request body. Lunora refuses a request body over 1 MiB, and a batch is one request, so the budget

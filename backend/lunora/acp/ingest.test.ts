@@ -1526,54 +1526,61 @@ describe("a host turn", () => {
         expect(reply?.providerMetadata.neore).not.toHaveProperty("hostSteps");
     });
 
-    it("says how long a turn was only where it saw the turn begin and end when they did", async () => {
+    it("says how long a turn was from the computer's own timing alone, and none where that is absent or no length", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
-        const read = (id: string) => {
-            return { id, kind: "tool", status: "completed", title: "t", toolKind: "read" };
-        };
-        const ended = { kind: "turn_end", reason: "finished" };
-        const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
-        const post = async (turnId: string, firstSeq: number, events: unknown[], said: { ownTurn?: true } = {}) =>
-            await ingest(device, { events, firstSeq, threadId, turnId, ...said });
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        // What is no whole number from 0 to the turn cap costs the time, never the post.
+        const sent = [61_000, 0, HOST_TURN_MAX_MS, undefined, -1, 1.5, HOST_TURN_MAX_MS + 1, "61000", null];
+
+        for (const [index, durationMs] of sent.entries()) {
+            const answer = await turn(device, threadId, `t${String(index)}`, 0, [
+                START(String(index)),
+                read,
+                TEXT("Done."),
+                { kind: "turn_end", reason: "finished", ...(durationMs !== undefined && { durationMs }) },
+            ]);
+
+            expect(answer.status).toBe(200);
+        }
+
+        const replies = await repliesOfThread(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([
+            61_000,
+            0,
+            HOST_TURN_MAX_MS,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("keeps the computer's timing of a turn whose end arrives after an outage, and of one the agent began itself", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        const ended = { durationMs: 60_000, kind: "turn_end", reason: "finished" };
 
         vi.useFakeTimers({ toFake: ["Date"] });
 
         try {
-            // Posted as it happens.
-            await post("t1", 0, [START("one"), read("a")]);
-            wait(50_000);
-            await post("t1", 2, [TEXT("Done."), ended]);
-            // A turn the agent began itself: its computer may have been out of reach when it did.
-            await post("t2", 0, [START(""), read("a")], { ownTurn: true });
-            wait(50_000);
-            await post("t2", 2, [TEXT("Done."), ended], { ownTurn: true });
-            // Nothing was heard of the computer for longer than a posting computer is ever quiet: the end may have waited there.
-            await post("t3", 0, [START("three"), read("a")]);
-            wait(150_000);
-            await post("t3", 2, [TEXT("Done."), ended]);
-            // Out of reach past the reaper's window, and the turn taken up again.
-            await post("t4", 0, [START("four"), read("a")]);
-            wait(HOST_STREAM_IDLE_MS + 1000);
+            await turn(device, threadId, "t1", 0, [START("one"), read]);
+            // Out of reach past the reaper's window: the turn is given up, and taken up again by the post that ends it.
+            vi.setSystemTime(Date.now() + HOST_STREAM_IDLE_MS + 60 * 60_000);
             await reap();
-            await post("t4", 2, [TEXT("Done."), ended]);
-            // One post begins and ends a turn this server did not queue: it saw nothing of how long it took.
-            await post("t5", 0, [START("five"), read("a"), TEXT("Done."), ended]);
+            await turn(device, threadId, "t1", 2, [TEXT("Done."), ended]);
+            await ingest(device, { events: [START(""), read, TEXT("Done."), ended], firstSeq: 0, ownTurn: true, threadId, turnId: "t2" });
         } finally {
             vi.useRealTimers();
         }
 
-        const counted = { declined: 0, failed: 0, kinds: { read: 1 }, unfinished: 0 };
-
         const replies = await repliesOfThread(threadId);
 
-        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps)).toStrictEqual([
-            { ...counted, durationMs: 50_000 },
-            counted,
-            counted,
-            counted,
-            counted,
-        ]);
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([60_000, 60_000]);
     });
 
     it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {

@@ -5,10 +5,12 @@
  * `vault_functions.saveVaultFile`, `chat_import_functions.startImportJob`.
  *
  * The session's bearer token rides the `Authorization` header of every request,
- * never the URL. It is read once per upload: a 25 MB file finishes well inside
- * the token's lifetime.
+ * never the URL. It is read once per upload, since a 25 MB file finishes well
+ * inside the token's lifetime; a `knowledge` upload, which may be 2 GiB, reads a
+ * new one when the held one runs out.
  */
 import { createTusAdapter } from "@lunora/client/upload";
+import { tokenStillValid } from "@neore/client-runtime";
 
 import getSessionToken from "@/lib/auth/server-functions";
 import env from "@/lib/env";
@@ -20,6 +22,27 @@ import { failureFor, UploadFailedError } from "./upload-error";
 const statusOf = (error: unknown): number =>
     typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 0;
 
+const bearerHeaders = (token: null | string | undefined): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
+
+/** The headers of each request of an upload that can outlast its token: the held one while it is still good, else a new one. */
+const renewedBearerHeaders = (): (() => Promise<Record<string, string>>) => {
+    let held: { readAt: number; token: string } | undefined;
+
+    return async () => {
+        if (!held || !tokenStillValid(held.token, held.readAt)) {
+            const readAt = Date.now();
+            const token = await getSessionToken();
+
+            // No answer keeps the last one: the server says whether it still holds.
+            if (token) {
+                held = { readAt, token };
+            }
+        }
+
+        return bearerHeaders(held?.token);
+    };
+};
+
 export interface UploadFileOptions {
     /** The type the file is stored, and checked, as — `file.type` is empty for some extensions. */
     contentType: string;
@@ -29,15 +52,16 @@ export interface UploadFileOptions {
 
     /**
      * What the file is for, declared on the create. `reference-media` takes a
-     * workflow's video and audio (`document-limits.ts`); absent is a chat
-     * attachment, which refuses those types.
+     * workflow's video and audio (`document-limits.ts`); `knowledge` a
+     * knowledge-base document, which `knowledge.uploads.finalizeKnowledgeUpload`
+     * takes; absent is a chat attachment, which refuses that video and audio.
      */
-    purpose?: "reference-media";
+    purpose?: "knowledge" | "reference-media";
     signal?: AbortSignal;
 }
 
 const sendFile = async (file: File, { contentType, onProgress, purpose, signal }: UploadFileOptions): Promise<string> => {
-    const token = await getSessionToken();
+    const headers = purpose === "knowledge" ? renewedBearerHeaders() : bearerHeaders(await getSessionToken());
     const endpoint = new URL("/uploads", env.VITE_LUNORA_URL);
 
     if (purpose) {
@@ -46,19 +70,22 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
 
     const adapter = createTusAdapter({
         endpoint: endpoint.href,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers,
         // `mimeType` wins over the client's own `filetype` (= `file.type`) on the server.
         metadata: { mimeType: contentType },
     });
 
     if (onProgress) {
-        adapter.setOnProgress((percent) => onProgress(Math.min(100, percent)));
+        // The client rounds, so it says 100 with bytes still to send: 100 waits for the upload to complete.
+        adapter.setOnProgress((percent) => onProgress(Math.min(99, percent)));
     }
 
     signal?.addEventListener("abort", () => adapter.abort(), { once: true });
 
     try {
         const { id } = await adapter.upload(file);
+
+        onProgress?.(100);
 
         return id;
     } catch (error) {
