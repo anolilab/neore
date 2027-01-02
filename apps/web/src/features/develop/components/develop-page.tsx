@@ -18,7 +18,7 @@ import { useDevelopHost } from "../lib/use-develop";
 import { useReviewQueue } from "../lib/use-queue";
 import { useRequestNoun } from "../lib/use-request-noun";
 import type { VisitOrder } from "../lib/visit";
-import { listedKeysOf, placeInVisit, visitOf } from "../lib/visit";
+import { listedKeysOf, placeInVisit, visitOf, withLate } from "../lib/visit";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
@@ -33,12 +33,18 @@ type Focus = "end" | "pull" | "queue";
 
 const FOCUS_ID: Record<Focus, string> = { end: QUEUE_END_TITLE_ID, pull: "develop-pr-title", queue: QUEUE_TITLE_ID };
 
+/** The order of a visit. `isWhole` once every list and every reason was read: until then more can join it. */
+interface Visit {
+    isWhole: boolean;
+    order: VisitOrder;
+}
+
 /** The pull request on screen as the visit knows it, or a bare reference when the visit has not met it (a link opened before the queue was read). */
-const refOf = (selected: { number: number; repository: string }, visit: VisitOrder | null): PullRef => {
+const refOf = (selected: { number: number; repository: string }, visit: VisitOrder): PullRef => {
     const key = keyOf(selected.repository, selected.number);
 
     return (
-        (visit ?? []).find((entry) => entry.key === key) ?? {
+        visit.find((entry) => entry.key === key) ?? {
             key,
             number: selected.number,
             repository: selected.repository,
@@ -70,29 +76,35 @@ const ReviewWorkspace = ({
     const requestNoun = useRequestNoun(info.requestNoun);
     const [ended, setEnded] = useState(false);
     const [seenKey, setSeenKey] = useState<string | undefined>(undefined);
-    const [visit, setVisit] = useState<VisitOrder | null>(null);
+    const [visit, setVisit] = useState<Visit | null>(null);
     const review = useReviewQueue(info, address, selected === undefined && !ended);
     const wanted = useRef<Focus | null>(null);
     const place = address === null ? {} : { host: address };
     const selectedKey = selected === undefined ? undefined : keyOf(selected.repository, selected.number);
     const { queue } = review.queue;
+    // The person's own pull requests join the queue only with their reasons.
+    const isRead = review.settled && review.facts.status !== "loading";
 
     // The "last one" screen belongs to the moment after the last pull request. A pull request that comes open (browser Back and forward) ends
     // it. It is reset when the open one changes, not while one is open: finishing sets `ended` a render before the address has moved on.
     if (seenKey !== selectedKey) {
         setSeenKey(selectedKey);
 
-        if (selectedKey !== undefined && ended) {
+        // The same holds for the visit: opening one from the list sets its order a render before the address has moved on.
+        if (selectedKey === undefined) {
+            setVisit(null);
+        } else if (ended) {
             setEnded(false);
         }
     }
 
-    // The order the person started with holds for the whole visit: taken when one is opened from the list, or, for a link, once the queue is read.
-    if (selected === undefined && visit !== null) {
-        setVisit(null);
-    } else if (selected !== undefined && visit === null && review.settled && queue.some((entry) => entry.key === selectedKey)) {
-        setVisit(visitOf(queue));
+    // The order the person started with holds for the whole visit: taken when one is opened from the list, or, for a link, once the queue is
+    // read. One opened while the queue was still being read is joined by the rest.
+    if (selected !== undefined && isRead && visit?.isWhole !== true && (visit !== null || queue.some((entry) => entry.key === selectedKey))) {
+        setVisit({ isWhole: true, order: withLate(visit?.order ?? [], queue) });
     }
+
+    const order = visit?.order ?? [];
 
     // None is taken to have left the lists unless every list was read in full.
     const listed = listedKeysOf(review.reads);
@@ -103,14 +115,14 @@ const ReviewWorkspace = ({
                   current: selected,
                   listed,
                   live: queue,
-                  order: visit ?? [],
+                  order,
                   skipped: new Set(review.queue.skipped.map((entry) => entry.key)),
               });
-    const current = selected === undefined ? undefined : refOf(selected, visit);
+    const current = selected === undefined ? undefined : refOf(selected, order);
 
     const open = (ref: { number: number; repository: string }, keepVisit: boolean): void => {
         if (!keepVisit) {
-            setVisit(visitOf(queue));
+            setVisit({ isWhole: isRead, order: visitOf(queue) });
         }
 
         wanted.current = "pull";
