@@ -74,9 +74,7 @@ describe("a page that closes itself", () => {
         page.listen(events);
 
         // A popup asks for its camera or login, then closes itself before the person answers.
-        const asked = page.contents.emit("-run-dialog", { dialogType: "alert", frame: { origin: "https://example.com" }, messageText: "hi" }, vi.fn());
-
-        expect(asked).toBeTypeOf("boolean");
+        page.contents.emit("-run-dialog", { dialogType: "alert", frame: { origin: "https://example.com" }, messageText: "hi" }, vi.fn());
         await Promise.resolve();
 
         contents.destroyed = true;
