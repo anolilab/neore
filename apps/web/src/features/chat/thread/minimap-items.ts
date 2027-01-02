@@ -3,6 +3,7 @@
  * preview for its tooltip and accessible name.
  */
 
+import type { PartLike } from "@neore/chat-ui/utils/command-report";
 import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { toPromptPreview } from "@neore/chat-ui/utils/prompt-preview";
 
@@ -55,16 +56,16 @@ export const toMinimapPreview = (text: string): string => toPromptPreview(text, 
  */
 export const isProvisionalId = (id: string): boolean => id.startsWith("optimistic-") || id.startsWith("transitioning-");
 
-/** The newest prompt of a message list that the server has stored, or undefined. A provisional one cannot be scrolled to yet. */
-export const lastPromptId = (messages: ReadonlyArray<{ id: string; role: string }>): string | undefined =>
-    messages.findLast((message) => message.role === "user" && !isProvisionalId(message.id))?.id;
+/** The newest prompt of a message list that the server has stored, or undefined. A provisional one cannot be scrolled to yet, and a command's report is no prompt. */
+export const lastPromptId = (messages: ReadonlyArray<{ id: string; parts?: ReadonlyArray<PartLike>; role: string }>): string | undefined =>
+    messages.findLast((message) => message.role === "user" && !isProvisionalId(message.id) && !isCommandReportMessage({ parts: message.parts ?? [] }))?.id;
 
 /** The user prompts of a message list, in order. Callers pass the active branch path, so each prompt appears once. */
 export const buildMinimapItems = (
     messages: ReadonlyArray<{
         _creationTime?: number;
         id: string;
-        parts?: ReadonlyArray<{ providerMetadata?: unknown; text?: unknown; type: string }>;
+        parts?: ReadonlyArray<PartLike>;
         role: string;
         text: string;
     }>,

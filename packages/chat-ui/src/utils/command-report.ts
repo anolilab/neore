@@ -4,7 +4,7 @@
  * its own, never as the person's words.
  */
 
-interface PartLike {
+export interface PartLike {
     providerMetadata?: unknown;
     text?: unknown;
     type: string;

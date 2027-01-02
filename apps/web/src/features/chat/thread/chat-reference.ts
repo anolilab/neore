@@ -3,6 +3,7 @@
  * attachment, so it reaches the model through the same upload checks as any file.
  * Pure helpers; the composer owns the reads and the upload.
  */
+import type { PartLike } from "@neore/chat-ui/utils/command-report";
 import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 
 export interface ChatReference {
@@ -20,7 +21,7 @@ interface ThreadRow {
 
 interface TranscriptMessage {
     /** What the row is made of: a command's report (`isCommandReportMessage`) is a user row that nobody typed. */
-    parts?: ReadonlyArray<{ providerMetadata?: unknown; text?: unknown; type: string }>;
+    parts?: ReadonlyArray<PartLike>;
     role: string;
     text: string;
 }
