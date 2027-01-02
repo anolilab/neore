@@ -24,7 +24,10 @@ const MANIFEST = join(CLIENT_DIRECTORY, ".vite", "manifest.json");
 // the names of all chunks for preloading (237.7 -> 238.1). None of the menu's code is in the entry, and what a page loads first stays at 592.
 // 239 -> 240 with the covers of private details while a screen is shared: whether hiding is on must be known before the first value is drawn, so the
 // switch and the empty covers are in the entry (+0.6, 239.1 measured). The covers themselves, the sign and the shortcut load on demand.
-const ENTRY_GZIP_BUDGET_KIB = 240;
+// 240 -> 132 with the consent code loading after the page: `@c15t/*` (~87 KiB) is in a chunk of its own that the app loads once it has
+// appeared (`src/lib/consent/consent-host.tsx`). 218.6 -> 131.3 measured; the rest of the way from 240 is the provider logo sheet, which left
+// the entry before this (#2338). Nothing eagerly loaded may import `@c15t/*`.
+const ENTRY_GZIP_BUDGET_KIB = 132;
 // 600 -> 675 with the dependency refresh (#589): c15t 3 (@c15t/core + schema, ~+30),
 // posthog-js 1.447 (~+14), TanStack Start's createServerFn as its own chunk (+11), and
 // ~25 of small shared chunks the new chunk split hoists into the first load.
@@ -32,7 +35,8 @@ const ENTRY_GZIP_BUDGET_KIB = 240;
 // 676 -> 677 with the use-case pages: their routes, copy and index card add ~0.4 KiB to the first load.
 // 677 -> 678 with the add-project picker: its native-bridge check and the thread list's store state add ~0.1 KiB,
 // but the CI build measured 677.0 for this change, just over the old line.
-const CLOSURE_GZIP_BUDGET_KIB = 678;
+// 678 -> 485 with the consent code loading after the page: 573.6 -> 484.3 measured.
+const CLOSURE_GZIP_BUDGET_KIB = 485;
 
 interface ManifestChunk {
     file: string;

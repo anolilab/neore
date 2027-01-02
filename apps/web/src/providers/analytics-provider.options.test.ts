@@ -1,15 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { AUTH_PAGES, DESTINATIONS, PATHS, searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 import { posthogOptionsForPath } from "@/providers/analytics-provider";
-
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
 
 /** Nothing of the page written or saved, and the recorder and every lazy extension off (the lazy scripts a bearer page was seen requesting among them). */
 const MEMORY_ONLY = {

@@ -9,14 +9,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { POSTHOG_OPTIONS } from "@/providers/analytics-provider";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "ab".repeat(32);
 
 describe("PostHog on a guest link", () => {

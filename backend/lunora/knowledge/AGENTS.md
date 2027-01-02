@@ -13,8 +13,28 @@
   access, and an unreadable collection or policy fails the file for a retry. Any other file reads no organization; a chunk saved without a
   vector is read by keyword search as any other, and none is embedded again once a list is lifted.
 - **Uploaded objects** (`uploads.ts`) — a `purpose=knowledge` upload is already at its row's `storageKey`, so `finalizeKnowledgeUpload` copies
-  nothing and may be repeated. Never delete such a key without looking for its row (`discardUnclaimedUpload`, also the reap a day after the create).
-  A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the guest's shard only.
+  nothing and may be repeated. Never delete such a key without looking for its row. Every upload has a row in `knowledgeUploadReservations`
+  from its TUS create: its declared bytes count against the quota for every add, the finalize inserts the file row only while it is there
+  and consumes it, and every discard deletes it in the mutation that schedules the object's delete. The reap runs an hour after the create,
+  again each hour the upload state was written in the last one, and discards after a day at the latest; housekeeping discards reservations
+  over 25 h old. A TUS `DELETE` drops a still-reserved upload at once (`terminateKnowledgeUpload`, from the route, since the handler refuses
+  to terminate a finished one); the web sends it for an upload cancelled or failed before its finalize. A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the
+  guest's shard only.
+- **Vector deletes** (`delete-embeddings.ts`) — a failed batch is scheduled again as one job (1 min, 10 min, 1 h), then logged; an error
+  code a retry cannot change is logged at once. Erasure (`gdpr.ts`) deletes in its own mutation, not through this.
+- **Job files** (`extraction-jobs.ts`, `job-state.ts`) — an upload over 5 MB whose create found `knowledgeParserJobs`, the `documentJobs`
+  binding and `DOCUMENT_JOBS_SECRET` (up to 2 GiB) is born with `ingestJobId` and is never written by the parser: the parser writers refuse
+  it, and a row with no job is written as before (keep it so: `job-less-rows.test.ts`). Who may write in which state is the table above
+  `updateFileStatus`. Read state through `knowledgeJobState` (status first). Each step writes vectors, passages, cursor and the next job
+  in ONE mutation after a lease on the cursor. A message of the row's own job while `indexing` is dropped, never an orphan's: an orphan's
+  `done` deletes the slices. Cap 20,000 passages (parser path 5,000). Remove such a file with `removeKnowledgeFile` (mark and drain),
+  never `deleteKnowledgeFile`; a delete path also calls `scheduleKnowledgeJobStop`. `ingestFileRef` is stored, never rebuilt.
+  A writer that only sets `failed` (the reaper) leaves output behind: the job's check deletes it. Rules or a policy that cannot be read fail
+  the file at once, as an ingest does. Every query that hands rows to a client passes them through `withoutJobFields`. `listFiles`
+  declares its `.output()` from `schema.ts#listedKnowledgeFileFields`: a new column goes there or is kept back in `job-fields.test.ts`.
+- **Stop and Try again** (`extraction-jobs.ts`) — the owner stops a `reading`/`indexing` file and tries a `failed` one again. A try is a new job
+  id, so every step, message and check of the old one drops. One job, one check chain. Purging one job's output is `purge: "job"`, never
+  `file`: a late retry of `file` deletes the next job's slices.
 - **Files added by others** — every writer (`addFile`, `addUrl`, `addDocuments`, `finalizeKnowledgeUpload`) sets `knowledgeFiles.addedByOthersAt`
   from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`; an API key names none, so it counts); never cleared, and
   `searchKnowledgeBase` marks the run's chat on a hit from one, as on a hit from a shared collection.

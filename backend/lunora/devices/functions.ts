@@ -796,6 +796,14 @@ const commitInputOf = (input: string): Record<string, unknown> => {
 };
 
 /**
+ * Whether a commit that was handed out before is not handed out again: the computer's app now lacks a key the call names, and would drop it and
+ * commit without what it asks for (the check of a plan, or the worktree). The call is not ended for it: the app that had it may still be
+ * running the commit, and its result is taken until the deadline.
+ */
+const isHeldFromApp = (call: Doc<"deviceCalls">, device: Doc<"devices">): boolean =>
+    call.toolName === "acp_commit" && call.claimedAt !== undefined && !canTakeCommit(device, commitInputOf(call.input));
+
+/**
  * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
  * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
  */
@@ -950,6 +958,10 @@ export const claimDeviceCall = authMutation
         if (call?.status === "claimed" && args.claimId !== undefined && call.claimId === args.claimId) {
             const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
+            if (isHeldFromApp(call, holder)) {
+                return { claimed: false };
+            }
+
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
                 await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
@@ -967,7 +979,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            // A commit is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
+            // A commit's chat is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
             return { claimed: true };
         }
 
@@ -983,6 +995,10 @@ export const claimDeviceCall = authMutation
         }
 
         const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
+
+        if (isHeldFromApp(call, device)) {
+            return { claimed: false };
+        }
 
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
@@ -1001,7 +1017,7 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        // A commit's chat is judged at its first hand-out only: one whose lease lapsed while git ran is claimed again and its result is still wanted.
         const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
 
         if (commitRefusal !== undefined) {
