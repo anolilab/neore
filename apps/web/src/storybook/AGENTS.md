@@ -78,6 +78,9 @@ ThreadRoute }`, `{ id: "(chat)", route: ChatLayoutRoute }` for a pathless group.
 - Vite re-optimizing mid-run ("dependencies optimized: <name>" then "reloading") fails every test in flight. The crawl
   (`optimizeDeps.entries`) misses packages reached only through a lazy import: add `<name>` to `optimizeDeps.include`
   in `.storybook/vite.config.ts`. On a warm cache a new story can trigger it once; run again.
+- The dev server compiles a module when it is first asked for, so a lazy chunk over a big graph (the phone's menu, `phone-menu.tsx`) took
+  22 s on a loaded machine: the tap was right and no sheet was drawn within any wait. Such a chunk goes in `server.warmup.clientFiles`
+  in `.storybook/vite.config.ts`; a story that asks for one cold has no wait that fits.
 - New UI strings need `pnpm --filter @neore/web run translate:extract` and `translate:compile`.
 - `.storybook/public/mockServiceWorker.js` must be the installed `msw`'s worker (`mock-service-worker.guard.test.ts`);
   msw 3 has no postinstall. After an msw bump: `pnpm --filter @neore/web exec msw init` (no path: it writes every
