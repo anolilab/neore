@@ -60,6 +60,19 @@ msgstr "导入文件时打开了另一个工作流，因此未使用该文件。
 msgid "Another workflow was opened while this one was generated, so the result was not used."
 msgstr "生成过程中打开了另一个工作流，因此未使用生成结果。"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Choose which version to keep of the steps changed in two places, then run."
+msgstr "请选择保留在两处都被更改的步骤的哪个版本，然后运行。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine"
+msgstr "保留我的"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine, for “{0}”"
+msgstr "保留我的（“{0}”）"
+
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved"
 msgstr "未保存"
@@ -71,6 +84,18 @@ msgstr "未保存，已离线"
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "未保存，正在重试"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Nothing is lost until you choose."
+msgstr "在你选择之前不会丢失任何内容。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Show step"
+msgstr "显示步骤"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Steps changed in two places"
+msgstr "两处都被更改的步骤"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "The canvas was replaced by the generated workflow."
@@ -109,6 +134,15 @@ msgstr "工作流未启动。"
 msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
 msgstr "短时间内保存次数过多，因此未启动工作流。你的更改已保留，稍后会保存；请届时再运行。"
 
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs"
+msgstr "使用对方的"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs, for “{0}”"
+msgstr "使用对方的（“{0}”）"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
 msgstr "你已离线，因此无法保存工作流，也未启动。恢复联网后会自动保存。"
@@ -116,6 +150,30 @@ msgstr "你已离线，因此无法保存工作流，也未启动。恢复联网
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "You are offline. Your changes are on this page and are saved when you are back online."
 msgstr "你已离线。你的更改保留在此页面上，恢复联网后会保存。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "You removed “{label}”, but it was changed somewhere else."
+msgstr "你删除了“{label}”，但它在其他地方被更改了。"
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "你的某个步骤版本无法保存在此设备上。请在离开此页面前做出选择。"
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, other {有 # 个步骤或连线保持原样，因为其他人在此之后更改过。}}"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was also changed somewhere else."
+msgstr "“{label}”在其他地方也被更改了。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was put into a group that was removed somewhere else."
+msgstr "“{label}”被放入了一个在其他地方已被删除的分组。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was removed somewhere else, and you changed it."
+msgstr "“{label}”已在其他地方被删除，而你更改了它。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -51156,11 +51214,6 @@ msgstr "这是较新的版本，不含你的更改。现在保存将不包含它
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
-
-#: src/features/chat/thread/secret-destination.tsx
-#: src/features/chat/thread/secret-request-card.tsx
-msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
-msgstr "内容太短或太容易被猜到，因此未保存任何内容。除 Bearer 之类的词或用户名外，密钥至少需要 8 个字符，且不能只有数字，也不能是少数几个重复的字符。"
 
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."

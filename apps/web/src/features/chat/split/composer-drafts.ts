@@ -6,6 +6,9 @@ import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-stor
 import type { ParkedModelState } from "@/features/chat/core/stores/model-store";
 import { dropRecentSearches } from "@/features/chat/thread-list/lib/recent-searches-storage";
 import { dropTravelMemory } from "@/features/time-zone/lib/travel-memory";
+import { dropHeldDrafts } from "@/features/workflow/utils/held-draft";
+
+import { ALL_ACCOUNTS, CLEARED_KEY_PREFIX } from "./draft-clear-marks";
 
 /**
  * Unsent composer state by thread, for the split view. The composer's draft (text, attachments, references) is one global
@@ -62,22 +65,6 @@ export const handOverDraftOwnership = (owner: string | undefined): void => {
 };
 
 /**
- * `neore-draft-cleared:<userId | *>`: `<ms>:<random>`, written each time a tab removes that account's drafts (every account's for
- * `*`). Not a draft key. Tabs compare the whole value, never its time, so a clock set back cannot pass an old clear off as new.
- */
-const CLEARED_KEY_PREFIX = "neore-draft-cleared:";
-const ALL_ACCOUNTS = "*";
-
-/** The clear markers that concern `userId` (its own, then every account's), "" for none or unreadable. A change is a new clear. */
-export const draftClearMarks = (userId: string): string[] => {
-    try {
-        return [userId, ALL_ACCOUNTS].map((account) => globalThis.localStorage.getItem(`${CLEARED_KEY_PREFIX}${account}`) ?? "");
-    } catch {
-        return ["", ""];
-    }
-};
-
-/**
  * Removes the clear markers older than `maxAgeMs` (the drafts' TTL): by then no tab still holds a binding from before them that
  * has not written since, and a departed account's id does not stay on the device for good. Unreadable markers go too.
  */
@@ -118,12 +105,13 @@ export const removeStoredDraftsOf = (owner: string): void => {
 /**
  * Removes `userId`'s stored drafts, never another account's; every account's when `userId` is undefined (a sign-out that could
  * not read who signs out). For sign-out and an account switch: the drafts are the account's, not the browser's. It moves the
- * account's generation on, so a write scheduled before it drops itself. The account's past thread searches and the time zones it was
- * asked about go with them: kept on this device for the same account.
+ * account's generation on, so a write scheduled before it drops itself. The account's past thread searches, the time zones it was
+ * asked about and the workflow steps it had not chosen between go with them: kept on this device for the same account.
  */
 export const dropStoredDrafts = (userId?: string): void => {
     dropRecentSearches(userId);
     dropTravelMemory(userId);
+    dropHeldDrafts(userId);
 
     // Each stored draft is one entry, `neore-draft:<userId>:<owner>` (`stored-drafts.ts`).
     const prefix = userId === undefined ? "neore-draft:" : `neore-draft:${userId}:`;
@@ -432,3 +420,5 @@ export const pruneParkedModelStates = (keep: ReadonlyArray<string>): void => {
         announceParked();
     }
 };
+
+export { draftClearMarks } from "./draft-clear-marks";

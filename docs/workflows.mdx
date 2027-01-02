@@ -235,7 +235,18 @@ with its name and description. They cannot open it, run it or see its steps.
 
 Open in two tabs, or on two devices, each one shows the other as an avatar at the top
 of the page, with its cursor on the canvas and a ring around the node it has selected.
-Nothing is locked and the last save wins, so edit in one place.
+
+Only what you changed is saved, so two tabs that change different steps keep both.
+A change made in the other tab appears within a moment and does not move your canvas:
+your selection, the open step, the zoom and your place stay. If you have changes that
+are not saved yet, the arriving change is added to them.
+
+If both tabs changed the same step, your version stays on the canvas and a message
+above it names the step. Choose **Keep mine** to send your version, or **Use theirs** to
+take the other one. Nothing is lost until you choose, and the rest of the workflow goes
+on being saved. Steps are not locked. If you leave the page, or reload it, while a step
+waits for your choice, your version is kept in this browser and offered again when you
+open the workflow, until you choose or sign out.
 
 If a save fails, the save button says so and tries again after a growing pause. Offline it
 says "Not saved, offline" and saves when you are back. Your changes stay on the page,
@@ -259,10 +270,14 @@ each with its time and its number of nodes and wires. Click a step to go back to
 The canvas changes and is saved like any other edit. If you then change something,
 the steps after the one you went back to are dropped.
 
+Undo takes back your own change and nothing else. A step or wire that another tab changed
+since, and a step that arrived from it, stay as they are; if your change touched a step that
+was changed since, that step is left as it is and a message says so.
+
 The panel is titled "Version History", but it is only the list of this tab. It is
 kept in the tab's memory: reload the page or open another workflow and it is empty.
-It is not saved to your account, and there are no named versions. A step that came
-from another tab is not in the list.
+It is not saved to your account, and there are no named versions. What came from
+another tab is not in the list.
 
 A run keeps the workflow as it was when the run started. **Run again from here** on a
 run's page starts from that graph, not from the one on the canvas.
@@ -358,7 +373,8 @@ Generate an image, then feed it to an Image-to-Video node.
 - **Solution:** Code runs only where a sandbox is set up, and only when the organization lets tools run without approval. Ask your administrator
 
 **Issue:** A change I made is gone
-- **Solution:** Check whether the workflow is open in another tab or on another device. The last save wins, so close the others and edit in one place
+- **Solution:** If a message above the canvas asked which version of a step to keep, the other version is the one that was saved: choose **Keep mine** to put yours back
+- **Solution:** Check whether a tab opened before the change to saving is still open. It saves the whole canvas and replaces what the others saved, so reload it
 - **Solution:** In the tab where you made the change, open **History** and click the step that still has it. The list is gone after a reload
 
 **Issue:** A single-key shortcut (`H`, `V`, `D`) does nothing

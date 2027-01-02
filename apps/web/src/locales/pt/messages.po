@@ -60,6 +60,19 @@ msgstr "Outro workflow foi aberto durante a importação do arquivo, então ele 
 msgid "Another workflow was opened while this one was generated, so the result was not used."
 msgstr "Outro workflow foi aberto durante a geração deste, então o resultado não foi usado."
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Choose which version to keep of the steps changed in two places, then run."
+msgstr "Escolha qual versão manter dos passos alterados em dois lugares e depois execute."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine"
+msgstr "Manter a minha"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine, for “{0}”"
+msgstr "Manter a minha, para “{0}”"
+
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved"
 msgstr "Não salvo"
@@ -71,6 +84,18 @@ msgstr "Não salvo, offline"
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "Não salvo, tentando novamente"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Nothing is lost until you choose."
+msgstr "Nada se perde até você escolher."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Show step"
+msgstr "Mostrar passo"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Steps changed in two places"
+msgstr "Passos alterados em dois lugares"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "The canvas was replaced by the generated workflow."
@@ -109,6 +134,15 @@ msgstr "O workflow não foi iniciado."
 msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
 msgstr "Salvamentos demais em pouco tempo, então o workflow não foi iniciado. Suas alterações foram mantidas e serão salvas em breve; execute-o de novo depois."
 
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs"
+msgstr "Usar a deles"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs, for “{0}”"
+msgstr "Usar a deles, para “{0}”"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
 msgstr "Você está offline, então o workflow não pôde ser salvo e não foi iniciado. Ele será salvo quando você voltar a ficar online."
@@ -116,6 +150,30 @@ msgstr "Você está offline, então o workflow não pôde ser salvo e não foi i
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "You are offline. Your changes are on this page and are saved when you are back online."
 msgstr "Você está offline. Suas alterações estão nesta página e serão salvas quando você voltar a ficar online."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "You removed “{label}”, but it was changed somewhere else."
+msgstr "Você removeu “{label}”, mas ele foi alterado em outro lugar."
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "Sua versão de um passo não pôde ser mantida neste dispositivo. Escolha antes de sair desta página."
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, one {# passo ou conexão foi deixado como está, porque outra pessoa o alterou desde então.} other {# passos ou conexões foram deixados como estão, porque outra pessoa os alterou desde então.}}"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was also changed somewhere else."
+msgstr "“{label}” também foi alterado em outro lugar."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was put into a group that was removed somewhere else."
+msgstr "“{label}” foi colocado em um grupo que foi removido em outro lugar."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was removed somewhere else, and you changed it."
+msgstr "“{label}” foi removido em outro lugar, e você o alterou."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -51156,11 +51214,6 @@ msgstr "Esta é a versão mais recente, sem as suas alterações. Salvar agora a
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "Isto é longo demais: até {valueMax} caracteres."
-
-#: src/features/chat/thread/secret-destination.tsx
-#: src/features/chat/thread/secret-request-card.tsx
-msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
-msgstr "É curto demais ou fácil demais de adivinhar, por isso nada foi salvo. Além de uma palavra como Bearer ou de um nome de usuário, um segredo precisa de pelo menos 8 caracteres, não só dígitos nem alguns poucos que se repetem."
 
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."

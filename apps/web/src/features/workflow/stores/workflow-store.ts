@@ -7,6 +7,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 
 import type { NodeExecutionStatus, WorkflowContent, WorkflowEdge, WorkflowExecutionState, WorkflowNode, WorkflowNodeData, WorkflowNodeType } from "../types";
 import NODE_CONFIGS from "../types";
+import type { Changes } from "../utils/graph-sync";
 import { lastUsedSettings } from "../utils/last-used-settings";
 import { stripResolvedImageUrl } from "../utils/resolved-image";
 
@@ -17,11 +18,72 @@ const groupsOf = (nodes: WorkflowNode[]): WorkflowNode[] => normalizeGroups(node
 const isPersistedChange = (changes: ReadonlyArray<{ resizing?: boolean; type: string }>): boolean =>
     changes.some((change) => (change.type === "dimensions" ? change.resizing !== undefined : change.type !== "select"));
 
+/** What the canvas adds to a step that is not part of what is saved. */
+const CANVAS_ONLY = ["dragging", "measured", "resizing", "selected"] as const;
+
+/**
+ * A step as it is saved. Remembered per step object, which the canvas replaces only when it changes, so saving a workflow of hundreds of steps
+ * reads the ones that changed and hands back the same objects for the rest (`utils/graph-sync.ts` relies on that to compare only those).
+ */
+const without = <T extends object>(value: T, keys: ReadonlyArray<string>): T =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) as T;
+
+const savedNodes = new WeakMap<WorkflowNode, WorkflowNode>();
+const savedNodeOf = (node: WorkflowNode): WorkflowNode => {
+    let saved = savedNodes.get(node);
+
+    if (saved === undefined) {
+        saved = cleanGroupFields(stripResolvedImageUrl(without(node, CANVAS_ONLY)));
+        savedNodes.set(node, saved);
+    }
+
+    return saved;
+};
+
+const savedEdges = new WeakMap<WorkflowEdge, WorkflowEdge>();
+const savedEdgeOf = (edge: WorkflowEdge): WorkflowEdge => {
+    let saved = savedEdges.get(edge);
+
+    if (saved === undefined) {
+        saved = without(edge, ["selected"]);
+        savedEdges.set(edge, saved);
+    }
+
+    return saved;
+};
+
+/** Whether every step that names a parent comes after it, as the canvas library needs. */
+const isInOrder = (nodes: ReadonlyArray<WorkflowNode>): boolean => {
+    const seen = new Set<string>();
+
+    for (const node of nodes) {
+        if (node.parentId !== undefined && !seen.has(node.parentId)) {
+            return false;
+        }
+
+        seen.add(node.id);
+    }
+
+    return true;
+};
+
+/** A step taken in from the server, with what only this canvas knows about the step it replaces (selection, size as drawn). */
+const takenIn = (step: WorkflowNode, existing: WorkflowNode | undefined): WorkflowNode => {
+    const fields = without(step, ["rev"]);
+    const kept = existing === undefined ? {} : Object.fromEntries(CANVAS_ONLY.flatMap((key) => (existing[key] === undefined ? [] : [[key, existing[key]]])));
+
+    return { ...kept, ...fields } as WorkflowNode;
+};
+
 interface WorkflowState {
     // Actions - Node CRUD
     addNode: (type: WorkflowNodeType, position: { x: number; y: number }, data?: Partial<WorkflowNodeData>) => string;
-    /** Restores a history snapshot as a local edit, so it autosaves. */
-    applySnapshot: (content: Pick<WorkflowContent, "edges" | "nodes">) => void;
+
+    /**
+     * Takes in what another save changed: only the steps and wires named are touched, so selection, the open step, zoom and position stay. It is
+     * not an edit: the workflow is not marked as changed, and what was changed here and not saved stays unsaved.
+     */
+    applyRemote: (changes: Changes) => void;
 
     // Interaction mode
     canvasMode: "select" | "pan";
@@ -131,7 +193,36 @@ export const useWorkflowStore = create<WorkflowState>()(
 
                 return id;
             },
-            applySnapshot: ({ edges, nodes }) => set({ edges, isDirty: true, nodes: groupsOf(nodes) }),
+            applyRemote: ({ edges, nodes, removeEdgeIds, removeNodeIds }) => {
+                const state = get();
+                const gone = new Set(removeNodeIds);
+                const taken = new Map(nodes.map((node) => [node.id, node as unknown as WorkflowNode] as const));
+                const known = new Set(state.nodes.map((node) => node.id));
+                const kept = state.nodes.flatMap((node) => {
+                    const next = taken.get(node.id);
+
+                    return gone.has(node.id) ? [] : [next === undefined ? node : takenIn(next, node)];
+                });
+                const added = [...taken.values()].filter((node) => !known.has(node.id)).map((node) => takenIn(node, undefined));
+                const all = [...kept, ...added];
+                // The steps not named stay the objects they are: the canvas draws only what changed. Groups are put in order only when they are not.
+                const nextNodes = isInOrder(all) ? all : groupsOf(all);
+                const ids = new Set(nextNodes.map((node) => node.id));
+                const dropped = new Set(removeEdgeIds);
+                const takenEdges = new Map(edges.map((edge) => [edge.id, edge as WorkflowEdge] as const));
+                const haveEdges = new Set(state.edges.map((edge) => edge.id));
+                const joined = (edge: WorkflowEdge): boolean => ids.has(edge.source) && ids.has(edge.target);
+                const nextEdges = [
+                    ...state.edges.flatMap((edge) => (dropped.has(edge.id) || !joined(edge) ? [] : [takenEdges.get(edge.id) ?? edge])),
+                    ...[...takenEdges.values()].filter((edge) => !haveEdges.has(edge.id) && joined(edge)),
+                ];
+
+                set({
+                    edges: nextEdges,
+                    nodes: nextNodes,
+                    selectedNodeId: state.selectedNodeId !== null && !ids.has(state.selectedNodeId) ? null : state.selectedNodeId,
+                });
+            },
             canvasMode: "select",
             copiedEdges: [],
             copiedNodes: [],
@@ -227,13 +318,7 @@ export const useWorkflowStore = create<WorkflowState>()(
             getContent: () => {
                 const { edges, nodes, viewport } = get();
 
-                return {
-                    edges: edges.map(({ selected: _selected, ...edge }) => edge),
-                    nodes: nodes.map(({ dragging: _dragging, measured: _measured, selected: _selected, ...node }) =>
-                        cleanGroupFields(stripResolvedImageUrl(node as WorkflowNode)),
-                    ),
-                    viewport,
-                };
+                return { edges: edges.map((edge) => savedEdgeOf(edge)), nodes: nodes.map((node) => savedNodeOf(node)), viewport };
             },
             groupNodes: (nodeIds, label) => {
                 const state = get();

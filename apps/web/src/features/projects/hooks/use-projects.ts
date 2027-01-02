@@ -2,6 +2,8 @@ import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { dropHeldDraft } from "@/features/workflow/utils/held-draft";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 ("use client");
@@ -104,8 +106,19 @@ export const useUpdateProject = () => {
  */
 export const useDeleteProject = () => {
     const crpc = useCRPC();
+    const { data: session } = useAuthSession();
+    const userId = session?.user?.id;
 
-    return useMutation(crpc.projects.functions.deleteProject.mutationOptions());
+    return useMutation(
+        crpc.projects.functions.deleteProject.mutationOptions({
+            onSuccess: (_result, { projectId }) => {
+                // What this device kept of a workflow's steps waiting for a choice goes with the workflow, not at sign-out.
+                if (userId !== undefined) {
+                    dropHeldDraft(userId, projectId);
+                }
+            },
+        }),
+    );
 };
 
 /**

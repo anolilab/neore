@@ -993,6 +993,8 @@ export const vWorkflowPatch = v.object({
     putNodes: v.optional(v.array(vWorkflowNode).max(MAX_PATCH_ITEMS)),
     removeEdges: v.optional(v.array(v.string()).max(MAX_PATCH_ITEMS)),
     removeNodes: v.optional(v.array(v.object({ id: v.string(), rev: v.optional(vRevision) })).max(MAX_PATCH_ITEMS)),
+    // Where the person was looking when they saved: stored as the view, and not a change of the graph (it moves no revision).
+    viewport: v.optional(vWorkflowViewport),
 });
 export type WorkflowPatch = Infer<typeof vWorkflowPatch>;
 

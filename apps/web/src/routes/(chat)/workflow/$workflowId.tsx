@@ -8,10 +8,13 @@ import { useEffect, useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import { CollaboratorFacepile, PublishDialog, useWorkflow, useWorkflowPresence, useWorkflowRun, useWorkflowSync, WorkflowCanvas } from "@/features/workflow";
+import WorkflowConflictNotice from "@/features/workflow/components/collab/workflow-conflict-notice";
 import RunInputsDialog from "@/features/workflow/components/run-inputs-dialog";
 import { useResolveWorkflowImages } from "@/features/workflow/hooks/use-resolve-workflow-images";
+import { useWorkflowConflicts } from "@/features/workflow/hooks/use-workflow-conflicts";
 import { startHistoryRecording } from "@/features/workflow/stores/history-store";
 import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
+import { requestShowStep } from "@/features/workflow/utils/show-step";
 import type { FlushFailure } from "@/features/workflow/utils/sync-engine";
 import { showError } from "@/lib/toast";
 
@@ -25,7 +28,8 @@ const WorkflowPage = () => {
     const { isLoading, loaded, workflow } = useWorkflow(workflowId);
 
     // The one way the workflow is saved and the one way a change made elsewhere is taken in: autosave, Save, Ctrl+S and Run all use `flush`.
-    const { flush } = useWorkflowSync(workflowId, workflow, loaded);
+    const { flush, resolve } = useWorkflowSync(workflowId, workflow, loaded);
+    const conflicts = useWorkflowConflicts();
 
     // Display URLs for images kept by reference (they expire, so they are fetched on load)
     useResolveWorkflowImages();
@@ -65,6 +69,15 @@ const WorkflowPage = () => {
 
     const route = "/(chat)/workflow/$workflowId";
 
+    // "Show step" selects the step and brings it into view; once the last choice is made the focus goes to the step.
+    const showStep = (id: string): void => {
+        useWorkflowStore.getState().selectNode(id);
+        requestShowStep(id);
+    };
+    const focusStep = (id: string): void => {
+        document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus();
+    };
+
     const handleSave = () => {
         // A save that fails is tried again, and the save button says so.
         void flush();
@@ -73,6 +86,9 @@ const WorkflowPage = () => {
     // Each reason says what happens next, and only a save that is tried again says so.
     const notStartedBecause = (reason: FlushFailure): string => {
         switch (reason) {
+            case "conflict": {
+                return t`Choose which version to keep of the steps changed in two places, then run.`;
+            }
             case "failed": {
                 return t`The workflow could not be saved, so it was not started. It is tried again.`;
             }
@@ -135,6 +151,8 @@ const WorkflowPage = () => {
                         />
                     </div>
                 </header>
+
+                <WorkflowConflictNotice conflicts={conflicts} onChoose={resolve} onSettled={focusStep} onShow={showStep} />
 
                 {/* Canvas */}
                 <div className="min-h-0 flex-1">

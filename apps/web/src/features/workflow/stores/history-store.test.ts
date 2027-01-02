@@ -7,6 +7,7 @@ import {
     HISTORY_DEBOUNCE_MS,
     MAX_HISTORY_ENTRIES,
     redoWorkflow,
+    restoreWorkflowEntry,
     startHistoryRecording,
     undoWorkflow,
     useHistoryStore,
@@ -199,5 +200,164 @@ describe("flushPendingHistory", () => {
         undoWorkflow();
 
         expect(useWorkflowStore.getState().edges).toEqual([edge]);
+    });
+});
+
+describe("undo and redo when somebody else changed the workflow meanwhile", () => {
+    const labelOf = (id: string): unknown => useWorkflowStore.getState().nodes.find((n) => n.id === id)?.data.label;
+
+    /** What another tab's save does to this canvas: taken in without an undo step. */
+    const arrives = (changes: { nodes?: WorkflowNode[]; removeNodeIds?: string[] }): void => {
+        withoutHistory(() => {
+            useWorkflowStore
+                .getState()
+                .applyRemote({ edges: [], nodes: (changes.nodes ?? []) as never, removeEdgeIds: [], removeNodeIds: changes.removeNodeIds ?? [] });
+        });
+    };
+
+    beforeEach(() => {
+        withoutHistory(() => useWorkflowStore.getState().loadContent(content(node("a"), node("c"))));
+        useHistoryStore.getState().clearHistory();
+    });
+
+    it("takes back only the person's own step and leaves what arrived, a changed step and a new one", () => {
+        useWorkflowStore.getState().updateNode("a", { label: "mine" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ nodes: [node("c", 0, { label: "their c" }), node("x", 5, { label: "their new step" })] });
+
+        const result = undoWorkflow();
+
+        expect(labelOf("a")).toBe("a");
+        expect(labelOf("c")).toBe("their c");
+        expect(labelOf("x")).toBe("their new step");
+        expect(result.skipped).toEqual([]);
+    });
+
+    it("leaves a step alone that somebody changed since, says which, and still moves on in the history", () => {
+        useWorkflowStore.getState().updateNode("a", { label: "mine" });
+        useWorkflowStore.getState().updateNode("c", { label: "mine too" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ nodes: [node("a", 0, { label: "their a" })] });
+
+        const result = undoWorkflow();
+
+        expect(labelOf("a")).toBe("their a");
+        expect(labelOf("c")).toBe("c");
+        expect(result.skipped).toEqual(["a"]);
+        expect(useHistoryStore.getState().canUndo()).toBe(false);
+    });
+
+    it("redoes only the person's own step too, and leaves a step that was changed in between", () => {
+        useWorkflowStore.getState().updateNode("a", { label: "mine" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        undoWorkflow();
+        arrives({ nodes: [node("c", 0, { label: "their c" })] });
+
+        expect(redoWorkflow().skipped).toEqual([]);
+        expect(labelOf("a")).toBe("mine");
+        expect(labelOf("c")).toBe("their c");
+
+        undoWorkflow();
+        arrives({ nodes: [node("a", 0, { label: "their a" })] });
+
+        expect(redoWorkflow().skipped).toEqual(["a"]);
+        expect(labelOf("a")).toBe("their a");
+    });
+
+    it("brings back a step the person removed with its wires, and does not bring back one somebody else removed", () => {
+        useWorkflowStore.getState().setEdges([{ id: "w", source: "a", target: "c" }]);
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        useWorkflowStore.getState().deleteNode("a");
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ removeNodeIds: ["c"] });
+
+        undoWorkflow();
+
+        expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toEqual(["a"]);
+        expect(useWorkflowStore.getState().edges).toEqual([]);
+    });
+
+    it("does not take apart a group the other tab put a step into, when the person undoes their own grouping", () => {
+        const groupId = useWorkflowStore.getState().groupNodes(["a", "c"]);
+
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ nodes: [{ ...node("x", 5), parentId: groupId } as WorkflowNode] });
+
+        const result = undoWorkflow();
+        const { nodes } = useWorkflowStore.getState();
+
+        expect(nodes.find((n) => n.id === groupId)).toBeDefined();
+        expect(nodes.find((n) => n.id === "x")?.parentId).toBe(groupId);
+        expect(result.skipped).toContain(groupId);
+    });
+
+    it("puts a step back where it was drawn when its group is gone, instead of somewhere in the group's old frame", () => {
+        const groupId = useWorkflowStore.getState().groupNodes(["a", "c"]);
+
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+
+        const drawn = useWorkflowStore.getState().nodes.find((n) => n.id === "c");
+        const group = useWorkflowStore.getState().nodes.find((n) => n.id === groupId);
+
+        useWorkflowStore.getState().deleteNode("c");
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ removeNodeIds: [groupId] });
+        undoWorkflow();
+
+        const back = useWorkflowStore.getState().nodes.find((n) => n.id === "c");
+
+        expect(back?.parentId).toBeUndefined();
+        expect(back?.position).toEqual({ x: (drawn?.position.x ?? 0) + (group?.position.x ?? 0), y: (drawn?.position.y ?? 0) + (group?.position.y ?? 0) });
+    });
+
+    it("brings back, on redo, the wire somebody else made to a step the person's undo took away", () => {
+        useWorkflowStore.getState().addNode("text", { x: 50, y: 50 }, { label: "mine" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+
+        const mine = useWorkflowStore.getState().nodes.find((n) => n.data.label === "mine")?.id ?? "";
+
+        withoutHistory(() => {
+            useWorkflowStore
+                .getState()
+                .applyRemote({ edges: [{ id: "theirs", source: "a", target: mine }] as never, nodes: [], removeEdgeIds: [], removeNodeIds: [] });
+        });
+        undoWorkflow();
+
+        expect(useWorkflowStore.getState().nodes.map((n) => n.id)).not.toContain(mine);
+
+        redoWorkflow();
+
+        expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toContain(mine);
+        expect(useWorkflowStore.getState().edges.map((edge) => edge.id)).toEqual(["theirs"]);
+    });
+
+    it("does not lose a drag that is still going on when something arrives: the drag is still one step, and undo takes it back", () => {
+        moveNode(50);
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ nodes: [node("c", 0, { label: "their c" })] });
+        useWorkflowStore.getState().onNodesChange(new NodeChangeset([{ dragging: false, id: "a", position: { x: 50, y: 0 }, type: "position" }]));
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+
+        expect(positionOf("a")).toBe(50);
+
+        undoWorkflow();
+
+        expect(positionOf("a")).toBe(0);
+        expect(labelOf("c")).toBe("their c");
+    });
+
+    it("goes several steps at once from the list, each as its own step would", () => {
+        useWorkflowStore.getState().updateNode("a", { label: "one" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        useWorkflowStore.getState().updateNode("a", { label: "two" });
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+        arrives({ nodes: [node("c", 0, { label: "their c" })] });
+
+        const oldest = useHistoryStore.getState().entries.at(-1);
+
+        restoreWorkflowEntry(oldest?.id ?? "");
+
+        expect(labelOf("a")).toBe("a");
+        expect(labelOf("c")).toBe("their c");
     });
 });

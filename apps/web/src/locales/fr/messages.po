@@ -60,6 +60,19 @@ msgstr "Un autre workflow a été ouvert pendant l’import du fichier, il n’a
 msgid "Another workflow was opened while this one was generated, so the result was not used."
 msgstr "Un autre workflow a été ouvert pendant la génération de celui-ci, le résultat n’a donc pas été utilisé."
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Choose which version to keep of the steps changed in two places, then run."
+msgstr "Choisissez la version à conserver pour les étapes modifiées à deux endroits, puis lancez."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine"
+msgstr "Garder la mienne"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine, for “{0}”"
+msgstr "Garder la mienne, pour “{0}”"
+
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved"
 msgstr "Non enregistré"
@@ -71,6 +84,18 @@ msgstr "Non enregistré, hors ligne"
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "Non enregistré, nouvelle tentative en cours"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Nothing is lost until you choose."
+msgstr "Rien n’est perdu tant que vous n’avez pas choisi."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Show step"
+msgstr "Afficher l’étape"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Steps changed in two places"
+msgstr "Étapes modifiées à deux endroits"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "The canvas was replaced by the generated workflow."
@@ -109,6 +134,15 @@ msgstr "Le workflow n’a pas été lancé."
 msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
 msgstr "Trop d’enregistrements en peu de temps, le workflow n’a donc pas été lancé. Vos modifications sont conservées et seront enregistrées sous peu ; relancez-le alors."
 
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs"
+msgstr "Prendre l’autre"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs, for “{0}”"
+msgstr "Prendre l’autre, pour “{0}”"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
 msgstr "Vous êtes hors ligne : le workflow n’a pas pu être enregistré et n’a pas été lancé. Il sera enregistré dès que vous serez de nouveau en ligne."
@@ -116,6 +150,30 @@ msgstr "Vous êtes hors ligne : le workflow n’a pas pu être enregistré et n�
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "You are offline. Your changes are on this page and are saved when you are back online."
 msgstr "Vous êtes hors ligne. Vos modifications sont sur cette page et seront enregistrées dès que vous serez de nouveau en ligne."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "You removed “{label}”, but it was changed somewhere else."
+msgstr "Vous avez supprimé “{label}”, mais il a été modifié ailleurs."
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "Votre version d’une étape n’a pas pu être conservée sur cet appareil. Choisissez avant de quitter cette page."
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, one {# étape ou liaison a été laissée telle quelle, car quelqu’un d’autre l’a modifiée depuis.} other {# étapes ou liaisons ont été laissées telles quelles, car quelqu’un d’autre les a modifiées depuis.}}"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was also changed somewhere else."
+msgstr "“{label}” a aussi été modifié ailleurs."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was put into a group that was removed somewhere else."
+msgstr "“{label}” a été placé dans un groupe qui a été supprimé ailleurs."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was removed somewhere else, and you changed it."
+msgstr "“{label}” a été supprimé ailleurs, et vous l’avez modifié."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -51156,11 +51214,6 @@ msgstr "Voici la version plus récente, sans vos modifications. Enregistrer main
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "C’est trop long : {valueMax} caractères au maximum."
-
-#: src/features/chat/thread/secret-destination.tsx
-#: src/features/chat/thread/secret-request-card.tsx
-msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
-msgstr "C’est trop court ou trop facile à deviner, donc rien n’a été enregistré. En plus d’un mot comme Bearer ou d’un nom d’utilisateur, un secret doit compter au moins 8 caractères, pas seulement des chiffres ni quelques caractères qui se répètent."
 
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."

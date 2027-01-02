@@ -1,69 +1,61 @@
-import type { WorkflowContent } from "../types";
+import type { Base, Conflict, Sent, SyncGraph } from "./graph-sync";
 
-const ignore = (): void => {};
+/** What an engine holds when its workflow is left with changes that have not all gone through. */
+export interface LeftState {
+    base: Base;
+    graph: SyncGraph;
+    held: Map<string, Conflict>;
+    /** Saves that went out and whose answer never came: the server may have them. */
+    unanswered: Sent[];
+}
 
-/** What the page holds that is not on the server: a save of a workflow that was left, tried again until it gets there. */
-export class LeftSave {
-    isCancelled = false;
+/** An engine that goes on saving a workflow after the page left it. */
+export interface LeftEngine {
+    /** Stops it and hands over everything it holds. */
+    abandon: () => LeftState | undefined;
+}
 
-    /** Ends when the request of this save that is out, or the save of the workflow before it, is over: a later save of the same workflow waits for it. */
-    outstanding: Promise<void> = Promise.resolve();
+const keyOf = (userId: string | undefined, projectId: string): string => `${userId ?? ""}\u0000${projectId}`;
 
-    private timer: ReturnType<typeof setTimeout> | undefined;
+/** What one page keeps of the workflows it left, per account and workflow: one account's changes are never taken back by another. */
+export class Lefts {
+    private readonly engines = new Map<string, LeftEngine>();
 
-    constructor(readonly content: WorkflowContent) {}
-
-    /** A request of this save is out: it is what `outstanding` waits for, whatever it ends in. */
-    waitFor(request: Promise<unknown>): void {
-        this.outstanding = request.then(ignore).catch(ignore);
+    /** A workflow was left with this engine still saving it. */
+    keep(userId: string | undefined, projectId: string, engine: LeftEngine): void {
+        this.engines.set(keyOf(userId, projectId), engine);
     }
 
-    cancel(): void {
-        this.isCancelled = true;
-        clearTimeout(this.timer);
+    /** Everything of this workflow is saved, or can never be. Only the engine that is kept under it ends it. */
+    drop(userId: string | undefined, projectId: string, engine: LeftEngine): void {
+        if (this.engines.get(keyOf(userId, projectId)) === engine) {
+            this.engines.delete(keyOf(userId, projectId));
+        }
     }
 
-    retryIn(wait: number, again: () => void): void {
-        this.timer = setTimeout(again, wait);
+    /** The workflow is open again: what was left is taken back, and the engine that held it stops, so its old changes cannot arrive after newer work. */
+    takeBack(userId: string | undefined, projectId: string): LeftState | undefined {
+        const key = keyOf(userId, projectId);
+        const engine = this.engines.get(key);
+
+        this.engines.delete(key);
+
+        return engine?.abandon();
+    }
+
+    /** For tests: nothing of one test's workflows is kept for the next. */
+    forget(): void {
+        for (const engine of this.engines.values()) {
+            engine.abandon();
+        }
+
+        this.engines.clear();
     }
 }
 
-const leftSaves = new Map<string, LeftSave>();
+/** The page's own: one JavaScript realm is one page. */
+export const pageLefts = new Lefts();
 
-/** A workflow was left with this save still to make. */
-export const keepLeft = (projectId: string, left: LeftSave): void => {
-    leftSaves.set(projectId, left);
-};
-
-/** The save of this workflow is over, or can never be made. Only the save that is kept under it ends it. */
-export const dropLeft = (projectId: string, left?: LeftSave): void => {
-    if (left === undefined || leftSaves.get(projectId) === left) {
-        leftSaves.delete(projectId);
-    }
-};
-
-/**
- * The unsaved canvas of a workflow that was left and is opened again: it is taken back, and its own retries stop. A request that is already out
- * cannot be called back, so the one who takes it back waits for `outstanding` before it sends anything.
- */
-export const takeBackLeft = (projectId: string): LeftSave | undefined => {
-    const left = leftSaves.get(projectId);
-
-    if (left === undefined) {
-        return undefined;
-    }
-
-    left.cancel();
-    leftSaves.delete(projectId);
-
-    return left;
-};
-
-/** For tests: nothing of one test's workflows is kept for the next. */
 export const forgetLefts = (): void => {
-    for (const left of leftSaves.values()) {
-        left.cancel();
-    }
-
-    leftSaves.clear();
+    pageLefts.forget();
 };

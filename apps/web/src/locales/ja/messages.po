@@ -60,6 +60,19 @@ msgstr "ファイルのインポート中に別のワークフローが開かれ
 msgid "Another workflow was opened while this one was generated, so the result was not used."
 msgstr "生成中に別のワークフローが開かれたため、結果は使用されませんでした。"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Choose which version to keep of the steps changed in two places, then run."
+msgstr "2か所で変更されたステップのどちらを残すか選んでから、実行してください。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine"
+msgstr "自分の版を残す"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine, for “{0}”"
+msgstr "自分の版を残す（「{0}」）"
+
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved"
 msgstr "未保存"
@@ -71,6 +84,18 @@ msgstr "未保存、オフライン"
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "未保存、再試行します"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Nothing is lost until you choose."
+msgstr "選ぶまでは何も失われません。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Show step"
+msgstr "ステップを表示"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Steps changed in two places"
+msgstr "2か所で変更されたステップ"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "The canvas was replaced by the generated workflow."
@@ -109,6 +134,15 @@ msgstr "ワークフローは開始されませんでした。"
 msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
 msgstr "短時間に保存が多すぎたため、ワークフローは開始されませんでした。変更は保持され、まもなく保存されます。そのあとでもう一度実行してください。"
 
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs"
+msgstr "相手の版を使う"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs, for “{0}”"
+msgstr "相手の版を使う（「{0}」）"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
 msgstr "オフラインのため、ワークフローを保存できず、開始されませんでした。オンラインに戻ると保存されます。"
@@ -116,6 +150,30 @@ msgstr "オフラインのため、ワークフローを保存できず、開始
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "You are offline. Your changes are on this page and are saved when you are back online."
 msgstr "オフラインです。変更はこのページにあり、オンラインに戻ると保存されます。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "You removed “{label}”, but it was changed somewhere else."
+msgstr "「{label}」を削除しましたが、別の場所で変更されました。"
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "ステップの自分の版をこの端末に保存できませんでした。このページを離れる前に選んでください。"
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, other {# 件のステップまたは接続は、他の人がその後変更したため、そのままにしました。}}"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was also changed somewhere else."
+msgstr "「{label}」は別の場所でも変更されました。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was put into a group that was removed somewhere else."
+msgstr "「{label}」は、別の場所で削除されたグループに入れられました。"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was removed somewhere else, and you changed it."
+msgstr "「{label}」は別の場所で削除されましたが、あなたが変更しました。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -51156,11 +51214,6 @@ msgstr "自分の変更を含まない新しいバージョンです。今保存
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "長すぎます。{valueMax} 文字以内にしてください。"
-
-#: src/features/chat/thread/secret-destination.tsx
-#: src/features/chat/thread/secret-request-card.tsx
-msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
-msgstr "短すぎるか推測されやすいため、何も保存されませんでした。Bearer のような語やユーザー名を除いて、シークレットには 8 文字以上が必要です。数字だけのものや、少ない文字の繰り返しは使えません。"
 
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."

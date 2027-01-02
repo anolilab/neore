@@ -21,10 +21,11 @@ import { useLingui } from "@lingui/react/macro";
 import { useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect } from "react";
 
-import { flushPendingHistory, redoWorkflow, undoWorkflow } from "../stores/history-store";
+import { flushPendingHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowNode } from "../types";
 import { arrangeSelectedGrid, autoLayout, layoutSelection } from "../utils/auto-layout";
+import { useHistoryActions } from "./use-history-actions";
 
 interface UseWorkflowShortcutsOptions {
     onRun?: () => void;
@@ -118,6 +119,7 @@ function applyAutoLayout() {
 export function useWorkflowShortcuts({ onRun, onSave, onShowNodeSearch, onShowShortcuts }: UseWorkflowShortcutsOptions = {}) {
     const { fitView } = useReactFlow();
     const { t } = useLingui();
+    const history = useHistoryActions();
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
@@ -205,7 +207,7 @@ export function useWorkflowShortcuts({ onRun, onSave, onShowNodeSearch, onShowSh
                         if (isEditing) return;
 
                         event.preventDefault();
-                        redoWorkflow();
+                        history.redo();
 
                         return;
                     }
@@ -215,9 +217,9 @@ export function useWorkflowShortcuts({ onRun, onSave, onShowNodeSearch, onShowSh
                         event.preventDefault();
 
                         if (event.shiftKey) {
-                            redoWorkflow();
+                            history.redo();
                         } else {
-                            undoWorkflow();
+                            history.undo();
                         }
 
                         return;
@@ -300,7 +302,7 @@ export function useWorkflowShortcuts({ onRun, onSave, onShowNodeSearch, onShowSh
                 }
             }
         },
-        [onRun, onSave, onShowShortcuts, onShowNodeSearch, fitView, t],
+        [onRun, onSave, onShowShortcuts, onShowNodeSearch, fitView, history, t],
     );
 
     useEffect(() => {

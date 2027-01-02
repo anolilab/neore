@@ -2,6 +2,7 @@ import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
 import { Route as WorkflowEditorRoute } from "@/routes/(chat)/workflow/$workflowId";
 import { Route as WorkflowLayoutRoute } from "@/routes/(chat)/workflow/route";
 import { chatFixtures } from "@/storybook/fixtures/chat";
@@ -9,7 +10,7 @@ import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { EXISTING_WORKFLOW, NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
-import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
+import { lunora, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 import { expectInPage, PHONE } from "@/storybook/play";
 
@@ -307,5 +308,47 @@ export const NotFound: Story = {
     },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Workflow not found", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** What the server is asked to save, for the story below that plays another tab's change to a step. */
+const savesOfConflict: { changes: { putNodes?: { id: string; rev?: number }[] }; baseRevision: number }[] = [];
+
+/**
+ * Another tab changed a step this tab changes too: the first save is refused for that step and answered with the step as it stands. The page
+ * names it above the canvas, keeps the person's version, and "Keep mine" sends it again with the revision it now has.
+ */
+export const ConflictWithAnotherTab: Story = {
+    parameters: {
+        msw: {
+            handlers: handlers(
+                lunora(api.workflow.functions.saveWorkflowPatch, ((args: { baseRevision: number; changes: { putNodes?: { id: string; rev?: number }[] } }) => {
+                    savesOfConflict.push(args);
+
+                    const theirs = { data: { label: "Their prompt", model: "gpt-5-mini" }, id: "ai-1", position: { x: 560, y: 240 }, rev: 1, type: "ai" };
+
+                    return savesOfConflict.length === 1
+                        ? { droppedEdges: [], keptEdges: [], refused: [{ current: theirs, id: "ai-1", reason: "changed" }], revision: 1, status: "merged" }
+                        : { droppedEdges: [], keptEdges: [], refused: [], revision: 2, status: "merged" };
+                }) as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        savesOfConflict.length = 0;
+        await expect(await canvas.findByRole("heading", { name: "Product photo set" }, PAGE_WAIT)).toBeVisible();
+        await canvas.findByText("Write the scene prompt", undefined, PAGE_WAIT);
+        useWorkflowStore.getState().updateNode("ai-1", { label: "My prompt" });
+
+        const notice = await canvas.findByText(/was also changed somewhere else/u, undefined, { timeout: 15_000 });
+
+        await expect(notice).toBeVisible();
+        // The person's version is still on the canvas.
+        await expect(useWorkflowStore.getState().nodes.find((node) => node.id === "ai-1")?.data.label).toBe("My prompt");
+
+        await userEvent.click(await canvas.findByRole("button", { name: "Keep mine, for “My prompt”" }));
+        await waitFor(() => expect(savesOfConflict).toHaveLength(2), PAGE_WAIT);
+        await expect(savesOfConflict[1]?.changes.putNodes?.[0]).toMatchObject({ id: "ai-1", rev: 1 });
+        await waitFor(() => expect(canvas.queryByText(/was also changed somewhere else/u)).toBeNull(), PAGE_WAIT);
     },
 };

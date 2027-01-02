@@ -2,9 +2,11 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -12,6 +14,7 @@ import { withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
 import { announceRunFinished, requestRunNotificationPermission } from "../utils/run-notification";
+import type { LoadedFrom } from "./workflow-arrival";
 
 // `projectId`/`executionId` reach these hooks as plain strings from the
 // `/workflow/$workflowId` route param and from the workflow store (which only
@@ -24,6 +27,8 @@ import { announceRunFinished, requestRunNotificationPermission } from "../utils/
 export const useWorkflow = (projectId: string | undefined) => {
     const crpc = useCRPC();
     const { isAuthenticated, isLoading: authLoading } = useLunoraAuth();
+    const { data: session } = useAuthSession();
+    const userId = session?.user?.id;
     const loadContent = useWorkflowStore((state) => state.loadContent);
     const setProjectId = useWorkflowStore((state) => state.setProjectId);
     const resetExecution = useWorkflowStore((state) => state.resetExecution);
@@ -31,20 +36,33 @@ export const useWorkflow = (projectId: string | undefined) => {
     const shouldQuery = isAuthenticated && !authLoading && !!projectId;
 
     const { data: workflow, isLoading } = useQuery(
-        crpc.workflow.functions.getWorkflow.queryOptions(shouldQuery && projectId ? { projectId: projectId as Id<"projects"> } : skipToken),
+        crpc.workflow.functions.getWorkflow.queryOptions(
+            shouldQuery && projectId ? { projectId: projectId as Id<"projects">, withRevisions: true } : skipToken,
+        ),
     );
 
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
+    const loadedUserIdRef = useRef<string | undefined>(undefined);
     // The graph the canvas was loaded from: the save engine starts from it, whatever the query holds by the time the engine is made.
-    const [loaded, setLoaded] = useState<{ content: WorkflowContent | null; projectId: string } | undefined>(undefined);
+    const [loaded, setLoaded] = useState<LoadedFrom | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
-    // save) are taken in by useWorkflowSync, which respects the dirty guard.
+    // save) are merged by useWorkflowSync, which keeps what is unsaved.
     useEffect(() => {
-        if (!(workflow && projectId) || loadedProjectIdRef.current === projectId) {
+        if (!(workflow && projectId) || userId === undefined) {
             return;
         }
 
+        // Another account signed in on this page: what the first one loaded is dropped, and the graph is loaded again for the second.
+        if (loadedUserIdRef.current !== undefined && loadedUserIdRef.current !== userId) {
+            loadedProjectIdRef.current = undefined;
+        }
+
+        if (loadedProjectIdRef.current === projectId) {
+            return;
+        }
+
+        loadedUserIdRef.current = userId;
         loadedProjectIdRef.current = projectId;
         setProjectId(projectId);
         // The run shown belongs to the workflow that was open before.
@@ -52,11 +70,12 @@ export const useWorkflow = (projectId: string | undefined) => {
         // `workflowContent` is a JSON blob column: codegen types `node.data` as
         // `unknown` and widens the node/edge type unions to `string`. It is only ever
         // written by this editor via `getContent()`, so it really is a `WorkflowContent`.
+        // The canvas holds no `rev`: the save engine keeps them (`utils/graph-sync.ts`), so a copy of a step never carries its original's.
         const content = (workflow.workflowContent ?? null) as WorkflowContent | null;
 
-        setLoaded({ content, projectId });
-        withoutHistory(() => loadContent(content));
-    }, [workflow, projectId, loadContent, resetExecution, setProjectId]);
+        setLoaded({ projectId, read: workflow, userId });
+        withoutHistory(() => loadContent(content === null ? null : withoutRevs(content as never)));
+    }, [workflow, projectId, userId, loadContent, resetExecution, setProjectId]);
 
     return {
         isLoading: authLoading || isLoading,
