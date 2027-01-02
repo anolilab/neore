@@ -4703,6 +4703,10 @@ msgstr "コミットを追加"
 msgid "Add a decision"
 msgstr "決定事項を追加"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "デバイスを追加"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "ドメインを追加"
@@ -4847,6 +4851,10 @@ msgstr "差分の行にコメントを追加してから、送信してくださ
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "決定事項を追加"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "デバイスを追加"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -22183,6 +22191,10 @@ msgstr "ステップ {0} へ移動"
 msgid "Go to step {step}"
 msgstr "ステップ {step} へ"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "ご自身の SSH クライアントと鍵で接続するサーバー用のフォームに移動します。"
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
 msgstr "ガイドへ"
@@ -24219,6 +24231,10 @@ msgstr "入力どおりメッセージに入れる"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "朝には"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "Neore 拡張機能でサイドパネルを開き、「Agents in this browser」をオンにしてください。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26382,6 +26398,14 @@ msgstr "返信でツールを使う"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "Neore デスクトップアプリを通じて、エージェントがあなたのコンピューター上のファイル、ターミナル、ローカル MCP サーバーを使えるようにします。すべての操作はまずそのコンピューターで確認を求め、共有チャットやバックグラウンドタスクからは使えません。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "デスクトップアプリを通じて、このコンピューターのファイル、ターミナル、ローカル MCP サーバーをエージェントが使えるようにします。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "ログイン済みのサイトをエージェントが使えるようにします。サイトごとに許可を出せます。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -33758,6 +33782,10 @@ msgid "Open model picker"
 msgstr "モデルピッカーを開く"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "このコンピューターをペアリングするには、デスクトップアプリで Neore を開いてください。"
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "このコンピューターをペアリングするには、デスクトップアプリで Neore を開いてください。これまでにペアリングしたデバイスは下に表示されます。"
 
@@ -34922,6 +34950,10 @@ msgstr "コンピューターをペアリング"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "エージェントがファイルを扱えるように、Neore デスクトップアプリでコンピューターをペアリングしてください。ペアリングはそのコンピューター上で確認します。アカウントに 1 台でもコンピューターがペアリングされると、この手順は完了です。"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "コンピューターをペアリングするか、SSH 経由のサーバーを追加するか、お使いのブラウザーを使います。"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "設定でペアリングしてください"
@@ -34929,6 +34961,10 @@ msgstr "設定でペアリングしてください"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "コンピューターからインポートするには、設定 → デバイスでデスクトップアプリをペアリングしてください。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "先にこのコンピューターをペアリングしてください。サーバーはそれを通じて追加されます。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -42973,6 +43009,10 @@ msgstr "このワークフローをフォークするにはサインインして
 msgid "Sign in to make your own copy"
 msgstr "サインインして自分用のコピーを作成"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "コンピューターをペアリングするにはサインインしてください。"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "サインインするとチャットが表示されます。"
@@ -50327,14 +50367,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "このチャットには、変更を待てるオープンな{requestNoun}がありません。"
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。そのコンピューターで別のエージェントを選んでください。"
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。別のエージェントを使うか、Codex で新しいチャットを始めてください。"
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "このチャットはアーカイブされています。復元してから、もう一度お試しください。"
@@ -50425,6 +50457,14 @@ msgstr "このチャットは長すぎて、スナップショットとして共
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "このチャットは表示されると読み込まれます。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。そのコンピューターで別のエージェントを選んでください。"
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。別のエージェントを使うか、Codex で新しいチャットを始めてください。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50653,6 +50693,10 @@ msgstr "このコンピュータには、選んだエージェントの設定フ
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "このコンピューターには余裕があります"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "このコンピューターはすでにペアリングされています。"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."

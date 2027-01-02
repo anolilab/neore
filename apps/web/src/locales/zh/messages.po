@@ -4703,6 +4703,10 @@ msgstr "添加提交"
 msgid "Add a decision"
 msgstr "添加决策"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "添加设备"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "添加域名"
@@ -4847,6 +4851,10 @@ msgstr "在差异的某一行添加评论，然后提交。"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "添加决策"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "添加设备"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -22183,6 +22191,10 @@ msgstr "前往第 {0} 步"
 msgid "Go to step {step}"
 msgstr "前往第 {step} 步"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "前往表单，添加你用自己的 SSH 客户端和密钥连接的服务器。"
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
 msgstr "前往指南"
@@ -24219,6 +24231,10 @@ msgstr "按输入原样放入消息"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "早上"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "在 Neore 扩展中打开侧边栏，并开启“Agents in this browser”。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26382,6 +26398,14 @@ msgstr "允许回复使用工具"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "通过 Neore 桌面应用，让智能体使用你自己电脑上的文件、终端和本地 MCP 服务器。每个操作都会先在那台电脑上征求你的同意，共享聊天和后台任务无法使用它们。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "让智能体通过桌面应用使用此计算机的文件、终端和本地 MCP 服务器。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "让智能体使用你已登录的网站，每个网站都由你决定是否允许。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -33758,6 +33782,10 @@ msgid "Open model picker"
 msgstr "打开模型选择器"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "请在桌面应用中打开 Neore 以配对此计算机。"
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "请在桌面应用中打开 Neore 以配对此计算机。之前配对的设备列在下方。"
 
@@ -34922,6 +34950,10 @@ msgstr "配对电脑"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "在 Neore 桌面应用中配对一台电脑，以便智能体处理你的文件。你需在该电脑上确认配对，只要有任一台电脑与你的账户配对，此步骤即完成。"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "配对计算机、添加通过 SSH 连接的服务器，或使用你的浏览器。"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "在设置中配对一台"
@@ -34929,6 +34961,10 @@ msgstr "在设置中配对一台"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "请在 设置 → 设备 中配对桌面应用，以便从电脑导入。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "请先配对此计算机：服务器要通过它来添加。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -42973,6 +43009,10 @@ msgstr "登录以复刻此工作流"
 msgid "Sign in to make your own copy"
 msgstr "登录以创建你自己的副本"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "请登录后再配对计算机。"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "登录以查看你的对话。"
@@ -50327,14 +50367,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "此聊天没有可等待的打开的{requestNoun}。"
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请在那台电脑上选择其他代理。"
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请使用其他代理，或用 Codex 开始一个新聊天。"
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "此聊天已归档。请先恢复，然后重试。"
@@ -50425,6 +50457,14 @@ msgstr "此聊天过长，无法作为快照分享。"
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "此聊天在可见时加载。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请在那台电脑上选择其他代理。"
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请使用其他代理，或用 Codex 开始一个新聊天。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50653,6 +50693,10 @@ msgstr "这台电脑上没有你所选智能体的设置文件。"
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "这台电脑还有余量"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "此计算机已配对。"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
