@@ -52,6 +52,9 @@ jobs:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "24.24.0"
                   cache-prefix: "release"
+                  # The pnpm store is cached already, and the install links from it. A packed `node_modules` next to it took
+                  # another 1.2 GB of the repository's 10 GB, for this one job.
+                  enable-node-modules-cache: "false"
             - name: "Generate the Lunora backend code"
               env:
                   NODE_OPTIONS: "--max-old-space-size=4096"
