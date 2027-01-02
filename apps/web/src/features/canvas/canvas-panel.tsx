@@ -834,10 +834,10 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className, isParked = false })
             aria-labelledby={isModal ? titleId : undefined}
             aria-modal={isModal ? "true" : undefined}
             className={cn("bg-surface-main border-border/50 flex h-full flex-col border-l", isModal && "fixed inset-0 z-50 border-l-0 outline-none", className)}
-            data-keyboard={keyboardInset > 0 ? "open" : undefined}
+            data-keyboard={keyboardInset && "open"}
             ref={panelRef}
             role={isModal ? "dialog" : undefined}
-            style={{ paddingBottom: keyboardInset }}
+            style={keyboardInset}
             tabIndex={isModal ? -1 : undefined}
         >
             {/* Header */}
