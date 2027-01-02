@@ -6,12 +6,14 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import { assert } from "../../lib/error-helpers";
 import type { Signer } from "../../lib/storage-sign";
+import { exceedsDocumentLimit, isDocumentMimeType } from "../../lib/document-limits";
+import { storageLogger } from "../../lib/logger";
 import { signedReadUrl } from "../../lib/storage-read";
 import { newChatFileKey } from "../../lib/chat-file-key";
 import { toStorageRef } from "../../lib/storage-ref";
 import { deleteStoredObjects } from "./object-deletes";
 import type { Message } from "../validators";
-import type { ActionCtx as ActionContext, MutationCtx as MutationContext, QueryCtx as QueryContext } from "./types";
+import type { ActionCtx as ActionContext, MutationCtx as MutationContext } from "./types";
 import { FETCH_TIMEOUT_LONG_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { bytesToBase64 } from "../../lib/crypto";
 
@@ -189,7 +191,7 @@ export const storeFile = async (
  * immediate use only.
  */
 export const getFile = async (
-    ctx: (ActionContext | QueryContext) & { storage: Signer },
+    ctx: ActionContext & { storage: Signer },
     fileId: string,
     access: { threadId?: string; unlockProof?: string; userId: string },
 ) => {
@@ -206,6 +208,16 @@ export const getFile = async (
     }
 
     const url = await signedReadUrl(ctx.storage, file.storageId);
+    // A document with no text goes to the model as the file itself, which a provider (or the gateway) reads whole: not a large one.
+    // A size that cannot be read does not stop the message: the file is sent as it always was.
+    const unread =
+        !file.extractedText && isDocumentMimeType(file.mediaType)
+            ? await ctx.storage.getMetadata(file.storageId).catch((error: unknown) => {
+                  storageLogger.warn(`Could not read the size of attached file ${fileId}`, error);
+
+                  return null;
+              })
+            : null;
 
     return {
         ...getParts(toStorageRef(file.storageId), file.mediaType, file.filename),
@@ -224,6 +236,7 @@ export const getFile = async (
             storageId: file.storageId,
             url,
         },
+        isTooLargeToSend: exceedsDocumentLimit(unread?.size ?? 0),
     };
 };
 

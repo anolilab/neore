@@ -37,8 +37,8 @@
  *   An object with no stamp is chat, which is what the objects written before
  *   the stamp are. Each finalize step refuses an object stamped for another
  *   purpose, and checks the real bytes against its own allowlist.
- * - **The reap.** A staging object is deleted an hour after its create unless a
- *   finalize took it. A `knowledge` object is the file itself, so it is instead
+ * - **The reap.** A staging object is deleted an hour after its create (a chat
+ *   upload over 25 MiB: a day) unless a finalize took it. A `knowledge` object is the file itself, so it is instead
  *   deleted once it has sat untouched for an hour, or a day after its create at
  *   the latest, and only if no `knowledgeFiles` row names it
  *   (`knowledge/uploads.ts#reapKnowledgeUpload`, on the caller's shard).
@@ -57,7 +57,9 @@
  *   `purpose` there is refused (400) by `refuseDeclaredPurpose`.
  * - **Size caps from the declared type.** A create declaring more than its
  *   purpose's cap for that type, or no size, is refused (413) before a byte is
- *   stored, and no chunk may run past the declared length. Requests that are
+ *   stored. A `chat` document may declare up to `MAX_JOB_DOCUMENT_BYTES` only
+ *   where the document-jobs path is open for the caller ({@link DOCUMENT_JOBS_FLAG},
+ *   the binding and the secret); the finalize asks that again, and no chunk may run past the declared length. Requests that are
  *   not creates are bounded by the length declared at creation, so they carry
  *   no purpose and use the largest cap. A `knowledge` create may declare up to
  *   `MAX_KNOWLEDGE_JOB_UPLOAD_BYTES` only where the document-jobs path is open
@@ -86,6 +88,7 @@ import {
     isUploadId,
     KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
     KNOWLEDGE_UPLOAD_IDLE_MS,
+    LARGE_STAGING_TTL_MS,
     PURPOSE_METADATA_KEY,
     purposeOfStagingKey,
     STAGING_PREFIX,
@@ -97,7 +100,10 @@ import { isFeatureFlagEnabled } from "./feature-flag";
 import { inShard } from "./http-shard";
 import { storageLogger } from "./logger";
 import {
+    DOCUMENT_JOBS_FLAG,
     KNOWLEDGE_JOBS_FLAG,
+    MAX_EXTRACTION_DOCUMENT_BYTES,
+    MAX_JOB_DOCUMENT_BYTES,
     MAX_KNOWLEDGE_JOB_UPLOAD_BYTES,
     MAX_REFERENCE_MEDIA_BYTES,
     REFERENCE_MEDIA_MIME_TYPES,
@@ -109,12 +115,10 @@ const UPLOAD_PURPOSES: ReadonlySet<string> = new Set(["chat", "knowledge", "refe
 
 /**
  * Whether the document-jobs path is open for `userId`: the `documentJobs` binding (an HTTP action has no `ctx.services`, so the Worker's
- * own env hands it over), its secret, and the person's flag.
+ * own env hands it over), its secret, and the person's `flag` for what is uploaded.
  */
-const knowledgeJobsOpen = async (documentJobs: unknown, userId: string): Promise<boolean> =>
-    typeof (documentJobs as { fetch?: unknown } | undefined)?.fetch === "function" &&
-    DOCUMENT_JOBS_SECRET !== "" &&
-    (await isFeatureFlagEnabled(KNOWLEDGE_JOBS_FLAG, userId));
+const documentJobsOpen = async (documentJobs: unknown, flag: string, userId: string): Promise<boolean> =>
+    typeof (documentJobs as { fetch?: unknown } | undefined)?.fetch === "function" && DOCUMENT_JOBS_SECRET !== "" && (await isFeatureFlagEnabled(flag, userId));
 
 /** The purpose a create declares in `?purpose=` (absent means chat), or `undefined` for a value that names none. */
 const declaredPurpose = (request: Request): UploadPurpose | undefined => {
@@ -141,9 +145,28 @@ export const allowedTypesFor = (purpose: UploadPurpose | undefined): ReadonlyArr
     return [...CHAT_UPLOAD_ALLOWED_MIME, ...REFERENCE_MEDIA_MIME_TYPES];
 };
 
-/** The size cap a create for `purpose` declares a type against. Only creates are capped, so `purpose` is set for them. */
-const sizeCapFor = (purpose: Exclude<UploadPurpose, "knowledge"> | undefined, contentType: string): number | undefined =>
-    purpose === "reference-media" ? referenceMediaLimitFor(contentType) : uploadLimitFor(contentType);
+/**
+ * The size cap a create for `purpose` declares a type against. Only creates are capped, so `purpose` is set for them.
+ * `readsLargeDocuments` is asked only for a chat document declared over the ordinary cap.
+ */
+const sizeCapFor = async (
+    purpose: Exclude<UploadPurpose, "knowledge"> | undefined,
+    contentType: string,
+    declaredSize: number | undefined,
+    readsLargeDocuments: () => Promise<boolean>,
+): Promise<number | undefined> => {
+    if (purpose === "reference-media") {
+        return referenceMediaLimitFor(contentType);
+    }
+
+    const cap = uploadLimitFor(contentType);
+
+    if (declaredSize === undefined || declaredSize <= cap || uploadLimitFor(contentType, true) === cap) {
+        return cap;
+    }
+
+    return uploadLimitFor(contentType, await readsLargeDocuments());
+};
 
 /**
  * The bucket as the provider writes it, with every uploaded object (not the
@@ -185,6 +208,8 @@ export interface UserUploadOptions {
     onCreated: (key: string, size: number) => Promise<void>;
     /** The purpose of a create, or `undefined` for a request continuing an upload already created. */
     purpose: UploadPurpose | undefined;
+    /** Whether a `chat` create may declare a document over 25 MiB, asked for such a create only. Without it, no. */
+    readsLargeDocuments?: () => Promise<boolean>;
     userId: string;
 }
 
@@ -202,13 +227,16 @@ export const createUserUploadHandler = ({
     knowledgeCap = async () => MAX_FILE_SIZE,
     onCreated,
     purpose,
+    readsLargeDocuments = async () => false,
     userId,
 }: UserUploadOptions): UploadHandler =>
     createUploadHandler({
         authorize: async ({ method }) => method !== "POST" || ((await admitCreate()) ?? true),
-        // The handler's own ceiling, which `maxFileSizeFor` can only lower.
-        maxFileSize: purpose === "knowledge" ? MAX_KNOWLEDGE_JOB_UPLOAD_BYTES : MAX_REFERENCE_MEDIA_BYTES,
-        maxFileSizeFor: async ({ contentType }) => (purpose === "knowledge" ? await knowledgeCap() : sizeCapFor(purpose, normalizeContentType(contentType))),
+        // The handler's own ceiling, which `maxFileSizeFor` can only lower. A request that is not a create is bounded by the
+        // length its create declared, not by this.
+        maxFileSize: purpose === "chat" || purpose === "knowledge" ? MAX_JOB_DOCUMENT_BYTES : MAX_REFERENCE_MEDIA_BYTES,
+        maxFileSizeFor: async ({ contentType, declaredSize }) =>
+            purpose === "knowledge" ? await knowledgeCap() : await sizeCapFor(purpose, normalizeContentType(contentType), declaredSize, readsLargeDocuments),
         storage: createR2BindingUploadStorage(stampStagedObjects(bucket), {
             allowMIME: [...(allowedTypes ?? allowedTypesFor(purpose))],
             filename: (file) => stagingKeyFor(userId, file.id, purpose ?? "chat"),
@@ -254,6 +282,8 @@ export interface ServeUploadOptions {
     knowledgeJobs?: () => Promise<boolean>;
     /** The purpose of a create, or `undefined` for a request continuing an upload already created. */
     purpose: UploadPurpose | undefined;
+    /** See {@link UserUploadOptions.readsLargeDocuments}. Absent, no chat document over 25 MiB is admitted. */
+    readsLargeDocuments?: () => Promise<boolean>;
     request: Request;
     scheduler: NonNullable<HttpActionCtx["scheduler"]>;
     /** The caller's shard (`inShard`). */
@@ -315,6 +345,7 @@ export const serveUserUpload = async ({
     createLimit = "uploads/create",
     knowledgeJobs,
     purpose,
+    readsLargeDocuments,
     request,
     scheduler,
     shardCtx,
@@ -400,9 +431,12 @@ export const serveUserUpload = async ({
                 return;
             }
 
-            await scheduler.runAfter(STAGING_TTL_MS, internal.lib.storage_cleanup.deleteObjects, { keys: [key] });
+            const isLargeChat = size > MAX_EXTRACTION_DOCUMENT_BYTES && purposeOfStagingKey(key) === "chat";
+
+            await scheduler.runAfter(isLargeChat ? LARGE_STAGING_TTL_MS : STAGING_TTL_MS, internal.lib.storage_cleanup.deleteObjects, { keys: [key] });
         },
         purpose,
+        ...(readsLargeDocuments && { readsLargeDocuments }),
         userId,
     });
 
@@ -429,7 +463,7 @@ export const handleUploadRequest = async (
     request: Request,
     bucket: unknown,
     admit: (context: HttpActionCtx, request: Request) => Promise<Response | undefined> = async () => undefined,
-    /** The Worker's `documentJobs` service binding, where this deployment has one. Without it no upload takes the jobs path. */
+    /** The Worker's `documentJobs` service binding, where this deployment has one. Without it no upload is admitted for the jobs path. */
     documentJobs?: unknown,
 ): Promise<Response> => {
     const { userId } = context.auth;
@@ -454,12 +488,13 @@ export const handleUploadRequest = async (
 
     const { scheduler } = context;
 
-    const knowledgeJobs = async (): Promise<boolean> => await knowledgeJobsOpen(documentJobs, userId);
+    const knowledgeJobs = async (): Promise<boolean> => await documentJobsOpen(documentJobs, KNOWLEDGE_JOBS_FLAG, userId);
+    const readsLargeDocuments = async (): Promise<boolean> => await documentJobsOpen(documentJobs, DOCUMENT_JOBS_FLAG, userId);
 
     return await inShard(
         context,
         userId,
-        async (shardCtx) => await serveUserUpload({ admit, bucket, knowledgeJobs, purpose, request, scheduler, shardCtx, userId }),
+        async (shardCtx) => await serveUserUpload({ admit, bucket, knowledgeJobs, purpose, readsLargeDocuments, request, scheduler, shardCtx, userId }),
     );
 };
 

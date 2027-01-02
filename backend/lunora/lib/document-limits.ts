@@ -2,7 +2,8 @@
  * How large a document may be to have its text extracted.
  *
  * One number, enforced at every hop a document crosses on its way to the
- * document-parser Worker: the web upload UI (chat attachments, which import
+ * document-parser Worker (a larger chat or knowledge document takes the
+ * container reader instead, {@link MAX_JOB_DOCUMENT_BYTES}): the web upload UI (chat attachments, which import
  * this module through `@neore/backend/document-limits`), the backend before it
  * stores or reads the bytes (`lib/upload-route.ts`, `lib/chat-upload.ts`, `agent/extraction.ts`,
  * `knowledge/ingest.ts`), and the parser itself (`MAX_DOCUMENT_BYTES` in
@@ -176,11 +177,37 @@ export const chatAttachmentLimit = (mimeType: string): ChatAttachmentLimit => {
     return { isDocument: true, maxBytes: MAX_EXTRACTION_DOCUMENT_BYTES };
 };
 
+/** The largest document the container reader takes: `MAX_JOB_BYTES` in `services/document-jobs/src/constants.ts`. */
+export const MAX_JOB_DOCUMENT_BYTES = 2 * 1024 * MEGABYTE;
+
+/**
+ * The PostHog flag that has a person's chat documents read by the container reader (`agent/extraction-jobs.ts`), and so opens chat
+ * documents over {@link MAX_EXTRACTION_DOCUMENT_BYTES} to them. `lib/upload-route.ts` and the finalize decide; the web composer reads it
+ * only to widen its own check.
+ */
+export const DOCUMENT_JOBS_FLAG = "documentParserJobs";
+
+/** Chat document types neither reader reads (`agent/extraction.ts#isExtractable`): a larger one would never be read. */
+const UNREAD_CHAT_DOCUMENT_TYPES = new Set(["application/javascript", "application/typescript"]);
+
+/**
+ * The limit of a chat upload by someone whose documents the container reader reads (`readsLargeDocuments`): a document it reads may
+ * then weigh {@link MAX_JOB_DOCUMENT_BYTES}, and everything else keeps {@link chatAttachmentLimit}. So does all that takes the chat's
+ * cap without being a chat upload: the canvas download, the workflow bundle, the chat import.
+ */
+export const chatUploadLimit = (mimeType: string, readsLargeDocuments: boolean): ChatAttachmentLimit => {
+    const limit = chatAttachmentLimit(mimeType);
+
+    return readsLargeDocuments && limit.isDocument && !UNREAD_CHAT_DOCUMENT_TYPES.has(mimeType.trim().toLowerCase())
+        ? { isDocument: true, maxBytes: MAX_JOB_DOCUMENT_BYTES }
+        : limit;
+};
+
 /**
  * The ceiling of a `knowledge` upload whose create found the document-jobs path open for the uploader (`lib/upload-route.ts`): such a
- * file is read on a container, in slices (`knowledge/extraction-jobs.ts`), whose own object limit is the same 2 GiB.
+ * file is read on a container, in slices (`knowledge/extraction-jobs.ts`).
  */
-export const MAX_KNOWLEDGE_JOB_UPLOAD_BYTES = 2 * 1024 * MEGABYTE;
+export const MAX_KNOWLEDGE_JOB_UPLOAD_BYTES = MAX_JOB_DOCUMENT_BYTES;
 
 /**
  * The PostHog flag that opens the document-jobs path for a person's large knowledge uploads. `lib/upload-route.ts` decides on each upload;

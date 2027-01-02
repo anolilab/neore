@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "@neore/backend/chat-upload-codes";
-import { chatAttachmentLimit, VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
+import { chatUploadLimit, exceedsDocumentLimit, VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import { attachmentContentType } from "@neore/client-runtime";
 import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
@@ -97,16 +97,20 @@ export const isTextContentType = (contentType: string | undefined): boolean =>
 /**
  * The characters an attachment adds to the prompt as typed text: its size for a text file, nothing for binary.
  * Judged by the type it is uploaded as, not the browser's, which is empty or unlisted for `.jsonl`, `.mmd` and the like.
+ * A document over the ordinary cap adds nothing: it is read on the server, and the model gets what fits.
  */
-export const attachmentTextChars = (file: Pick<File, "name" | "size" | "type">): number => (isTextContentType(attachmentContentType(file)) ? file.size : 0);
+export const attachmentTextChars = (file: Pick<File, "name" | "size" | "type">): number =>
+    isTextContentType(attachmentContentType(file)) && !exceedsDocumentLimit(file.size) ? file.size : 0;
 
 /**
  * The most a chat attachment may weigh — the backend's own rule
- * (`chatAttachmentLimit` in `@neore/backend/document-limits`), which the
+ * (`chatUploadLimit` in `@neore/backend/document-limits`), which the
  * upload route and the finalize step both enforce. A
- * DOCUMENT gets the document-parser's 25 MB; video 100 MB; images and audio 20 MB.
+ * DOCUMENT gets the document-parser's 25 MB, or 2 GB with `readsLargeDocuments`
+ * (the flag `documentParserJobs`, a hint: the server decides); video 100 MB; images and audio 20 MB.
  */
-export const attachmentSizeLimit = (file: Pick<File, "name" | "type">): AttachmentSizeLimit => chatAttachmentLimit(attachmentContentType(file));
+export const attachmentSizeLimit = (file: Pick<File, "name" | "type">, readsLargeDocuments = false): AttachmentSizeLimit =>
+    chatUploadLimit(attachmentContentType(file), readsLargeDocuments);
 
 /** Thrown for a file over {@link attachmentSizeLimit}; the composer words it (Lingui). */
 export class AttachmentTooLargeError extends Error {
@@ -146,6 +150,7 @@ export const toAttachmentError = (error: unknown, file: Pick<File, "name" | "typ
             case "expired": {
                 return new AttachmentUploadError(file.name, "expired", error);
             }
+            // The create is refused for a document over the ordinary cap where the server does not read large ones: that cap is the one to name.
             case "too-large": {
                 return new AttachmentTooLargeError(file.name, attachmentSizeLimit(file));
             }
@@ -288,7 +293,11 @@ const HEIC_SOURCE_MAX_BYTES = 40 * 1024 * 1024;
  * A closure rather than a class: two of the three adapter members never touched
  * the instance, so `this` was buying nothing.
  */
-export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserId: () => string | undefined = () => undefined): AttachmentAdapter => {
+export const createLunoraAttachmentAdapter = (
+    lunora: LunoraClient,
+    currentUserId: () => string | undefined = () => undefined,
+    readsLargeDocuments: () => boolean = () => false,
+): AttachmentAdapter => {
     const add = async (state: ProgressState): Promise<PendingAttachment> => {
         // A HEIC/HEIF photo this browser converts is refused before any decode when it is over the source ceiling.
         if (willConvertHeic(state.file) && state.file.size > HEIC_SOURCE_MAX_BYTES) {
@@ -326,7 +335,7 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserI
             }
         }
 
-        const limit = attachmentSizeLimit(source);
+        const limit = attachmentSizeLimit(source, readsLargeDocuments());
 
         // Before any decode: a file over the cap is refused without being opened as an image. A converted photo is the exception:
         // its JPEG can be over the cap while the downscaler brings it under, so it is judged after the downscale below.
@@ -368,8 +377,8 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserI
             };
         }
 
-        // Text files: the content inline as well.
-        if (isTextContentType(attachment.contentType)) {
+        // Text files: the content inline as well. Not one over the ordinary cap, which would be read whole into the page.
+        if (isTextContentType(attachment.contentType) && !exceedsDocumentLimit(attachment.file.size)) {
             const textContent = decodeTextBytes(new Uint8Array(await attachment.file.arrayBuffer()));
 
             return {

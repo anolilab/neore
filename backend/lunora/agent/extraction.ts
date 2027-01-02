@@ -112,7 +112,7 @@ const isRetryable = (answer: unknown): boolean => {
  * Check if a MIME type is extractable.
  * Also matches any `text/*` type.
  */
-const isExtractable = (mimeType: string): boolean => {
+export const isExtractable = (mimeType: string): boolean => {
     if (mimeType.startsWith("text/")) {
         return true;
     }
@@ -161,7 +161,7 @@ export const extractDocumentText = internalAction
         const gate = await submitDocumentJob(ctx, { fileId: args.fileId, userId: args.userId }).catch((error: unknown): SubmitOutcome => {
             console.error(`Submitting file ${args.fileId} to the document jobs failed; reading it with the parser unless a job has the row:`, error);
 
-            return { handled: false };
+            return { handled: false, unavailable: true };
         });
 
         if (gate.handled) {
@@ -253,7 +253,15 @@ export const extractDocumentText = internalAction
         } catch (error) {
             // Storage's size refusal is the only thrown error with a cause the person can act on; anything else is logged, not shown.
             console.error(`Text extraction failed for file ${args.fileId}:`, error);
-            await fail(isTooLarge(error) ? "too_large" : "failed");
+
+            // Only a job reads a file this large: one that could not be started for a passing reason can be asked for again ("Try again").
+            if (isTooLarge(error)) {
+                await fail(gate.unavailable ? "unavailable" : "too_large");
+
+                return;
+            }
+
+            await fail("failed");
         }
     });
 

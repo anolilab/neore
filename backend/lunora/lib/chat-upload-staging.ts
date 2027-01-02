@@ -49,6 +49,12 @@ export const UPLOAD_STATE_PREFIX = "upload-state/";
  */
 export const STAGING_TTL_MS = 60 * 60 * 1000;
 
+/**
+ * The same for a chat upload over 25 MiB: sending 2 GiB and copying it into the file store can outlast {@link STAGING_TTL_MS},
+ * and the reap must not take the object from under either.
+ */
+export const LARGE_STAGING_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** Where a `knowledge` upload is written, for good. The batch imports (`knowledge/documents.ts`) store under it too, named by a UUID. */
 export const KNOWLEDGE_UPLOAD_PREFIX = "knowledge/";
 

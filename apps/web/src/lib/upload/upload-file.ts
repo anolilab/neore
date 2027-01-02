@@ -6,13 +6,15 @@
  *
  * The session's bearer token rides the `Authorization` header of every request,
  * never the URL. It is read once per upload, since a 25 MB file finishes well
- * inside the token's lifetime; a `knowledge` upload, which may be 2 GiB, reads a
- * new one when the held one runs out.
+ * inside the token's lifetime; a `knowledge` upload or a file over 25 MB, which
+ * may be 2 GiB, reads a new one when the held one runs out.
  *
  * A `knowledge` upload reserves its size against the quota from its create, so one
  * cancelled or failed here is terminated (TUS `DELETE`), which frees it at once.
+ * So is any upload over 25 MB, which would otherwise leave its parts behind.
  */
 import { createTusAdapter } from "@lunora/client/upload";
+import { exceedsDocumentLimit } from "@neore/backend/document-limits";
 import { tokenStillValid } from "@neore/client-runtime";
 
 import getSessionToken from "@/lib/auth/server-functions";
@@ -104,8 +106,9 @@ export interface UploadFileOptions {
 }
 
 const sendFile = async (file: File, { contentType, onProgress, purpose, signal }: UploadFileOptions): Promise<string> => {
-    // Set for a `knowledge` upload only, the one that reserves quota and so is terminated.
-    const renewed = purpose === "knowledge" ? renewedBearerHeaders() : undefined;
+    // Set for an upload that can outlast its token, which is also terminated when given up: a `knowledge` one (it reserves quota)
+    // or a large one.
+    const renewed = purpose === "knowledge" || exceedsDocumentLimit(file.size) ? renewedBearerHeaders() : undefined;
     const headers = renewed ?? bearerHeaders(await getSessionToken());
     const endpoint = new URL("/uploads", env.VITE_LUNORA_URL);
 
