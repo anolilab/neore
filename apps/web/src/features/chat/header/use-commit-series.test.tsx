@@ -193,7 +193,7 @@ describe(useCommitSeries, () => {
         const { end, view } = await setup();
 
         await end("c1", made("1"));
-        await end("c2", { reason: "Git did not finish in time.", state: "failed" });
+        await end("c2", { outcome: "unknown", reason: "Git did not finish in time.", state: "failed" });
 
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(backend.sent).toHaveLength(2);
@@ -244,7 +244,7 @@ describe(useCommitSeries, () => {
         const { end, view } = await setup();
 
         await end("c1", { ...made("1"), canOpenPullRequest: false, connectHost: "gitlab.com" });
-        await end("c2", { reason: "Git could not make the commit (a hook or signing may have refused it).", state: "failed" });
+        await end("c2", { outcome: "not_made", reason: "Git could not make the commit (a hook or signing may have refused it).", state: "failed" });
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(view.result.current.lastMade?.commit.canOpenPullRequest).toBe(false);
 
@@ -263,7 +263,11 @@ describe(useCommitSeries, () => {
     it("starts nothing after a push that failed, and does not say the commit was not pushed", async () => {
         const { end, view } = await setup();
 
-        await end("c1", { reason: "The commit was made here, but the push was refused or failed, and nothing was forced.", state: "failed" });
+        await end("c1", {
+            outcome: "push_unknown",
+            reason: "The commit was made here, but the push was refused or failed, and nothing was forced.",
+            state: "failed",
+        });
 
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(backend.sent).toHaveLength(1);
@@ -273,7 +277,7 @@ describe(useCommitSeries, () => {
     it("treats an answer it cannot read as not known, and starts nothing after it", async () => {
         const { end, view } = await setup();
 
-        await end("c1", { reason: "The computer's answer was not one this app can read.", state: "failed" });
+        await end("c1", { outcome: "unknown", reason: "The computer's answer was not one this app can read.", state: "failed" });
 
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(backend.sent).toHaveLength(1);

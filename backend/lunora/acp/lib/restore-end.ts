@@ -5,7 +5,7 @@ import { recordBlockEnd, recordRestoreEnd } from "./checkpoint-rows";
 import { RESTORE_PLAN_KEEP_MS } from "./constants";
 import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { phraseOfRefusal } from "./restore-reasons";
-import { isAnswer, isDryRun, parseRestoreOutput, restoredFiles } from "./restore-result";
+import { isAnswer, isDryRun, parseRestoreOutput, restoredFiles, restoreModeOf } from "./restore-result";
 import { sessionOfThread } from "./sessions";
 
 /**
@@ -37,7 +37,9 @@ export const onRestoreEnded = async (
 ): Promise<void> => {
     const parsed = end.status === "completed" ? parseRestoreOutput(end.output) : undefined;
 
-    if (input.dryRun === true) {
+    const mode = restoreModeOf(input);
+
+    if (mode?.kind === "plan") {
         if (parsed !== undefined) {
             await ctx.scheduler.runAfter(RESTORE_PLAN_KEEP_MS, internal.acp.checkpoints.clearRestorePlan, { callId: call._id });
         }
@@ -53,7 +55,7 @@ export const onRestoreEnded = async (
     const phrase = answered?.phrase ?? (end.status === "expired" ? "no_answer" : phraseOfRefusal(end.error));
 
     // One block leaves no mark of a restored folder: "Restore files" stays offered and no divider says the files were put back.
-    if (typeof input.block !== "string") {
+    if (mode?.kind !== "block") {
         await recordRestoreEnd(
             ctx,
             input.checkpointId,
@@ -62,7 +64,7 @@ export const onRestoreEnded = async (
             restoredFiles(phrase),
         );
     } else if (restoredFiles(phrase)) {
-        await recordBlockEnd(ctx, input.checkpointId, call.userId, input.block, input.redo === true);
+        await recordBlockEnd(ctx, input.checkpointId, call.userId, mode.id, mode.redo);
     }
 
     // The call names the thread, so neither write depends on the checkpoint having outlived the restore (retention may have removed it).

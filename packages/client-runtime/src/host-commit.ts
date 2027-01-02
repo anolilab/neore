@@ -98,8 +98,8 @@ export type HostCommitState =
     | { kind: "unreachable" }
     | { callId: string; kind: "running" }
     | { commit: MadeCommit; kind: "done" }
-    /** The computer's own phrase, as the backend reports it. */
-    | { kind: "failed"; reason?: string }
+    /** The computer's own phrase, as the backend reports it, and what became of the commit (`outcome`, left out when the backend did not say: readers take that as not known). */
+    | { kind: "failed"; outcome?: FailedCommitOutcome; reason?: string }
     /** The computer never answered, or the backend no longer knows the call. */
     | { kind: "unknown" };
 
@@ -116,11 +116,18 @@ export type PullRequestState =
     /** `message` is the backend's own words, or none; `signIn` what is wrong with the sign-in on a host; `rateLimited` the hourly limit. */
     | { kind: "error"; message: string; rateLimited?: boolean; signIn?: SignInProblem };
 
+/**
+ * What became of a commit that did not succeed: certainly not made, made on the computer but certainly not pushed, made with nothing saying
+ * whether the push arrived, or not known at all. The backend says it (`commitOutcomeOf`); a client never works it out from the phrase.
+ */
+export type FailedCommitOutcome = "not_made" | "not_pushed" | "push_unknown" | "unknown";
+
 /** What `acp.commit.getHostCommit` answers. */
 export interface HostCommitStatus {
     branch?: string;
     canOpenPullRequest?: boolean;
     connectHost?: string;
+    outcome?: FailedCommitOutcome;
     reason?: string;
     repository?: string;
     sha?: string;
@@ -214,7 +221,11 @@ export const commitStateOf = ({ callId, isSending, refused, status, statusFailed
     }
 
     if (status?.state === "failed") {
-        return { kind: "failed", ...(status.reason !== undefined && { reason: status.reason }) };
+        return {
+            kind: "failed",
+            ...(status.outcome !== undefined && { outcome: status.outcome }),
+            ...(status.reason !== undefined && { reason: status.reason }),
+        };
     }
 
     if (status?.state === "unknown" || statusFailed || timedOut === callId) {

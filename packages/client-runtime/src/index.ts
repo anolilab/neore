@@ -26,6 +26,7 @@ export * from "./host-commit";
 export * from "./host-send";
 export * from "./hydrate-auth-token";
 export * from "./ids";
+export * from "./json-reply";
 export * from "./live-queries";
 export * from "./live-query-entry";
 export * from "./live-socket";

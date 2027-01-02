@@ -13701,9 +13701,9 @@ msgstr "Could not pull {0}: {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Could not reach the server to start generating. Check your connection and try again."
 
-#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/local-models/hooks/use-local-model-answer.ts
 msgid "Could not reach the server. Try again."
 msgstr "Could not reach the server. Try again."
 
@@ -50533,6 +50533,7 @@ msgid "This chat is not in an organization you belong to."
 msgstr "This chat is not in an organization you belong to."
 
 #: src/components/command-palette.tsx
+#: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "This chat is still being worked on. Try again in a moment."
 msgstr "This chat is still being worked on. Try again in a moment."
@@ -53460,6 +53461,7 @@ msgstr "Underline"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
@@ -53467,7 +53469,6 @@ msgstr "Underline"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
-#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "Undo"
 
@@ -57935,8 +57936,7 @@ msgstr "Your latest changes are not saved yet."
 msgid "Your limits are cleared."
 msgstr "Your limits are cleared."
 
-#: src/features/chat/header/commit-series.tsx
-#: src/features/chat/header/direct-commit.tsx
+#: src/features/local-models/components/local-model-button.tsx
 msgid "Your local model is writing…"
 msgstr "Your local model is writing…"
 

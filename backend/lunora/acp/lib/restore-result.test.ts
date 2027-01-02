@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { RESTORE_NOTICE } from "./restore-notice";
-import { COMPUTER_RESTORE_PHRASES, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS } from "./restore-result";
+import { COMPUTER_RESTORE_PHRASES, isDryRun, namesBlock, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoreKeysOf, restoreModeOf } from "./restore-result";
 
 const TOKEN = "b".repeat(64);
 const PHRASES_DECLARATION = /pub const PHRASES: \[&str; \d+\] = \[([^\]]*)\]/u;
@@ -67,5 +67,33 @@ describe("the notice that files were restored", () => {
         expect(RESTORE_NOTICE).toBe(
             "Note from the app: the person put files of the working folder, or single changes in them, back to an earlier state, outside this conversation. Files may differ from what you remember; read a file again before relying on it.",
         );
+    });
+});
+
+describe("what a restore call asks for", () => {
+    it.each([
+        [{ kind: "plan" }, { dryRun: true }],
+        [
+            { kind: "apply", planToken: "t", selected: [0, 2] },
+            { dryRun: false, planToken: "t", selected: [0, 2] },
+        ],
+        [
+            { id: "b", kind: "block", redo: false },
+            { block: "b", dryRun: false },
+        ],
+        [
+            { id: "b", kind: "block", redo: true },
+            { block: "b", dryRun: false, redo: true },
+        ],
+    ] as const)("signs %j as the keys older computers read, and reads the same back", (ask, keys) => {
+        expect(restoreKeysOf(ask)).toStrictEqual(keys);
+        expect(restoreModeOf(JSON.stringify(keys))?.kind).toBe(ask.kind);
+    });
+
+    it("reads a block's id and redo, and reads input that cannot be read as asking for nothing", () => {
+        expect(restoreModeOf({ block: "b", dryRun: false, redo: true })).toStrictEqual({ id: "b", kind: "block", redo: true });
+        expect(restoreModeOf("{")).toBeUndefined();
+        expect(namesBlock("{")).toBe(false);
+        expect(isDryRun("{")).toBe(false);
     });
 });

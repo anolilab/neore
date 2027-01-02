@@ -29,22 +29,20 @@ const isPlainPath = (path: string): boolean =>
     !CONTROL_ANYWHERE.test(path) &&
     path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".." && segment.toLowerCase() !== ".git");
 
+/** The paths as the computer will take them, or `undefined` when it would refuse any. Paths are kept once each. */
+export const checkCommitPaths = (paths: ReadonlyArray<string>): string[] | undefined =>
+    paths.length === 0 || paths.length > COMMIT_PATHS_MAX || paths.some((path) => !isPlainPath(path)) ? undefined : [...new Set(paths)];
+
 /** The message and the paths as the computer will take them, or `undefined` when it would refuse either. Paths are kept once each. */
 export const checkCommitInput = (input: { message: string; paths: ReadonlyArray<string> }): { message: string; paths: string[] } | undefined => {
     const message = input.message.trimEnd();
+    const paths = checkCommitPaths(input.paths);
 
-    if (
-        message.trim() === "" ||
-        utf8Length(input.message) > COMMIT_MESSAGE_MAX_BYTES ||
-        CONTROL_IN_MESSAGE.test(input.message) ||
-        input.paths.length === 0 ||
-        input.paths.length > COMMIT_PATHS_MAX ||
-        input.paths.some((path) => !isPlainPath(path))
-    ) {
+    if (message.trim() === "" || utf8Length(input.message) > COMMIT_MESSAGE_MAX_BYTES || CONTROL_IN_MESSAGE.test(input.message) || paths === undefined) {
         return undefined;
     }
 
-    return { message, paths: [...new Set(input.paths)] };
+    return { message, paths };
 };
 
 /** The characters git refuses in a branch name, besides control characters and spaces. */
@@ -115,7 +113,7 @@ export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the 
 export const COMMIT_CANCELLED_REASON = "the commit was cancelled";
 
 /**
- * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
+ * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit-phrases.ts`, `acp_commit.rs`). What else a
  * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
  */
 export const COMMIT_REASONS: ReadonlySet<string> = new Set([
@@ -157,6 +155,36 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 const OTHER_COMMIT_REASON = "The computer could not commit and push.";
+
+/**
+ * What became of a commit that did not succeed: certainly not made, made on the computer but certainly not pushed, made with nothing saying whether
+ * the push arrived, or not known at all. Read by the clients from `getHostCommit`, never worked out from the phrase there.
+ */
+export type CommitOutcome = "not_made" | "not_pushed" | "push_unknown" | "unknown";
+
+/**
+ * The phrases of {@link COMMIT_REASONS} that are not "certainly not made": a push that git says failed may have arrived (a connection can drop
+ * after the server took it), and a call that timed out, restarted or was cancelled says nothing either way. Every other phrase is a refusal
+ * before the commit was made.
+ */
+const OUTCOME_OF_REASON: ReadonlyMap<string, Exclude<CommitOutcome, "not_made">> = new Map([
+    ["a hook changed what the commit holds, so it was not pushed; the commit stays on this computer", "not_pushed"],
+    ["git did not finish in time", "unknown"],
+    ["the app restarted before the commit finished, so the commit or the push may or may not have been made", "unknown"],
+    ["the commit was made here, but the push was refused or failed, and nothing was forced", "push_unknown"],
+    [COMMIT_CANCELLED_REASON, "unknown"],
+]);
+
+/** The outcome of a call that did not complete, by the same reading of it as {@link commitReasonOf}. A phrase not on the fixed list, or a call nobody answered, is `unknown`. */
+export const commitOutcomeOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): CommitOutcome => {
+    if (call.status === "expired") {
+        return "unknown";
+    }
+
+    const signed = (call.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+
+    return COMMIT_REASONS.has(signed) ? (OUTCOME_OF_REASON.get(signed) ?? "not_made") : "unknown";
+};
 
 /** The phrase to show for a call that did not complete. */
 export const commitReasonOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): string => {

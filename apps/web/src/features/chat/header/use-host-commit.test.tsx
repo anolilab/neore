@@ -195,7 +195,7 @@ describe("useHostCommit", () => {
     });
 
     it("shows the computer's phrase when the commit failed", async () => {
-        backend.statuses = [{ reason: "This is the default branch; start a branch for this work first.", state: "failed" }];
+        backend.statuses = [{ outcome: "not_made", reason: "This is the default branch; start a branch for this work first.", state: "failed" }];
 
         const { result } = mount();
 
@@ -204,7 +204,30 @@ describe("useHostCommit", () => {
         });
         await waitFor(() => expect(result.current.state.kind).toBe("failed"));
 
-        expect(result.current.state).toStrictEqual({ kind: "failed", reason: "This is the default branch; start a branch for this work first." });
+        expect(result.current.state).toStrictEqual({
+            kind: "failed",
+            outcome: "not_made",
+            reason: "This is the default branch; start a branch for this work first.",
+        });
+    });
+
+    it.each([
+        ["not_made", "Commit did not finish"],
+        ["not_pushed", "Commit did not finish"],
+        ["push_unknown", "Commit outcome not known"],
+        ["unknown", "Commit outcome not known"],
+    ] as const)("tells the desktop shell a commit that ended with the outcome %s as %j", async (outcome, title) => {
+        backend.statuses = [{ state: "running" }, { outcome, reason: "Words.", state: "failed" }];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        await waitFor(() => expect(result.current.state.kind).toBe("failed"), { timeout: COMMIT_POLL_MS * 3 });
+
+        expect(notified).toStrictEqual([{ title }]);
     });
 
     it.each([

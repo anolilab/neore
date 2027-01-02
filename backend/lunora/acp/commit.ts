@@ -41,8 +41,10 @@ import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
 import { onAcpCallEnded } from "./lib/calls";
 import {
+    commitOutcomeOf,
     commitReasonOf,
     checkCommitInput,
+    checkCommitPaths,
     COMMIT_CANCELLED_REASON,
     COMMIT_PATHS_MAX,
     COMMIT_PATH_MAX_BYTES,
@@ -75,6 +77,7 @@ const vCommitStartReason = v.union(
 const vCommitPaths = v.sensitive(
     v.array(v.string().max(COMMIT_PATH_MAX_BYTES)).check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
 );
+const vCommitOutcome = v.union(v.literal("not_made"), v.literal("not_pushed"), v.literal("push_unknown"), v.literal("unknown"));
 const vCommitStarted = v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() });
 
 /**
@@ -217,10 +220,10 @@ export const planCommit = authMutation
     .input({ paths: vCommitPaths, threadId: v.id("threads") })
     .output(vCommitStarted)
     .mutation(async ({ args, ctx }) => {
-        // Judged as a commit's paths are; a plan has no message, so a fixed one stands in for the check. A path twice would move the indexes.
-        const checked = checkCommitInput({ message: "plan", paths: args.paths });
+        // Judged as a commit's paths are. A path twice would move the indexes.
+        const paths = checkCommitPaths(args.paths);
 
-        return await queueCommitCall(ctx, args.threadId, checked?.paths.length === args.paths.length ? { paths: checked.paths, plan: true } : undefined);
+        return await queueCommitCall(ctx, args.threadId, paths?.length === args.paths.length ? { paths, plan: true } : undefined);
     });
 
 /**
@@ -276,6 +279,8 @@ export const getHostCommit = authQuery
             canOpenPullRequest: v.optional(v.boolean()),
             // The server to connect before a pull request can be opened there; left out when none is missing, or none would help.
             connectHost: v.optional(v.string()),
+            // What became of a commit that failed; with `reason`, only on `failed`.
+            outcome: v.optional(vCommitOutcome),
             reason: v.optional(v.string()),
             repository: v.optional(v.string()),
             sha: v.optional(v.string()),
@@ -302,7 +307,7 @@ export const getHostCommit = authQuery
             }
 
             if (!detail) {
-                return { reason: "The computer's answer was not one this app can read.", state: "failed" as const };
+                return { outcome: "unknown" as const, reason: "The computer's answer was not one this app can read.", state: "failed" as const };
             }
 
             const access = pullRequestAccessOf(await serversOf(ctx, ctx.user.userId), detail.repository);
@@ -319,7 +324,7 @@ export const getHostCommit = authQuery
             return { state: "running" as const };
         }
 
-        return { reason: commitReasonOf(call), state: "failed" as const };
+        return { outcome: commitOutcomeOf(call), reason: commitReasonOf(call), state: "failed" as const };
     });
 
 /** Whether this cancel call, still open, already names this commit: a second press does not queue a second one. */

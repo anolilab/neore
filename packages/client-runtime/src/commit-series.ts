@@ -1,11 +1,12 @@
 /**
  * The rules of several commits made from one set of changes: the files as the computer's plan found them, the commits the person edits (each file
- * in at most one, the rest uncommitted), a model's proposed grouping judged as untrusted text, and what a failed commit says about itself. Nothing
+ * in at most one, the rest uncommitted), a model's proposed grouping judged as untrusted text. Nothing
  * here commits: each commit goes the way one commit does (`host-commit.ts`), naming the plan's token.
  */
 import { cutText } from "@neore/ai/utils/cut-text";
 
 import { COMMIT_MESSAGE_MAX, commitMessageFits } from "./host-commit";
+import { lineFeedsOf, parseJsonObject } from "./json-reply";
 
 /** The most commits one proposal holds: each is a call to the computer, made one after the other. */
 export const SERIES_COMMITS_MAX = 10;
@@ -134,23 +135,13 @@ const ANSWER_CHARS_MAX = 100_000;
 const JSON_FENCE_LINE = /^[ \t]*```json[ \t\r]*$/mu;
 
 /** The json object of a reply: from the first brace to the last, in its last fenced json block when it has one. */
-const jsonOf = (answer: string): unknown => {
+const jsonOf = (answer: string): Record<string, unknown> | undefined => {
     const fenced = cutText(answer, ANSWER_CHARS_MAX).split(JSON_FENCE_LINE).at(-1) ?? "";
     const start = fenced.indexOf("{");
     const end = fenced.lastIndexOf("}");
 
-    if (start === -1 || end < start) {
-        return undefined;
-    }
-
-    try {
-        return JSON.parse(fenced.slice(start, end + 1)) as unknown;
-    } catch {
-        return undefined;
-    }
+    return start === -1 || end < start ? undefined : parseJsonObject(fenced.slice(start, end + 1));
 };
-
-const CARRIAGE_RETURNS = /\r\n?/gu;
 
 /** One proposed commit, its files named by number or path, or `undefined`. `taken` holds the paths earlier commits have. */
 const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<string>): Omit<ProposedCommit, "id"> | undefined => {
@@ -160,7 +151,7 @@ const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<
         return undefined;
     }
 
-    const text = message.replaceAll(CARRIAGE_RETURNS, "\n").trimEnd();
+    const text = lineFeedsOf(message).trimEnd();
     const paths: string[] = [];
 
     for (const entry of named as unknown[]) {
@@ -183,7 +174,7 @@ const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<
  * out stays uncommitted.
  */
 export const commitsFromAnswer = (answer: string, files: ReadonlyArray<PlannedFile>): ProposedCommit[] | undefined => {
-    const { commits } = (jsonOf(answer) ?? {}) as { commits?: unknown };
+    const { commits } = jsonOf(answer) ?? {};
 
     if (!Array.isArray(commits) || commits.length === 0 || commits.length > SERIES_COMMITS_MAX) {
         return undefined;
@@ -197,38 +188,4 @@ export const commitsFromAnswer = (answer: string, files: ReadonlyArray<PlannedFi
               return { ...commit, id: index + 1 };
           })
         : undefined;
-};
-
-/**
- * What became of a commit that did not succeed: certainly not made, made on the computer but certainly not pushed, made with nothing saying
- * whether the push arrived, or not known at all.
- */
-export type FailedCommitOutcome = "not_made" | "not_pushed" | "push_unknown" | "unknown";
-
-// The backend's phrases (`acp/lib/commit-input.ts#commitReasonOf`) that leave a commit on the computer. A push that git says failed may have
-// arrived: a connection can drop after the server took it.
-const NOT_PUSHED = "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.";
-const PUSH_UNKNOWN = "The commit was made here, but the push was refused or failed, and nothing was forced.";
-
-/** The ones after which nothing says whether it was made. */
-const NOT_KNOWN: ReadonlySet<string> = new Set([
-    "Git did not finish in time.",
-    "The app restarted before the commit finished, so the commit or the push may or may not have been made.",
-    "The commit was cancelled.",
-    // A finished call whose result cannot be read (`acp/commit.ts#getHostCommit`): it may have committed and pushed.
-    "The computer's answer was not one this app can read.",
-    "The computer could not commit and push.",
-    "The computer did not answer.",
-]);
-
-export const outcomeOfFailedCommit = (reason: string | undefined): FailedCommitOutcome => {
-    if (reason === undefined || NOT_KNOWN.has(reason)) {
-        return "unknown";
-    }
-
-    if (reason === PUSH_UNKNOWN) {
-        return "push_unknown";
-    }
-
-    return reason === NOT_PUSHED ? "not_pushed" : "not_made";
 };

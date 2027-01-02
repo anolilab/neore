@@ -41,7 +41,8 @@ import { dropWorkCheckpoint } from "./lib/drop-work-checkpoint";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { phraseOfRefusal } from "./lib/restore-reasons";
-import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoredFiles } from "./lib/restore-result";
+import type { RestoreAsk } from "./lib/restore-result";
+import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoredFiles, restoreKeysOf } from "./lib/restore-result";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { liveHostStream } from "./lib/waiting-requests";
@@ -119,9 +120,8 @@ const startRestore = async (
     ctx: MutationCtx,
     caller: Caller,
     args: {
-        apply?: { planToken: string; selected: ReadonlyArray<number> };
-        block?: { id: string; redo: boolean };
         messageId: string;
+        mode: RestoreAsk;
         threadId: Parameters<typeof ownHostThread>[1];
     },
 ): Promise<{ callId: string; sent: true } | { reason: StartReason; sent: false }> => {
@@ -163,12 +163,12 @@ const startRestore = async (
         return { reason: "moved", sent: false };
     }
 
-    if (args.apply !== undefined && row.planCallId === undefined) {
+    if (args.mode.kind === "apply" && row.planCallId === undefined) {
         return { reason: "invalid", sent: false };
     }
 
     // A block of a turn's diff is made of both its states.
-    if (args.block !== undefined && row.after?.status !== "recorded") {
+    if (args.mode.kind === "block" && row.after?.status !== "recorded") {
         return { reason: "not_recorded", sent: false };
     }
 
@@ -200,12 +200,9 @@ const startRestore = async (
         {
             deviceId: session.deviceId,
             input: {
-                ...(args.block !== undefined && { block: args.block.id }),
-                ...(args.block?.redo === true && { redo: true }),
+                ...restoreKeysOf(args.mode),
                 checkpointId: row.checkpointId,
-                dryRun: args.apply === undefined && args.block === undefined,
                 folderId: row.folderId,
-                ...(args.apply !== undefined && { planToken: args.apply.planToken, selected: args.apply.selected }),
                 ...(row.worktreeId !== undefined && { worktreeId: row.worktreeId }),
             },
             kind: "acp_restore",
@@ -222,7 +219,7 @@ const startRestore = async (
     }
 
     // The latest dry run is the one whose list this row can still hold: an earlier one is blanked now.
-    if (args.apply === undefined && args.block === undefined) {
+    if (args.mode.kind === "plan") {
         if (row.planCallId !== undefined) {
             await clearRestorePlanOutput(ctx, row.planCallId);
         }
@@ -245,7 +242,7 @@ export const planHostRestore = authMutation
     .input({ messageId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
     .output(vStartResult)
     .mutation(async ({ args, ctx }) => {
-        const result = await startRestore(ctx, ctx.user, args);
+        const result = await startRestore(ctx, ctx.user, { messageId: args.messageId, mode: { kind: "plan" }, threadId: args.threadId });
 
         ctx.log.event("acp.plan_host_restore", { sent: result.sent });
 
@@ -278,8 +275,8 @@ export const applyHostRestore = authMutation
         }
 
         const result = await startRestore(ctx, ctx.user, {
-            apply: { planToken: args.planToken, selected: rows },
             messageId: args.messageId,
+            mode: { kind: "apply", planToken: args.planToken, selected: rows },
             threadId: args.threadId,
         });
 
@@ -301,7 +298,11 @@ export const undoHostBlock = authMutation
             return { reason: "invalid" as const, sent: false };
         }
 
-        const result = await startRestore(ctx, ctx.user, { block: { id: args.block, redo: args.redo }, messageId: args.messageId, threadId: args.threadId });
+        const result = await startRestore(ctx, ctx.user, {
+            messageId: args.messageId,
+            mode: { id: args.block, kind: "block", redo: args.redo },
+            threadId: args.threadId,
+        });
 
         ctx.log.event("acp.undo_host_block", { redo: args.redo, sent: result.sent });
 

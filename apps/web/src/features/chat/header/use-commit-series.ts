@@ -2,7 +2,7 @@
 
 import type { Id } from "@neore/backend/dataModel";
 import type { CommitRefusal, MadeCommit, PlannedFile, ProposedCommit } from "@neore/client-runtime";
-import { COMMIT_POLL_MS, commitPathsOf, oneCommitOf, outcomeOfFailedCommit, plannedFilesOf, refusalOf } from "@neore/client-runtime";
+import { COMMIT_POLL_MS, commitPathsOf, oneCommitOf, plannedFilesOf, refusalOf } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -229,7 +229,7 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
 
         announced.current = run.token;
 
-        const outcome = state.kind === "failed" ? outcomeOfFailedCommit(state.reason) : undefined;
+        const outcome = state.kind === "failed" ? (state.outcome ?? "unknown") : undefined;
         const isUnknown = state.kind === "unknown" || state.kind === "unreachable" || outcome === "unknown" || outcome === "push_unknown";
 
         if (run.made.length === run.commits.length) {

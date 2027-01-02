@@ -8,16 +8,16 @@ import type { DiffBlock } from "@neore/ai/utils/diff-blocks";
 import { blockId, diffBlocks } from "@neore/ai/utils/diff-blocks";
 
 import { MAX_FILE_BYTES, textOf } from "../folder-files";
-import { newDiffLimits, unifiedDiff } from "../unified-diff";
+import { newDiffLimits, recordedDiff } from "../unified-diff";
 import type { RunGit } from "./git";
-import { listTree, readBlobs, statPaths } from "./tree";
+import type { Entry } from "./tree";
+import { blobOid, isRegularMode, listTree, readSides, statSides } from "./tree";
 import type { BlockWrite, CheckpointRecord } from "./types";
 
 /** How many changed files of a turn are looked at together, how many have their bytes read at once, and how many writes a record keeps. */
 const FILES_PER_LOOK = 500;
 const FILES_PER_READ = 16;
 const MAX_BLOCK_WRITES = 500;
-const REGULAR = new Set(["100644", "100755"]);
 
 /** One file of a turn that holds the block asked for. */
 export interface FoundBlock {
@@ -66,8 +66,36 @@ export const withUndone = ({ after, before, blocks, ids }: FoundBlock, undone: R
     return Buffer.concat(parts);
 };
 
+/** One state the file may be in before an undo or a redo, and what it is after: the record then holds `blocksUndone`. */
+export interface BlockCandidate {
+    blocksUndone: string[];
+    /** What the file is after (`to`), as the journal and the record hold it. */
+    entry: Entry;
+    /** The bytes the file must have now for this candidate to apply. */
+    from: Buffer;
+    to: Buffer;
+}
+
+/**
+ * The states a file may be in before undoing (or with `redo`, putting back) `block`, in the order they are tried: with the file's other
+ * blocks as the record has them undone, else with none undone, the person having taken them back by hand. What the record holds for
+ * other files stays as it is.
+ */
+export const blockCandidates = (found: FoundBlock, recorded: ReadonlySet<string>, block: string, redo: boolean, mode: Entry["mode"]): BlockCandidate[] => {
+    const others = found.ids.filter((id) => id !== block && recorded.has(id));
+    const elsewhere = [...recorded].filter((id) => !found.ids.includes(id));
+
+    return [others, []].map((undone) => {
+        const without = withUndone(found, new Set(undone));
+        const withIt = withUndone(found, new Set([...undone, block]));
+        const [from, to] = redo ? [withIt, without] : [without, withIt];
+
+        return { blocksUndone: [...elsewhere, ...undone, ...(redo ? [] : [block])], entry: { mode, oid: blobOid(to) }, from, to };
+    });
+};
+
 /** The blocks of one file, made the way its turn's summary made them (`changes.ts`); undefined when it has none to undo. */
-const blocksOf = async (path: string, before: Buffer, after: Buffer): Promise<FoundBlock | undefined> => {
+const blocksOf = async (path: string, { after, before }: { after: Buffer; before: Buffer }): Promise<FoundBlock | undefined> => {
     const oldText = textOf(before);
     const newText = textOf(after);
 
@@ -77,7 +105,7 @@ const blocksOf = async (path: string, before: Buffer, after: Buffer): Promise<Fo
 
     // The summary matched all the turn's files within one shared budget; here each file has a whole one. Where the summary's ran
     // short, its lines may be paired otherwise, and its block is then not found here: refused, never other bytes.
-    const diff = unifiedDiff(path, oldText, newText, newDiffLimits(Number.MAX_SAFE_INTEGER), { isExactOnly: true });
+    const diff = recordedDiff(path, oldText, newText, newDiffLimits(Number.MAX_SAFE_INTEGER));
     const blocks = diffBlocks(diff.patch);
     const ids = await Promise.all(blocks.map(async (block) => await blockId(block)));
 
@@ -87,28 +115,22 @@ const blocksOf = async (path: string, before: Buffer, after: Buffer): Promise<Fo
 /** Looks for the block in some of the turn's changed files, a few of which have their bytes in memory at a time. */
 const findAmong = async (
     run: RunGit,
-    [beforeTree, afterTree]: readonly [string, string],
+    trees: readonly [string, string],
     files: ReadonlyArray<string>,
     wanted: string,
     left: () => number,
 ): Promise<FoundBlock | undefined> => {
-    const before = await statPaths(run, beforeTree, files, left());
-    const after = await statPaths(run, afterTree, files, left());
-    const readable = files.flatMap((file) => {
-        const was = before.get(file);
-        const is = after.get(file);
+    // Both sides must be files of the turn, each within the size a summary reads: the limits are the summary's own, with no byte budget of a turn.
+    const stats = await statSides(run, trees, files, { maxBytes: Infinity, maxFileBytes: MAX_FILE_BYTES }, left);
+    const listed = stats.filter(({ after, before }) => after !== undefined && before !== undefined);
 
-        return was !== undefined && is !== undefined && Math.max(was.size, is.size) <= MAX_FILE_BYTES ? [{ file, newOid: is.oid, oldOid: was.oid }] : [];
-    });
-
-    for (let start = 0; start < readable.length; start += FILES_PER_READ) {
-        const group = readable.slice(start, start + FILES_PER_READ);
+    for (let start = 0; start < listed.length; start += FILES_PER_READ) {
         // eslint-disable-next-line no-await-in-loop -- a few files at a time, and the first that holds the block ends it
-        const blobs = await readBlobs(run, group.flatMap(({ newOid, oldOid }) => [oldOid, newOid]), left);
+        const sides = await readSides(run, listed.slice(start, start + FILES_PER_READ), left);
 
-        for (const { file, newOid, oldOid } of group) {
+        for (const [file, { after, before }] of sides) {
             // eslint-disable-next-line no-await-in-loop -- in order, so that the search stops at the first file that holds the block
-            const found = await blocksOf(file, blobs.get(oldOid) as Buffer, blobs.get(newOid) as Buffer);
+            const found = await blocksOf(file, { after: after as Buffer, before: before as Buffer });
 
             if (found?.ids.includes(wanted) === true) {
                 return found;
@@ -130,7 +152,7 @@ export const findBlock = async (run: RunGit, beforeTree: string, afterTree: stri
         .filter(([file, { mode, oid }]) => {
             const was = old.get(file);
 
-            return was !== undefined && was.oid !== oid && REGULAR.has(was.mode) && REGULAR.has(mode);
+            return was !== undefined && was.oid !== oid && isRegularMode(was.mode) && isRegularMode(mode);
         })
         .map(([file]) => file);
 

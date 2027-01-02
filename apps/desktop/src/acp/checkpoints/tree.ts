@@ -5,6 +5,7 @@ import { deflateSync } from "node:zlib";
 
 import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
+import type { RecordedSides } from "./types";
 
 export type EntryMode = "100644" | "100755" | "120000";
 
@@ -131,6 +132,59 @@ export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeou
     }
 
     return found;
+};
+
+/** Whether a mode is a regular file's: a link, a folder and a submodule have no bytes of their own to read. */
+export const isRegularMode = (mode: string): boolean => mode === "100644" || mode === "100755";
+
+/** One file of a turn as its two states list it: a side is absent when the state holds no such file. */
+export interface StatSides {
+    after?: { mode: string; oid: string; size: number };
+    before?: { mode: string; oid: string; size: number };
+    file: string;
+}
+
+/**
+ * The files of `paths` whose recorded sides can be read, from the two trees alone: each side is absent or a regular file of at most
+ * `maxFileBytes`, and the sides together fit what is left of `maxBytes`, in the order of `paths`. `left` is asked for the time a read may
+ * take (it throws when there is none).
+ */
+export const statSides = async (
+    run: RunGit,
+    [beforeTree, afterTree]: readonly [string, string],
+    paths: ReadonlyArray<string>,
+    limits: { maxBytes: number; maxFileBytes: number },
+    left: () => number,
+): Promise<StatSides[]> => {
+    const before = await statPaths(run, beforeTree, paths, left());
+    const after = await statPaths(run, afterTree, paths, left());
+    const isReadable = (entry: { mode: string; size: number } | undefined): boolean => entry === undefined || (isRegularMode(entry.mode) && entry.size <= limits.maxFileBytes);
+    const taken: StatSides[] = [];
+    let room = limits.maxBytes;
+
+    for (const file of paths) {
+        const sides = [before.get(file), after.get(file)];
+        const size = (sides[0]?.size ?? 0) + (sides[1]?.size ?? 0);
+
+        if (sides.every((side) => isReadable(side)) && size <= room) {
+            room -= size;
+            taken.push({ ...(sides[1] !== undefined && { after: sides[1] }), ...(sides[0] !== undefined && { before: sides[0] }), file });
+        }
+    }
+
+    return taken;
+};
+
+/** The bytes of both sides of these files, read from the store; `null` for a side the state holds no such file on. */
+export const readSides = async (run: RunGit, files: ReadonlyArray<StatSides>, left: () => number): Promise<Map<string, RecordedSides>> => {
+    const blobs = await readBlobs(
+        run,
+        files.flatMap(({ after, before }) => [before?.oid, after?.oid].filter((oid) => oid !== undefined)),
+        left,
+    );
+    const bytesOf = (oid: string | undefined): Buffer | null => (oid === undefined ? null : (blobs.get(oid) ?? null));
+
+    return new Map(files.map(({ after, before, file }) => [file, { after: bytesOf(after?.oid), before: bytesOf(before?.oid) }]));
 };
 
 /** Which of these blobs the store already holds. */

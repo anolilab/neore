@@ -6,6 +6,8 @@ import {
     commitMessageFits,
     commitsFromAnswer,
     isCommittable,
+    lineFeedsOf,
+    parseJsonObject,
     PULL_REQUEST_BODY_MAX,
     PULL_REQUEST_TITLE_MAX,
     SERIES_COMMITS_MAX,
@@ -68,8 +70,6 @@ const textOf = (message: DraftMessage): string =>
         .join("\n");
 
 const JSON_FENCE = /```json/gu;
-/** The text fields show a carriage return as a line break, so what is shown is what is kept. */
-const CARRIAGE_RETURNS = /\r\n?/gu;
 /** The title field is one line: a line break in the agent's title becomes a space, so what is reviewed is what is sent. */
 const LINE_BREAKS = /[\n\r\u{2028}\u{2029}]+/gu;
 /** A reply with more fences than this is not a draft: each opening is tried against each closing, so the work is bounded. */
@@ -82,14 +82,13 @@ const jsonBefore = (part: string): Record<string, unknown> | undefined => {
     let end = part.indexOf("```");
 
     for (let tried = 0; end !== -1 && tried < FENCES_TRIED_MAX; tried += 1) {
-        try {
-            const value: unknown = JSON.parse(part.slice(0, end));
+        const parsed = parseJsonObject(part.slice(0, end));
 
-            // `null`, a number or a list is valid json and no draft.
-            return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-        } catch {
-            end = part.indexOf("```", end + 1);
+        if (parsed !== undefined) {
+            return parsed;
         }
+
+        end = part.indexOf("```", end + 1);
     }
 
     return undefined;
@@ -112,8 +111,8 @@ export const parseDraft = (text: string): CommitDraft | undefined => {
             value.body.length <= PULL_REQUEST_BODY_MAX
         ) {
             return {
-                body: value.body.replaceAll(CARRIAGE_RETURNS, "\n").trim(),
-                commit: value.commit.replaceAll(CARRIAGE_RETURNS, "\n").trimEnd(),
+                body: lineFeedsOf(value.body).trim(),
+                commit: lineFeedsOf(value.commit).trimEnd(),
                 title: value.title.replaceAll(LINE_BREAKS, " ").trim(),
             };
         }

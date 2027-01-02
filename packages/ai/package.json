@@ -78,6 +78,10 @@
             "types": "./dist/utils/diff-blocks.d.ts",
             "default": "./dist/utils/diff-blocks.js"
         },
+        "./utils/patch-lines": {
+            "types": "./dist/utils/patch-lines.d.ts",
+            "default": "./dist/utils/patch-lines.js"
+        },
         "./utils/unseen-text": {
             "types": "./dist/utils/unseen-text.d.ts",
             "default": "./dist/utils/unseen-text.js"

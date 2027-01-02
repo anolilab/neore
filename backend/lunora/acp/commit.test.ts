@@ -680,7 +680,11 @@ describe("getHostCommit", () => {
         const { callId } = (await start(threadId)) as { callId: string };
 
         await answer(device, callId, { output, status: "completed" });
-        await expect(status(threadId, callId)).resolves.toEqual({ reason: "The computer's answer was not one this app can read.", state: "failed" });
+        await expect(status(threadId, callId)).resolves.toEqual({
+            outcome: "unknown",
+            reason: "The computer's answer was not one this app can read.",
+            state: "failed",
+        });
     });
 
     it("shows a phrase from the fixed list when the computer refused, and a generic one for anything else", async () => {
@@ -689,6 +693,7 @@ describe("getHostCommit", () => {
 
         await answer(known.device, knownId, { error: "refused: this is the default branch; start a branch for this work first", status: "failed" });
         await expect(status(known.threadId, knownId)).resolves.toEqual({
+            outcome: "not_made",
             reason: "This is the default branch; start a branch for this work first.",
             state: "failed",
         });
@@ -697,7 +702,11 @@ describe("getHostCommit", () => {
         const { callId: otherId } = (await start(other.threadId)) as { callId: string };
 
         await answer(other.device, otherId, { error: "fatal: could not read /home/me/secret-project/.git", status: "failed" });
-        await expect(status(other.threadId, otherId)).resolves.toEqual({ reason: "The computer could not commit and push.", state: "failed" });
+        await expect(status(other.threadId, otherId)).resolves.toEqual({
+            outcome: "unknown",
+            reason: "The computer could not commit and push.",
+            state: "failed",
+        });
     });
 
     it("says the computer did not answer when the call expired", async () => {
@@ -705,7 +714,7 @@ describe("getHostCommit", () => {
         const { callId } = (await start(threadId)) as { callId: string };
 
         await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "expired" }));
-        await expect(status(threadId, callId)).resolves.toEqual({ reason: "The computer did not answer.", state: "failed" });
+        await expect(status(threadId, callId)).resolves.toEqual({ outcome: "unknown", reason: "The computer did not answer.", state: "failed" });
     });
 
     it("reads only the caller's own commit of that thread", async () => {

@@ -5,15 +5,31 @@ import { describe, expect, it } from "vitest";
 
 import {
     checkCommitInput,
+    checkCommitPaths,
     COMMIT_MESSAGE_MAX_BYTES,
+    COMMIT_CANCELLED_REASON,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,
     COMMIT_REASONS,
     COMMIT_PATH_MAX_BYTES,
     COMMIT_PATHS_MAX,
+    commitOutcomeOf,
     commitReasonOf,
     parseCommitDetail,
 } from "./commit-input";
+
+describe(checkCommitPaths, () => {
+    it("keeps each plain path once, in order, with no message to judge", () => {
+        expect(checkCommitPaths(["b.ts", "a.ts", "b.ts"])).toEqual(["b.ts", "a.ts"]);
+    });
+
+    it.each([[[]], [["../up"]], [["a.ts", ".git/config"]], [Array.from({ length: COMMIT_PATHS_MAX + 1 }, (_, index) => `f${String(index)}`)]])(
+        "refuses %j",
+        (paths) => {
+            expect(checkCommitPaths(paths)).toBeUndefined();
+        },
+    );
+});
 
 describe(checkCommitInput, () => {
     it("keeps a plain message without its trailing blanks, and each path once", () => {
@@ -114,6 +130,34 @@ describe(commitReasonOf, () => {
     });
 });
 
+describe(commitOutcomeOf, () => {
+    const failed = (error: string | undefined) => commitOutcomeOf({ error, status: "failed" });
+
+    it("says a commit was made, or may have been, only for the phrases that leave one", () => {
+        expect(failed("a hook changed what the commit holds, so it was not pushed; the commit stays on this computer")).toBe("not_pushed");
+        expect(failed("the commit was made here, but the push was refused or failed, and nothing was forced")).toBe("push_unknown");
+        expect(failed("git did not finish in time")).toBe("unknown");
+        expect(failed("the app restarted before the commit finished, so the commit or the push may or may not have been made")).toBe("unknown");
+        expect(failed(COMMIT_CANCELLED_REASON)).toBe("unknown");
+    });
+
+    it("says not made for every other listed phrase, with or without the refusal prefix", () => {
+        const others = [...COMMIT_REASONS].filter((phrase) => failed(phrase) === "not_made");
+
+        expect(others).toContain("git could not make the commit (a hook or signing may have refused it)");
+        expect(others).toContain("this is the default branch; start a branch for this work first");
+        expect(failed("refused: other files are already staged in this repository")).toBe("not_made");
+        // The five that leave a commit made, or possibly made, or say nothing either way.
+        expect(COMMIT_REASONS.size - others.length).toBe(5);
+    });
+
+    it("says unknown for an unlisted phrase, no phrase and a call nobody answered", () => {
+        expect(failed("fatal: not a git repository: /home/me/secret")).toBe("unknown");
+        expect(failed(undefined)).toBe("unknown");
+        expect(commitOutcomeOf({ error: undefined, status: "expired" })).toBe("unknown");
+    });
+});
+
 describe("the phrases a failed commit can show", () => {
     const read = (relative: string): string => readFileSync(join(import.meta.dirname, "../../../../", relative), "utf8");
     const PHRASE_CONSTANT = /export const [A-Z_]+ = "([^"]+)";/gu;
@@ -122,7 +166,7 @@ describe("the phrases a failed commit can show", () => {
 
     it("list every phrase the desktop and the core sign, so none is shown as the generic one", () => {
         const desktop = [
-            ...read("apps/desktop/src/acp/commit.ts").matchAll(PHRASE_CONSTANT),
+            ...read("apps/desktop/src/acp/commit-phrases.ts").matchAll(PHRASE_CONSTANT),
             ...read("apps/desktop/src/acp/commands.ts").matchAll(INTERRUPTED),
         ].map((match) => match[1] as string);
         // `detail`'s own refusal is thrown to the desktop's signing step, never signed back as a result.
@@ -140,7 +184,7 @@ describe("the phrases a failed commit can show", () => {
     });
 
     it("hold nothing the computer cannot sign", () => {
-        const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commands.ts");
+        const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commit-phrases.ts") + read("apps/desktop/src/acp/commands.ts");
         const rust = read("packages/device-core/src/acp_commit.rs") + read("packages/device-core/src/acp_call.rs");
 
         // The backend's own two (`claimDeviceCall`) are not the computer's to sign.

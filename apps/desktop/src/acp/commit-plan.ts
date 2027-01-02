@@ -9,6 +9,11 @@ import { createReadStream } from "node:fs";
 import { lstat, readlink } from "node:fs/promises";
 import path from "node:path";
 
+import type { Changes } from "./commit-index";
+import { indexEntries } from "./commit-index";
+import { STAGE_FAILED, TREE_CHANGED } from "./commit-phrases";
+import type { Run } from "./commit-run";
+
 export interface StatusEntry {
     /** Whether the index holds a change to the file that the working copy has changed again: `add` would replace the staged version. */
     isPartlyStaged: boolean;
@@ -160,4 +165,103 @@ export const takePlan = (token: string, now: number): HeldPlan | undefined => {
     held.delete(token);
 
     return found !== undefined && found.until > now ? found.plan : undefined;
+};
+
+/** The most read from the listing of every change in the folder, untracked files included: a build folder nobody ignored lists thousands. */
+const TREE_LISTING_BYTES = 32 * 1024 * 1024;
+
+/** What one file holds now ({@link printOf}), or the fixed phrase: the system's words name it by its path on this computer, and a refusal is stored. */
+const bytesOf = async (folder: string, name: string): Promise<string> => {
+    try {
+        return await printOf(folder, name);
+    } catch (error) {
+        throw new Error(STAGE_FAILED, { cause: error });
+    }
+};
+
+/**
+ * Refuses unless what is about to be committed under a plan is what the person was shown: asked after `add`, so a file saved since the plan was
+ * last compared is either still as shown or ends the series. A file `add` did not touch must have the index entry the plan found, and one it did
+ * has none only when it is gone: a commit of the plan removes every name without one.
+ */
+export const requireShown = async (
+    folder: string,
+    plan: HeldPlan,
+    changes: Changes,
+    entries: ReadonlyMap<string, string>,
+): Promise<void> => {
+    for (const name of changes.all) {
+        // eslint-disable-next-line no-await-in-loop -- one file at a time
+        const print = await bytesOf(folder, name);
+        const isStagedAsShown = changes.toAdd.includes(name) ? print === "gone" || entries.has(name) : entries.get(name) === plan.staged.get(name);
+
+        if (!isStagedAsShown || print !== plan.prints.get(name)) {
+            throw new Error(TREE_CHANGED);
+        }
+    }
+};
+
+/** Every change git sees in the whole tree, or in what it tracks of it (`untracked: "no"`), which a large new folder does not make longer. */
+export const readTree = async (run: Run, untracked: "all" | "no" = "all") => {
+    const status = await run(["status", "--porcelain=v1", "-z", `--untracked-files=${untracked}`, "--ignore-submodules=all"], { maxOutputBytes: TREE_LISTING_BYTES });
+
+    // A failed read is not "nothing changed".
+    if (status.code !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
+    return statusEntries(status.stdout);
+};
+
+/** The bytes and the index entry of each of these files. */
+export const printsOf = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Pick<HeldPlan, "prints" | "staged">> => {
+    const staged = await indexEntries(async (args) => await run(args), paths);
+    const prints = new Map<string, string>();
+
+    for (const name of paths) {
+        // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
+        prints.set(name, await bytesOf(folder, name));
+    }
+
+    return { prints, staged };
+};
+
+const isSameMap = (one: ReadonlyMap<string, string>, other: ReadonlyMap<string, string>): boolean =>
+    one.size === other.size && [...one].every(([key, value]) => other.get(key) === value);
+
+/** Refuses a commit of a plan unless it takes only the plan's files and everything not yet committed stands as the plan found it. */
+export const requirePlanned = async (
+    session: { folder: string; run: Run },
+    plan: HeldPlan,
+    asked: { branch: string; head: string; paths: ReadonlyArray<string>; remote: string },
+): Promise<void> => {
+    const now = await printsOf(session.run, session.folder, plan.paths);
+
+    if (
+        plan.folder !== session.folder ||
+        plan.remote !== asked.remote ||
+        plan.branch !== asked.branch ||
+        plan.head !== asked.head ||
+        asked.paths.some((name) => !plan.paths.includes(name)) ||
+        !isSameMap(plan.tree, treeOf(await readTree(session.run))) ||
+        !isSameMap(plan.prints, now.prints) ||
+        !isSameMap(plan.staged, now.staged)
+    ) {
+        throw new Error(TREE_CHANGED);
+    }
+};
+
+/** The plan with what a commit took gone from it, on the new tip. */
+export const planAfter = (plan: HeldPlan, taken: ReadonlyArray<string>, sha: string): HeldPlan => {
+    const gone = new Set(taken);
+
+    return {
+        ...plan,
+        head: sha,
+        paths: plan.paths.filter((name) => !gone.has(name)),
+        prints: new Map([...plan.prints].filter(([name]) => !gone.has(name))),
+        pushed: true,
+        staged: new Map([...plan.staged].filter(([name]) => !gone.has(name))),
+        tree: new Map([...plan.tree].filter(([name]) => !gone.has(name))),
+    };
 };

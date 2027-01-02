@@ -2,7 +2,7 @@
  * Undoing one block of a turn's diff, over a real store and a temp folder: the block is named as the page names it, from the
  * patch the turn's summary shows, and the file is held to exactly what the record knows (`block.ts`, `index.ts#block`).
  */
-import { chmodSync, existsSync, readFileSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -230,7 +230,21 @@ describe("undoing one block", () => {
         await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("restored");
     });
 
-    it("refuses a path that became a link, and one whose folder now leads out of the shared folder", async () => {
+    it("refuses a file that became a link, even one whose text is the very bytes the record expects, and leaves it", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+        const outside = await mkdtemp(path.join(tmpdir(), "neore-block-link-"));
+
+        renameSync(path.join(made.folder, "a.txt"), path.join(outside, "kept.txt"));
+        // A link holds its target's text as its content: this one's is what the file must hold for the block to be found, so only its mode refuses it.
+        symlinkSync(numbered(THREE), path.join(made.folder, "a.txt"));
+
+        await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("folder_changed");
+        expect(lstatSync(path.join(made.folder, "a.txt")).isSymbolicLink()).toBe(true);
+        expect(readlinkSync(path.join(made.folder, "a.txt"))).toBe(numbered(THREE));
+    });
+
+    it("refuses a path whose folder now leads out of the shared folder", async () => {
         const made = world();
         const { blocks, checkpointId } = await turn(made, "sub/a.txt", numbered(), numbered(THREE));
         const outside = await mkdtemp(path.join(tmpdir(), "neore-block-out-"));
@@ -314,6 +328,35 @@ describe("undoing one block", () => {
         await expect(made.checkpoints.finish(made.root, journal?.id ?? "")).resolves.toMatchObject({ phrase: "restored", restored: 1 });
         await expect(said(made, checkpointId, second)).resolves.toBe("restored");
         expect(bytesOf(made, "a.txt")).toBe(numbered({ 38: "THIRTY-EIGHT" }));
+    });
+
+    it("does not record a block as undone when the window's Undo of the stopped undo is itself stopped and then finished", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+        const [first, second, third] = blocks as [string, string, string];
+
+        await expect(said(made, checkpointId, first)).resolves.toBe("restored");
+
+        made.crashIn(1);
+        await expect(made.checkpoints.block(made.root, checkpointId, second, false)).rejects.toThrow("the app stopped here");
+
+        const [stopped] = await made.checkpoints.interrupted(made.root);
+
+        // The Undo that would put the second block back is cut off as well, so the window offers its Finish.
+        made.crashIn(1);
+        await expect(made.checkpoints.undo(made.root, stopped?.id ?? "")).rejects.toThrow("the app stopped here");
+
+        const [undoOfIt] = await made.checkpoints.interrupted(made.root);
+
+        expect(undoOfIt?.undoOf).toBe(stopped?.id);
+        await expect(made.checkpoints.finish(made.root, undoOfIt?.id ?? "")).resolves.toMatchObject({ phrase: "restored" });
+        expect(bytesOf(made, "a.txt")).toBe(numbered({ 20: "TWENTY", 38: "THIRTY-EIGHT" }));
+
+        const [record] = await made.checkpoints.list(made.root);
+
+        expect(record?.undone).toStrictEqual([first]);
+        await expect(said(made, checkpointId, third)).resolves.toBe("restored");
+        expect(bytesOf(made, "a.txt")).toBe(numbered({ 20: "TWENTY" }));
     });
 
     it("compares the file's own bytes: a rewrite of the same size and time, which the capture cannot see, is refused", async () => {
