@@ -110,7 +110,11 @@ describe("a customer of the payment store", () => {
 
         await database.insert("payment_customers", customerRow("cus_1"));
 
-        await expect(database.insert("payment_customers", customerRow("cus_2"))).rejects.toThrow();
+        // The second row has its own customer id, so only `by_reference` can refuse it.
+        await expect(database.insert("payment_customers", customerRow("cus_2"))).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: 'unique constraint violation on "payment_customers"',
+        });
         expect(await rowsOf("payment_customers")).toHaveLength(1);
     });
 
