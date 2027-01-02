@@ -11,18 +11,13 @@ import { internal } from "../_generated/internal";
 import { finalizeUploadedDocument } from "../knowledge/uploads";
 import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { fakeBucket } from "../../test/fake-upload-bucket";
-import {
-    KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
-    stagingKeyFor,
-    stagingPrefixFor,
-    UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS,
-    uploadStatePrefixFor,
-} from "./chat-upload-staging";
+import { KNOWLEDGE_UPLOAD_GUEST_MESSAGE, KNOWLEDGE_UPLOAD_IDLE_MS, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { purgeStagedUploads } from "./chat-upload";
 import { finalizeStagedReferenceMedia } from "./reference-media-upload";
 import { UPLOAD_PATH } from "./upload-paths";
-import { allowedTypesFor, handleUploadRequest, refuseDeclaredPurpose } from "./upload-route";
+import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES } from "./document-limits";
+import { allowedTypesFor, handleUploadRequest, refuseDeclaredPurpose, serveUserUpload } from "./upload-route";
 
 const ORIGIN = "http://localhost:8788";
 const ALICE = "user-alice";
@@ -30,23 +25,35 @@ const BOB = "user-bob";
 const MB = 1024 * 1024;
 const PDF_HEAD = new TextEncoder().encode("%PDF-1.7\n");
 
-const contextFor = (userId: string | undefined, admitted = true, isAnonymous = false) => {
+/** What is left of the caller's knowledge quota, and whether a reservation still fits when it is written. */
+interface Quota {
+    bytes: number;
+    files: number;
+    reserves: boolean;
+}
+
+const contextFor = (userId: string | undefined, admitted = true, isAnonymous = false, quota: Partial<Quota> = {}) => {
+    const { bytes = 100 * MB, files = 300, reserves = true } = quota;
     const runAfter = vi.fn(async () => "job");
-    const runMutation = vi.fn(async () => {
-        return { ok: admitted, retryAfter: admitted ? undefined : 4500 };
-    });
-    // The one query the route makes: the uploading user's own flags.
+    const runMutation = vi.fn(async (reference: unknown) =>
+        reference === internal.knowledge.uploads.reserveKnowledgeUpload ? reserves : { ok: admitted, retryAfter: admitted ? undefined : 4500 },
+    );
+    // The two queries the route makes: the uploading user's own flags, and what their knowledge quota still holds.
     const runQuery = vi.fn(async (reference: unknown, args: { userId: string }) => {
+        if (args.userId === userId && reference === internal.knowledge.uploads.knowledgeUploadAllowance) {
+            return { bytes, files };
+        }
+
         if (reference !== internal.auth.functions.getUserAuthFlagsQuery || args.userId !== userId) {
             throw new Error("Unexpected query");
         }
 
-        return { isAnonymous };
+        return { isAnonymous, plan: null, role: null };
     });
 
     return {
         context: {
-            auth: { userId },
+            auth: { getIdentity: async () => null, userId },
             forShard: () => {
                 return { runAction: vi.fn(), runMutation, runQuery };
             },
@@ -127,7 +134,50 @@ const mp4 = (size: number): Uint8Array => {
     return bytes;
 };
 
+vi.mock("../env", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../env")>()), DOCUMENT_JOBS_SECRET: "s3cret" };
+});
+vi.mock("./feature-flag", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./feature-flag")>()),
+        isFeatureFlagEnabled: async (flag: string, userId: string) => flagged.has(`${flag}:${userId}`),
+    };
+});
+
+/** The flags on, as `<flag>:<userId>`. */
+const flagged = vi.hoisted(() => new Set<string>());
+
 describe(handleUploadRequest, () => {
+    it.each([
+        ["the flag and the binding", true, true, 201],
+        ["no flag", false, true, 413],
+        ["no binding", true, false, 413],
+    ])("admits a knowledge create over 5 MB only with %s", async (_, flag, bound, status) => {
+        flagged.clear();
+
+        if (flag) {
+            flagged.add(`knowledgeParserJobs:${ALICE}`);
+        }
+
+        const { bucket } = fakeBucket();
+        const { context, runMutation } = contextFor(ALICE);
+        const response = await handleUploadRequest(
+            context as never,
+            createFor(6 * MB, "application/pdf", "knowledge"),
+            bucket,
+            undefined,
+            bound ? { fetch: vi.fn() } : undefined,
+        );
+
+        expect(response.status).toBe(status);
+
+        if (status === 201) {
+            expect(runMutation).toHaveBeenCalledWith(internal.knowledge.uploads.reserveKnowledgeUpload, expect.objectContaining({ jobs: true }));
+        }
+
+        flagged.clear();
+    });
+
     it("stores a document over 16 MiB under the caller's staging prefix, with its type, and schedules its reap", async () => {
         const { bucket, objects } = fakeBucket();
         const bytes = pdf(17 * MB);
@@ -285,28 +335,115 @@ describe(handleUploadRequest, () => {
 
             // Metadata and bytes as the route left them; no row yet, so the insert is the one mutation.
             const runMutation = vi.fn(async () => "kf-1");
-            const runQuery = vi.fn(async (reference: unknown) => (reference === internal.auth.functions.getUserAuthFlagsQuery ? { isAnonymous: false } : null));
+            const runQuery = vi.fn(async (reference: unknown) =>
+                reference === internal.auth.functions.getUserAuthFlagsQuery ? { isAnonymous: false } : { fileId: null, reserved: { jobs: false } },
+            );
             const ctx = { auth: { getIdentity: async () => null }, runMutation, runQuery, storage: finalizeContext(bucket, objects).storage };
 
             await expect(finalizeUploadedDocument(ctx as never, { tier: "free", userId: ALICE }, { filename: "doc.pdf", uploadId })).resolves.toBe("kf-1");
             expect(runMutation.mock.calls).toStrictEqual([
                 [
                     internal.knowledge.uploads.insertUploadedDocument,
-                    expect.objectContaining({ mimeType: "application/pdf", size: 10, storageKey: `knowledge/${ALICE}/${uploadId}` }),
+                    expect.objectContaining({ mimeType: "application/pdf", size: 10, storageKey: `knowledge/${ALICE}/${uploadId}`, uploadId }),
                 ],
             ]);
         });
 
-        it("reaps a knowledge create a day later, on the caller's shard, and schedules no staging delete", async () => {
+        it("schedules a knowledge create's reap an hour later and reserves its declared size, on the caller's shard, with no staging delete", async () => {
             const { bucket } = fakeBucket();
-            const { context, runAfter } = contextFor(ALICE);
+            const { context, runAfter, runMutation } = contextFor(ALICE);
             const created = await handleUploadRequest(context as never, createFor(10, "application/pdf", "knowledge"), bucket);
             const uploadId = created.headers.get("Location")!.split("/").pop()!.split("?", 1)[0]!;
 
-            expect(UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS).toBe(24 * 60 * 60 * 1000);
+            expect(KNOWLEDGE_UPLOAD_IDLE_MS).toBe(60 * 60 * 1000);
             expect(runAfter.mock.calls).toStrictEqual([
-                [UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS, internal.knowledge.uploads.discardUnclaimedUpload, { uploadId, userId: ALICE }, { shardKey: ALICE }],
+                [
+                    KNOWLEDGE_UPLOAD_IDLE_MS,
+                    internal.knowledge.uploads.reapKnowledgeUpload,
+                    { createdAt: expect.any(Number), uploadId, userId: ALICE },
+                    { shardKey: ALICE },
+                ],
             ]);
+            expect(runMutation).toHaveBeenCalledWith(internal.knowledge.uploads.reserveKnowledgeUpload, {
+                bytes: 10,
+                tier: "free",
+                uploadId,
+                userId: ALICE,
+            });
+        });
+
+        it("caps a knowledge create at what is left of the quota, before storing anything", async () => {
+            const { bucket, objects } = fakeBucket();
+            const creating = async (quota: Partial<Quota>, size: number): Promise<number> => {
+                const { context } = contextFor(ALICE, true, false, quota);
+                const response = await handleUploadRequest(context as never, createFor(size, "application/pdf", "knowledge"), bucket);
+
+                return response.status;
+            };
+
+            expect(await creating({ bytes: 1000 }, 1001)).toBe(413);
+            expect(await creating({ files: 0 }, 10)).toBe(413);
+            expect(objects.size).toBe(0);
+            expect(await creating({ bytes: 1000 }, 1000)).toBe(201);
+        });
+
+        it("answers 413 when the room was taken between the cap check and the reservation, with its reap already scheduled", async () => {
+            const { bucket } = fakeBucket();
+            const { context, runAfter } = contextFor(ALICE, true, false, { reserves: false });
+            const refused = await handleUploadRequest(context as never, createFor(10, "application/pdf", "knowledge"), bucket);
+
+            expect(refused.status).toBe(413);
+            expect(refused.headers.get("Tus-Resumable")).toBe("1.0.0");
+            expect(refused.headers.get("Location")).toBeNull();
+            expect(runAfter).toHaveBeenCalledOnce();
+        });
+
+        it("takes a knowledge create of up to 2 GiB only where the jobs path is open, keeps that on the reservation, and takes its chunks", async () => {
+            const { bucket, objects } = fakeBucket();
+            const { context, runMutation } = contextFor(ALICE, true, false, { bytes: 10 * 1024 * MB });
+            const serve = async (request: Request, purpose: "chat" | "knowledge" | "reference-media" | undefined) =>
+                await serveUserUpload({
+                    bucket,
+                    knowledgeJobs: async () => true,
+                    purpose,
+                    request,
+                    scheduler: context.scheduler as never,
+                    shardCtx: { ...context, ...context.forShard() } as never,
+                    userId: ALICE,
+                });
+            const creating = async (size: number, type: string, purpose: "chat" | "knowledge" | "reference-media"): Promise<number> => {
+                const response = await serve(createFor(size, type, purpose), purpose);
+
+                return response.status;
+            };
+
+            expect(MAX_KNOWLEDGE_JOB_UPLOAD_BYTES).toBe(2 * 1024 * MB);
+            expect(await creating(MAX_KNOWLEDGE_JOB_UPLOAD_BYTES + 1, "application/pdf", "knowledge")).toBe(413);
+            // Every other purpose keeps its own cap.
+            expect(await creating(25 * MB + 1, "application/pdf", "chat")).toBe(413);
+            expect(await creating(50 * MB + 1, "video/mp4", "reference-media")).toBe(413);
+
+            const created = await serve(createFor(MAX_KNOWLEDGE_JOB_UPLOAD_BYTES, "application/pdf", "knowledge"), "knowledge");
+
+            expect(created.status).toBe(201);
+            expect(runMutation).toHaveBeenCalledWith(
+                internal.knowledge.uploads.reserveKnowledgeUpload,
+                expect.objectContaining({ bytes: MAX_KNOWLEDGE_JOB_UPLOAD_BYTES, jobs: true }),
+            );
+
+            // A continuation names no purpose and keeps the ceiling it had: each chunk is small, and bounded by the declared length.
+            const bytes = pdf(60 * MB);
+            const large = await serve(createFor(bytes.byteLength, "application/pdf", "knowledge"), "knowledge");
+
+            for (let offset = 0; offset < bytes.byteLength; offset += 5 * MB) {
+                const chunk = await serve(patch(large.headers.get("Location")!, offset, bytes.subarray(offset, offset + 5 * MB)), undefined);
+
+                expect(chunk.status).toBe(204);
+            }
+
+            const uploadId = large.headers.get("Location")!.split("/").pop()!.split("?", 1)[0]!;
+
+            expect(objects.get(`knowledge/${ALICE}/${uploadId}`)?.bytes.byteLength).toBe(bytes.byteLength);
         });
 
         it("leaves a finished knowledge object alone when the upload is patched or cancelled afterwards", async () => {

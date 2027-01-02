@@ -5,15 +5,15 @@
  *
  * The message action lives in the thread, the upload pipeline in the composer,
  * and neither is a child of the other, so the request crosses a typed request
- * channel (`core/stores/request-channel-store.ts`).
+ * channel (`lib/request-channel.ts`).
  */
 
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { getTypedUserText, getVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
 import type { FileQuoteSource } from "@/features/chat/files/file-quote";
+import { createRequestChannel } from "@/lib/request-channel";
 
 export interface ComposerRestoreFile {
     filename?: string;

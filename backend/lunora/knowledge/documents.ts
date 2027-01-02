@@ -19,6 +19,8 @@ import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { signInMarks } from "../chat/lib/sign-in-marks";
 import { isSafeUrl } from "../chat/tools/utilities";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
+import { isSubmittableDocument, newDocumentJobId } from "../lib/document-jobs-client";
+import { enqueueJobAfterCommit } from "../lib/job-queue";
 import { hasNotTypedMarks } from "../lib/not-typed-text";
 import {
     decodedDocumentBytes,
@@ -96,6 +98,40 @@ export const insertStoredDocument = async (
     });
 
     await ctx.scheduler.runAfter(0, internal.knowledge.ingest.ingestFile, { knowledgeFileId, userId });
+
+    return knowledgeFileId;
+};
+
+/** Whether the document-jobs Worker would take this stored document of `userId`'s (`isSubmittableDocument`, with a row id to come). */
+export const isJobDocument = (userId: string, { mimeType, storageKey }: Pick<StoredDocument, "mimeType" | "storageKey">): boolean =>
+    isSubmittableDocument({ fileId: `knowledge:${userId}:0`, key: storageKey, mime: mimeType });
+
+/**
+ * Inserts the row of a stored document that a document job reads, and queues the job's start instead of an ingestion: the parser never
+ * writes such a row. The caller has checked the collection and the quota, and {@link isJobDocument}.
+ */
+export const insertJobDocument = async (
+    ctx: Pick<MutationCtx, "db" | "now" | "scheduler">,
+    { collectionId, othersAdded, userId }: { collectionId: Id<"knowledgeCollections"> | undefined; othersAdded?: boolean; userId: string },
+    document: StoredDocument,
+): Promise<Id<"knowledgeFiles">> => {
+    const knowledgeFileId = await ctx.db.insert("knowledgeFiles", {
+        ...(othersAdded === true && { addedByOthersAt: ctx.now }),
+        collectionId,
+        createdAt: ctx.now,
+        ingestJobId: newDocumentJobId(),
+        mimeType: document.mimeType,
+        name: document.name,
+        relativePath: document.relativePath,
+        size: document.size,
+        status: "pending",
+        storageKey: document.storageKey,
+        userId,
+    });
+
+    // Stored, never rebuilt: the Worker writes under it for as long as the file exists.
+    await ctx.db.patch("knowledgeFiles", knowledgeFileId, { ingestFileRef: `knowledge:${userId}:${knowledgeFileId}` });
+    await enqueueJobAfterCommit(ctx, internal.knowledge.extraction_jobs.startKnowledgeJob, { fileId: knowledgeFileId }, { shardKey: userId });
 
     return knowledgeFileId;
 };

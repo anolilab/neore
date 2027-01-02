@@ -23,9 +23,10 @@ const DEFAULT_CATALOG = "src/locales/en/messages.po";
  * Lazy chunks an offline start still needs: the desktop shell's offline screen is kept off the web's first load
  * (`__root.tsx`), but it is shown exactly when the network is gone, so it is precached with the shell. PostHog loads
  * after mount (`src/lib/analytics/posthog-client.ts`), and the flags it keeps from the last session gate UI (the code
- * workspace, navigation links), so an offline start needs it too.
+ * workspace, navigation links), so an offline start needs it too. The consent code loads after mount as well
+ * (`src/lib/consent/consent-host.tsx`), and PostHog does not start until it has read the stored choice.
  */
-const OFFLINE_SHELL_CHUNKS = ["src/features/connection/components/offline-screen.tsx"];
+const OFFLINE_SHELL_CHUNKS = ["src/features/connection/components/offline-screen.tsx", "src/lib/consent/consent-island.tsx"];
 
 /**
  * As `OFFLINE_SHELL_CHUNKS`, but only in a build with a PostHog key and host: one without them drops the code that
