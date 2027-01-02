@@ -39,7 +39,7 @@ import { readCappedBody } from "./http";
 import { isGivenUpNow } from "./lib/retire-marker";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
-import { isCodex, ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
+import { ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
 import { hostContextForTurn } from "./lib/host-context-send";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
@@ -48,7 +48,7 @@ import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, owedHandoffOf } from "./lib/pending-handoff";
-import { goesOnWithKeysPrompt, handoffKeyStanding, handsOverKeysPrompt } from "./lib/codex-keys";
+import { goesOnWithKeysPrompt, handoffKeyStanding, refusesKeysPromptToCodex, signsKeyWords } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
@@ -389,10 +389,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const wouldBeHandedKeys = reopens && session.nativeSessionId === undefined;
 
     // Before the rate limit and any reopen: such a message starts no agent.
-    if (
-        isCodex(session.agentKey, session.agentLabel) &&
-        (args.origin?.kind === "api_key" || repeatsKeys || (wouldBeHandedKeys && (await handsOverKeysPrompt(ctx, thread))))
-    ) {
+    if (await refusesKeysPromptToCodex(ctx, { origin: args.origin, repeatsKeys, session, thread, wouldBeHandedKeys })) {
         return { outcome: "key_codex_refused" as const };
     }
 
@@ -463,7 +460,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             impersonated: args.impersonated,
             isUnwatched: args.isUnwatched,
             // Signed for the computer, which may know the agent as Codex where its name here does not.
-            keyWords: repeatsKeys || (args.origin === undefined && handsOverKeys),
+            keyWords: signsKeyWords({ handsOverKeys, origin: args.origin, repeatsKeys }),
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},

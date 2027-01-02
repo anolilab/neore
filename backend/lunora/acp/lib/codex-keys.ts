@@ -12,6 +12,7 @@ import { isKeyPrompt } from "../../chat/lib/attached-text";
 import { isCodex } from "./origin";
 import { comesFromUntypedChat } from "./source-chat";
 import { goesOnWithUntypedWork } from "./untyped-work";
+import { KEYS_ONLY } from "./work-policy";
 
 /**
  * Whether the person's own message brings a key's prompt back: one they send again or edit (`sentAgain`), or "Continue" after one. The agent it is for may be Codex
@@ -27,7 +28,7 @@ export const goesOnWithKeysPrompt = async (
         return true;
     }
 
-    return isContinuePrompt(text) && (await goesOnWithUntypedWork(ctx, { isKeysAlone: true, parentMessageId, session, threadId }));
+    return isContinuePrompt(text) && (await goesOnWithUntypedWork(ctx, { parentMessageId, policy: KEYS_ONLY, session, threadId }));
 };
 
 /** Whether `agent` is Codex and the session the chat comes from is not: one that is had what it had. */
@@ -39,7 +40,7 @@ export const isNewToCodex = (agent: { agentKey: string; agentLabel: string }, fr
  * earlier chat is part of it once this one was cleared (`/clear`).
  */
 export const holdsKeyPrompt = async (ctx: QueryCtx, threadId: Id<"threads">, source: Pick<HandoffSource, "keyPrompted" | "reachedReset">): Promise<boolean> =>
-    source.keyPrompted || (!source.reachedReset && (await comesFromUntypedChat(ctx, threadId, { isKeysAlone: true })));
+    source.keyPrompted || (!source.reachedReset && (await comesFromUntypedChat(ctx, threadId, KEYS_ONLY)));
 
 /** Whether what a handoff of this chat is made of holds a key's prompt ({@link holdsKeyPrompt}). */
 export const handsOverKeysPrompt = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<boolean> => {
@@ -73,3 +74,30 @@ export const handoffKeyStanding = async (
 
     return { keyWords, refused: keyWords && isCodex(session.agentKey, session.agentLabel) };
 };
+
+/**
+ * Whether a send must not go to its session because that is Codex and the send brings it a key's words: an API key's own message, one the person sends
+ * again that brings them back (`repeatsKeys`), or the conversation a new session is handed (`wouldBeHandedKeys`). Asked before anything is written.
+ */
+export const refusesKeysPromptToCodex = async (
+    ctx: QueryCtx,
+    {
+        origin,
+        repeatsKeys,
+        session,
+        thread,
+        wouldBeHandedKeys,
+    }: {
+        origin: { kind: string } | undefined;
+        repeatsKeys: boolean;
+        session: Pick<Doc<"acpSessions">, "agentKey" | "agentLabel">;
+        thread: Doc<"threads">;
+        wouldBeHandedKeys: boolean;
+    },
+): Promise<boolean> =>
+    isCodex(session.agentKey, session.agentLabel) &&
+    (origin?.kind === "api_key" || repeatsKeys || (wouldBeHandedKeys && (await handsOverKeysPrompt(ctx, thread))));
+
+/** Whether a send that reached its session is signed `keyWords`: what it says again, or what its owed handoff holds, when it is the person's own message. */
+export const signsKeyWords = ({ handsOverKeys, origin, repeatsKeys }: { handsOverKeys: boolean; origin: unknown; repeatsKeys: boolean }): boolean =>
+    repeatsKeys || (origin === undefined && handsOverKeys);
