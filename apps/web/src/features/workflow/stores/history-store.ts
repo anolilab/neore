@@ -440,7 +440,6 @@ const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "u
     const returning = (changes.cascaded ?? []).filter((edge) => !edges.has(edge.id) && present.has(edge.source) && present.has(edge.target));
 
     if (removeNodeIds.size > 0) {
-        // The undo step itself remembers them: it is the record of what the person's edit took with it.
         // eslint-disable-next-line no-param-reassign -- the undo step is the record of what the person's edit took with it
         changes.cascaded = [...(changes.cascaded ?? []).filter((edge) => lost.every((other) => other.id !== edge.id)), ...lost];
     }
