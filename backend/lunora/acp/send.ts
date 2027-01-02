@@ -385,8 +385,14 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const repeatsKeys =
         args.origin === undefined && (await goesOnWithKeysPrompt(ctx, { parentMessageId: target?.parentId, sentAgain, session, text, threadId }));
 
+    // A new session with no saved one to load is handed the chat, so one with a key's prompt in it gets none started.
+    const wouldBeHandedKeys = reopens && session.nativeSessionId === undefined;
+
     // Before the rate limit and any reopen: such a message starts no agent.
-    if ((args.origin?.kind === "api_key" || repeatsKeys) && isCodex(session.agentKey, session.agentLabel)) {
+    if (
+        isCodex(session.agentKey, session.agentLabel) &&
+        (args.origin?.kind === "api_key" || repeatsKeys || (wouldBeHandedKeys && (await handsOverKeysPrompt(ctx, thread))))
+    ) {
         return { outcome: "key_codex_refused" as const };
     }
 

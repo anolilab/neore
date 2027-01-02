@@ -918,11 +918,11 @@ const continuedRefusalNow = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceC
 
     const { holdToAsking, sessionId } = JSON.parse(call.input) as { holdToAsking?: unknown; sessionId?: unknown };
 
-    if (holdToAsking !== true) {
+    if (holdToAsking !== true || typeof sessionId !== "string") {
         return undefined;
     }
 
-    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: sessionId as string } });
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: sessionId } });
 
     return session && lacksSearchOff(device, session.agentKey, session.agentLabel) ? OUTDATED_NOTICE : undefined;
 };

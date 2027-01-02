@@ -555,6 +555,7 @@ describe("Codex and a cloud chat a key wrote to", () => {
 
     it.each<[string, (threadId: string) => Promise<void>]>([
         ["whose session is marked as one nobody typed in", async (threadId) => await patchNewest(threadId, { originPrompted: true })],
+        ["whose session took up another chat's, marked", async (threadId) => await patchNewest(threadId, { originPrompted: true, restored: true })],
         [
             "that was imported",
             async (threadId) => {

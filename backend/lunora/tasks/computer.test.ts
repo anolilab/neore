@@ -33,7 +33,7 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 });
 
 const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
-const { callsOf, clear, envelopeOf, insertUser, internally, newestSession, patch, post, report, reset, rows, run, typed } = await keyChatFixtures();
+const { callsOf, clear, envelopeOf, insertUser, internally, newestSession, patch, post, report, reset, rows, run, settle, typed } = await keyChatFixtures();
 const devices = await import("../devices/functions");
 const { onAcpCallEnded } = await import("../acp/lib/calls");
 const { expireHostStream } = await import("../acp/lib/reap");
@@ -1344,11 +1344,26 @@ describe("a run of Codex, which reads files without asking", () => {
 
         await withCodex({ codexSearchOff: true });
         await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
-        await withCodex();
 
         const [call] = await callsOf("acp_send");
+        const claim = async (claimId: string): Promise<unknown> =>
+            await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId, deviceId: state.deviceId } as never);
 
-        await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId: "c1", deviceId: state.deviceId } as never);
+        await expect(claim("c1")).resolves.toMatchObject({ claimed: true });
+        // The same window asks again, now the app from before.
+        await withCodex();
+        await expect(claim("c1")).resolves.toMatchObject({ claimed: false });
         await expect(rows("deviceCalls", { _id: call!._id })).resolves.toMatchObject([{ error: OUTDATED_NOTICE, status: "failed" }]);
+
+        // And one the app never claimed before it went back.
+        await settle();
+        await withCodex({ codexSearchOff: true });
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+        await withCodex();
+
+        const [queued] = await callsOf("acp_send");
+
+        await own().mutation(devices.claimDeviceCall as never, { callId: queued!._id, claimId: "c2", deviceId: state.deviceId } as never);
+        await expect(rows("deviceCalls", { _id: queued!._id })).resolves.toMatchObject([{ error: OUTDATED_NOTICE, status: "failed" }]);
     });
 });

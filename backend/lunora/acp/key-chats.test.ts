@@ -1383,6 +1383,7 @@ describe("Codex and what an API key sent", () => {
         const threadId = await keyChat({ status: "ended", stoppedBy: "app_stopped" });
 
         await expect(typed(threadId)).resolves.toMatchObject({ outcome: "key_codex_refused" });
-        await expect(callsOf("acp_send")).resolves.toHaveLength(0);
+        await expect(rows("acpSessions")).resolves.toHaveLength(1);
+        await expect(callsFor()).resolves.toBe(0);
     });
 });
