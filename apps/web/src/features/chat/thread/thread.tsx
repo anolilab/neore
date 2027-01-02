@@ -486,7 +486,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 {!worker && !isWorkerLoading && sessionData && (
                                     <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
                                 )}
-                                {isOwner && !isNewThread && threadId && <ThreadTasks className="mb-2 w-full" key={threadId} threadId={threadId} />}
+                                {isOwner && !isNewThread && threadId && <ThreadTasks className="mb-2 w-full" key={`tasks-${threadId}`} threadId={threadId} />}
                                 {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
                                 {!worker &&
                                     !isWorkerLoading &&

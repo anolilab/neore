@@ -288,12 +288,13 @@ test.describe("Settings pages", () => {
 
     test("the usage tab counts a reply in its activity heatmap", async ({ userPage: page }) => {
         const prompt = `Usage heatmap probe ${Math.random().toString(36).slice(2, 7)}`;
+        // From the start: an error of the chat's own page would otherwise count only when it came late.
+        const errors = collectErrors(page);
 
         await openChat(page);
         await sendMessage(page, prompt);
         await expectAssistantReply(page, `Mock reply: ${prompt}`);
 
-        const errors = collectErrors(page);
         const activity = settingsDialog(page).getByText(ONE_REPLY_RE).first();
 
         // The rollup is recorded by a job scheduled after the run, and the heatmap is a one-shot
