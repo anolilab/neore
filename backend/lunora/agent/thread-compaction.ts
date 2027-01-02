@@ -38,6 +38,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
+import { closedToModelRequests } from "../lib/model-request-gate";
 import { isLocalBrowserModel, loadCustomProviders } from "../chat/lib/local-turn";
 import { getThreadRow, walkPath } from "./branch-rows";
 import { resetForTip, rowsAfterContextReset } from "./context-reset";
@@ -339,10 +340,11 @@ export const planCompaction = async (ctx: MutationCtx, args: CompactionPlan): Pr
         return { reason: "nothing" as const };
     }
 
-    const claims = await claimCut(ctx, thread._id, covered._id, thread.userId);
+    const claims = await claimCut(ctx, thread, covered._id);
 
     if (claims === null) {
-        return { reason: "busy" as const };
+        // A chat that closed (the trash, a delete) is no chat to compact, not one being compacted: the reply goes on with its full context.
+        return { reason: closedToModelRequests(thread) ? ("unavailable" as const) : ("busy" as const) };
     }
 
     return {
@@ -435,6 +437,7 @@ const foldJob = async (
     try {
         summary = await summariseTranscript(ctx, {
             beforeCall,
+            claimedAt: job.foldClaimedAt,
             organizationId: args.organizationId,
             previous: job.previousSummary,
             signal: args.signal,

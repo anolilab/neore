@@ -13,6 +13,7 @@ import { collectHandoffSource } from "../agent/handoff-source";
 import { HANDOFF_REFUSED_TOO_LARGE, HANDOFF_BUDGET_TOKENS, HANDOFF_SUMMARY_MAX_TOKENS, handoffLimitsFor, handoffTokens } from "../agent/handoff";
 import { assembleHandoffContext } from "../agent/handoff-context";
 import { insertAgentSwitchRow } from "../agent/table-writes";
+import { cancelModelRequests } from "../agent/model-requests";
 import { hasClaim, releaseClaim } from "../lib/claim-once";
 import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
@@ -630,7 +631,7 @@ describe("a switch to a model with a small context window", () => {
         expect(part).toMatchObject({ mode: "portable", summarized: true });
         expect(limits.budgetTokens).toBeLessThan(HANDOFF_BUDGET_TOKENS);
         expect(handoffTokens(part!.handoff!)).toBeLessThanOrEqual(limits.budgetTokens);
-        expect(summaryCalls).toHaveBeenCalledWith(expect.any(Array), expect.any(Boolean), limits);
+        expect(summaryCalls).toHaveBeenCalledWith(expect.any(Array), expect.any(Boolean), limits, expect.any(Number));
     });
 
     it("cuts a summary that outgrows the smaller allotment", async () => {
@@ -836,5 +837,90 @@ describe("whether the target is sent the history whole", () => {
         await switchTo(C, "click-3");
 
         expect(await dividers()).toMatchObject([{ mode: "full" }, { mode: "full" }, { mode: "portable", to: { model: C } }]);
+    });
+});
+
+describe("a hand-over and a chat that closes", () => {
+    const activeAgent = async (): Promise<unknown> => {
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        return thread?.activeAgent;
+    };
+    const close = async (fields: Record<string, unknown>) => await run(async (ctx) => await ctx.db.patch("threads", threadId, fields));
+
+    beforeEach(async () => {
+        await longThread(30);
+        await addTurn("the last question, verbatim", "the last answer, verbatim");
+    });
+
+    describe.each([
+        ["in the trash", { deleted: true, deletedAt: 1 }, "NOT_FOUND"],
+        ["going", { deletingAt: 1 }, "NOT_FOUND"],
+        ["locked", { lockedAt: 1 }, "FORBIDDEN"],
+    ])("a chat %s", (_state, fields, code) => {
+        it("gets no claim for its summary: the begin refuses it before the claim and the count", async () => {
+            await close(fields);
+
+            await expect(run(async (ctx) => await beginSwitchSummaryHandler(ctx, { threadId: threadId as never, userId: owner }))).rejects.toMatchObject({
+                code,
+            });
+            expect(await summaryClaim()).toBe(false);
+        });
+    });
+
+    it("leaves the chat with the agent it had, and calls no model, when it closes between the plan and the begin", async () => {
+        const before = await remaining();
+        const closesAfterPlan = {
+            ...runner,
+            runQuery: async (reference: any, args: any) => {
+                const answer = await runner.runQuery(reference, args);
+
+                if (reference.__lunoraRef !== "acp_switch:isHostSwitchSource") {
+                    await close({ deleted: true, deletedAt: 1 });
+                }
+
+                return answer;
+            },
+        };
+
+        await expect(
+            runAgentSwitch(
+                closesAfterPlan,
+                { clientId: "click-1", target: { kind: "model", model: B }, threadId: threadId as never, userId: owner },
+                summaryCalls,
+            ),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+        expect(summaryCalls).not.toHaveBeenCalled();
+        expect(await summaryClaim()).toBe(false);
+        expect(await dividers()).toHaveLength(0);
+        expect(await activeAgent()).toBeUndefined();
+        expect(await remaining()).toBe(before);
+    });
+
+    it("writes nothing when a path that closes the chat ends the claim while the summary is made: the chat keeps its agent, unpaid", async () => {
+        const before = await remaining();
+
+        summaryCalls.mockImplementationOnce(async () => {
+            // A delete asks the question in its own mutation: it ends the claim and lands.
+            await run(async (ctx) => await cancelModelRequests(ctx, threadId as never));
+            await close({ deletingAt: 1 });
+
+            return "A summary nobody reads.";
+        });
+
+        await expect(switchTo(B, "click-1")).rejects.toMatchObject({ code: "CONFLICT", data: { code: "AGENT_SWITCH_STALE" } });
+
+        expect(summaryCalls).toHaveBeenCalledTimes(1);
+        expect(await summaryClaim()).toBe(false);
+        expect(await dividers()).toHaveLength(0);
+        expect(await activeAgent()).toBeUndefined();
+        expect(await remaining()).toBe(before);
+    });
+
+    it("hands the summary call the time its claim was taken, so the call is cut off before the claim lapses", async () => {
+        await switchTo(B, "click-1");
+
+        expect(summaryCalls.mock.calls[0]![3]).toEqual(expect.any(Number));
     });
 });

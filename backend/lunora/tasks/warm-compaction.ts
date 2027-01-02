@@ -18,7 +18,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { planCompaction } from "../agent/thread-compaction";
-import { compactThresholdTokens } from "../agent/thread-compaction-logic";
+import { compactThresholdTokens, THREAD_FOLD_CLAIM_SCOPE, THREAD_FOLD_CLAIM_TTL_MS } from "../agent/thread-compaction-logic";
+import { assertClaimHeld, withRequestBudget } from "../agent/model-request-deadline";
 import { ownedBy, preparedValidator, summariesOptedIn, type OwnedThread } from "../agent/thread-summaries";
 import { clampSummary } from "../agent/thread-summary-logic";
 import { getModelContextWindow } from "../chat/lib/auto-continue";
@@ -35,7 +36,7 @@ import { isTaskPaused } from "./cycle";
 import { resolveRunPlace } from "./internal";
 import { answerText, warmCompactionPays, warmContext, warmSummaryRequest } from "./warm-compaction-logic";
 
-/** The summarising call's deadline, inside the claim on the thread (`THREAD_FOLD_CLAIM_TTL_MS`). */
+/** The summarising call's deadline, inside the claim on the thread (`THREAD_FOLD_CLAIM_TTL_MS`): `withRequestBudget` ends it earlier when the claim has less time left. */
 const CALL_TIMEOUT_MS = 2 * 60_000;
 
 /** Which of the owner's settings wants this thread condensed at the size it has now, if any. */
@@ -184,7 +185,7 @@ export const compactWhileWarm = async (
         const { bySetting, job } = claim;
 
         // An empty text stores nothing and frees the claims, so the thread can be compacted another way.
-        const text = await summarise(ctx, lastRequest.request, { threadId, userId }).catch((error: unknown) => {
+        const text = await summarise(ctx, lastRequest.request, { claimedAt: job.foldClaimedAt, threadId, userId }).catch((error: unknown) => {
             console.warn(`[Tasks] The summary of thread ${threadId} failed; its context stays as it is:`, error);
 
             return "";
@@ -212,9 +213,14 @@ export const compactWhileWarm = async (
 const summarise = async (
     ctx: ActionCtx,
     request: Parameters<typeof warmSummaryRequest>[0],
-    thread: { threadId: Id<"threads">; userId: string },
+    thread: { claimedAt: number; threadId: Id<"threads">; userId: string },
 ): Promise<string> => {
-    const answer = await request.model.doGenerate(warmSummaryRequest(request, AbortSignal.timeout(CALL_TIMEOUT_MS)));
+    // Timed from the thread's fold claim, and not sent once a path that closed the chat has cancelled it (`agent/model-requests.ts`).
+    const answer = await withRequestBudget({ claimedAt: thread.claimedAt, ttlMs: THREAD_FOLD_CLAIM_TTL_MS }, CALL_TIMEOUT_MS, async (budget) => {
+        await assertClaimHeld(ctx, { claimedAt: thread.claimedAt, key: thread.threadId, scope: THREAD_FOLD_CLAIM_SCOPE });
+
+        return await request.model.doGenerate(warmSummaryRequest(request, budget));
+    });
 
     ctx.log.event("tasks.warm_compaction", {
         cachedTokens: answer.usage.inputTokens.cacheRead ?? 0,

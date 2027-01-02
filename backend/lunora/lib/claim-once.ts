@@ -26,7 +26,7 @@
  * | `worker-dispatch`  | `tool:<userId>:<toolCallId>` or `client:<threadId>:<clientId>` | {@link WORKER_DISPATCH_CLAIM_TTL_MS} | `sub-agents/functions.ts` |
  * | `sub-agent-wait`   | `user:<userId>` and `slot:<n>` (root shard) | the wait plus 30 s, released when it ends | `sub-agents/wait-slots.ts`: one waiting reply per user, a few across everyone |
  * | `worker-stop`      | `<threadId>:<clientId>`  | {@link WORKER_DISPATCH_CLAIM_TTL_MS} | `sub-agents/functions.ts` |
- * | `switch-summary`   | `<threadId>`             | 2 min (`AGENT_SWITCH_SUMMARY_CLAIM_TTL_MS`) | `chat/agent-switch.ts` (one summary call in flight per thread) |
+ * | `switch-summary`   | `<threadId>`             | 2 min (`SWITCH_SUMMARY_CLAIM_TTL_MS`), ended by the paths that close the chat | `chat/agent-switch.ts` (`beginSwitchSummaryHandler`: one summary call in flight per thread, taken only for a chat open to model requests) |
  * | `host-send`        | `<userId>:<requestId>`   | 24 h                          | `acp/send.ts` (`POST /hosts/send`) |
  * | `key-chat`         | `<apiKeyId>:<requestId>` | 24 h                          | `acp/key-chats.ts` (a chat an API key starts on a computer, or a message it sends there): its `result` is the request's fingerprint (another one under the id is refused) and the ids it made |
  * | `chat-start`       | `<userId>:<clientMessageId>` | 24 h (`CHAT_START_CLAIM_TTL_MS`), a year once the prompt is saved (`CHAT_START_SAVED_TTL_MS`, so a late resend is answered, not saved again); taken over when nothing was saved within `CHAT_START_LEASE_MS` | `chat/start-claim.ts` (`/chat/start` with `clientMessageId`): its `result` is the request's fingerprint from the claim on (another send under the id is refused), then the saved thread and message ids, recorded in the save's transaction |
@@ -54,7 +54,7 @@
  * | `guest-post`       | `<linkId>:<hash of request id>` and `<linkId>:<hash of request id and text>` | {@link GUEST_POST_CLAIM_TTL_MS} | `chat/guest-links.ts` (`holdGuestMessage`: a guest's retry after a lost reply writes its note once) |
  * | `guest-send`       | `<threadGuestMessages id>` | {@link GUEST_SEND_CLAIM_TTL_MS} | `chat/http.ts` (`/chat/start` with `guestMessageId`): one send of a held guest note; its `result` is the saved message's id (or `past-scan`), recorded with the note's sent mark; one without a result, once its lease (`GUEST_SEND_LEASE_MS`) lapses or its own send failed, is settled from the thread's messages (`chat/guest-links.ts#settleSend`): marked sent when its tagged message is found or the 3-page walk runs out (`past-scan`), freed only when none is found |
  * | `thread-cut`        | `<threadId>:<covered row id>` | 30 min | `agent/thread-summaries.ts` (idle summary) and `agent/thread-compaction.ts` (compaction): one scope, so a cut is paid for once |
- * | `thread-fold`       | `<threadId>`             | 3 min, released when the call ends | `agent/thread-summaries.ts` (`claimCut`): one paid summarising call in flight per thread, so two runs planning different cuts of the same rows do not both pay |
+ * | `thread-fold`       | `<threadId>`             | 3 min, released when the call ends or ended by the paths that close the chat | `agent/thread-summaries.ts` (`claimCut`, for a chat open to model requests): one paid summarising call in flight per thread, so two runs planning different cuts of the same rows do not both pay |
  * | `gone-authors`     | `<userId>` (the shard's user) | 24 h (`DAY_MS`); tagged with the user | `agent/deleted-authors.ts` (`sweepGoneAuthors`: one pass a day per shard that pseudonymises the rows of authors whose account is gone, however often housekeeping runs) |
  * | `gone-authors-server-names` | `<userId>` (the shard's user) | 30 days; tagged with the user | `agent/deleted-authors.ts` (`pseudonymiseGoneAuthors`: one walk a month per shard over the rows that already name nobody, for tool calls that still name a deleted person's MCP servers) |
  * | `thread-vector-archived` | `<userId>` (the shard's user) | 10 years (`BACKFILL_CLAIM_TTL_MS`): the row holds the walk's place, so the claim purge must not take it; tagged with the user | `agent/thread-vector-archived.ts` (the per-shard backfill of the vectors' `archived` flag): its `result` is the backfill's place (kind, cursor) with the step chain's fence (`chain`) and lease (`leaseUntil`), or `done` |
@@ -630,11 +630,18 @@ export const retryReleaseKey = internalMutation
         return null;
     });
 
-/** {@link hasClaim} as a read, for a caller that wants to refuse before it does any work. Taking the claim is still the atomic step. */
+/**
+ * {@link hasClaim} as a read, for a caller that wants to refuse before it does any work. Taking the claim is still the atomic step.
+ * With `claimedAt`, only the claim taken at that time counts: a holder asks whether its own claim still stands.
+ */
 export const claimHeld = internalQuery
-    .input({ key: v.string(), scope: v.string() })
+    .input({ claimedAt: v.optional(v.number()), key: v.string(), scope: v.string() })
     .output(v.boolean())
-    .query(async ({ args: { key, scope }, ctx }) => await hasClaim(ctx, scope, key));
+    .query(async ({ args: { claimedAt, key, scope }, ctx }) => {
+        const heldAt = await claimedAtOf(ctx, scope, key);
+
+        return heldAt !== null && (claimedAt === undefined || heldAt === claimedAt);
+    });
 
 export const releaseKey = internalMutation
     .input({ claimedAt: v.optional(v.number()), key: v.string(), runOf: v.optional(v.string()), scope: v.string() })

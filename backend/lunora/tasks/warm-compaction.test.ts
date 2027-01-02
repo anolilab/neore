@@ -9,6 +9,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import type { ModelRequest } from "../chat/lib/last-model-request";
 import { eraseUserThreadSummaries } from "../agent/thread-summaries";
 import schema from "../schema";
+import { cancelModelRequests } from "../agent/model-requests";
 import { compactWhileWarm } from "./warm-compaction";
 
 const { registry, rules, terms } = vi.hoisted(() => {
@@ -92,6 +93,7 @@ const charges = async (): Promise<any[]> => await rowsOf("rateLimits");
 beforeAll(async () => {
     registerModule(registry, "agent_thread_summaries", await import("../agent/thread-summaries"));
     registerModule(registry, "tasks_warm_compaction", await import("./warm-compaction"));
+    registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
 });
 
 beforeEach(async () => {
@@ -157,6 +159,31 @@ describe("a kept thread after a run", () => {
         expect(await rowsOf("messages")).toStrictEqual(before);
         expect(doGenerate).toHaveBeenCalledTimes(1);
         expect(doGenerate.mock.calls[0]![0].prompt[0]).toStrictEqual({ content: [{ text: "Report", type: "text" }], role: "user" });
+    });
+
+    it("gives its call a signal that ends it before the thread's claim lapses", async () => {
+        await setSettings({ threadSummariesEnabled: true });
+        await afterRun();
+
+        const { abortSignal } = doGenerate.mock.calls[0]![0];
+
+        expect(abortSignal).toBeInstanceOf(AbortSignal);
+        expect(abortSignal.aborted).toBe(false);
+    });
+
+    it("stores nothing, and leaves no claim, when a path that closes the chat cancels it while the call is out", async () => {
+        await setSettings({ threadSummariesEnabled: true });
+        doGenerate.mockImplementationOnce(async () => {
+            await harness.run(async (ctx: any) => await cancelModelRequests(ctx, threadId as never));
+
+            return answerOf("Notes nobody reads");
+        });
+        await afterRun();
+
+        expect(await summaries()).toStrictEqual([]);
+        const claims = await rowsOf("idempotencyClaims");
+
+        expect(claims.filter((claim) => claim.scope === "thread-fold" || claim.scope === "thread-cut")).toStrictEqual([]);
     });
 
     it("is claimed and charged once, also when the round is delivered again", async () => {
