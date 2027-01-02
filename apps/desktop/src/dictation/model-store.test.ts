@@ -59,6 +59,8 @@ const responseOf = (chunks: Buffer[], options: { signal?: AbortSignal; stall?: b
             }
 
             if (options.stall) {
+                // The abort can come before the body is read this far, and is not told again.
+                options.signal?.throwIfAborted();
                 await new Promise((_resolve, reject) => {
                     options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
                 });
