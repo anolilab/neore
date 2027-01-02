@@ -40,7 +40,7 @@ const stubServer = (stall = false) => {
         methods.push(method);
 
         if (method === "POST") {
-            return new Response(null, { headers: { Location: UPLOAD_URL, "Upload-Offset": "0" }, status: 201 });
+            return new Response(null, { headers: { Location: `${UPLOAD_URL}?purpose=knowledge`, "Upload-Offset": "0" }, status: 201 });
         }
 
         if (method === "PATCH" && stall) {

@@ -10,9 +10,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { internal } from "../_generated/internal";
 import {
+    discardUnclaimedUpload,
     finalizeUploadedDocument,
+    findUploadedDocument,
     insertUploadedDocument,
     knowledgeUploadAllowance,
+    reapKnowledgeUpload,
     reserveKnowledgeUpload,
     terminateKnowledgeUpload,
 } from "../knowledge/uploads";
@@ -20,7 +23,15 @@ import { KNOWLEDGE_QUOTA } from "../knowledge/quota";
 import schema from "../schema";
 import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { fakeBucket } from "../../test/fake-upload-bucket";
-import { KNOWLEDGE_UPLOAD_GUEST_MESSAGE, KNOWLEDGE_UPLOAD_IDLE_MS, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
+import {
+    KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
+    KNOWLEDGE_UPLOAD_IDLE_MS,
+    stagingKeyFor,
+    stagingPrefixFor,
+    UPLOAD_LEASE_MS,
+    uploadStatePrefixFor,
+} from "./chat-upload-staging";
+import { CHAT_UPLOAD_EXPIRED } from "./chat-upload-codes";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { purgeStagedUploads } from "./chat-upload";
 import { finalizeStagedReferenceMedia } from "./reference-media-upload";
@@ -582,6 +593,8 @@ describe("terminating a knowledge upload", () => {
     const FREE = KNOWLEDGE_QUOTA.free.maxBytes;
     const SIZE = 6 * MB;
     const FUNCTIONS = new Map<unknown, unknown>([
+        [internal.knowledge.uploads.discardUnclaimedUpload, discardUnclaimedUpload],
+        [internal.knowledge.uploads.findUploadedDocument, findUploadedDocument],
         [internal.knowledge.uploads.knowledgeUploadAllowance, knowledgeUploadAllowance],
         [internal.knowledge.uploads.reserveKnowledgeUpload, reserveKnowledgeUpload],
         [internal.knowledge.uploads.terminateKnowledgeUpload, terminateKnowledgeUpload],
@@ -599,19 +612,21 @@ describe("terminating a knowledge upload", () => {
         harness.close();
     });
 
-    /** The route as `userId` reaches it, its knowledge mutations running on the harness. */
+    /** A caller's runners, the knowledge functions on the harness. */
+    const run = (kind: "runMutation" | "runQuery") => async (reference: unknown, args: Record<string, unknown>) => {
+        if (reference === internal.lib.rate_limiter_mutations.applyRateLimit) {
+            return { ok: true };
+        }
+
+        if (reference === internal.auth.functions.getUserAuthFlagsQuery) {
+            return { isAnonymous: false, plan: null, role: null };
+        }
+
+        return await harness.run(async (ctx: any) => await ctx[kind](FUNCTIONS.get(reference), args));
+    };
+
+    /** The route as `userId` reaches it. */
     const serve = async (bucket: R2UploadBucket, userId: string, request: Request): Promise<Response> => {
-        const run = (kind: "runMutation" | "runQuery") => async (reference: unknown, args: Record<string, unknown>) => {
-            if (reference === internal.lib.rate_limiter_mutations.applyRateLimit) {
-                return { ok: true };
-            }
-
-            if (reference === internal.auth.functions.getUserAuthFlagsQuery) {
-                return { isAnonymous: false, plan: null, role: null };
-            }
-
-            return await harness.run(async (ctx: any) => await ctx[kind](FUNCTIONS.get(reference), args));
-        };
         const context = {
             auth: { getIdentity: async () => null, userId },
             forShard: () => {
@@ -646,11 +661,10 @@ describe("terminating a knowledge upload", () => {
         return bytes as number;
     };
 
-    const deletedKeys = (): string[] =>
-        harness.scheduler
-            .list()
-            .filter((job) => job.functionPath === (internal.lib.storage_cleanup.deleteObjects as { __lunoraRef: string }).__lunoraRef)
-            .flatMap((job) => job.args.keys as string[]);
+    const deletions = () =>
+        harness.scheduler.list().filter((job) => job.functionPath === (internal.lib.storage_cleanup.deleteObjects as { __lunoraRef: string }).__lunoraRef);
+
+    const deletedKeys = (): string[] => deletions().flatMap((job) => job.args.keys as string[]);
 
     it.each([
         ["part-written", 5 * MB],
@@ -666,44 +680,88 @@ describe("terminating a knowledge upload", () => {
         expect(response.status).toBe(204);
         expect(response.headers.get("Tus-Resumable")).toBe("1.0.0");
         await expect(bytesLeft()).resolves.toBe(FREE);
-        expect(deletedKeys()).toStrictEqual([key, `${uploadStatePrefixFor(ALICE)}${uploadId}.json`]);
+        // At once, and the object again once a chunk's write lease has run out.
+        expect(deletions().map((job) => [job.scheduledFor - job.enqueuedAt, job.args.keys])).toStrictEqual([
+            [0, [key, `${uploadStatePrefixFor(ALICE)}${uploadId}.json`]],
+            [UPLOAD_LEASE_MS, [key]],
+        ]);
     });
 
-    it("frees the quota while a chunk is still being written, when the handler itself refuses", async () => {
-        const { bucket, objects } = fakeBucket();
-        const { key, location, uploadId } = await startUpload(bucket, 0);
+    it("keeps the reservation while a chunk is still being written, and drops it once the chunk has let go", async () => {
+        const { bucket, objects, uploads } = fakeBucket();
+        const { key, location, uploadId } = await startUpload(bucket, 5 * MB);
         let body!: ReadableStreamDefaultController<Uint8Array>;
         const chunk = new Request(location, {
             body: new ReadableStream<Uint8Array>({
                 start: (controller) => {
                     body = controller;
-                    controller.enqueue(PDF_HEAD);
+                    controller.enqueue(new Uint8Array(1024));
                 },
             }),
             duplex: "half",
-            headers: { "Content-Type": "application/offset+octet-stream", "Tus-Resumable": "1.0.0", "Upload-Offset": "0" },
+            headers: { "Content-Type": "application/offset+octet-stream", "Tus-Resumable": "1.0.0", "Upload-Offset": String(5 * MB) },
             method: "PATCH",
         } as RequestInit);
         const writing = serve(bucket, ALICE, chunk);
         const stateKey = `${uploadStatePrefixFor(ALICE)}${uploadId}.json`;
-        const isLeased = () => new TextDecoder().decode(objects.get(stateKey)?.bytes).includes('"lock"');
 
         await vi.waitFor(() => {
-            expect(isLeased()).toBe(true);
+            expect(new TextDecoder().decode(objects.get(stateKey)?.bytes)).toContain('"lock"');
         });
 
-        const response = await terminate(bucket, ALICE, location);
+        const refused = await terminate(bucket, ALICE, location);
 
-        expect(response.status).toBe(204);
-        // The handler left the state alone: the chunk still holds its lease.
-        expect(isLeased()).toBe(true);
-        await expect(bytesLeft()).resolves.toBe(FREE);
-        expect(deletedKeys()).toStrictEqual([key, stateKey]);
+        expect(refused.status).toBe(409);
+        await expect(bytesLeft()).resolves.toBe(FREE - SIZE);
+        expect(deletedKeys()).toStrictEqual([]);
+        // The first part is in the bucket still, so its size has to go on counting.
+        expect(uploads.size).toBe(1);
 
         body.error(new Error("The client went away"));
         await writing;
 
-        expect(objects.has(key)).toBe(false);
+        const again = await terminate(bucket, ALICE, location);
+
+        expect(again.status).toBe(204);
+        expect(uploads.size).toBe(0);
+        await expect(bytesLeft()).resolves.toBe(FREE);
+        expect(deletedKeys()).toStrictEqual([key, stateKey, key]);
+    });
+
+    it("refuses the finalize of a terminated upload as expired, and writes no row", async () => {
+        const { bucket } = fakeBucket();
+        const { location, uploadId } = await startUpload(bucket, SIZE);
+
+        await terminate(bucket, ALICE, location);
+
+        const context = { auth: { getIdentity: async () => null }, runMutation: run("runMutation"), runQuery: run("runQuery"), storage: {} };
+
+        await expect(finalizeUploadedDocument(context as never, { tier: "free", userId: ALICE }, { filename: "doc.pdf", uploadId })).rejects.toMatchObject({
+            data: { code: CHAT_UPLOAD_EXPIRED },
+        });
+        await expect(harness.run(async (ctx: any) => await ctx.db.query("knowledgeFiles").collect())).resolves.toStrictEqual([]);
+    });
+
+    it("lets the upload's reap run after a terminate without touching anything else", async () => {
+        const { bucket } = fakeBucket();
+        const { key, location, uploadId } = await startUpload(bucket, SIZE);
+        const other = await startUpload(bucket, 5 * MB);
+
+        await terminate(bucket, ALICE, location);
+
+        const before = deletedKeys().length;
+        const runAfter = vi.fn(async () => "job");
+
+        // The state went with the terminate, so the reap finds nothing to wait for.
+        await (reapKnowledgeUpload as unknown as { handler: (context: unknown, input: unknown) => Promise<null> }).handler(
+            { runMutation: run("runMutation"), scheduler: { runAfter }, storage: { head: async () => null } },
+            { createdAt: Date.now(), uploadId, userId: ALICE },
+        );
+
+        expect(runAfter).not.toHaveBeenCalled();
+        expect(deletedKeys().slice(before)).toStrictEqual([key, `${uploadStatePrefixFor(ALICE)}${uploadId}.json`]);
+        expect(deletedKeys()).not.toContain(other.key);
+        await expect(bytesLeft()).resolves.toBe(FREE - SIZE);
     });
 
     it("deletes nothing after the finalize, and keeps the row's object", async () => {
@@ -750,7 +808,7 @@ describe("terminating a knowledge upload", () => {
         const again = await terminate(bucket, ALICE, location);
 
         expect(again.status).toBe(404);
-        expect(deletedKeys()).toHaveLength(2);
+        expect(deletedKeys()).toHaveLength(3);
     });
 
     it("leaves a chat upload's terminate to the handler", async () => {

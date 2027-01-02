@@ -28,7 +28,10 @@ const tusServer = (createStatus = 201) => {
         requests.push({ headers: request.headers, method: request.method, url: request.url });
 
         if (request.method === "POST") {
-            return new Response(null, { headers: { Location: UPLOAD_URL, "Upload-Offset": "0" }, status: createStatus });
+            // The backend's `Location` keeps the create's query.
+            const location = `${UPLOAD_URL}${new URL(request.url).search}`;
+
+            return new Response(null, { headers: { Location: location, "Upload-Offset": "0" }, status: createStatus });
         }
 
         if (request.method === "PATCH") {
@@ -39,7 +42,9 @@ const tusServer = (createStatus = 201) => {
             return new Response(null, { headers: { "Upload-Offset": String(offset) }, status: 204 });
         }
 
-        return new Response(null, { headers: { "Upload-Length": String(offset), "Upload-Offset": String(offset) }, status: 200 });
+        const status = request.method === "DELETE" ? 204 : 200;
+
+        return new Response(null, { headers: { "Upload-Length": String(offset), "Upload-Offset": String(offset) }, status });
     });
 
     return { fetch, requests };
@@ -82,6 +87,12 @@ describe(uploadFile, () => {
         }
 
         expect(progress.at(-1)).toBe(100);
+    });
+
+    it.each(["knowledge", "reference-media"] as const)("answers the id alone for a %s upload, whose Location keeps the create's query", async (purpose) => {
+        vi.stubGlobal("fetch", tusServer().fetch);
+
+        await expect(uploadFile(new File(["ftyp"], "clip.mp4"), { contentType: "video/mp4", purpose })).resolves.toBe("upload-1");
     });
 
     it("reports 100 percent only once the upload is complete", async () => {
@@ -180,8 +191,8 @@ describe(uploadFile, () => {
         type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
         const SENT_TOKEN = "session-jwt";
-        /** The one `DELETE` of {@link UPLOAD_URL}, as the stub below records it: with the session's bearer. */
-        const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: UPLOAD_URL };
+        /** The one `DELETE` of a knowledge upload, as the stub below records it: with the session's bearer. */
+        const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: `${UPLOAD_URL}?purpose=knowledge` };
 
         /** The TUS server, with `answer` taking the requests it returns a response for. */
         const stubServer = (answer: (init: RequestInit | undefined, server: Fetch) => Promise<Response> | undefined = () => undefined) => {
@@ -284,6 +295,43 @@ describe(uploadFile, () => {
             const deletes = await failedUpload("knowledge", true);
 
             expect(deletes).toHaveLength(1);
+        });
+
+        it.each([
+            [409, 2],
+            [423, 2],
+            [204, 1],
+            [404, 1],
+        ])("sends a DELETE answered %i %i time(s) in all", async (status, sent) => {
+            const controller = new AbortController();
+            const deletes = stubServer((init) => {
+                if (init?.method === "DELETE") {
+                    return Promise.resolve(new Response(null, { status }));
+                }
+
+                return init?.method === "PATCH"
+                    ? new Promise<Response>((_resolve, reject) => {
+                          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                          controller.abort();
+                      })
+                    : undefined;
+            });
+
+            vi.useFakeTimers();
+
+            try {
+                await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+                await vi.advanceTimersByTimeAsync(0);
+
+                // Nothing is sent again before the server has had time to let go.
+                expect(deletes).toHaveLength(1);
+
+                await vi.advanceTimersByTimeAsync(60_000);
+
+                expect(deletes).toHaveLength(sent);
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it("sends none when the create was refused, as there is no upload", async () => {

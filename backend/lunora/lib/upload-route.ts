@@ -46,10 +46,13 @@
  *   the caller's quota and reserves its declared size there
  *   (`knowledge/uploads.ts#reserveKnowledgeUpload`), so uploads nobody
  *   finalizes are bounded like files.
- * - **Termination.** A `DELETE` of a `knowledge` upload still reserved, finished or
- *   not, drops it: the reservation is freed and the object deleted
- *   (`knowledge/uploads.ts#terminateKnowledgeUpload`), and the answer is 204. Any
- *   other `DELETE` gets the handler's own answer.
+ * - **Termination.** A `DELETE` of a `knowledge` upload still reserved drops it
+ *   where the handler terminated it, or refused because it is finished: the
+ *   reservation is freed, the object deleted
+ *   (`knowledge/uploads.ts#terminateKnowledgeUpload`), and the answer is 204.
+ *   Under any other refusal, a chunk still being written above all, the
+ *   reservation stays, since the parts stay in the bucket; the client asks again.
+ *   Any other `DELETE` gets the handler's own answer.
  * - **The public API takes no purpose.** `/api/v1/uploads` is chat only, and a
  *   `purpose` there is refused (400) by `refuseDeclaredPurpose`.
  * - **Size caps from the declared type.** A create declaring more than its
@@ -384,9 +387,12 @@ export const serveUserUpload = async ({
 
     const response = await handler.fetch(request);
 
-    // The handler has no hook that covers a termination it refuses (a finished upload) or one that meets a chunk still being written,
-    // so the reservation is dropped here, whatever it answered. After it, so it could abort the multipart upload first.
-    if (request.method === "DELETE" && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
+    // The handler has no hook for a termination it refuses, so the reservation is dropped here, and only where nothing half-written is
+    // left: 204 is the handler's own delete, which aborted the multipart upload, and 400 its refusal of a finished upload. A chunk still
+    // holding the lease is neither, and its parts must go on counting.
+    const terminated = request.method === "DELETE" && (response.status === 204 || response.status === 400);
+
+    if (terminated && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
         return new Response(null, { headers: { "Tus-Resumable": "1.0.0" }, status: 204 });
     }
 
