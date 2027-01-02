@@ -13,6 +13,7 @@ export * from "./auth-errors";
 export * from "./browser-control";
 export * from "./busy-retry";
 export * from "./changed-words";
+export * from "./commit-series";
 export * from "./context-reset";
 export * from "./device-relay";
 export * from "./device-start";

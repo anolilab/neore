@@ -51,7 +51,7 @@ import type { AgentProcess } from "./process";
 import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, resumeSession, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, resumeSession, setConfigOption, setMode, setSessionTitle } from "./protocol";
 import type { QuestionGate } from "./question";
 import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
@@ -71,6 +71,8 @@ import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolSt
 import type { UnacceptedStanding } from "./untrusted-project";
 import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
+import type { WebSearchOff } from "./web-search-off";
+import { isCodex, SESSION_TITLE } from "./web-search-off";
 import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
 import { WITHOUT_PROJECT_NOTE } from "./without-project";
@@ -225,6 +227,8 @@ interface QueuedPrompt {
     holdToAsking?: boolean;
     /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
     keepStanding?: boolean;
+    /** The prompt brings words an API key wrote, as the backend signs it: Codex does not get it (`origin-guard.ts`). */
+    keyWords?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -417,6 +421,9 @@ export interface SessionOptions {
     terminals?: TerminalHost;
     /** The thread the backend made for a session it started. */
     threadId?: string;
+
+    /** Set for a session that was started with web search off (`web-search-off.ts`): it holds once the agent answered as one that takes that. */
+    webSearchOff?: Pick<WebSearchOff, "isTakenBy">;
 
     /**
      * The agent was started without the project's own settings. `otherwise` is asked, before it opens a session, when another agent or an older version answers
@@ -702,6 +709,12 @@ export class AgentSession {
     /** The agent that answered took none of the project's own settings. */
     private isWithoutProject = false;
 
+    /** Web search is off in this process, and no helper of the agent's runs beside it without that. */
+    private isSearchOff = false;
+
+    /** The name the agent said the session has, while it opened. */
+    private heardTitle: string | undefined;
+
     /** The mode the agent was in before a change of how it takes prompts that failed, or that left it in another one: the next change asks for it again. */
     private modeToKeep: string | undefined;
 
@@ -840,12 +853,14 @@ export class AgentSession {
                 current: () => this.current,
                 failTurn: (turn, reason) => this.finishTurn(turn, "failed", reason),
                 folder: options.folder,
+                isCodex: () => isCodex(this.agent?.agentId ?? ""),
                 isFirst: (turn) => this.runTurn.isFirst(turn),
                 isStopping: () => this.cancelRequested,
                 isTooOld: () => this.asWritten.isTooOld,
                 isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
                 log: (message) => options.log?.(message),
+                maySearchTheWeb: () => isCodex(this.agent?.agentId ?? "") && !this.isSearchOff,
                 offered: () => this.offered,
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),
@@ -935,6 +950,10 @@ export class AgentSession {
             }
 
             this.agentSessionId = agentSessionId;
+
+            if (this.options.webSearchOff?.isTakenBy(this.agent) === true) {
+                this.isSearchOff = await this.nameSession(agentSessionId);
+            }
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
             // other update's, so a report from a failed load is not carried into this session.
@@ -1875,6 +1894,7 @@ export class AgentSession {
                 this.offered = {};
                 // What the failed load read is not the fresh session's: its buffered usage is dropped, not carried into it.
                 this.startupUsage = undefined;
+                this.heardTitle = undefined;
             }
         } else {
             this.reattach = { loaded: false, reason: "load_unsupported" };
@@ -1893,6 +1913,22 @@ export class AgentSession {
         }
 
         return this.adoptOpened(sessionId, response);
+    }
+
+    /**
+     * Names the session before its first prompt, so the agent asks no model for a name (`SESSION_TITLE`). A name it has is kept. Answers whether the agent took it:
+     * where it did not, the session counts as one that may search.
+     */
+    private async nameSession(sessionId: string): Promise<boolean> {
+        try {
+            await setSessionTitle(this.connection, sessionId, this.heardTitle ?? SESSION_TITLE);
+
+            return true;
+        } catch (error) {
+            this.options.log?.(`the agent did not name its session: ${this.options.process.scrub((error as Error).message)}`);
+
+            return false;
+        }
     }
 
     /** Puts a chat that the person did not begin in the mode in which its agent asks them. One an agent asked for does not open in any other. */
@@ -2156,12 +2192,13 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, holdToAsking, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, holdToAsking, keepStanding, keyWords, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
+        turn.holdsKeyWords = keyWords === true;
         turn.goesOnWithUntyped = origin === undefined && this.guard.goesOnWithUntyped({ isContinue: keepStanding === true || isContinuePrompt(prompt), isSaid: holdToAsking === true });
 
         this.ownTurnsInARow = 0;
@@ -2746,6 +2783,11 @@ export class AgentSession {
 
     /** What the guard says of the prompt as it is about to go out: of one nobody typed, of one that goes on with the work of such a prompt, and of any other. */
     private mayLeave(turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        // First: no mode and no trust lets a key's words through to Codex.
+        if (this.guard.keepsKeyWordsBack(turn)) {
+            return false;
+        }
+
         if (turn.origin !== undefined) {
             return this.guard.takesPrompt(turn, turn.origin, prompt);
         }
@@ -2761,7 +2803,9 @@ export class AgentSession {
 
     /** Whether the prompt can go once the agent made the change it needs. One the agent does not get anyway is refused before that. */
     private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
-        const isKeptBack = turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt);
+        const isKeptBack =
+            this.guard.keepsKeyWordsBack(turn) ||
+            (turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt));
 
         return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
     }
@@ -3610,6 +3654,10 @@ export class AgentSession {
         if (method === METHOD.sessionUpdate && this.agentSessionId === "" && this.status === "starting" && isRecord(params) && isRecord(params.update)) {
             if (typeof params.sessionId === "string" && childParentOf(params.update) === undefined) {
                 this.guard.mode.hear(params.sessionId, params.update);
+
+                if (params.update.sessionUpdate === "session_info_update" && typeof params.update.title === "string") {
+                    this.heardTitle = params.update.title;
+                }
 
                 if (params.update.sessionUpdate === "config_option_update") {
                     this.startModel?.hear(params.sessionId, "update", params.update);

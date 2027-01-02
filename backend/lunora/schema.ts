@@ -1658,6 +1658,9 @@ export const schema = defineSchema({
         alertPending: v.optional(v.boolean()),
         // The desktop app's version, as the page relayed it beside the last manifest. Unsigned and display-only.
         appVersion: v.optional(v.string()),
+        // The computer's app starts Codex for a run nobody is there for with web search off, from the signed manifest. No protocol number: one that
+        // merged out of order would make an older app look capable (`acp/lib/origin.ts#isCodexHeldBack`).
+        codexSearchOff: v.optional(v.boolean()),
         // The computer's own switch for sharing account guidance with its agents, from the signed manifest (`acpContext`);
         // unset until a build that reports it has sent one. Read through `isContextCapable`, never on its own.
         contextPush: v.optional(v.boolean()),
@@ -5356,6 +5359,9 @@ export const schema = defineSchema({
         // The current queue cycle's token; unset when the task is at rest.
         activeCycle: v.optional(v.string()),
         attemptCount: v.number(),
+        // Made with an API key (`true`) or by the person in the app (`false`): its runs' prompts say so (`chat/lib/attached-text.ts#TaskAuthor`). Unset for
+        // one the agent proposed or from before this.
+        byKey: v.optional(v.boolean()),
         // Set exactly while `precheck` is, so the cap on what looks at sources counts these tasks by index (`tasks/watchers.ts`).
         checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
@@ -6407,6 +6413,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // An API key made or edited it: its runs' prompts count as a key's words (`chat/lib/attached-text.ts#TaskAuthor`). Never unset.
+        byKey: v.optional(v.literal(true)),
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
         // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only

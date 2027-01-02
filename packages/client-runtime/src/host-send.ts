@@ -13,6 +13,7 @@ export type HostSendError =
     | "context_unsupported"
     | "earlier_session"
     | "fork_pending"
+    | "key_codex_refused"
     | "left_organization"
     | "locked"
     | "moving"
@@ -43,6 +44,7 @@ const KNOWN: ReadonlySet<string> = new Set([
     "context_unsupported",
     "earlier_session",
     "fork_pending",
+    "key_codex_refused",
     "left_organization",
     "locked",
     "moving",

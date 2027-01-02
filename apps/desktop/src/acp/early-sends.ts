@@ -75,6 +75,8 @@ interface HeldSend {
     holdToAsking?: boolean;
     /** It is taken as the prompt before it was (`as-written.ts`). */
     keepStanding?: boolean;
+    /** It brings words an API key wrote (`origin-guard.ts`). */
+    keyWords?: boolean;
     /** What sent it, when nobody typed it. */
     origin: OriginCall | undefined;
     sessionId: string;
@@ -96,7 +98,7 @@ export interface EarlySendsOptions {
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
     /** Hands the message to an open session, with its account guidance when it came with some. Throws when it cannot take it. */
-    send: (sessionId: string, text: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin: OriginCall | undefined; turnId: string }) => void;
+    send: (sessionId: string, text: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; origin: OriginCall | undefined; turnId: string }) => void;
     /** What the manager knows of the session. `undefined`: it has not heard of it (yet). */
     statusOf: (sessionId: string) => SessionStatus | undefined;
 }
@@ -118,8 +120,8 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
-        const { asWritten, context, holdToAsking, keepStanding, sessionId, text, turnId } = command;
+    public submit(command: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
+        const { asWritten, context, holdToAsking, keepStanding, keyWords, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
         if (status === "ended") {
@@ -127,7 +129,7 @@ export class EarlySends {
         }
 
         if (status === "idle" || status === "busy") {
-            this.options.send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin: call.origin, turnId });
+            this.options.send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin: call.origin, turnId });
 
             return ACCEPTED;
         }
@@ -157,6 +159,7 @@ export class EarlySends {
             ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
             holdToAsking,
             keepStanding,
+            keyWords,
             origin: call.origin,
             sessionId,
             text,
@@ -219,7 +222,7 @@ export class EarlySends {
             }
 
             try {
-                this.options.send(entry.sessionId, entry.text, { asWritten: entry.asWritten, context: entry.context, holdToAsking: entry.holdToAsking, keepStanding: entry.keepStanding, origin: entry.origin, turnId: entry.turnId });
+                this.options.send(entry.sessionId, entry.text, { asWritten: entry.asWritten, context: entry.context, holdToAsking: entry.holdToAsking, keepStanding: entry.keepStanding, keyWords: entry.keyWords, origin: entry.origin, turnId: entry.turnId });
                 void this.options.finished(entry.callId);
             } catch (error) {
                 void this.end(entry, `the agent could not take the message: ${(error as Error).message}`);

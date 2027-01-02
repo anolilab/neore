@@ -334,6 +334,8 @@ const vClaim = v.union(
     /** A coding agent on the person's computer works the round: `computer-start.ts#startComputerRound` claims it and sends it there. */
     v.object({ onComputer: v.literal(true) }),
     v.object({
+        /** Who made the task (`tasks.byKey`): the run's prompt says so. */
+        byKey: v.optional(v.boolean()),
         codingAgent: v.optional(vCodingAgentAssignment),
         /** Writes the divider that marks the run's start; the first round of a fresh-context run only. */
         contextDivider: v.optional(v.boolean()),
@@ -477,6 +479,7 @@ export const claimRound = internalMutation
                 goal && goal.userId === task.userId
                     ? { description: goal.description ?? undefined, successCriteria: goal.successCriteria ?? undefined, title: goal.title }
                     : undefined,
+            ...(task.byKey !== undefined && { byKey: task.byKey }),
             ...(task.fromComputer && { fromComputer: true }),
             instructions: task.instructions,
             model: task.model ?? undefined,

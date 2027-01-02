@@ -276,6 +276,7 @@ export const vOriginRefusal = v.union(
     v.literal("agent_mode_left"),
     v.literal("agent_outdated"),
     v.literal("already_sent"),
+    v.literal("key_codex_refused"),
     v.literal("key_revoked"),
     v.literal("key_starts_not_here"),
     v.literal("key_starts_off"),
@@ -289,8 +290,10 @@ export const vOriginRefusal = v.union(
     v.literal("unattended_not_here"),
     v.literal("unattended_off"),
     v.literal("unattended_others_full"),
+    v.literal("unattended_outdated"),
     v.literal("unattended_turns_full"),
     v.literal("unattended_unanswered"),
+    v.literal("web_search_on"),
 );
 
 /**
@@ -376,6 +379,7 @@ export const vHandoffReason = v.union(
     v.literal("failed"),
     v.literal("fork_running"),
     v.literal("interrupted"),
+    v.literal("key_codex_refused"),
     v.literal("large_in_commits"),
     v.literal("locked"),
     v.literal("moving"),

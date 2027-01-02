@@ -4,14 +4,24 @@
 //! The backend names a folder the person already shared and the message; everything else (which branch, which files, where
 //! it is pushed) is judged on this computer by the desktop from the repository itself, never from the call. The message is
 //! text only: it is read by git as a message, never as an argument.
+//!
+//! Several commits from one set of changes are the same call, once each. Before them a `plan` asks what stands now: the
+//! desktop keeps that state under a token and answers the token and one state for each path, by index. Each commit then
+//! names the token, and is made only while the files are still as the plan found them.
 
 /// The longest commit message accepted, in bytes.
 pub const MESSAGE_MAX: usize = 4096;
 /// The most files one commit names, and the longest path, in bytes (the desktop tracker keeps at most 200 per turn).
 pub const PATHS_MAX: usize = 200;
 pub const PATH_MAX: usize = 512;
-/// The longest detail line the computer signs back, in bytes: a branch, a commit id and a repository address.
-pub const DETAIL_MAX: usize = 600;
+/// The longest detail line the computer signs back, in bytes: a branch, a commit id and a repository address, or a
+/// plan's token and one short state for each of [`PATHS_MAX`] paths.
+pub const DETAIL_MAX: usize = 1536;
+
+/// A plan's token, as the desktop mints it: 32 lowercase hex digits.
+pub fn is_plan_token(text: &str) -> bool {
+    text.len() == 32 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// A commit message: not blank, within [`MESSAGE_MAX`], no NUL or control character but `\n \r \t`. `Err` is a phrase for the thread.
 pub fn message(text: &str) -> Result<String, &'static str> {
@@ -110,12 +120,27 @@ mod command {
             let Some(folder_id) = id_of(input, "folderId") else {
                 return refusal("a commit names a folder");
             };
+            // A plan reads and commits nothing, so it carries no message; a value that is not `true` is not a plan.
+            let is_plan = match input.get("plan") {
+                None => false,
+                Some(Value::Bool(true)) => true,
+                Some(_) => return refusal("not approved on this computer"),
+            };
             let message = match input.get("message").and_then(Value::as_str) {
                 Some(text) => match crate::acp_commit::message(text) {
                     Ok(message) => message,
                     Err(reason) => return refusal(reason),
                 },
+                None if is_plan => String::new(),
                 None => return refusal("a commit has a message"),
+            };
+            // A key that is there must be a token: a commit of a series is never made without its check.
+            let plan_token = match input.get("planToken") {
+                None => None,
+                Some(Value::String(token)) if crate::acp_commit::is_plan_token(token) => {
+                    Some(token.clone())
+                }
+                Some(_) => return refusal("not approved on this computer"),
             };
             let names: Vec<&str> = match input.get("paths").and_then(Value::as_array) {
                 Some(list) => list.iter().filter_map(Value::as_str).collect(),
@@ -139,17 +164,32 @@ mod command {
             };
 
             match consent_for_id(&self.settings(), None, &folder_id, worktree_id) {
-                Some(SessionRoot { consent, worktree }) => Ok(AcpCommand::Commit {
-                    folder_id,
-                    folder_label: consent.folder_label,
-                    folder_path: consent.folder_path,
-                    message,
-                    paths,
-                    worktree: worktree.map(|worktree| CommitWorktree {
+                Some(SessionRoot { consent, worktree }) => {
+                    let worktree = worktree.map(|worktree| CommitWorktree {
                         id: worktree.id,
                         path: worktree.path,
-                    }),
-                }),
+                    });
+
+                    Ok(if is_plan {
+                        AcpCommand::CommitPlan {
+                            folder_id,
+                            folder_label: consent.folder_label,
+                            folder_path: consent.folder_path,
+                            paths,
+                            worktree,
+                        }
+                    } else {
+                        AcpCommand::Commit {
+                            folder_id,
+                            folder_label: consent.folder_label,
+                            folder_path: consent.folder_path,
+                            message,
+                            paths,
+                            plan_token,
+                            worktree,
+                        }
+                    })
+                }
                 None => refusal("not approved on this computer"),
             }
         }
