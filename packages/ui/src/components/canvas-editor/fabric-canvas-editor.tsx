@@ -784,7 +784,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                                 label={t`Toggle property panel`}
                                 onClick={() => (isPhone ? togglePhonePanel("properties") : setShowProperties((v) => !v))}
                             >
-                                <SidebarSimpleIcon className="size-4" mirrored />
+                                <SidebarSimpleIcon className="size-4 -scale-x-100" />
                             </ToolButton>
                         </div>
 
