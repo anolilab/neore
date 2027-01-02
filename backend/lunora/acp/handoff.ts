@@ -36,6 +36,7 @@ import type { Caller } from "./lib/carry-judge";
 import { judgeCarry, reasonOfCallError } from "./lib/carry-judge";
 import { freeHandoffSession, reasonOfHandoffCall } from "./lib/handoff-end";
 import { isHandoffOn } from "./lib/handoff-flag";
+import { wouldBringCodexAKeysPrompt } from "./lib/codex-keys";
 import type { HandoffReason } from "./lib/handoff-result";
 import { parseHandoffOutput } from "./lib/handoff-result";
 import type { HandoffWork } from "./lib/handoff-work";
@@ -108,9 +109,9 @@ type JudgedTarget = { device: Device; offer: Offer; reason?: undefined } | { isU
  */
 const judgeTarget = async (
     ctx: MutationCtx,
-    args: { repoKey: string | undefined; sourceDeviceId: Id<"devices">; target: Target; thread: Doc<"threads">; userId: string },
+    args: { repoKey: string | undefined; session: Doc<"acpSessions">; sourceDeviceId: Id<"devices">; target: Target; thread: Doc<"threads">; userId: string },
 ): Promise<JudgedTarget> => {
-    const { repoKey, sourceDeviceId, target, thread, userId } = args;
+    const { repoKey, session, sourceDeviceId, target, thread, userId } = args;
     // From the primary: the device's pairing and project scope decide the switch, and a replica can still show them as they were.
     const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: target.hostId, userId } });
     const offer = offerOf(device, target.agentKey, target.folderId);
@@ -118,6 +119,11 @@ const judgeTarget = async (
     // The same computer has the work already: a chat goes into a worktree there by a move.
     if (!device?.encryptedSecret || device.revokedAt !== undefined || !offer || device._id === sourceDeviceId) {
         return { reason: "target_unavailable" };
+    }
+
+    // Judged before the work is pushed: the switch would refuse the conversation for it (`switch.ts#handoffFor`).
+    if (await wouldBringCodexAKeysPrompt(ctx, { agent: offer, from: session, thread })) {
+        return { reason: "key_codex_refused" };
     }
 
     // The model the chat's next session of that agent starts on, there as here (`openHostSession`).
@@ -183,7 +189,7 @@ const judgeHandoff = async (ctx: MutationCtx, caller: Caller, threadId: Id<"thre
         return { reason: "no_remote" };
     }
 
-    const { reason } = await judgeTarget(ctx, { repoKey, sourceDeviceId: device._id, target, thread, userId: caller.userId });
+    const { reason } = await judgeTarget(ctx, { repoKey, session, sourceDeviceId: device._id, target, thread, userId: caller.userId });
 
     return reason === undefined ? { device, organizationId, repoKey, session } : { reason };
 };
@@ -543,6 +549,7 @@ const judgeSwitch = async (ctx: MutationCtx, row: HandoffWork): Promise<SwitchJu
 
     const target = await judgeTarget(ctx, {
         repoKey: row.repoKey,
+        session,
         sourceDeviceId: row.sourceDeviceId,
         target: { agentKey: row.targetAgentKey, folderId: row.targetFolderId, hostId: row.targetDeviceId },
         thread,

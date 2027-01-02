@@ -1,4 +1,4 @@
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
+import { createRequestChannel } from "@/lib/request-channel";
 
 /**
  * "Show what this reply's turn did": asked by a file name in the reply (`path`) or by the details panel (no path, the whole diff), answered by

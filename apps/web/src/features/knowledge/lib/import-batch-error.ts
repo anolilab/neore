@@ -47,3 +47,21 @@ export const knowledgeErrorKind = (error: unknown): "other" | "quota" | "rate-li
 
     return codes.has("TOO_MANY_REQUESTS") ? "rate-limited" : "other";
 };
+
+/**
+ * The toast for a failed single write: the quota and the rate limit in the
+ * user's language, any other server message as it came, else `fallback`.
+ */
+export const knowledgeWriteErrorText = (error: unknown, texts: { fallback: string; quota: string; rateLimited: string }): string => {
+    const kind = knowledgeErrorKind(error);
+
+    if (kind === "quota") {
+        return texts.quota;
+    }
+
+    if (kind === "rate-limited") {
+        return texts.rateLimited;
+    }
+
+    return error instanceof Error && error.message ? error.message : texts.fallback;
+};

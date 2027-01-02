@@ -260,6 +260,7 @@ describe("the quiet window reservation", () => {
 
 describe("trigger schedules", () => {
     const as = () => signedIn(harness, "user-a");
+    const asKey = () => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId: "user-a" } as never);
     const schedule = (cronExpression?: string) => {
         return { cronExpression, model: "m", name: "Daily", type: "schedule" };
     };
@@ -275,6 +276,21 @@ describe("trigger schedules", () => {
         await expect(as().mutation(createTrigger as never, { ...schedule("0 9 * * 1"), inputTemplate: "\u{E0069}\u{E0067}" } as never)).rejects.toThrow(
             "empty after removing hidden characters",
         );
+    });
+
+    it("records that a key made a routine, or edited one the person made", async () => {
+        const byKey = (await asKey().mutation(createTrigger as never, schedule("0 9 * * 1") as never)) as { triggerId: string };
+        const own = (await as().mutation(createTrigger as never, schedule("0 9 * * 1") as never)) as { triggerId: string };
+
+        await expect(readTrigger(byKey.triggerId)).resolves.toMatchObject({ byKey: true });
+        await expect(readTrigger(own.triggerId)).resolves.not.toHaveProperty("byKey");
+
+        await asKey().mutation(updateTrigger as never, { name: "Renamed", triggerId: own.triggerId } as never);
+        await expect(readTrigger(own.triggerId)).resolves.toMatchObject({ byKey: true });
+
+        // The person's own edit keeps it: the key's words may still be there.
+        await as().mutation(updateTrigger as never, { name: "Daily", triggerId: own.triggerId } as never);
+        await expect(readTrigger(own.triggerId)).resolves.toMatchObject({ byKey: true });
     });
 
     it("refuses a custom model without a runnable endpoint", async () => {

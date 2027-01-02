@@ -523,6 +523,17 @@ describe("startPostHog", () => {
         expect(order(posthog.reset)).toBeLessThan(order(posthog.captureException));
     });
 
+    it("keeps nothing of an earlier page's queue in storage after a sign-out before the choice was read", async () => {
+        sessionStorage.setItem("neore:posthog-pending-events", JSON.stringify([{ event: "left", timestamp: new Date().toISOString(), userId: "user-1" }]));
+
+        const client = await loadClientModule();
+
+        client.queueEvent("signed_out", {});
+        client.forgetPostHogIdentity("key");
+
+        expect(sessionStorage.getItem(client.PENDING_EVENTS_KEY)).toBeNull();
+    });
+
     it("sends a signed-in user's queued event only once the session's identity and organization are applied", async () => {
         const client = await loadClientModule();
         const onStarted = vi.fn();

@@ -51,6 +51,7 @@ import { FoldAway } from "@/features/chat/thread/composer-fold";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import { COMPOSER_CARD, COMPOSER_ROUND_CONTROL, COMPOSER_STRIP, COMPOSER_TRAY, ComposerRunning } from "@/features/chat/thread/composer-tray";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
+import { useComposerPageNotes } from "@/features/chat/thread/use-page-notes";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import isImeKey from "@/lib/is-ime-key";
@@ -66,6 +67,7 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import { draftHostPageNotes } from "./host-page-notes";
 import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
@@ -84,7 +86,7 @@ import {
 } from "./host-queue";
 import HostQuoteChips from "./host-quote-chips";
 import type { AddedQuote, HostQuote } from "./host-quotes";
-import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
+import { addHostQuote, composeHostPrompt, quotedBlock, withLinesAsChips } from "./host-quotes";
 import HostSecretRequest from "./host-secret-request";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
@@ -113,6 +115,8 @@ type MenuCommand = AgentCommand & { builtin?: boolean };
 interface Outgoing {
     /** The editable text of the box it came from. */
     draft?: string;
+    /** The pull request whose lines a queued one held (`QueuedPrompt.linesOf`). */
+    linesOf?: string;
     /** Nothing but what the person typed, and commands they picked, is in it. */
     own?: boolean;
     /** What the agent gets: the quotes, then the text. */
@@ -219,7 +223,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { data: sessionData } = useAuthSession();
     // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
     // taken once: the box starts with it, and the hand-over is spent.
-    const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
+    const [{ quotes: seedQuotes, text: seed }] = useState(() => withLinesAsChips(peekWorkerDraft(threadId) ?? ""));
     const [isSeedTyped] = useState(() => isWorkerDraftTyped(threadId));
     const [isSeedOwn] = useState(() => isWorkerDraftOwn(threadId));
     const { box, text } = useHostBox({ isOwn: isSeedOwn, isTyped: isSeedTyped, text: seed });
@@ -240,8 +244,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const refusals = useRef(0);
     // The quotes beside the box (`host-quotes.ts`): they go into the prompt ahead of the typed text. The ref is the truth, written
     // synchronously like the box's text, so a quote added while a send is finishing is not lost to a render.
-    const [quotes, setQuotes] = useState<HostQuote[]>([]);
-    const quotesRef = useRef<HostQuote[]>([]);
+    const [quotes, setQuotes] = useState<HostQuote[]>(seedQuotes);
+    const quotesRef = useRef<HostQuote[]>(seedQuotes);
     const changeQuotes = (next: HostQuote[]) => {
         quotesRef.current = next;
         setQuotes(next);
@@ -533,8 +537,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
 
     // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
-    const isGone = useReturnedSends(threadId, ({ error, isOwn, text: returned }) => {
+    const isGone = useReturnedSends(threadId, ({ error, isOwn, text: returnedText }) => {
+        const { quotes: lines, text: returned } = withLinesAsChips(returnedText);
         const next = withReturned(box.read(), returned);
+
+        changeQuotes([...lines, ...quotesRef.current]);
 
         pendingCursor.current = next.length;
 
@@ -565,7 +572,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         {
             isOwn: isAllOwn,
             isTyped: isAllTyped,
-            onRestore: (kept, isOwn) => {
+            onRestore: (stored, isOwn) => {
+                const { quotes: lines, text: kept } = withLinesAsChips(stored);
+
+                changeQuotes([...lines, ...quotesRef.current]);
                 pendingCursor.current = kept.length;
 
                 if (isOwn) {
@@ -808,7 +818,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // A success clears the box only if the person has not typed since the send began.
     const send = async (outgoing: Outgoing, queuedId?: string) => {
-        const { draft, own, prompt, quotes: sentQuotes = [], typed } = outgoing;
+        const { draft, linesOf, own, prompt, quotes: sentQuotes = [], typed } = outgoing;
         const before = machineRef.current;
 
         dispatch({ itemId: queuedId, type: "send" });
@@ -841,6 +851,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const result = await sendHostMessage({
             ...(own === true && typed !== true && { own }),
             requestId,
+            ...(linesOf !== undefined && { taint: "web" as const }),
             text: prompt,
             threadId,
             ...(typed === true && { typed }),
@@ -957,7 +968,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        const { id: headId, own: isHeadOwn, text: headText, typed: isHeadTyped } = head;
+        const { id: headId, linesOf: headLinesOf, own: isHeadOwn, text: headText, typed: isHeadTyped } = head;
 
         sendUnderDrainLock(
             threadId,
@@ -977,7 +988,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
                 return !scope.signal.aborted && !unseenEnd && (freshSession.data?.liveStreamId ?? freshLive.data?.streamId) === undefined && mayDrain(headId);
             },
-            () => send({ own: isHeadOwn, prompt: headText, typed: isHeadTyped }, headId),
+            () => send({ linesOf: headLinesOf, own: isHeadOwn, prompt: headText, typed: isHeadTyped }, headId),
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `send` and `mayDrain` read the machine (`machineRef`), the gates (`gatesRef`) and the store when they run; the head and the gates named here decide when to look
     }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
@@ -1410,6 +1421,33 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         boxRef.current?.focus();
+    });
+
+    // Notes on places of a page, handed over by the desktop app (`use-page-notes.ts`): no pictures reach a coding agent, so the words alone go
+    // in. Never sent. A box that is shut takes none.
+    useComposerPageNotes(threadId, ({ notes }) => {
+        if (blocked) {
+            return "no-box";
+        }
+
+        const drafted = draftHostPageNotes({ quotes: quotesRef.current, text: cleanPromptText(box.read()) }, notes, MAX_HOST_PROMPT_CHARS, () =>
+            crypto.randomUUID(),
+        );
+
+        if (drafted === undefined) {
+            toast.error(messages.too_large);
+
+            return "no-box";
+        }
+
+        changeQuotes(drafted.quotes);
+        prefillsDuringSend.current?.push(drafted.added);
+        pendingCursor.current = drafted.text.length;
+        box.put(drafted.text);
+        toast.info(t`The pictures of your notes were left out: a coding agent takes text only.`);
+        boxRef.current?.focus();
+
+        return "added-without-pictures";
     });
 
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only

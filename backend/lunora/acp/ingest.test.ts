@@ -2564,21 +2564,28 @@ describe("the reaper", () => {
         });
     });
 
-    it("keeps an agent's children with the reply, once each, however often the host posts them", async () => {
+    it("keeps nothing an agent's children said or ran with the reply", async () => {
         const owner = await insertUser();
         const device = await pair(owner);
         const threadId = await openSession(device);
         const child = (text: string) => {
             return { field: "text", kind: "child_text", spawnId: "task1", text };
         };
-        const events = [START(), TEXT("delegating"), child("child "), child("says hi"), { kind: "child_end", spawnId: "task1", status: "completed" }];
+        const events = [
+            START(),
+            TEXT("delegating"),
+            child("child "),
+            child("says hi"),
+            { id: "c1", kind: "child_tool", spawnId: "task1", status: "completed", title: "cat child.env", toolKind: "execute" },
+            { kind: "child_end", spawnId: "task1", status: "completed" },
+        ];
 
         const first = await turn(device, threadId, "t1", 0, events);
 
         expect(first.status).toBe(200);
         // The same post again, and the end again: dropped by their `seq`, not kept twice.
         await turn(device, threadId, "t1", 0, events);
-        await turn(device, threadId, "t1", 5, [
+        await turn(device, threadId, "t1", 6, [
             { kind: "child_end", spawnId: "task1", status: "failed" },
             { kind: "turn_end", reason: "finished" },
         ]);
@@ -2586,9 +2593,48 @@ describe("the reaper", () => {
         const [reply] = await assistantRepliesOf(threadId);
 
         expect(reply?.message.content).toEqual([{ providerMetadata: HOST_TEXT, text: "delegating", type: "text" }]);
-        expect(reply?.providerMetadata.neore.subagentTranscripts).toEqual([
-            { reasoning: "", spawnId: "task1", status: "completed", text: "child says hi", tools: [] },
-        ]);
+        expect(reply?.providerMetadata.neore).not.toHaveProperty("subagentTranscripts");
+        expect(JSON.stringify(reply)).not.toContain("says hi");
+        expect(JSON.stringify(reply)).not.toContain("child.env");
+    });
+
+    it("sends a reader nothing of the helper transcripts a reply stored before, while they are still stored", async () => {
+        const { publicMessage } = await import("../agent/messages");
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+
+        // A reply with reasoning: its reasoning part carries the row's whole metadata.
+        await turn(device, threadId, "t1", 0, [START(), { kind: "reasoning", text: "thinking" }, TEXT("Done."), { kind: "turn_end", reason: "finished" }]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", reply?._id, {
+                providerMetadata: { neore: { ...reply?.providerMetadata.neore, subagentTranscripts: [{ spawnId: "s", text: "SECRET-HELPER" }] } },
+            });
+            await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader });
+        });
+
+        // The chat's download and every raw row read send a row as `publicMessage` makes it.
+        const [stored] = await assistantRepliesOf(threadId);
+
+        expect(JSON.stringify(stored)).toContain("SECRET-HELPER");
+
+        const reads: unknown[] = [publicMessage(stored as never)];
+
+        for (const userId of [ownerId, reader]) {
+            reads.push(
+                await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never),
+                await as(userId).query(composite.getThreadWithData as never, { threadId } as never),
+            );
+        }
+
+        for (const read of reads) {
+            expect(JSON.stringify(read)).toContain("thinking");
+            expect(JSON.stringify(read)).not.toContain("SECRET-HELPER");
+        }
     });
 
     it("keeps every chunk of a turn longer than one page when it saves the reply", async () => {

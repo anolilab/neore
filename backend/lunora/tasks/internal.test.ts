@@ -217,6 +217,13 @@ describe("claimRound", () => {
         expect(task.attemptCount).toBe(1);
     });
 
+    it.each([true, false, undefined])("hands the round who made the task (byKey %s), and says nothing where that was not kept", async (byKey) => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued", ...(byKey !== undefined && { byKey }) });
+        const claimed = await claim(taskId, 0);
+
+        expect(claimed.byKey).toBe(byKey);
+    });
+
     it("refuses a task that is not queued", async () => {
         const taskId = await insertTask({ activeCycle: "c1", status: "todo" });
 

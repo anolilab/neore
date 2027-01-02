@@ -544,6 +544,7 @@ describe("the service worker of a build", () => {
             JSON.stringify({
                 "client.tsx": { file: entryFile, isEntry: true },
                 "src/features/connection/components/offline-screen.tsx": { file: "assets/offline-screen-Ij90Kl12.js", isDynamicEntry: true },
+                "src/lib/consent/consent-island.tsx": { file: "assets/consent-island-Uv12Wx34.js", isDynamicEntry: true },
                 ...(withPostHog && {
                     "_module-Qr78St90.js": { file: "assets/module-Qr78St90.js" },
                     "src/lib/analytics/posthog-js.ts": { file: "assets/posthog-js-Mn34Op56.js", imports: ["_module-Qr78St90.js"], isDynamicEntry: true },
@@ -552,6 +553,7 @@ describe("the service worker of a build", () => {
             }),
         );
         writeFileSync(join(dir, "assets", "offline-screen-Ij90Kl12.js"), "export default () => null;");
+        writeFileSync(join(dir, "assets", "consent-island-Uv12Wx34.js"), "export default () => null;");
         writeFileSync(join(dir, "assets", "posthog-js-Mn34Op56.js"), "export * from './module-Qr78St90.js';");
         writeFileSync(join(dir, "assets", "module-Qr78St90.js"), "export const posthog = {};");
         writeFileSync(join(dir, "assets", "messages-Ab12Cd34.js"), "export const messages = {};");
@@ -567,7 +569,7 @@ describe("the service worker of a build", () => {
         it("leaves the PostHog chunk out when the build has none (no PostHog key)", () => {
             const { files } = readAppShell(clientBuild(ENTRY, { withPostHog: false }), { VITE_POSTHOG_API_KEY: "", VITE_POSTHOG_HOST: "" });
 
-            expect(files).toStrictEqual([ENTRY, "assets/offline-screen-Ij90Kl12.js"]);
+            expect(files).toStrictEqual([ENTRY, "assets/offline-screen-Ij90Kl12.js", "assets/consent-island-Uv12Wx34.js"]);
         });
 
         it("fails a build with a PostHog key whose PostHog chunk is gone from the manifest (a renamed module)", () => {
@@ -612,6 +614,8 @@ describe("the service worker of a build", () => {
         it("precaches the desktop's offline screen and PostHog with the shell", () => {
             // The offline screen is lazy on the web, but an offline start needs it.
             expect(sw).toContain("assets/offline-screen-Ij90Kl12.js");
+            // PostHog does not start without the stored choice, which this chunk reads.
+            expect(sw).toContain("assets/consent-island-Uv12Wx34.js");
             // PostHog's stored flags gate UI an offline start shows; it comes with the chunks it imports.
             expect(sw).toContain("assets/posthog-js-Mn34Op56.js");
             expect(sw).toContain("assets/module-Qr78St90.js");

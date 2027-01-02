@@ -10,14 +10,6 @@ import { flushPendingCaptures, recordLandingPageview, setMeasurementConsent } fr
 import { everythingStoredOrSent, openPage, startPostHog } from "@/lib/analytics/posthog-snapshot-test-kit";
 import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "5c".repeat(32);
 const SEARCH = searchOf(spellingNamed("Unicode escapes"), TOKEN);
 const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=redacted$/u;

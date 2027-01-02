@@ -12,6 +12,7 @@ export const vKeySendRefusal = v.object({
         v.literal("busy"),
         v.literal("empty"),
         v.literal("id_reused"),
+        v.literal("key_codex_refused"),
         v.literal("key_revoked"),
         v.literal("key_starts_off"),
         v.literal("key_turns_full"),
@@ -37,6 +38,7 @@ export type KeySendRefusal = Infer<typeof vKeySendRefusal>["refused"];
 /** The refusals only a start by a key gets, beside those of any start (`HOST_START_CODES`): no client of the app sees one. */
 const KEY_START_CODES = {
     id_reused: "HOST_START_ID_REUSED",
+    key_codex_refused: "HOST_START_KEY_CODEX_REFUSED",
     key_revoked: "HOST_START_KEY_REVOKED",
     key_starts_off: "HOST_START_KEY_STARTS_OFF",
     key_turns_full: "HOST_START_KEY_TURNS_FULL",

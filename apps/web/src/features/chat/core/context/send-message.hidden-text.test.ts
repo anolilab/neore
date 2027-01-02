@@ -38,6 +38,7 @@ const localEnv = (sendLocalTurn: ReturnType<typeof vi.fn>): SendMessageEnv =>
             guestNoteNotLocal: () => "",
             localTextOnly: () => "",
             ownerRequestOpen: () => "",
+            pageNotesRefused: () => "page notes refused",
             paused: () => "paused",
             sessionNotReady: () => "",
         },

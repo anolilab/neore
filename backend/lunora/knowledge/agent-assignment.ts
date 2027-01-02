@@ -18,6 +18,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { rowsByIds } from "../lib/id-batches";
+import { withoutJobFields } from "./job-state";
 // ============================================================================
 // Internal Queries
 // ============================================================================
@@ -179,6 +180,6 @@ export const getProjectKnowledge = authQuery
         return links.flatMap((link) => {
             const file = files.get(link.knowledgeFileId);
 
-            return file ? [{ ...file, assignedAt: link.assignedAt }] : [];
+            return file ? [{ ...withoutJobFields(file), assignedAt: link.assignedAt }] : [];
         });
     });

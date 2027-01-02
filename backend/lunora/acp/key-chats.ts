@@ -22,9 +22,9 @@ import { MAX_LENGTH } from "../lib/validators";
 import { firstMessageRefusal, promptRefusal, readPrompt, type SendRefusalOutcome } from "./lib/first-message";
 import { chatRefusal, liveKeyOf } from "./lib/key-origin";
 import { keyStartError, type KeySendRefusal, vKeySendRefusal } from "./lib/key-refusals";
-import { namesCommand, ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
+import { isCodex, namesCommand, ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
 import { sessionOfThread } from "./lib/sessions";
-import { hostStartError, OUTDATED_NOTICE } from "./lib/start";
+import { hostStartError, offerOf, OUTDATED_NOTICE } from "./lib/start";
 import { reportedModels } from "./lib/start-model";
 import { startHostSessionFor } from "./remote";
 import { sendToHostFor } from "./send";
@@ -44,6 +44,7 @@ const SEND_OUTCOMES: Readonly<Record<SendRefusalOutcome, KeySendRefusal>> = {
     duplicate: "session_ended",
     earlier_session: "session_ended",
     fork_pending: "busy",
+    key_codex_refused: "key_codex_refused",
     left_organization: "left_organization",
     locked: "not_found",
     moving: "busy",
@@ -170,6 +171,11 @@ export const startWithKey = internalMutation
 
         if (refused) {
             throw refused === "outdated" ? hostStartError(refused, OUTDATED_NOTICE) : keyStartError(refused, refusalText(refused, "api_key"));
+        }
+
+        // Before a chat, a session and a call are made for it; a message into a chat that is there is judged by the send.
+        if (isCodex(agentKey, offerOf(device, agentKey, folderId)?.agentLabel)) {
+            throw keyStartError("key_codex_refused", refusalText("key_codex_refused", "api_key"));
         }
 
         const reported = model === undefined ? null : await reportedModels(ctx, { agentKey, deviceId, userId });

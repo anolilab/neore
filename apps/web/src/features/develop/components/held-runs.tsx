@@ -104,6 +104,7 @@ const HeldRuns = ({ address, headSha, hostLabel }: { address: PullRequestAddress
                 </p>
             )}
             <ConfirmDialog
+                className="ph-no-capture"
                 confirmLabel={t`Let it run`}
                 confirmShortcut="mod-enter"
                 description={t`The code of commit ${targetCommit} runs on the repository's runners.`}

@@ -6,6 +6,7 @@ import type z from "zod/v4";
 
 import { internal } from "../_generated/internal";
 import { type KeyChatRefusal, startRefusalOfError } from "../acp/lib/key-refusals";
+import { NO_KEYS_FOR_CODEX } from "../acp/lib/origin";
 import { type ApiErrorCode, PublicApiError } from "./errors";
 import { idParameter } from "./path-ids";
 import type { RouteDefinition } from "./routes";
@@ -27,6 +28,7 @@ export const REFUSALS: Readonly<Record<KeyChatRefusal, readonly [ApiErrorCode, s
     failed: ["computer_busy", "The computer cannot start an agent right now."],
     fan_out_full: ["invalid_request", "One message can go to three agents at most."],
     id_reused: ["client_message_id_reused", "That `clientMessageId` was already used for another request."],
+    key_codex_refused: ["forbidden", NO_KEYS_FOR_CODEX],
     key_revoked: ["forbidden", "This API key was revoked or may not write to computer chats."],
     key_starts_off: ["computer_starts_off", "Starts from API keys are off on that computer. Its owner turns them on in the Neore app there."],
     key_turns_full: ["computer_turns_full", "As many messages from API keys as may be already run or wait on that computer."],
@@ -101,7 +103,7 @@ const WINDOW_ONLY = "Whatever the agent asks for (a command, an edit, a server) 
 export const COMPUTER_ROUTES: ReadonlyArray<RouteDefinition> = [
     {
         description:
-            "The account's paired computers with the desktop app, and what can be started on each: the (agent, folder) pairs its owner approved there, by id and label, never a path. `startsFromKeys` is the computer's own switch: while it is false nothing can be started or sent there. `models` holds what the agent last reported on that computer, empty when it lets none be chosen or has not run yet.",
+            "The account's paired computers with the desktop app, and what can be started on each: the (agent, folder) pairs its owner approved there, by id and label, never a path. `startsFromKeys` is the computer's own switch: while it is false nothing can be started or sent there. Codex takes no message from a key, listed or not. `models` holds what the agent last reported on that computer, empty when it lets none be chosen or has not run yet.",
         handler: async ({ ctx, identity }) => {
             const data = await ctx.runQuery(internal.acp.key_runs.listComputers, { userId: identity.userId });
 
@@ -109,7 +111,7 @@ export const COMPUTER_ROUTES: ReadonlyArray<RouteDefinition> = [
         },
         mcp: [
             {
-                description: `List the user's paired computers and the coding agents and folders that can be started on each. Use the ids with start_computer_chat. A computer whose startsFromKeys is false, or that is not online, takes nothing. ${NOT_INSTRUCTIONS}`,
+                description: `List the user's paired computers and the coding agents and folders that can be started on each. Use the ids with start_computer_chat. A computer whose startsFromKeys is false, or that is not online, takes nothing. Codex takes no message from a key: start another agent. ${NOT_INSTRUCTIONS}`,
                 tool: "list_computers",
             },
         ],
