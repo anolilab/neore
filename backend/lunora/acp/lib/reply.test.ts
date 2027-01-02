@@ -7,7 +7,7 @@ import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { addMediaToTranscript, appendChildEvent, appendToTranscript, buildHostReply, emptyTranscript, hostResultText, hostStopOf } from "./reply";
 
 const transcript = (text: string, reasoning = "", media: HostMedia[] = []) => {
-    return { children: [], media, reasoning, text };
+    return { ...emptyTranscript(), media, reasoning, text };
 };
 
 const HOST_TEXT = { neore: { runner: "host" } };
@@ -30,7 +30,8 @@ describe("buildHostReply with changes", () => {
     it("keeps no check line on a turn that may miss events", () => {
         const calls = new Map([["e", { first: 0, last: 0, status: "completed", title: "Edit a.ts", toolKind: "edit" }]]);
         const built = (input: { error?: string; missedEvents?: boolean; reason: "finished" | "interrupted" }) =>
-            buildHostReply({ agentKey: "claude", changes, ...input, transcript: { ...transcript("Done."), calls } })?.providerMetadata.neore;
+            buildHostReply({ agentKey: "claude", changes, ...input, transcript: { ...transcript("Done."), tallies: { calls, helpers: new Map() } } })
+                ?.providerMetadata.neore;
 
         expect(built({ reason: "finished" })).toHaveProperty("hostCheck", { labels: [], result: "none" });
         expect(built({ reason: "interrupted" })).not.toHaveProperty("hostCheck");
@@ -45,7 +46,13 @@ describe("buildHostReply with changes", () => {
             missedEvents?: boolean;
             reason: "cancelled" | "failed" | "finished" | "interrupted" | "revoked" | "stopped" | "timeout";
         }) =>
-            buildHostReply({ agentKey: "claude", changes, durationMs: 8000, ...input, transcript: { ...transcript("Done."), calls } })?.providerMetadata.neore;
+            buildHostReply({
+                agentKey: "claude",
+                changes,
+                durationMs: 8000,
+                ...input,
+                transcript: { ...transcript("Done."), tallies: { calls, helpers: new Map() } },
+            })?.providerMetadata.neore;
 
         // How the computer itself ended a turn leaves its events whole.
         for (const reason of ["cancelled", "failed", "finished"] as const) {
@@ -72,7 +79,12 @@ describe("buildHostReply with changes", () => {
                 throw new Error("unreadable");
             },
         } as never;
-        const reply = buildHostReply({ agentKey: "claude", changes, reason: "finished", transcript: { ...transcript("Done."), calls } });
+        const reply = buildHostReply({
+            agentKey: "claude",
+            changes,
+            reason: "finished",
+            transcript: { ...transcript("Done."), tallies: { calls, helpers: new Map() } },
+        });
 
         expect(reply?.providerMetadata.neore).toMatchObject({ hostChanges: changes });
         expect(reply?.providerMetadata.neore).not.toHaveProperty("hostCheck");

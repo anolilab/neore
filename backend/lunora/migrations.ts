@@ -1227,7 +1227,7 @@ export const addTurnDurationToHostEventChunks = defineMigration({
     up: () => undefined,
 });
 
-/** The same additive change for a helper's end: an optional `durationMs` on the stored `child_end` event. Nothing is rewritten. */
+/** The same additive change for the agent's own helpers: an optional `durationMs` on the stored `child_end` event and `helperEvents` on `turn_end`. Nothing is rewritten. */
 export const addHelperDurationToHostEventChunks = defineMigration({
     id: "add-helper-duration-persistent-chunks",
     table: "persistentChunks",

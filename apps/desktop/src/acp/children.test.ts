@@ -314,11 +314,77 @@ describe("a child's time", () => {
             ledger.spawn("a");
             ledger.settle("a", "completed");
         })).toBeUndefined();
+        // A Stop's end is told, with no time.
         expect(timeOf((ledger) => {
             ledger.spawn("a");
             ledger.receive("a", text("x"));
-            ledger.endAll("completed");
+            ledger.endAll("cancelled");
         })).toBeUndefined();
+    });
+});
+
+describe("a child the ledger closes itself", () => {
+    it.each(["completed", "failed"] as const)("is told no end of at a turn that %s", (status) => {
+        const { emitted, ledger } = rig();
+
+        ledger.spawn("a");
+        ledger.receive("a", text("working"));
+        ledger.endAll(status);
+
+        expect(emitted).toEqual([["a", text("working")]]);
+    });
+});
+
+describe("a child heard after the end of its call", () => {
+    it("is a loss of that turn's, and of no later one", () => {
+        const within = rig();
+
+        within.ledger.spawn("a");
+        within.ledger.receive("a", text("x"));
+        within.ledger.settle("a", "completed");
+        within.ledger.receive("a", text("more"));
+
+        expect(within.ledger.takeLost()).toBe(true);
+
+        const later = rig();
+
+        later.ledger.spawn("a");
+        later.ledger.receive("a", text("x"));
+        later.ledger.settle("a", "completed");
+        later.ledger.discardUnclaimed();
+        later.ledger.receive("a", text("more"));
+
+        expect(later.ledger.takeLost()).toBe(false);
+    });
+});
+
+describe("output no turn would show, past the buffer", () => {
+    it("is no loss: not a child's child's, nor a call's of an earlier turn", () => {
+        const nested = rig({ budgetBytes: 100 });
+
+        nested.ledger.spawn("a");
+        nested.ledger.receive("a", { id: "inner", kind: "tool", status: "pending", title: "Task", toolKind: "think" });
+        nested.ledger.receive("inner", text("x".repeat(200)));
+        nested.ledger.discardUnclaimed();
+
+        expect(nested.ledger.takeLost()).toBe(false);
+
+        const earlier = new ChildLedger({ budgetBytes: 1, emit: () => {}, isOwnCall: (id) => id === "old", scrub: (value) => value, secretLength: 0 });
+
+        earlier.receive("old", text("late"));
+        earlier.discardUnclaimed();
+
+        expect(earlier.takeLost()).toBe(false);
+    });
+
+    it("is a loss where the call appears after all", () => {
+        const { ledger } = rig({ budgetBytes: 1 });
+
+        ledger.receive("a", text("too big to hold"));
+        ledger.spawn("a");
+        ledger.discardUnclaimed();
+
+        expect(ledger.takeLost()).toBe(true);
     });
 });
 
@@ -341,6 +407,7 @@ describe("a lost event", () => {
         const { ledger } = rig({ budgetBytes: 1 });
 
         ledger.receive("a", text("too big to hold"));
+        ledger.discardUnclaimed();
 
         expect(ledger.takeLost()).toBe(true);
         expect(ledger.takeLost()).toBe(false);

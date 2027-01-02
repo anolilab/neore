@@ -18,8 +18,11 @@
  * **A child is timed** from its spawn call to that call's end (`turn-clock.ts`). No time is told where either was not
  * seen: a card whose child spoke before the spawn call appeared, and one the ledger closes itself at the turn's end.
  *
- * **A loss is remembered** ({@link ChildLedger.takeLost}), so the turn can say that it is not whole: a child whose every
- * event was dropped would otherwise be missing from the turn's count of children.
+ * **An end is the child's or nothing.** A card the ledger closes because its turn is over tells no end, so that a turn
+ * that failed does not say its children did; a Stop is the person's, and is told.
+ *
+ * **A loss is remembered** ({@link ChildLedger.takeLost}), so the turn is not vouched for: output that never reached its
+ * card, and a child that went on after its call ended, which shows that the end told was not the child's.
  *
  * **Masked text.** The text a child streamed is masked with the user's variable values before it leaves, holding back
  * the longest value's length until the card ends, as the parent's text is (`session.ts`).
@@ -90,8 +93,8 @@ interface Card {
     ended: boolean;
     /** Whether the child has said anything: a spawn call with no children is not a card the thread shows. */
     hasChildren: boolean;
-    /** The spawn call returned before the child said anything: it was left running, so no later end of this card is the child's. */
-    isCallOver?: boolean;
+    /** No end of this card is the child's to tell: its spawn call returned before it said anything, or the ledger closes it. */
+    isEndUnheard?: boolean;
     reasoning?: MaskedStream;
     text?: MaskedStream;
     /** The last full state of each tool, so a partial update does not reset what it leaves out. */
@@ -113,6 +116,12 @@ export class ChildLedger {
 
     /** The ids of the calls the children made this turn: an event under one of them is a child's child's, which no turn shows. */
     private readonly nested = new Set<string>();
+
+    /** Spawn calls with output that passed the buffer this turn: whether any turn would have shown it is known at the turn's end. */
+    private readonly overflowed = new Set<string>();
+
+    /** The spawn calls whose own end closed their card this turn. */
+    private readonly settled = new Set<string>();
 
     private peakBytes = 0;
 
@@ -153,7 +162,7 @@ export class ChildLedger {
 
         if (this.bufferedBytes + size > budget) {
             this.dropped += 1;
-            this.isLost = true;
+            this.overflowed.add(spawnId);
 
             if (this.dropped === 1) {
                 this.options.log?.(`[acp-host] child output arrived before its parent and passed the ${String(budget)}-byte buffer; the excess is dropped`);
@@ -173,13 +182,16 @@ export class ChildLedger {
 
         if (card?.hasChildren !== true) {
             if (card !== undefined) {
-                card.isCallOver = true;
+                card.isEndUnheard = true;
             }
 
             return;
         }
 
-        this.deliver(spawnId, { kind: "end", status, ...text !== undefined && text !== "" && { text } });
+        if (!card.ended) {
+            this.settled.add(spawnId);
+            this.deliver(spawnId, { kind: "end", status, ...text !== undefined && text !== "" && { text } });
+        }
     }
 
     /** Every card still open ends: the turn was cancelled, or the session is over. */
@@ -189,8 +201,9 @@ export class ChildLedger {
                 continue;
             }
 
-            // Closed by the ledger, not by the child: when it ended is not known.
+            // Closed by the ledger, not by the child: when it ended is not known, and how the turn ended is not its word. A Stop is the person's.
             delete card.clock;
+            card.isEndUnheard ||= status !== "cancelled";
             this.deliver(spawnId, { kind: "end", status });
         }
     }
@@ -202,20 +215,26 @@ export class ChildLedger {
     public discardUnclaimed(): void {
         let count = 0;
 
+        // Before the childless cards go: a call that has a card now would have shown what passed the buffer before it appeared.
+        for (const id of [...this.buffer.keys(), ...this.overflowed]) {
+            this.isLost ||= this.cards.has(id) || (!this.nested.has(id) && this.options.isOwnCall?.(id) !== true);
+        }
+
         for (const [spawnId, card] of this.cards) {
             if (!card.hasChildren) {
                 this.cards.delete(spawnId);
             }
         }
 
-        for (const [spawnId, events] of this.buffer) {
+        for (const events of this.buffer.values()) {
             count += events.length;
-            this.isLost ||= !this.nested.has(spawnId) && this.options.isOwnCall?.(spawnId) !== true;
         }
 
         this.buffer.clear();
         this.bufferedBytes = 0;
         this.nested.clear();
+        this.overflowed.clear();
+        this.settled.clear();
 
         if (count > 0) {
             this.options.log?.(`[acp-host] ${String(count)} child events never met their parent and were dropped`);
@@ -234,7 +253,13 @@ export class ChildLedger {
     private deliver(spawnId: string, event: ChildInput): void {
         const card = this.cards.get(spawnId);
 
-        if (card === undefined || card.ended) {
+        if (card === undefined) {
+            return;
+        }
+
+        if (card.ended) {
+            this.isLost ||= event.kind !== "end" && this.settled.has(spawnId);
+
             return;
         }
 
@@ -282,7 +307,7 @@ export class ChildLedger {
         const card = this.cards.get(spawnId) as Card;
         const streamed = { reasoning: card.reasoning, text: card.text };
         const durationMs = card.clock?.lengthMs();
-        const { isCallOver } = card;
+        const { isEndUnheard } = card;
 
         // Released at once: the card is a tombstone from here, a few bytes however much the child said.
         card.ended = true;
@@ -290,7 +315,7 @@ export class ChildLedger {
         delete card.text;
         delete card.tools;
         delete card.clock;
-        delete card.isCallOver;
+        delete card.isEndUnheard;
 
         for (const kind of ["text", "reasoning"] as const) {
             const rest = streamed[kind]?.take("", true) ?? "";
@@ -301,7 +326,7 @@ export class ChildLedger {
         }
 
         // What it still held was shown above. Its end was never heard, so none is told.
-        if (isCallOver === true) {
+        if (isEndUnheard === true) {
             return;
         }
 

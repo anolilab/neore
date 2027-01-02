@@ -24,6 +24,12 @@ interface TalliedHelper {
 /** By the id of the call that started each, in the order they were first heard. */
 export type HelperTally = Map<string, TalliedHelper>;
 
+/** What a turn's stored events tell of its calls and of the agent's own helpers: both whole, or neither. */
+export interface TurnTallies {
+    calls: CheckCalls;
+    helpers: HelperTally;
+}
+
 /** Notes what one stored event says of a helper. A helper ends once; one past the bound is kept only so that the bound is known to be passed. */
 export const noteHelper = (helpers: HelperTally, event: ChunkEvent | undefined): void => {
     if (event?.kind !== "child_text" && event?.kind !== "child_tool" && event?.kind !== "child_end") {
@@ -53,6 +59,13 @@ export interface HostHelpers {
     /** Had not ended when the turn did. */
     unfinished: number;
 }
+
+/** The note of a turn whose helpers ran, or may have, and are not told: no number, so that no earlier turn's counts stand in for it. */
+export interface UntoldHelpers {
+    untold: true;
+}
+
+export type SavedHostHelpers = HostHelpers | UntoldHelpers;
 
 /**
  * How a helper's work came out, for the live list and the saved counts alike. Done or failed only where the helper's end was told and the call that
@@ -92,9 +105,34 @@ export const hostHelpersOf = (helpers: HelperTally | undefined, calls: CheckCall
     return counted;
 };
 
+/**
+ * What a reply keeps of its turn's helpers. Counts only where none can be missing: a whole turn, read whole, whose computer said that all its helpers sent
+ * is in it (`turn_end.helperEvents`). Where helpers ran and that is not so, the computer lost output of one, or the turn was not read whole, only that.
+ * Undefined where none ran.
+ */
+export const savedHelpersOf = (turn: {
+    helperEvents: "lost" | "whole" | undefined;
+    isWholeTurn: boolean;
+    tallies: TurnTallies | undefined;
+}): SavedHostHelpers | undefined => {
+    const { helperEvents, isWholeTurn, tallies } = turn;
+
+    if (tallies !== undefined && tallies.helpers.size === 0 && helperEvents !== "lost") {
+        return undefined;
+    }
+
+    const counts = tallies !== undefined && isWholeTurn && helperEvents === "whole" ? hostHelpersOf(tallies.helpers, tallies.calls) : undefined;
+
+    return counts ?? { untold: true };
+};
+
 /** The counts a reply row carries, or undefined. The column is opaque JSON, so the shape is checked on the way out too. */
-export const readHostHelpers = (providerMetadata: unknown): HostHelpers | undefined => {
-    const stored = (providerMetadata as { neore?: { hostHelpers?: Partial<HostHelpers> } } | null | undefined)?.neore?.hostHelpers;
+export const readHostHelpers = (providerMetadata: unknown): SavedHostHelpers | undefined => {
+    const stored = (providerMetadata as { neore?: { hostHelpers?: Partial<HostHelpers> & { untold?: unknown } } } | null | undefined)?.neore?.hostHelpers;
+
+    if (stored?.untold === true) {
+        return { untold: true };
+    }
 
     if (typeof stored !== "object" || stored === null || !Array.isArray(stored.times)) {
         return undefined;

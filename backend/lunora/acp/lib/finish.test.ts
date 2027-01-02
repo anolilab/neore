@@ -62,19 +62,19 @@ describe("readHostTranscript", () => {
         ]);
 
         // The calls are read for the reply's check line alone (`reply-check.ts`); the reply itself is the words.
-        const { calls, ...kept } = await read(ctx);
+        const { tallies, ...kept } = await read(ctx);
 
         expect(kept).toEqual({ children: [], media: [], reasoning: "", text: "Done." });
-        expect(calls?.size).toBe(1);
+        expect(tallies?.calls.size).toBe(1);
     });
 
     it("knows no calls of a turn it did not read whole", async () => {
         const call = { event: { id: "t1", kind: "tool", status: "completed", title: "pnpm test", toolKind: "execute" }, seq: 0, text: "" };
         const { ctx } = chunkTable([call, ...events(200 * (MAX_TRANSCRIPT_PAGES + MAX_TAIL_PAGES + 1), 1)]);
 
-        const { calls } = await read(ctx);
+        const { tallies } = await read(ctx);
 
-        expect(calls).toBeUndefined();
+        expect(tallies).toBeUndefined();
     });
 
     it("knows no calls once the text is full with events still unread", async () => {
@@ -82,10 +82,10 @@ describe("readHostTranscript", () => {
         const words = { seq: 1, text: "x".repeat(MAX_HOST_REPLY_CHARS) };
         const { ctx } = chunkTable([call, words, ...events(200 * (MAX_TRANSCRIPT_PAGES + 1), 2)]);
 
-        const { calls, text } = await read(ctx);
+        const { tallies, text } = await read(ctx);
 
         expect(text).toHaveLength(MAX_HOST_REPLY_CHARS);
-        expect(calls).toBeUndefined();
+        expect(tallies).toBeUndefined();
     });
 
     it("stops the front read at its page budget when the text never fills", async () => {

@@ -82,12 +82,9 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             appendChildEvent(transcript, chunk.event);
         }
 
-        transcript.calls ??= new Map();
-        noteCheckCall(transcript.calls, chunk.seq, chunk.event);
-
-        if (isChildEvent(chunk.event)) {
-            transcript.helpers ??= new Map();
-            noteHelper(transcript.helpers, chunk.event);
+        if (transcript.tallies) {
+            noteCheckCall(transcript.tallies.calls, chunk.seq, chunk.event);
+            noteHelper(transcript.tallies.helpers, chunk.event);
         }
 
         if (chunk.event?.kind === "steer") {
@@ -141,7 +138,7 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 
     // With events left unread, the turn's calls are not known whole: no check is told of it (`reply-check.ts`).
     if (isTranscriptFull(transcript)) {
-        delete transcript.calls;
+        delete transcript.tallies;
 
         return transcript;
     }
@@ -171,7 +168,7 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
     }
 
     if (!reachedFront) {
-        delete transcript.calls;
+        delete transcript.tallies;
     }
 
     return transcript;
@@ -185,6 +182,8 @@ interface HostTurnEnd {
     /** How long the agent had the turn, as its computer timed it (`turn_end.durationMs`). The server measures none of its own. */
     durationMs?: number;
     error?: string;
+    /** The computer's word on the agent's own helpers (`turn_end.helperEvents`). */
+    helperEvents?: "lost" | "whole";
     /** The computer dropped events of the turn (`turn_end.dropped`). */
     missedEvents?: boolean;
     /**
@@ -209,7 +208,7 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, durationMs, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
+    { changes, durationMs, error, helperEvents, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -247,6 +246,7 @@ const saveHostReply = async (
         changes,
         durationMs,
         error,
+        helperEvents,
         hostStop,
         missedEvents,
         questions,

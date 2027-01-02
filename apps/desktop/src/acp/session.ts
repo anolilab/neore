@@ -2641,6 +2641,7 @@ export class AgentSession {
             // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
             const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
 
+            this.closeChildren(turn, "failed");
             void this.observeEnd(turn, this.options.process.scrub(failure));
             await this.exitStatus();
             this.end(failure, "agent_ended");
@@ -2996,11 +2997,7 @@ export class AgentSession {
         turn.end(this.endOf(turn, reason));
         this.observeUnanswered(turn);
 
-        // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        // Ended before the turn's end is queued, since the turn's channel takes nothing after that.
-        this.children.endAll(childEndOf(reason, this.cancelRequested));
-        this.children.discardUnclaimed();
-        turn.noteMissedHelpers(this.children.takeLost());
+        this.closeChildren(turn, reason);
 
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
@@ -3040,6 +3037,20 @@ export class AgentSession {
         } else {
             void this.startNextAfter(delivered, settled);
         }
+    }
+
+    /**
+     * Closes the agent's own children at a turn's end, and says whether all they sent was posted. Before that end is queued:
+     * the turn's channel takes nothing after it. A child whose spawn call never reported its end is over with the turn: it
+     * must not take output from a later one.
+     */
+    private closeChildren(turn: Turn, reason: StopReason): void {
+        this.children.endAll(childEndOf(reason, this.cancelRequested));
+        this.children.discardUnclaimed();
+
+        const isWhole = !this.children.takeLost();
+
+        this.observe((observer) => observer.childrenClosed?.(this.id, turn.id, isWhole));
     }
 
     /** How a turn that ends for `reason` is told: a Stop is the person's wish, one because the agent left its mode is a failure with that reason. */
@@ -3143,10 +3154,11 @@ export class AgentSession {
         this.knownCalls.clear();
         this.toolTerminal.clear();
 
-        this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
-        this.finishChildren();
+        if (wasRunning !== undefined) {
+            this.closeChildren(wasRunning, "failed");
+        }
 
-        wasRunning?.noteMissedHelpers(this.children.takeLost());
+        this.finishChildren();
 
         wasRunning?.end(this.endOf(wasRunning, "failed"));
 
@@ -3458,12 +3470,11 @@ export class AgentSession {
         const neverSent = !turn.own && !turn.hasLeft;
         const run = turn.origin?.rules?.counts();
         const durationMs = turn.clock?.lengthMs();
-        const { missedHelpers } = turn;
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined && !missedHelpers) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(missedHelpers && { missedHelpers }), ...(neverSent && { neverSent }), resetAt, run, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 

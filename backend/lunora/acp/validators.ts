@@ -965,6 +965,8 @@ export const vHostEvent = v.union(
         // (`http.ts`), and an older desktop app sends none.
         durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid turn length" })),
         error: v.optional(v.string().max(1000)),
+        // Whether all the agent's own helpers sent is in the turn's events, as its computer knows it: helper counts are kept only for `whole`.
+        helperEvents: v.optional(v.union(v.literal("lost"), v.literal("whole"))),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
         // Of a run nobody was there for: what the computer counted in its own record. Numbers only: the names of the files stay there.

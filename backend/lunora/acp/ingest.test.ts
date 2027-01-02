@@ -1575,7 +1575,13 @@ describe("a host turn", () => {
         expect(JSON.stringify(await bodyFor(stranger))).not.toContain("SECRET");
 
         // `b` failed, `c` is closed by the computer at the turn's end without its call having ended, and a bad time costs only the time.
-        const finish = [spawn("b", "failed"), ended("b", "failed", -4), ended("c", "completed"), TEXT("Done."), { kind: "turn_end", reason: "finished" }];
+        const finish = [
+            spawn("b", "failed"),
+            ended("b", "failed", -4),
+            ended("c", "completed"),
+            TEXT("Done."),
+            { helperEvents: "whole", kind: "turn_end", reason: "finished" },
+        ];
 
         const closed = finish.slice(0, -1);
 
@@ -1616,24 +1622,63 @@ describe("a host turn", () => {
         }
     });
 
-    it("keeps no helper counts where events of the turn may be missing", async () => {
+    it("marks a turn whose helpers ran and are not told, and counts them only on the computer's word", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
         const events = [
             START(),
             { id: "a", kind: "tool", status: "completed", title: "Task", toolKind: "think" },
             { field: "text", kind: "child_text", spawnId: "a", text: "words" },
-            TEXT("Done."),
+            { kind: "child_end", spawnId: "a", status: "completed" },
+        ];
+        const ended = { kind: "turn_end", reason: "finished" };
+        const ends = [
+            // Output the computer dropped while the backend was out of reach, and a restart.
+            { ...ended, dropped: true, helperEvents: "whole" },
+            { helperEvents: "whole", kind: "turn_end", reason: "interrupted" },
+            // A helper's event lost on the computer, and an app that says nothing of it.
+            { ...ended, helperEvents: "lost" },
+            ended,
+            // The whole turn.
+            { ...ended, helperEvents: "whole" },
         ];
 
-        await turn(device, threadId, "t1", 0, [...events, { dropped: true, kind: "turn_end", reason: "finished" }]);
-        await turn(device, threadId, "t2", 0, [...events, { kind: "turn_end", reason: "interrupted" }]);
+        for (const [index, end] of ends.entries()) {
+            await turn(device, threadId, `t${String(index)}`, 0, [...events, TEXT("Done."), end]);
+        }
 
         const replies = await assistantRepliesOf(threadId);
+        const untold = { untold: true };
 
-        for (const reply of replies) {
-            expect(reply?.providerMetadata.neore).not.toHaveProperty("hostHelpers");
-        }
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostHelpers)).toStrictEqual([
+            untold,
+            untold,
+            untold,
+            untold,
+            { done: 1, failed: 0, stopped: 0, times: [], unfinished: 0 },
+        ]);
+        // A loss of a helper's says nothing against the turn's own steps.
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps !== undefined)).toStrictEqual([false, false, true, true, true]);
+    });
+
+    it("saves the mark on a turn the web stopped with only helpers to show, and none on one with no helper", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const call = { id: "a", kind: "tool", status: "in_progress", title: "Task", toolKind: "think" };
+        const stop = async () => await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+        await turn(device, threadId, "t1", 0, [START("one"), call, { field: "text", kind: "child_text", spawnId: "a", text: "words" }]);
+        await stop();
+        await turn(device, threadId, "t2", 0, [START("two"), call, TEXT("Hm")]);
+        await stop();
+
+        const { page } = (await as(ownerId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
+            page: Record<string, any>[];
+        };
+        const replies = page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
+
+        expect(replies.map((message) => message.hostHelpers)).toStrictEqual([{ untold: true }, undefined]);
     });
 
     it("keeps no counts on a turn the web stopped: what the computer had not posted yet is refused", async () => {

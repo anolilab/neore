@@ -197,7 +197,7 @@ const ModelColumn: FC<{
                 {/* Live streaming placeholder */}
                 {isStreaming && activeStreamId && (
                     <div className="px-6 py-4">
-                        <StreamingPlaceholder compact streamId={activeStreamId} />
+                        <StreamingPlaceholder compact streamId={activeStreamId} threadId={branchThreadId} />
                     </div>
                 )}
             </div>

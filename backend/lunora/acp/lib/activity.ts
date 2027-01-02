@@ -34,7 +34,10 @@ export interface HostActivityHelper {
 }
 
 export interface HostActivity {
-    /** The agent's own helpers: how many run, how many there are, and the first {@link MAX_ACTIVITY_HELPERS} with the running ones first. */
+    /**
+     * The agent's own helpers: how many run, how many there are, and the first {@link MAX_ACTIVITY_HELPERS} with the running ones first. All zero: there
+     * are more than are counted, and nothing is said of them.
+     */
     helpers?: { rows: HostActivityHelper[]; running: number; total: number };
     /** The latest plan the turn received, whole; absent when the agent sent none. */
     plan?: PlanEvent["entries"];
@@ -138,7 +141,7 @@ export const hostActivityOf = (chunks: ReadonlyArray<Pick<Doc<"persistentChunks"
 
     return {
         // Past the counted bound the tally stops, and a total cut short would be a wrong one.
-        ...(helpers.size > 0 && helpers.size <= MAX_COUNTED_HELPERS && { helpers: helpersOf(helpers, tools) }),
+        ...(helpers.size > 0 && { helpers: helpers.size > MAX_COUNTED_HELPERS ? { rows: [], running: 0, total: 0 } : helpersOf(helpers, tools) }),
         ...(plan !== undefined && { plan }),
         tools: [...tools.values()].slice(-MAX_ACTIVITY_TOOLS),
         ...(waitsForServer && { waitsForServer: true }),

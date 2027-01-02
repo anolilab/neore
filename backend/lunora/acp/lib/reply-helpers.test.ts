@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hostActivityOf, MAX_ACTIVITY_HELPERS } from "./activity";
 import type { CheckCalls } from "./reply-check";
-import { type HelperTally, hostHelpersOf, MAX_COUNTED_HELPERS, noteHelper, readHostHelpers } from "./reply-helpers";
+import { type HelperTally, hostHelpersOf, MAX_COUNTED_HELPERS, noteHelper, readHostHelpers, savedHelpersOf } from "./reply-helpers";
 
 const callsOf = (statuses: Record<string, string>): CheckCalls =>
     new Map(Object.entries(statuses).map(([id, status], index) => [id, { first: index, last: index, status, title: "Task", toolKind: "think" }])) as CheckCalls;
@@ -96,7 +96,42 @@ describe("the live list", () => {
     it("lists nothing past the counted bound, rather than a total cut short", () => {
         expect(heard(MAX_COUNTED_HELPERS)?.helpers).toMatchObject({ running: MAX_COUNTED_HELPERS, total: MAX_COUNTED_HELPERS });
         expect(heard(MAX_COUNTED_HELPERS)?.helpers?.rows).toHaveLength(MAX_ACTIVITY_HELPERS);
-        expect(heard(MAX_COUNTED_HELPERS + 1)?.helpers).toBeUndefined();
+        // Untold, with no number: an earlier turn's counts must not stand in for these.
+        expect(heard(MAX_COUNTED_HELPERS + 1)?.helpers).toStrictEqual({ rows: [], running: 0, total: 0 });
+    });
+});
+
+describe("savedHelpersOf", () => {
+    const tallies = (...ids: string[]) => {
+        const helpers: HelperTally = new Map();
+
+        for (const id of ids) {
+            noteHelper(helpers, said(id));
+        }
+
+        return { calls: callsOf({}), helpers };
+    };
+    const whole = { helperEvents: "whole" as const, isWholeTurn: true };
+    const untold = { untold: true };
+
+    it("counts only a whole turn, read whole, that its computer vouched for", () => {
+        expect(savedHelpersOf({ ...whole, tallies: tallies("a") })).toMatchObject({ unfinished: 1 });
+        expect(savedHelpersOf({ ...whole, isWholeTurn: false, tallies: tallies("a") })).toStrictEqual(untold);
+        expect(savedHelpersOf({ ...whole, helperEvents: undefined, tallies: tallies("a") })).toStrictEqual(untold);
+        expect(savedHelpersOf({ ...whole, helperEvents: "lost", tallies: tallies("a") })).toStrictEqual(untold);
+        expect(savedHelpersOf({ ...whole, tallies: tallies(...Array.from({ length: MAX_COUNTED_HELPERS + 1 }, (_, index) => String(index))) })).toStrictEqual(
+            untold,
+        );
+    });
+
+    it("marks a turn it cannot tell of: not read whole, or every word of its helpers lost", () => {
+        expect(savedHelpersOf({ ...whole, tallies: undefined })).toStrictEqual(untold);
+        expect(savedHelpersOf({ ...whole, helperEvents: "lost", tallies: tallies() })).toStrictEqual(untold);
+    });
+
+    it("says nothing where no helper ran, so an earlier turn's counts may be shown", () => {
+        expect(savedHelpersOf({ ...whole, tallies: tallies() })).toBeUndefined();
+        expect(savedHelpersOf({ ...whole, helperEvents: undefined, isWholeTurn: false, tallies: tallies() })).toBeUndefined();
     });
 });
 
@@ -106,6 +141,10 @@ describe("readHostHelpers", () => {
 
     it("rebuilds the counts, so nothing stored beside them leaves with them", () => {
         expect(read({ ...stored, names: ["secret"], times: [{ durationMs: 10, name: "secret", result: "done" }] })).toStrictEqual(stored);
+    });
+
+    it("rebuilds the mark of a turn that is not told", () => {
+        expect(read({ names: ["secret"], untold: true })).toStrictEqual({ untold: true });
     });
 
     it.each([

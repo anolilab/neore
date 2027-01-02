@@ -19,7 +19,7 @@ import type { Infer } from "lunorash/server";
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import { type HostCheck, readHostCheck } from "../acp/lib/reply-check-read";
-import { type HostHelpers, readHostHelpers } from "../acp/lib/reply-helpers";
+import { readHostHelpers, type SavedHostHelpers } from "../acp/lib/reply-helpers";
 import { type HostSteps, readHostSteps } from "../acp/lib/reply-steps";
 import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
@@ -82,8 +82,11 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostChanges?: ShownHostChanges;
     /** Whether a check ran after the turn's last file change, and how it ended (`acp/lib/reply-check.ts`). The chat owner's only. */
     hostCheck?: HostCheck;
-    /** How many agents a coding agent started in the turn, how they came out and how long they ran (`acp/lib/reply-helpers.ts`). */
-    hostHelpers?: HostHelpers;
+    /**
+     * How many agents a coding agent started in the turn, how they came out and how long they ran, or that they are not told
+     * (`acp/lib/reply-helpers.ts`).
+     */
+    hostHelpers?: SavedHostHelpers;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
@@ -517,86 +520,17 @@ const hostChangesOf = (group: ReadonlyArray<MessageDoc>, { withoutPatches }: UIM
     return {};
 };
 
-const hostCheckOf = (group: ReadonlyArray<MessageDoc>): { hostCheck?: HostCheck } => {
+/** A note of a reply's as the message's field of that name, from the first row of the group that holds it; empty where none does. */
+const noteOf = <Field extends string, Note>(
+    group: ReadonlyArray<MessageDoc>,
+    field: Field,
+    read: (providerMetadata: unknown) => Note | undefined,
+): Partial<Record<Field, Note>> => {
     for (const row of group) {
-        const hostCheck = readHostCheck(row.providerMetadata);
+        const note = read(row.providerMetadata);
 
-        if (hostCheck) {
-            return { hostCheck };
-        }
-    }
-
-    return {};
-};
-
-const hostStepsOf = (group: ReadonlyArray<MessageDoc>): { hostSteps?: HostSteps } => {
-    for (const row of group) {
-        const hostSteps = readHostSteps(row.providerMetadata);
-
-        if (hostSteps) {
-            return { hostSteps };
-        }
-    }
-
-    return {};
-};
-
-const hostHelpersOf = (group: ReadonlyArray<MessageDoc>): { hostHelpers?: HostHelpers } => {
-    for (const row of group) {
-        const hostHelpers = readHostHelpers(row.providerMetadata);
-
-        if (hostHelpers) {
-            return { hostHelpers };
-        }
-    }
-
-    return {};
-};
-
-/** The group's row that kept the turn's form questions (the reply, saved once at the end of the turn). */
-const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: SavedHostQuestion[] } => {
-    for (const row of group) {
-        const hostQuestions = readHostQuestions(row.providerMetadata);
-
-        if (hostQuestions) {
-            return { hostQuestions };
-        }
-    }
-
-    return {};
-};
-
-/** The group's row that kept where the turn's words were added (the reply, saved once at the end of the turn). */
-const hostSteersOf = (group: ReadonlyArray<MessageDoc>): { hostSteers?: SavedHostSteer[] } => {
-    for (const row of group) {
-        const hostSteers = readHostSteers(row.providerMetadata);
-
-        if (hostSteers) {
-            return { hostSteers };
-        }
-    }
-
-    return {};
-};
-
-const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetAt?: number } } => {
-    for (const row of group) {
-        const usageLimit = readUsageLimit(row.providerMetadata);
-
-        if (usageLimit) {
-            return { usageLimit };
-        }
-    }
-
-    return {};
-};
-
-const hostStopOf = (group: ReadonlyArray<MessageDoc>): { hostStop?: HostStop } => {
-    for (const row of group) {
-        const hostStop = readHostStop(row.providerMetadata);
-
-        if (hostStop) {
-            return { hostStop };
+        if (note) {
+            return { [field]: note } as Partial<Record<Field, Note>>;
         }
     }
 
@@ -663,13 +597,13 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
         ...hostChangesOf(group, options),
-        ...hostCheckOf(group),
-        ...hostQuestionsOf(group),
-        ...hostStopOf(group),
-        ...hostSteersOf(group),
-        ...hostStepsOf(group),
-        ...hostHelpersOf(group),
-        ...usageLimitOf(group),
+        ...noteOf(group, "hostCheck", readHostCheck),
+        ...noteOf(group, "hostQuestions", readHostQuestions),
+        ...noteOf(group, "hostStop", readHostStop),
+        ...noteOf(group, "hostSteers", readHostSteers),
+        ...noteOf(group, "hostSteps", readHostSteps),
+        ...noteOf(group, "hostHelpers", readHostHelpers),
+        ...noteOf(group, "usageLimit", readUsageLimit),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),
         ...localReplyOf(group),

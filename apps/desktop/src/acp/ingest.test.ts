@@ -376,16 +376,20 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ durationMs: 61_000, kind: "turn_end", reason: sent });
     });
 
-    it("says that a turn whose helpers' events were lost here is not whole", async () => {
+    it.each([
+        [true, "whole"],
+        [false, "lost"],
+    ])("says with the turn's end whether all its helpers sent was posted: %s", async (isWhole, helperEvents) => {
         const { fetcher } = withUploads();
         const host = poster(media(async () => PNG), fetcher);
 
         await open(host);
         host.turnStarted("s1", "t1", "go");
-        host.turnEnded("s1", "t1", "end_turn", undefined, { missedHelpers: true });
+        host.childrenClosed("s1", "t1", isWhole);
+        host.turnEnded("s1", "t1", "end_turn");
         await settle(POST_INTERVAL_MS);
 
-        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ dropped: true, kind: "turn_end", reason: "finished" });
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ helperEvents, kind: "turn_end", reason: "finished" });
     });
 
     it("tells the backend why a prompt nobody typed was refused, and the mode to choose as a field of its own", async () => {

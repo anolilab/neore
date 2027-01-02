@@ -10,18 +10,15 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { HostActivity } from "@neore/backend/acp/activity";
-import type { Id } from "@neore/backend/dataModel";
-import { useUnlockProof } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { TreeStructureIcon } from "@phosphor-icons/react";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
+import useStreamBody, { isStreamOpen } from "@/features/chat/core/hooks/use-stream-body";
 import ContextRow from "@/features/chat/sidebar/context-row";
 import formatTurnDuration from "@/features/chat/thread/format-turn-duration";
 import type { UIMessage } from "@/lib/agent";
-import { useCRPC } from "@/lib/lunora/crpc";
 
 /** The panel is narrow: a few helpers are listed, and the rest are counted. */
 const SHOWN_HELPERS = 3;
@@ -29,7 +26,7 @@ const SHOWN_HELPERS = 3;
 /** The chat's own reply reads the same body every second; this only keeps the panel going where that reply is not on the page. */
 const REFRESH_MS = 3000;
 
-type Helpers = NonNullable<UIMessage["hostHelpers"]>;
+type Helpers = Exclude<NonNullable<UIMessage["hostHelpers"]>, { untold: true }>;
 type RunningList = NonNullable<HostActivity["helpers"]>;
 type HelperState = RunningList["rows"][number]["status"];
 
@@ -129,33 +126,28 @@ const FinishedHelpers: FC<{ helpers: Helpers }> = ({ helpers }) => {
     );
 };
 
-const isOpenStream = (status: string | undefined): boolean => status === "pending" || status === "streaming";
-
 /**
- * The helpers of the running turn; with none to tell, the counts of the newest reply that had any. An agent that does not report its helpers has
- * neither, and then there is no row.
+ * The helpers of the running turn; with none to tell, the counts of the newest reply that had any, and nothing where that one does not tell them.
+ * An agent that does not report its helpers has no row.
  */
 const HelperAgentsRow: FC<{ liveStreamId?: string; reportsHelpers: boolean; threadId: string }> = ({ liveStreamId, reportsHelpers, threadId }) => {
-    const crpc = useCRPC();
     const { messages } = useChatMessages();
-    const unlockProof = useUnlockProof(threadId);
-    // The key the running reply reads its body under, so the two share one answer. Asked only of an agent that tells of its helpers.
-    const { data: body } = useQuery({
-        ...crpc.chat.streaming.getStreamBody.queryOptions(
-            reportsHelpers && liveStreamId ? { streamId: liveStreamId as Id<"persistentStreams">, ...(unlockProof && { unlockProof }) } : skipToken,
-            { live: false },
-        ),
-        refetchInterval: (query) => (query.state.status === "error" || (query.state.data && !isOpenStream(query.state.data.status)) ? false : REFRESH_MS),
-    });
-    const running = isOpenStream(body?.status) ? body?.hostActivity?.helpers : undefined;
+    const { data: body } = useStreamBody({ interval: REFRESH_MS, streamId: reportsHelpers ? liveStreamId : undefined, threadId });
+
+    if (!reportsHelpers) {
+        return null;
+    }
+
+    const running = body && isStreamOpen(body.status) ? body.hostActivity?.helpers : undefined;
 
     if (running) {
-        return <RunningHelpers helpers={running} />;
+        // None listed: the turn has more than are counted.
+        return running.total > 0 ? <RunningHelpers helpers={running} /> : null;
     }
 
     const saved = messages.findLast((message) => message.hostHelpers !== undefined)?.hostHelpers;
 
-    return saved ? <FinishedHelpers helpers={saved} /> : null;
+    return saved && !("untold" in saved) ? <FinishedHelpers helpers={saved} /> : null;
 };
 
 export default HelperAgentsRow;

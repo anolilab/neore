@@ -152,8 +152,26 @@ describe("the helper agents row", () => {
         expect(screen.getByText("1 helper · 1 done")).toBeDefined();
     });
 
+    it("shows nothing where the newest reply that had helpers does not tell them, whatever an earlier one counted", () => {
+        chat.messages = [saved({ done: 2 }), { hostHelpers: { untold: true }, id: "cut", role: "assistant" }, { id: "later", role: "assistant" }];
+        const { container } = renderRow();
+
+        expect(container.textContent).toBe("");
+    });
+
+    it("shows nothing while a turn runs with more helpers than are counted", async () => {
+        server.body = running({ rows: [], running: 0, total: 0 });
+        chat.messages = [saved({ done: 2 })];
+        const { container, settled } = renderRow({ liveStreamId: "s1" });
+
+        await settled();
+
+        expect(container.textContent).toBe("");
+    });
+
     it("draws nothing, and asks nothing of the running turn, for an agent that does not report its helpers", async () => {
         server.body = running({ rows: [{ id: "a", status: "running", title: "Task" }], running: 1, total: 1 });
+        chat.messages = [saved({ done: 2 })];
         const { container, settled } = renderRow({ liveStreamId: "s1", reportsHelpers: false });
 
         await settled();

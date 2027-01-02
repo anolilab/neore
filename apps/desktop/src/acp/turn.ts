@@ -65,9 +65,6 @@ export class Turn implements TurnState {
     /** Times the agent's work on it (`turn-clock.ts`): started when its prompt goes to the agent, or when the agent begins it. */
     public clock: TurnClock | undefined;
 
-    /** Something a helper of the agent's sent was lost on this computer (`children.ts`). */
-    public missedHelpers = false;
-
     /** Whether a field reached the cap: it was rewritten, masked and cut, and nothing is added to it any more. */
     private readonly capped = new Set<"text" | "thought">();
 
@@ -172,11 +169,6 @@ export class Turn implements TurnState {
     /** The agent has the turn from now. */
     public startClock(): void {
         this.clock = new TurnClock();
-    }
-
-    /** Notes whether anything a helper of the agent's sent was lost; once true it stays. */
-    public noteMissedHelpers(isLost: boolean): void {
-        this.missedHelpers ||= isLost;
     }
 
     /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */

@@ -148,6 +148,12 @@ export interface TurnEndEvent {
     /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known. */
     durationMs?: number;
     error?: string;
+
+    /**
+     * Whether all the agent's own children sent is in what was posted (`children.ts`). Absent where nobody can say: the turn
+     * was not ended by its session. The counts of a turn's children are kept only for `whole`.
+     */
+    helperEvents?: "lost" | "whole";
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
     /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
@@ -353,8 +359,6 @@ export interface TurnEndDetails {
     askingMode?: string;
     /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known, and of a turn it never got. */
     durationMs?: number;
-    /** Something a helper of the agent's sent was lost here (`children.ts`): the turn's events are not whole. */
-    missedHelpers?: boolean;
     /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
     neverSent?: boolean;
     /** Why a prompt of an API key's never reached the agent. */
@@ -372,6 +376,8 @@ export interface SessionObserver {
     checkpoint?: (sessionId: string, turnId: string, event: CheckpointEvent) => void;
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
+    /** The turn's own children are closed, before its end is told: whether all they sent was handed over. */
+    childrenClosed?: (sessionId: string, turnId: string, isWhole: boolean) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
     forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
     /** The turn runs on a model server the person linked the agent to; `isWaiting` while it waits for that server. Said at least once per such turn. */
@@ -669,7 +675,7 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
     error?: string,
-    { askingMode, dropped, durationMs, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "stop" | "summary" | "usageLimit"> = {},
+    { askingMode, dropped, durationMs, helperEvents, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "helperEvents" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
@@ -678,6 +684,7 @@ export const turnEndEvent = (
         ...(askingMode !== undefined && { askingMode }),
         ...(dropped === true && { dropped }),
         ...(durationMs !== undefined && { durationMs }),
+        ...(helperEvents !== undefined && { helperEvents }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };

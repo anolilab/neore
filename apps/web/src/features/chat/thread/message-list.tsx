@@ -425,6 +425,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 key={streamIdToShow}
                                 onText={announceStreamedText}
                                 streamId={streamIdToShow}
+                                threadId={threadId}
                             />
                         )}
                         {/* The run is waiting out a provider's rate limit: when it resumes, and what a person can do meanwhile. */}
