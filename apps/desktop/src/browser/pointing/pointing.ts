@@ -14,7 +14,7 @@ import { pictureOf } from "./crop.js";
 import type { NoteResult, NoteSpot, PageNote, PageNoteBatch } from "./notes.js";
 import { NO_ANSWER, NOTE_RESULTS, PAGE_NOTE_LIMITS, RESULT_WORDS } from "./notes.js";
 import type { PageWords } from "./spot.js";
-import { glanceLabel, labelOf, pageWords, spotWords } from "./spot.js";
+import { glanceLabel, pageWords, spotWords } from "./spot.js";
 
 /** How long the site has to say what became of a batch. */
 export const ANSWER_MS = 30_000;

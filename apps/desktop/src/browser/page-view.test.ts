@@ -17,7 +17,7 @@ vi.mock("electron", () => {
     };
 });
 vi.mock("./session.js", () => {
-    return { insistsOnTrust: async () => await false, profileSession: () => {}, registerPage: () => {} };
+    return { insistsOnTrust: async () => false, profileSession: () => {}, registerPage: () => {} };
 });
 vi.mock("./agent/page-errors.js", () => {
     return { watchPageErrors: () => {} };
