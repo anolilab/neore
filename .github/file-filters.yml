@@ -53,6 +53,17 @@ desktop:
     - ".github/actions/**"
     - ".github/file-filters.yml"
 
+# What the browser tests of the browser-renderer Worker exercise (`browser-renderer` in test.yml): the service itself, which imports nothing of the
+# workspace, and how it is installed and run.
+browser_renderer:
+    - "services/browser-renderer/**"
+    - "pnpm-lock.yaml"
+    - "pnpm-workspace.yaml"
+    - "package.json"
+    - ".github/workflows/test.yml"
+    - ".github/actions/**"
+    - ".github/file-filters.yml"
+
 # The coding eval's fixtures and the code that checks them (`pnpm --filter @neore/desktop run eval:acp:verify`).
 eval:
     - "evals/coding/**"

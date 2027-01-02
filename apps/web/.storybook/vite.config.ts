@@ -110,6 +110,14 @@ export default defineConfig({
             "storybook/test",
         ],
     },
+    server: {
+        // The phone's menu is a chunk of its own over the whole thread list (`rail-frame.tsx`). The dev server compiles a module when
+        // it is first asked for, and this graph took 22 s on a loaded machine: a phone story that taps the menu button drew no sheet
+        // within its wait, although the tap was right. Compiled as the server starts, the first import takes about a second. The app's
+        // own Vite config records that a warmed client file can park on the dependency optimizer and hang its page; here the
+        // optimizer crawls every story first (`optimizeDeps.entries`), and the runs with this entry ended normally.
+        warmup: { clientFiles: ["./src/features/layout/components/phone-menu.tsx"] },
+    },
     plugins: [
         mockServerModules(),
         lingui(),

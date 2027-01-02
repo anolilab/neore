@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LiveQueryClient } from "./live-queries";
 import { LiveQueryManager } from "./live-queries";
-import { createWakeCheck, MIN_WAKE_GAP_MS, wakeLiveConnections } from "./wake-check";
+import { createWakeCheck, MIN_WAKE_GAP_MS } from "./wake-check";
 
 type Listener = (event?: unknown) => void;
 
@@ -36,6 +36,8 @@ class FakeSocket {
 }
 
 const FIRST_DELAY_MS = 1000;
+/** The client's `wakeProbeTimeoutMs` default: how long a socket that looks open has to answer the ping. */
+const PROBE_MS = 5000;
 /** After two failed attempts the next one waits this long. */
 const GROWN_DELAY_MS = 4000;
 
@@ -84,7 +86,7 @@ describe("the live client's wake-up", () => {
         vi.useRealTimers();
     });
 
-    it("opens a socket that is waiting out its reconnect delay at once, which the installed client still supports", () => {
+    it("opens a socket that is waiting out its reconnect delay at once", () => {
         const client = waitingClient();
 
         expect(FakeSocket.all).toHaveLength(3);
@@ -92,12 +94,43 @@ describe("the live client's wake-up", () => {
         vi.advanceTimersByTime(GROWN_DELAY_MS - 1);
         expect(FakeSocket.all).toHaveLength(3);
 
-        wakeLiveConnections(client);
+        client.wake();
         expect(FakeSocket.all).toHaveLength(4);
     });
 
-    it("does nothing for a client without the method", () => {
-        expect(() => wakeLiveConnections({} as LunoraClient)).not.toThrow();
+    describe("a socket that looks open", () => {
+        const openClient = (): FakeSocket => {
+            const client = liveClient();
+
+            client.subscribe({ __lunoraRef: "chat:list" } as never, {} as never, () => {});
+
+            const socket = FakeSocket.all.at(-1);
+
+            socket?.emit("open");
+            client.wake();
+
+            return socket as FakeSocket;
+        };
+
+        it("is replaced when it stays silent for the probe time after the wake", () => {
+            openClient();
+
+            vi.advanceTimersByTime(PROBE_MS - 1);
+            expect(FakeSocket.all).toHaveLength(1);
+
+            vi.advanceTimersByTime(1);
+            expect(FakeSocket.all).toHaveLength(2);
+        });
+
+        it("is kept when a frame comes back within the probe time", () => {
+            const socket = openClient();
+
+            vi.advanceTimersByTime(PROBE_MS - 1);
+            socket.emit("message", { data: "{}" });
+            vi.advanceTimersByTime(PROBE_MS);
+
+            expect(FakeSocket.all).toHaveLength(1);
+        });
     });
 
     describe(createWakeCheck, () => {
@@ -107,14 +140,16 @@ describe("the live client's wake-up", () => {
             const refetch = vi.spyOn(queryClient, "refetchQueries").mockResolvedValue();
             const check = createWakeCheck({ client, isOnline: () => options.isOnline ?? true, queryClient });
 
-            return { check, refetch };
+            return { check, client, refetch };
         };
 
-        it("reopens the waiting socket and reads the open screen's stale queries once, without cutting one already running", () => {
-            const { check, refetch } = setup();
+        it("asks the client to check its connections and reads the open screen's stale queries once, without cutting one already running", () => {
+            const { check, client, refetch } = setup();
+            const wake = vi.spyOn(client, "wake");
 
             check();
 
+            expect(wake).toHaveBeenCalledOnce();
             expect(FakeSocket.all).toHaveLength(4);
             expect(refetch).toHaveBeenCalledExactlyOnceWith({ predicate: expect.any(Function), stale: true, type: "active" }, { cancelRefetch: false });
         });
@@ -150,7 +185,12 @@ describe("the live client's wake-up", () => {
             await vi.advanceTimersByTimeAsync(0);
             expect([liveRead.mock.calls.length, plainRead.mock.calls.length]).toStrictEqual([1, 1]);
 
-            createWakeCheck({ client: {} as LunoraClient, isOnline: () => true, isSubscribed: (hash) => manager.isSubscribed(hash), queryClient })();
+            createWakeCheck({
+                client: { wake: vi.fn() } as unknown as LunoraClient,
+                isOnline: () => true,
+                isSubscribed: (hash) => manager.isSubscribed(hash),
+                queryClient,
+            })();
             await vi.advanceTimersByTimeAsync(0);
 
             expect([liveRead.mock.calls.length, plainRead.mock.calls.length]).toStrictEqual([1, 2]);
@@ -163,16 +203,19 @@ describe("the live client's wake-up", () => {
         });
 
         it("treats a wake that repeats within the minimum gap as the same wake, and a later one as a new wake", () => {
-            const { check, refetch } = setup();
+            const { check, client, refetch } = setup();
+            const wake = vi.spyOn(client, "wake");
 
             check();
             vi.advanceTimersByTime(MIN_WAKE_GAP_MS - 1);
             check();
             expect(refetch).toHaveBeenCalledTimes(1);
+            expect(wake).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(1);
             check();
             expect(refetch).toHaveBeenCalledTimes(2);
+            expect(wake).toHaveBeenCalledTimes(2);
         });
 
         it("still reopens the socket while offline, leaves the reads to the reconnect's own, and leaves a backoff that is not long behind", () => {
