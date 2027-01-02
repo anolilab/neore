@@ -72,6 +72,15 @@ describe("a background command that waits for the person", () => {
         harness.close();
     });
 
+    it("counts no command whose end is only waiting for the chat to be free", async () => {
+        const call = await runningCommand("job-1", Date.now() + 5 * MINUTE);
+
+        // The computer said it ended; its report waits for the chat, and its row stays shown until then.
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { jobEndedAt: Date.now() - 1000, jobWake: true }));
+
+        await expect(wait(true)).resolves.toStrictEqual({ status: "no_command" });
+    });
+
     it("marks the chat until its last command must have ended, wakes it from a snooze, and tells the owner once", async () => {
         const soon = Date.now() + 5 * MINUTE;
         const later = Date.now() + 20 * MINUTE;

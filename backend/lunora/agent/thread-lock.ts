@@ -26,7 +26,7 @@ import { scheduleFileLinkBackfill } from "./file-link-backfill";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { fileAttachInFlight, fileAttachInThread } from "./file-attach-claim";
 import { cancelModelRequests, refuseWhileModelRequestInFlight } from "./model-requests";
-import { wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
+import { wakeLeaseHeld } from "./wake-lease";
 import { clearRecordedTitleAnswers } from "./thread-title";
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
 import { requireOwnedThreadIgnoringLock } from "./thread-read-access";
@@ -123,7 +123,7 @@ export const enableThreadLock = authMutation
         await refuseWhileModelRequestInFlight(context, threadId);
 
         // A pull request watch's wake turn is claimed for this chat: the lock waits for it, so no message of a locked chat reaches a
-        // model (`source-control/pr-watch-wake-lease.ts`). It is held from the claim until the turn ends, or lapses if the job dies.
+        // model (`agent/wake-lease.ts`). It is held from the claim until the turn ends, or lapses if the job dies.
         if (await wakeLeaseHeld(context, userId, threadId, now)) {
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }

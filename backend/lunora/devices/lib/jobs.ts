@@ -40,7 +40,9 @@ export const offersWake = (device: Pick<Doc<"devices">, "manifest">): boolean =>
         (tool) => tool.name === "shell_run" && (tool.inputSchema as { properties?: Record<string, unknown> }).properties?.wake !== undefined,
     ) === true;
 
-const inputOf = (input: string): { background?: unknown; wake?: unknown; wakeMinutes?: unknown } => (JSON.parse(input) as Record<string, unknown> | null) ?? {};
+/** What a `shell_run` call was asked: the one reading of its input, each field as the model gave it. */
+export const inputOf = (input: string): { background?: unknown; command?: unknown; wake?: unknown; wakeMinutes?: unknown } =>
+    (JSON.parse(input) as Record<string, unknown> | null) ?? {};
 
 export const asksWake = (input: string): boolean => inputOf(input).wake === true;
 
@@ -168,9 +170,7 @@ const serverUntil = (call: Doc<"deviceCalls">): number => {
         return 0;
     }
 
-    const input = JSON.parse(call.input) as { background?: unknown } | null;
-
-    return input?.background === true ? call.createdAt + SHELL_SERVER_LIFETIME_MS : 0;
+    return inputOf(call.input).background === true ? call.createdAt + SHELL_SERVER_LIFETIME_MS : 0;
 };
 
 /**
@@ -269,8 +269,11 @@ export const stopJobOfCall = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: 
 /** How much of its time a server's row has left when it is given more: not with every question of the computer. */
 const EXTEND_BELOW_MS = SHELL_JOB_LIFETIME_MS / 2;
 
-/** Until when the computer may be told to let a command go on: its own limit when it wakes its chat, else a server's. */
-const keptUntil = (call: Doc<"deviceCalls">): number => (call.jobWake === true ? call.createdAt + wakeLifetimeMs(call.input) : serverUntil(call));
+/**
+ * Until when the computer may be told to let a command go on: as long as its report can still come when it wakes its chat, else a server's. The limit
+ * itself is the computer's to enforce: its timers stop while it sleeps, so a wall-clock limit here would cut a command that has time left.
+ */
+const keptUntil = (call: Doc<"deviceCalls">): number => (call.jobWake === true ? call.createdAt + wakeReportDeadlineMs(call.input) : serverUntil(call));
 
 /**
  * Which of a computer's servers, and of its commands that wake their chat, may go on between answers: those a call of a chat left running that is still there and not locked, on a computer that may still
@@ -324,11 +327,14 @@ const clearJob = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<void> =>
     await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0, ...(call.jobWake === true && { jobWake: false }) });
 };
 
-/** When the last command the chat has running in the background will have ended, or `undefined` when none runs. */
+/**
+ * When the last command the chat has running in the background will have ended, or `undefined` when none runs. A waking command the computer said has
+ * ended (`jobEndedAt`) is not running, though its row is shown until its report is taken: `jobExpiresAt` is then how long it is shown.
+ */
 export const runningCommandsEnd = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<number | undefined> => {
-    const [last] = await liveJobCalls(ctx, threadId, now);
+    const live = await liveJobCalls(ctx, threadId, now);
 
-    return last?.jobExpiresAt;
+    return live.find((call) => call.jobEndedAt === undefined)?.jobExpiresAt;
 };
 
 /** What a verified result says about a job: one left running, or one that no longer runs. */

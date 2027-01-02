@@ -7,6 +7,8 @@ import { ATTEMPT_REASONS } from "./auth-document";
 import {
     ACP_AUTH_TOOLS,
     MAX_DEVICE_SERVERS,
+    MAX_WAKE_OUTPUT_BYTES,
+    MAX_WAKES_PER_THREAD,
     MIN_AUTH_PROTOCOL,
     MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PLAN_PROTOCOL,
@@ -31,6 +33,9 @@ import {
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
+    WAKE_DEFAULT_MINUTES,
+    WAKE_MAX_MINUTES,
+    WAKE_REPORT_KEPT_MS,
 } from "./constants";
 import { SHELL_JOB_LIFETIME_MS, SHELL_SERVER_LIFETIME_MS } from "./jobs";
 import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer-skill-names";
@@ -76,6 +81,19 @@ describe("background command errors", () => {
         expect(jobs).toContain(`pub const MAX_RUNNING: usize = ${String(MAX_DEVICE_SERVERS)};`);
         expect(jobs).toContain(`pub const LIFETIME: Duration = Duration::from_secs(${String(SHELL_JOB_LIFETIME_MS / 60_000)} * 60);`);
         expect(jobs).toContain(`pub const SERVER_LIFETIME: Duration = Duration::from_secs(${String(SHELL_SERVER_LIFETIME_MS / 3_600_000)} * 60 * 60);`);
+    });
+});
+
+describe("the limits of a command that wakes its chat", () => {
+    it("are the computer's: what is told to the person and when a report is given up depends on them", () => {
+        const jobs = rust("jobs.rs");
+
+        expect(jobs).toContain(`pub const MAX_WAKES: usize = ${String(MAX_WAKES_PER_THREAD)};`);
+        expect(jobs).toContain(`pub const WAKE_LIFETIME: Duration = Duration::from_secs(${String(WAKE_MAX_MINUTES / 60)} * 60 * 60);`);
+        expect(jobs).toContain("pub const WAKE_DEFAULT_LIFETIME: Duration = LIFETIME;");
+        expect(WAKE_DEFAULT_MINUTES * 60_000).toBe(SHELL_JOB_LIFETIME_MS);
+        expect(jobs).toContain(`const REPORT_KEPT: Duration = Duration::from_secs(${String(WAKE_REPORT_KEPT_MS / 60_000)} * 60);`);
+        expect(jobs).toContain(`pub const WAKE_OUTPUT_BYTES: usize = ${String(MAX_WAKE_OUTPUT_BYTES / 1024)} * 1024;`);
     });
 });
 

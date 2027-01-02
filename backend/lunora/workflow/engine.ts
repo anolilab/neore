@@ -36,7 +36,7 @@ import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../li
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { accountClosure } from "../organization-security/access-rows";
-import { ACCOUNT_CLOSED_MESSAGE, chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, chargeRefundableRound, loadTaskAccount, refundRoundKeys } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
 import {
     contextOf,
@@ -590,13 +590,7 @@ const chargeAgentStep = async (ctx: MutationCtx, userId: string): Promise<{ keys
         return { refusal: STEP_MESSAGES.anonymousAgent };
     }
 
-    if (!(await chargeRound(ctx, userId, account))) {
-        return { refusal: STEP_MESSAGES.dailyLimit };
-    }
-
-    const keys = roundQuotaKeys(account);
-
-    return { keys, windowEnds: await roundWindowEnds(ctx, userId, keys) };
+    return (await chargeRefundableRound(ctx, userId, account)) ?? { refusal: STEP_MESSAGES.dailyLimit };
 };
 
 /** Whether as many steps already run as the person's limits allow beside `step`: agent steps together, and the shared limit it names. */

@@ -149,6 +149,30 @@ export const chargeRound = async (ctx: MutationCtx, userId: string, account: Tas
     return true;
 };
 
+/**
+ * Charges one round as {@link chargeRound} does, for a turn whose charge may have to be given back ({@link refundRoundKeys}): the keys it took and
+ * when their windows end, or `undefined` when a limit is exhausted. The window each limit is in is read BEFORE the charge and again after it: the
+ * limiter's result names no window, and a rollover between the charge and a later read would record the new window's end. The earlier end is kept,
+ * so a refund is paid only while a window both reads agree on is current, and never credits a later day.
+ */
+export const chargeRefundableRound = async (
+    ctx: MutationCtx,
+    userId: string,
+    account: TaskAccount,
+    kind: "chat" | "task" = "task",
+): Promise<{ keys: RateLimitKey[]; windowEnds: number[] } | undefined> => {
+    const keys = roundQuotaKeys(account, kind);
+    const endsBefore = await roundWindowEnds(ctx, userId, keys);
+
+    if (!(await chargeRound(ctx, userId, account, kind))) {
+        return undefined;
+    }
+
+    const endsAfter = await roundWindowEnds(ctx, userId, keys);
+
+    return { keys, windowEnds: endsBefore.map((end, index) => Math.min(end, endsAfter[index] ?? end)) };
+};
+
 /** When the window each of the limits is in now ends, in the order of `keys`: read right after a charge, it is the end of the window the charge came from. */
 export const roundWindowEnds = async (ctx: Pick<MutationCtx, "db">, userId: string, keys: ReadonlyArray<string>): Promise<number[]> => {
     const ends: number[] = [];

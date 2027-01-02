@@ -48,8 +48,8 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "../acp/lib/host-thread";
 import { notify } from "../notifications/notify";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
-import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds, taskAccessProblem } from "../tasks/account";
-import { wakeLeaseHeld } from "./pr-watch-wake-lease";
+import { chargeRefundableRound, loadTaskAccount, refundRoundKeys, taskAccessProblem } from "../tasks/account";
+import { wakeLeaseHeld } from "../agent/wake-lease";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, REASON_TEXT, type WatchWakeReason } from "./pr-watch-logic";
 import { pauseScopeOfThread } from "../chat/lib/pause-scope";
@@ -575,6 +575,13 @@ export const beginWatchWake = internalMutation
             return { status: "wait" as const };
         }
 
+        // Paused since the claim: nothing new starts. The lease is released and the reasons stay pending, as at the claim.
+        if ((await pauseScopeOfThread(ctx, String(link.threadId))) !== undefined) {
+            await ctx.db.patch("pullRequestThreads", link._id, { watchWakeLeaseUntil: 0 });
+
+            return { status: "wait" as const };
+        }
+
         // The model is the chat's own NOW, as for a new turn there (the claim's copy may be stale: the owner can have changed it). One that
         // is no longer available is refused like any other ineligible state: nothing is charged or counted, the lease is released, and the
         // owner sees it once on `watchWakeFailure`.
@@ -623,18 +630,12 @@ export const beginWatchWake = internalMutation
             return await waits();
         }
 
-        // The window each limit is in is read BEFORE the charge and again after it: the limiter's result names no window, and a rollover
-        // between the charge and a later read would record the new window's end. The earlier end is kept, so a refund is paid only while
-        // a window both reads agree on is current, and never credits a later day.
-        const charged = roundQuotaKeys(account);
-        const endsBefore = await roundWindowEnds(ctx, link.userId, charged);
+        // The keys and the window ends are kept for a refund (`chargeRefundableRound`).
+        const charged = await chargeRefundableRound(ctx, link.userId, account);
 
-        if (!(await chargeRound(ctx, link.userId, account))) {
+        if (charged === undefined) {
             return await waits();
         }
-
-        const endsAfter = await roundWindowEnds(ctx, link.userId, charged);
-        const windowEnds = endsBefore.map((end, index) => Math.min(end, endsAfter[index] ?? end));
 
         // The exact limits this round was charged to, and when their windows end, are written in THIS transaction, with the occurrence about
         // to start: a job that dies after the charge and before the model leaves the refund owed, and a claim that finds the occurrence
@@ -654,10 +655,10 @@ export const beginWatchWake = internalMutation
                 state: "running",
                 ...(args.run !== undefined && { run: args.run }),
             },
-            watchWakeRefund: { applied: false, claim: args.claim, keys: charged, windowEnds },
+            watchWakeRefund: { applied: false, claim: args.claim, keys: charged.keys, windowEnds: charged.windowEnds },
         });
 
-        return { charged, markOrder, model, status: "run" as const };
+        return { charged: charged.keys, markOrder, model, status: "run" as const };
     });
 
 /**

@@ -23,7 +23,7 @@ import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { MAX_LENGTH } from "../../lib/validators";
 import { snoozeUntilPullRequestChange } from "../../source-control/pr-snooze";
-import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
+import { wakeLeaseHeld } from "../../agent/wake-lease";
 import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog, UNTIL_PULL_REQUEST_CHANGE } from "../lib/thread-state-logic";
 import type { ArchiveSkipCode, CollectionColor, CollectionRefusalCode } from "./logic";
 import {

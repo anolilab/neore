@@ -29,7 +29,7 @@ import type { MessageDoc } from "../agent/validators";
 import { vThreadDocFields } from "../agent/validators";
 import { isErasing } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
-import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
+import { refuseWhileWaking } from "../agent/wake-lease";
 import { ensureThreadFollowDefault, withdrawThreadFollowDefault } from "./follows/functions";
 import { authAction, authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";

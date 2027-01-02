@@ -185,6 +185,16 @@ const fakeContext = (): any => {
                 case "agent_threads:getThreadInternal": {
                     return await run(async (ctx) => await ctx.db.get("threads", args.threadId));
                 }
+                case "agent_wake_lease:wakeLeaseHeldFor": {
+                    const { wakeLeaseHeld } = await import("../agent/wake-lease");
+
+                    // As the query does: keyed on the thread, under the thread's owner.
+                    return await run(async (ctx) => {
+                        const thread = await ctx.db.get("threads", args.threadId);
+
+                        return await wakeLeaseHeld(ctx, thread.userId, args.threadId, Date.now());
+                    });
+                }
                 case "auth_functions:getUserPreferencesQuery": {
                     preferenceQueries.push(args);
 
@@ -203,16 +213,6 @@ const fakeContext = (): any => {
                 }
                 case "chat_functions:ownerRequestOpenFor": {
                     return await run(async (ctx) => await ctx.runQuery(ownerRequestOpenFor, args));
-                }
-                case "source_control_pr_watch_wake_lease:wakeLeaseHeldFor": {
-                    const { wakeLeaseHeld } = await import("../source-control/pr-watch-wake-lease");
-
-                    // As the query does: keyed on the thread, under the thread's owner.
-                    return await run(async (ctx) => {
-                        const thread = await ctx.db.get("threads", args.threadId);
-
-                        return await wakeLeaseHeld(ctx, thread.userId, args.threadId, Date.now());
-                    });
                 }
                 default: {
                     return null;
