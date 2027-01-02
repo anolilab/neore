@@ -202,7 +202,7 @@ export const sweepThreadVectorArchived = internalMutation
             return null;
         }
 
-        const now = Date.now();
+        const { now } = ctx;
         const existing = await claimRow(ctx, BACKFILL_SCOPE, userId);
 
         if (existing?.result === DONE) {

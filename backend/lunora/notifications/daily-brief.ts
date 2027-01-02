@@ -77,7 +77,7 @@ const loadState = async (ctx: Pick<MutationCtx, "db">, userId: string) => await 
  * when nothing changed. Returns when the pending run fires.
  */
 const ensureScheduled = async (ctx: MutationCtx, userId: string, timeZone: string | undefined): Promise<number | undefined> => {
-    const now = Date.now();
+    const { now } = ctx;
     const state = await loadState(ctx, userId);
     const plan = planActivityUpdate(state ?? undefined, now);
 

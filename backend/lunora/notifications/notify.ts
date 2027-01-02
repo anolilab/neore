@@ -103,7 +103,7 @@ export const notify = async (ctx: MutationCtx, rawInput: NotificationInput): Pro
         }
     }
 
-    const notificationId = await ctx.db.insert("notifications", { ...row, createdAt: Date.now() });
+    const notificationId = await ctx.db.insert("notifications", { ...row, createdAt: ctx.now });
 
     // The mail is an outbox row in this same write, so it exists exactly when the inbox
     // row does; the housekeeping sweep sends it (`task-email.ts`). Decided here, on the
@@ -115,7 +115,7 @@ export const notify = async (ctx: MutationCtx, rawInput: NotificationInput): Pro
         if (settings?.taskEmailEnabled === true) {
             await ctx.db.insert("outcomeEmails", {
                 attempts: 0,
-                createdAt: Date.now(),
+                createdAt: ctx.now,
                 link: row.link ?? "/",
                 notificationId,
                 status: "pending",

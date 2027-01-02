@@ -558,7 +558,7 @@ export const grantNeedsSignIn = internalQuery
     .query(async ({ args: { grant }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
-        return row !== null && needsSignInAgain(row, Date.now());
+        return row !== null && needsSignInAgain(row, ctx.now);
     });
 
 /**
