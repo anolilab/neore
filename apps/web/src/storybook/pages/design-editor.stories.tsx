@@ -164,6 +164,19 @@ export const Editor: Story = {
     },
 };
 
+/** On a phone Escape closes the document from any of its buttons, and goes back to its card. */
+export const PhoneEscape: Story = {
+    ...PHONE,
+    play: async () => {
+        const { card, element, panel } = await openPoster();
+
+        panel.getByRole("button", { name: "Select" }).focus();
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(element).not.toBeInTheDocument());
+        await expect(card).toHaveFocus();
+    },
+};
+
 /** On a phone the document covers the page with the whole design in view, its panels open under it, and closing it goes back to its card. */
 export const PhoneEditor: Story = {
     ...PHONE,
