@@ -166,7 +166,7 @@ describe("the phrases a failed commit can show", () => {
 
     it("list every phrase the desktop and the core sign, so none is shown as the generic one", () => {
         const desktop = [
-            ...read("apps/desktop/src/acp/commit.ts").matchAll(PHRASE_CONSTANT),
+            ...read("apps/desktop/src/acp/commit-phrases.ts").matchAll(PHRASE_CONSTANT),
             ...read("apps/desktop/src/acp/commands.ts").matchAll(INTERRUPTED),
         ].map((match) => match[1] as string);
         // `detail`'s own refusal is thrown to the desktop's signing step, never signed back as a result.
@@ -184,7 +184,7 @@ describe("the phrases a failed commit can show", () => {
     });
 
     it("hold nothing the computer cannot sign", () => {
-        const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commands.ts");
+        const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commit-phrases.ts") + read("apps/desktop/src/acp/commands.ts");
         const rust = read("packages/device-core/src/acp_commit.rs") + read("packages/device-core/src/acp_call.rs");
 
         // The backend's own two (`claimDeviceCall`) are not the computer's to sign.
