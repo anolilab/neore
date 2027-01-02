@@ -26,6 +26,9 @@ vi.mock("sonner", () => {
     return { toast };
 });
 
+const COMPUTER = /computer label/u;
+const SSH = /ssh label/u;
+
 const kind = (key: string, overrides: Partial<AddDeviceKind> = {}): AddDeviceKind => {
     return { description: `${key} description`, key, label: `${key} label`, onSelect: vi.fn(), ...overrides };
 };
@@ -43,9 +46,11 @@ describe("<AddDeviceMenu>", () => {
     it("names every kind, with its reason in place of its description when it is off", async () => {
         await open([kind("computer"), kind("ssh", { off: "Pair this computer first." })]);
 
-        expect((await screen.findByRole("menuitem", { name: /computer label/u })).textContent).toContain("computer description");
+        const computer = await screen.findByRole("menuitem", { name: COMPUTER });
 
-        const ssh = await screen.findByRole("menuitem", { name: /ssh label/u });
+        expect(computer.textContent).toContain("computer description");
+
+        const ssh = await screen.findByRole("menuitem", { name: SSH });
 
         expect(ssh.textContent).toContain("Pair this computer first.");
         expect(ssh.textContent).not.toContain("ssh description");
@@ -55,7 +60,7 @@ describe("<AddDeviceMenu>", () => {
         const computer = kind("computer");
 
         await open([computer]);
-        await userEvent.click(await screen.findByRole("menuitem", { name: /computer label/u }));
+        await userEvent.click(await screen.findByRole("menuitem", { name: COMPUTER }));
 
         expect(computer.onSelect).toHaveBeenCalledTimes(1);
         expect(toast.info).not.toHaveBeenCalled();
@@ -65,7 +70,7 @@ describe("<AddDeviceMenu>", () => {
         const ssh = kind("ssh", { off: "Pair this computer first." });
 
         await open([ssh]);
-        await userEvent.click(await screen.findByRole("menuitem", { name: /ssh label/u }));
+        await userEvent.click(await screen.findByRole("menuitem", { name: SSH }));
 
         expect(ssh.onSelect).not.toHaveBeenCalled();
         expect(toast.info).toHaveBeenCalledWith("Pair this computer first.");
