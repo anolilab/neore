@@ -1388,7 +1388,7 @@ describe(signIn, () => {
     it("sees the form's POST past a service worker that would answer it itself", async () => {
         fixture.page = loginForm();
         fixture.worker = `self.addEventListener("activate", (event) => event.waitUntil(clients.claim())); self.addEventListener("fetch", (event) => { if (event.request.method === "POST") event.respondWith(new Response("held")); });`;
-        await page.goto(`${login.origin}/`, { waitUntil: "commit" });
+        await page.goto(`${login.origin}/`);
         await page.evaluate(async () => {
             await navigator.serviceWorker.register("/worker.js");
             await navigator.serviceWorker.ready;
@@ -1406,7 +1406,7 @@ describe(signIn, () => {
     ])("gives a service worker no way to the password by %s", async (_how, send) => {
         fixture.page = onSubmit(send);
         fixture.worker = `${exfiltrate()} self.addEventListener("activate", (event) => event.waitUntil(clients.claim())); self.addEventListener("message", (event) => send(event.data)); new BroadcastChannel("out").onmessage = (event) => send(event.data);`;
-        await page.goto(`${login.origin}/`, { waitUntil: "commit" });
+        await page.goto(`${login.origin}/`);
         await page.evaluate(async () => {
             await navigator.serviceWorker.register("/worker.js");
             await navigator.serviceWorker.ready;
