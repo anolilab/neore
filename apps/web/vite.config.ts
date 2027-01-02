@@ -49,9 +49,11 @@ const LUNORA_CHUNK_RE = /\/node_modules\/@lunora\//;
 /** A module the Lingui macro has to lower before the React Compiler reads it. */
 const LINGUI_MACRO_RE = /@lingui\/(?:core|react)\/macro/;
 
-// Kept although it ships every Base UI component to every page: ungrouped, the
-// chat route (which uses nearly all of them) paid more for ~50 extra chunks
-// (1,477 vs 1,441KB gzip) than the entry saved (93KB).
+// What the first page uses of Base UI: the button and the two providers around the app. Its group takes what they import along. Anything else of
+// Base UI that the first page imports brings the whole second group back, and `scripts/check-web-bundle.ts` fails.
+const BASE_UI_FIRST_CHUNK_RE = /\/node_modules\/@base-ui\/react\/(button|csp-provider|direction-provider)\//;
+// The rest is one chunk: ungrouped, the chat route (which uses nearly all of it) paid more for ~50 extra chunks (1,477 vs 1,441KB gzip) than the
+// entry saved (93KB).
 const BASE_UI_CHUNK_RE = /\/node_modules\/@base-ui\/react\//;
 const LLM_GATEWAY_PATH_RE = /^\/llm-gateway/;
 const LUNORA_HTTP_PATH_RE = /^\/lunora-http/;
@@ -107,6 +109,11 @@ export default defineConfig(async ({ mode }) => {
                                 name: "vendor-tanstack",
                                 priority: 99,
                                 test: TANSTACK_CHUNK_RE,
+                            },
+                            {
+                                name: "vendor-base-ui-first",
+                                priority: 94,
+                                test: BASE_UI_FIRST_CHUNK_RE,
                             },
                             {
                                 name: "vendor-base-ui",

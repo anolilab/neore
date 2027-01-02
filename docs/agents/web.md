@@ -194,7 +194,8 @@ and there is no separate `*_SITE_URL`: one Lunora Worker serves both
   is one chunk, it swallows its members' dependencies, and one eager importer of
   any of them loads all of it (that is how `vendor-diagrams` put Mermaid back on
   the chat page). Measured win: chat route −1.9 MB raw / −534 KB gzip, extension
-  panel −870 KB / −226 KB.
+  panel −870 KB / −226 KB. Base UI is two groups for the same reason: `vendor-base-ui-first` holds
+  what the first page imports (the button and two providers), `vendor-base-ui` the rest.
 
 ### Composer slash commands
 
