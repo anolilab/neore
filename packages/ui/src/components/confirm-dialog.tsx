@@ -17,6 +17,8 @@ interface ConfirmDialogProperties {
     cancelLabel?: string;
     /** Choices that go with the confirmation, between its text and its buttons. */
     children?: React.ReactNode;
+    /** For the dialog's own box. */
+    className?: string;
     /** Keeps Confirm off without the busy state `loading` shows, so Cancel still works. */
     confirmDisabled?: boolean;
     confirmLabel?: string;
@@ -35,6 +37,7 @@ interface ConfirmDialogProperties {
 const ConfirmDialog: React.FC<ConfirmDialogProperties> = ({
     cancelLabel,
     children,
+    className,
     confirmDisabled,
     confirmLabel,
     confirmShortcut,
@@ -52,7 +55,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProperties> = ({
 
     return (
         <AlertDialog onOpenChange={onOpenChange} open={open}>
-            <AlertDialogContent>
+            <AlertDialogContent className={className}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}

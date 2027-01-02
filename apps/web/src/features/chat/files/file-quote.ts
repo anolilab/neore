@@ -4,7 +4,7 @@
  * where a quote enters the composer (`host-quotes.ts`): the restore channel is not a trust boundary the viewer owns.
  */
 import { stripHiddenText } from "@neore/ai/utils";
-import { carriesDiffLines } from "@neore/client-runtime";
+import { carriesReviewText } from "@neore/client-runtime";
 
 import { formatQuote } from "@/features/chat/core/utils/quote-selection";
 
@@ -123,10 +123,10 @@ const FILE_TEXT_QUOTE_HEADER = /^> \(from lines of a file quoted earlier\):\r?\n
 export const carriesFileQuote = (text: string): boolean => FILE_QUOTE_HEADER.test(text) || FILE_TEXT_QUOTE_HEADER.test(text);
 
 /**
- * Whether a message is kept out of analytics capture (`ph-no-capture`) wherever it is shown: it holds lines of a file or of a diff. Only the
- * first are kept out of browser storage and pins as well ({@link carriesFileQuote}): the server has an agent's diff already.
+ * Whether a message is kept out of analytics capture (`ph-no-capture`) wherever it is shown: it holds lines of a file or of a diff, or review comments. Only the
+ * first are kept out of browser storage and pins as well ({@link carriesFileQuote}): the server has the others already.
  */
-export const isMaskedMessage = (text: string): boolean => carriesFileQuote(text) || carriesDiffLines(text);
+export const isMaskedMessage = (text: string): boolean => carriesFileQuote(text) || carriesReviewText(text);
 
 /**
  * A quote selected from a prompt that quoted lines of a file, as the prompt carries it: an ordinary quote under a line that says what

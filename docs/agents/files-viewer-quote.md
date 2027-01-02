@@ -56,7 +56,9 @@ prompt quoted into a reply goes only to a coding-agent composer (`isFileQuoteReq
 
 An agent's diff is on the server already, so a message that holds lines of one (a review, or lines asked about) is kept out of analytics capture
 only. `isMaskedMessage` asks that wherever a message is shown; `carriesFileQuote` alone still decides what is not stored and not pinned, so a queued
-question survives a reload. The diffs themselves, the lists of changed files, the comments and the texts from a host carry `ph-no-capture` too, each
+question survives a reload. What a prompt of the app quotes from a Git host (review comments, check names) is masked the same way: its line
+`HOST_EVIDENCE_START` is in English in every language, so that the message is known by it. A selection from a masked message is quoted under
+`QUOTED_REVIEW_START` for the same reason. Every pin is masked: one of a part of such a message does not say what it is. The diffs themselves, the lists of changed files, the comments and the texts from a host carry `ph-no-capture` too, each
 dialog and popup for itself, since those are drawn elsewhere on the page. `lib/analytics/masked-code.render.test.tsx` walks through the places: add a
 new one there.
 
