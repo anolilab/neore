@@ -883,6 +883,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                             "focus-visible:ring-ring bg-muted flex flex-1 items-center-safe justify-center-safe overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset",
                             darkMode && "dark",
                         )}
+                        // A design has no reading direction, and right to left its scroll position would count backwards.
+                        dir="ltr"
                         onScroll={({ currentTarget: view }) => {
                             centreRef.current = {
                                 x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
