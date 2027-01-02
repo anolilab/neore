@@ -2598,11 +2598,11 @@ impl DeviceCore {
             .state
             .shell_servers()
             .into_iter()
-            .map(|(id, thread, wake)| {
-                if wake {
-                    serde_json::json!({ "id": id, "threadId": thread, "wake": true })
+            .map(|job| {
+                if job.wakes {
+                    serde_json::json!({ "id": job.id, "threadId": job.thread, "wake": true })
                 } else {
-                    serde_json::json!({ "id": id, "threadId": thread })
+                    serde_json::json!({ "id": job.id, "threadId": job.thread })
                 }
             })
             .collect();

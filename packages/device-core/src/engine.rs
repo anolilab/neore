@@ -521,9 +521,8 @@ impl DeviceState {
         self.jobs.revoke();
     }
 
-    /// The servers still running and the commands still running that wake their chat, each with its chat and whether it
-    /// is one of the latter.
-    pub fn shell_servers(&self) -> Vec<(String, String, bool)> {
+    /// The servers still running and the commands still running that wake their chat.
+    pub fn shell_servers(&self) -> Vec<crate::jobs::Running> {
         self.jobs.servers()
     }
 

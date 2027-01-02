@@ -418,10 +418,7 @@ mod tests {
 
         // Only those asked to start in the background are servers.
         assert_eq!(state.shell_servers().len(), crate::jobs::MAX_RUNNING - 1);
-        assert!(state
-            .shell_servers()
-            .iter()
-            .all(|(_, chat, _)| chat == "t1"));
+        assert!(state.shell_servers().iter().all(|job| job.thread == "t1"));
 
         let refused = run(
             "shell_run",
@@ -468,7 +465,7 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("this chat will not be woken"));
-        assert!(state.shell_servers().iter().all(|(_, _, wake)| !wake));
+        assert!(state.shell_servers().iter().all(|job| !job.wakes));
 
         takes_wake.set(true);
 
