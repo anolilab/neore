@@ -1,7 +1,8 @@
 import type { BrowserWindow, WebContents } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { claimKeyboard, handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./picker-view";
+import type { KeyboardPlace } from "./picker-view";
+import { claimKeyboard, handBackKeyboard, KeyboardTrail, readPickerPlace, takeKeyboardBack, wirePicker } from "./picker-view";
 
 const front = { appHasKeyboard: false, isDestroyed: false, isFocused: true };
 const window = {
@@ -139,10 +140,26 @@ describe("the keyboard when the picker goes", () => {
 });
 
 describe("the keyboard when a held page closes itself", () => {
-    const claim = (): unknown[] => {
+    /** The keyboard goes from one place to the next, as the window reports it. */
+    const trailOf = (...places: KeyboardPlace[]): KeyboardTrail => {
+        const trail = new KeyboardTrail();
+        let holder: KeyboardPlace | undefined;
+
+        for (const place of places) {
+            if (holder !== undefined) {
+                trail.lost(holder);
+            }
+
+            trail.gained(place);
+            holder = place;
+        }
+
+        return trail;
+    };
+    const claim = (trail = new KeyboardTrail()): unknown[] => {
         const controls = { focus: vi.fn(), send: vi.fn() };
 
-        claimKeyboard(window, controls);
+        claimKeyboard(window, controls, trail);
 
         return [controls.focus.mock.calls.length, ...controls.send.mock.calls.flat()];
     };
@@ -157,6 +174,19 @@ describe("the keyboard when a held page closes itself", () => {
 
         front.isFocused = false;
         expect(claim()).toEqual([0]);
+    });
+
+    it("stays in the chat when the person had moved it there from our view before the page closed", () => {
+        expect(claim(trailOf("ours", "site"))).toEqual([0]);
+        expect(claim(trailOf("page", "ours", "site"))).toEqual([0]);
+    });
+
+    it("is the controls' when the page itself had it and passed it to the site as it went", () => {
+        expect(claim(trailOf("page", "site"))).toEqual([1, "neore:browser:drop-keyboard"]);
+    });
+
+    it("is the controls' again once the person's keyboard left the site", () => {
+        expect(claim(trailOf("ours", "site", "ours"))).toEqual([1, "neore:browser:drop-keyboard"]);
     });
 });
 

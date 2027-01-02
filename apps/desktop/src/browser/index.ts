@@ -42,7 +42,7 @@ import { openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
 import type { PageNoteBatch } from "./pointing/notes.js";
-import { claimKeyboard, handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
+import { claimKeyboard, followKeyboard, handBackKeyboard, KeyboardTrail, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
 import type { PointTarget } from "./pointing/pointing.js";
 import { Pointing } from "./pointing/pointing.js";
 import { labelOf } from "./pointing/spot.js";
@@ -189,7 +189,18 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
     cover.setBackgroundColor("#808080");
 
     const { webContents } = controls;
+    const trail = new KeyboardTrail();
+    const followed = new WeakSet<WebContents>();
+    /** Each page once: it may come on screen and go under again. */
+    const follow = (contents: WebContents, place: "ours" | "page" | "site"): void => {
+        if (!followed.has(contents)) {
+            followed.add(contents);
+            followKeyboard(trail, contents, place);
+        }
+    };
 
+    follow(win.webContents, "site");
+    follow(webContents, "ours");
     webContents.on("before-input-event", (event, input) => {
         if (input.type === "keyDown" && isPointKey(input)) {
             event.preventDefault();
@@ -223,6 +234,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
         shown = page;
 
         if (page !== undefined) {
+            follow(page.contents, "page");
             win.contentView.addChildView(page.view);
         }
     };
@@ -248,6 +260,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
             }
 
             beneath.add(page);
+            follow(page.contents, "page");
             win.contentView.addChildView(page.view, 0);
         }
     };
@@ -309,6 +322,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
         const view = localView(PICKER_PRELOAD);
 
         picker = view;
+        follow(view.webContents, "ours");
         view.setBackgroundColor("#00000000");
         wirePicker(view.webContents, win, {
             onCloseTab,
@@ -324,7 +338,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
     };
 
     return {
-        claimKeyboard: () => claimKeyboard(win, webContents),
+        claimKeyboard: () => claimKeyboard(win, webContents, trail),
         closePicker,
         controls,
         focusAddress: () => {

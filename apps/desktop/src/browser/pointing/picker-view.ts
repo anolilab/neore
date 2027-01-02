@@ -61,12 +61,49 @@ export const handBackKeyboard = (
     }
 };
 
+/** Where the keyboard can be in the window: a tab's page, the app's own site (the chat), or one of our views (the controls, the picker). */
+export type KeyboardPlace = "ours" | "page" | "site";
+
+/**
+ * Where the keyboard went while the tabs were alive. A page that is destroyed while it has the keyboard passes it on to the site before anybody
+ * hears of it, so the site having it then says nothing; the site having it from a view of ours does: that was the person, moving on.
+ */
+export class KeyboardTrail {
+    private left: KeyboardPlace | undefined;
+
+    private siteFrom: KeyboardPlace | undefined;
+
+    public gained(place: KeyboardPlace): void {
+        this.siteFrom = place === "site" ? this.left : undefined;
+    }
+
+    /** The site has the keyboard, and it did not get it from a page that was going away. */
+    public isWithSite(): boolean {
+        return this.siteFrom !== undefined && this.siteFrom !== "page";
+    }
+
+    public lost(place: KeyboardPlace): void {
+        this.left = place;
+
+        if (place === "site") {
+            this.siteFrom = undefined;
+        }
+    }
+}
+
+/** Tells the trail when this page of the window gets the keyboard or loses it. */
+export const followKeyboard = (trail: KeyboardTrail, contents: Pick<WebContents, "on">, place: KeyboardPlace): void => {
+    contents.on("focus", () => trail.gained(place));
+    contents.on("blur", () => trail.lost(place));
+};
+
 /**
  * When a page that is pointed at or held closes itself. A page that had the keyboard has passed it on to the app by the time anybody hears of it,
- * so where it is now says nothing: it is taken for the controls, and what is being typed reaches neither.
+ * so where it is now says nothing: it is taken for the controls, and what is being typed reaches neither. Unless the person had moved it to the
+ * site before, from one of our views: that is where it stays.
  */
-export const claimKeyboard = (window: Window, controls: Pick<WebContents, "focus" | "send">): void => {
-    if (!isInFront(window)) {
+export const claimKeyboard = (window: Window, controls: Pick<WebContents, "focus" | "send">, trail: KeyboardTrail): void => {
+    if (!isInFront(window) || trail.isWithSite()) {
         return;
     }
 

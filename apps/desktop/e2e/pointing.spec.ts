@@ -661,6 +661,21 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
         await heldOpener("the pointed tab closed itself");
         await pressBack();
 
+        // The person moved on to the chat meanwhile: the keyboard stays there when the pointed tab closes itself.
+        await openChild();
+        await pointAt();
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()[0]?.webContents.focus();
+        });
+        await expect.poll(() => pickerHasKeyboard(app)).toBe(false);
+        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
+        await expect(tabs).toHaveCount(1);
+        await pause(500);
+        expect(await controlsHaveKeyboard(app)).toBe(false);
+        expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isFocused())).toBe(true);
+        await heldOpener("the pointed tab closed itself with the keyboard in the chat");
+        await pressBack();
+
         // A tab whose keys are held already closes itself.
         await openChild();
         await pointAt();
