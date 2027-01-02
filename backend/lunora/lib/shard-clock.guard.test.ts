@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +19,7 @@ const ALPHA_NUMBER = /-alpha\.(\d+)$/u;
 const MUTATION_CLOCK = /\bnow:\s*\{[^}]*\bvalue:\s*Date\.now\(\)/u;
 const QUERY_CLOCK = /\bnow:\s*field\(contextKind === "action" \? Date\.now\(\) : now\)/u;
 
-const shardSource = readFileSync(fileURLToPath(new URL("../_generated/shard.ts", import.meta.url)), "utf8");
+const shardSource = readFileSync(join(import.meta.dirname, "..", "_generated", "shard.ts"), "utf8");
 
 /** The context a mutation composed from an action gets: the block that starts at `const composed` and ends at its closing `});`. */
 const composedMutationContext = (source: string): string => {
