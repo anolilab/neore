@@ -561,5 +561,6 @@ test("a compiled message catalog is not ours to comment", () => {
     const banner = "/*eslint-disable*/module.exports={messages:{}};";
 
     assert.equal(find("eslint-disable-without-reason", "apps/web/src/locales/en/messages.js", banner).length, 0);
+    assert.equal(find("eslint-disable-without-reason", "apps/web/src/locales/en/messages.ts", banner).length, 0);
     assert.equal(find("eslint-disable-without-reason", "apps/web/src/other/messages.js", banner).length, 1);
 });

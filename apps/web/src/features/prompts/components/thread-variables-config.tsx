@@ -91,12 +91,9 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
 
     const handleVariableChange = useCallback((index: number, value: string) => {
         setLocalVariables((previous) => {
-            const updated = [...previous];
+            const current = previous[index];
 
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            updated[index] = { ...updated[index]!, value };
-
-            return updated;
+            return current === undefined ? previous : previous.with(index, { ...current, value });
         });
         setHasChanges(true);
     }, []);

@@ -299,7 +299,7 @@ const renderWithMenu = (ui: React.ReactElement) => {
     vi.stubGlobal(
         "ResizeObserver",
         // A constructor mock must be a `function`, not an arrow.
-        // eslint-disable-next-line prefer-arrow-callback
+        // eslint-disable-next-line prefer-arrow-callback -- the code under test calls it with `new`, which an arrow function cannot take
         vi.fn(function ResizeObserverStub() {
             return { disconnect: vi.fn(), observe: vi.fn(), unobserve: vi.fn() };
         }),
@@ -1260,7 +1260,7 @@ describe("ThreadNode", () => {
         vi.stubGlobal(
             "ResizeObserver",
             // A constructor mock must be a `function`, not an arrow.
-            // eslint-disable-next-line prefer-arrow-callback
+            // eslint-disable-next-line prefer-arrow-callback -- the code under test calls it with `new`, which an arrow function cannot take
             vi.fn(function ResizeObserverStub() {
                 return { disconnect: vi.fn(), observe: vi.fn(), unobserve: vi.fn() };
             }),
@@ -1290,7 +1290,7 @@ describe("ThreadNode", () => {
         vi.stubGlobal(
             "ResizeObserver",
             // A constructor mock must be a `function`, not an arrow.
-            // eslint-disable-next-line prefer-arrow-callback
+            // eslint-disable-next-line prefer-arrow-callback -- the code under test calls it with `new`, which an arrow function cannot take
             vi.fn(function ResizeObserverStub() {
                 return { disconnect: vi.fn(), observe: vi.fn(), unobserve: vi.fn() };
             }),
