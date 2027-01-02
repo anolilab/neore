@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { pullRequestOfLines } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
@@ -23,7 +24,7 @@ const CHIP_BUTTON = "inline-flex shrink-0 items-center underline-offset-2 hover:
 const placeOf = ({ endLine, path, startLine }: FileQuoteSource): string => `${path}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
 
 /** The name of a prompt the app wrote, which opens it: the prompt is then on screen, and what a screen reader reads, exactly as it is sent. */
-const PromptName: FC<{ label: string; onEdit: () => void; text: string }> = ({ label, onEdit, text }) => {
+const PromptName: FC<{ label: string; onEdit: (() => void) | undefined; text: string }> = ({ label, onEdit, text }) => {
     const { t } = useLingui();
     const [isShown, setIsShown] = useState(false);
     const textId = useId();
@@ -40,9 +41,11 @@ const PromptName: FC<{ label: string; onEdit: () => void; text: string }> = ({ l
             >
                 {label}
             </button>
-            <button aria-label={t`Edit as text: ${label}`} className={`text-primary underline ${CHIP_BUTTON}`} onClick={onEdit} type="button">
-                {t`Edit as text`}
-            </button>
+            {onEdit !== undefined && (
+                <button aria-label={t`Edit as text: ${label}`} className={`text-primary underline ${CHIP_BUTTON}`} onClick={onEdit} type="button">
+                    {t`Edit as text`}
+                </button>
+            )}
             {/* Last on the line that wraps, under the name and the buttons. */}
             <pre
                 className="text-foreground order-last max-h-60 basis-full overflow-auto py-1 font-mono break-words whitespace-pre-wrap"
@@ -116,7 +119,12 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                                 {quoteExcerpt(quote.text)}
                             </span>
                         ) : (
-                            <PromptName label={label} onEdit={() => onEditPrompt(quote)} text={quote.text} />
+                            <PromptName
+                                label={label}
+                                // Lines of a pull request stay as they are, under the line that says whose they are.
+                                onEdit={pullRequestOfLines(quote.text) === undefined ? () => onEditPrompt(quote) : undefined}
+                                text={quote.text}
+                            />
                         )}
                         {file === undefined && quote.messageId !== "" && (
                             <button className={`text-primary underline ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">

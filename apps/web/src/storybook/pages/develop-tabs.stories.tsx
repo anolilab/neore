@@ -263,6 +263,47 @@ export const FilesReviewKeys: Story = {
     },
 };
 
+/** Lines of a file chosen to ask about: the first and the last with a press each, and the chats that can be asked. */
+export const FilesAskAboutLines: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                {},
+                lunora(api.source_control.pr_threads.listForPullRequest, [
+                    {
+                        createdAt: 1,
+                        kind: "linked",
+                        number: 482,
+                        repository: "acme/storefront",
+                        requestNoun: "pull request",
+                        threadId: "thread-titles",
+                        title: "Trim long thread titles",
+                        url: "https://github.com/acme/storefront/pull/482",
+                    },
+                ] as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        await showTabs(canvas);
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW));
+        await userEvent.click(await canvas.findByRole("button", { name: /^Ask about lines of src\/lib\/thread-titles\.ts/ }));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Ask about lines" }, PAGE_WAIT));
+        const lines = await dialog.findAllByRole("option", { name: /^Line \d+, / }, PAGE_WAIT);
+
+        await userEvent.click(lines[0] as HTMLElement);
+        await userEvent.click(lines[1] as HTMLElement);
+        await userEvent.click(dialog.getByRole("button", { name: /^Ask about lines/ }));
+
+        const menu = within(await screen.findByRole("menu"));
+
+        await waitFor(() => expect(menu.getByRole("menuitem", { name: "New chat" })).toBeVisible());
+        await expect(menu.getByRole("menuitem", { name: "Trim long thread titles" })).toBeVisible();
+    },
+};
+
 /** Long lines break instead of scrolling sideways; the toolbar's menu has every choice by name. */
 export const FilesDiffWrapped: Story = {
     args: { levels: LEVELS, url: at("files") },
