@@ -28,7 +28,7 @@ import { runRefusal } from "../chat/lib/run-refusal";
 import toonEncodeOutput from "../chat/tools/toon-encode";
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { rateLimitGuard } from "../lib/rate-limiter";
-import { loadTaskAccount } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, loadTaskAccount } from "../tasks/account";
 import { holdsOnlyOwnersWords } from "../agent/others-words";
 import type { AgentInput } from "./agent-creation-input";
 import { AGENT_INPUT_LIMITS, agentInputProblem } from "./agent-creation-input";
@@ -133,6 +133,10 @@ export const createSkillFromAgent = internalMutation
 
         if (account === null || account.isAnonymous) {
             return refused("Agents need an account. Sign up to create one.");
+        }
+
+        if (account.isClosed) {
+            return refused(ACCOUNT_CLOSED_MESSAGE);
         }
 
         // The chat may have been shared or locked while the card waited.
