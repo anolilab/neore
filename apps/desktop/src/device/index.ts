@@ -28,7 +28,7 @@ import { cloneRepo, CloneRuns } from "../acp/clone";
 import { CodexResets, RESETS_FILE } from "../acp/codex-resets";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
-import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
+import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED, planCommit, planDetailOf } from "../acp/commit";
 import { ConnectedServers } from "../acp/connected-servers";
 import type { CostEstimates } from "../acp/cost-estimate";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
@@ -2076,7 +2076,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     return "accepted" as const;
                 })();
             }
-            case "commit": {
+            case "commit":
+            case "commitPlan": {
                 // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
                 if (pairingMoved(call)) {
                     throw new Error(PAIRING_CHANGED);
@@ -2114,16 +2115,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
 
                     try {
-                        const result = await commitAndPush({
+                        const target = {
                             expiresAt: call.expiresAt,
                             folderPath: command.folderPath,
-                            message: command.message,
                             paths: command.paths,
                             signal,
                             ...(command.worktree !== undefined && { worktree: command.worktree }),
-                        });
+                        };
 
-                        return acceptedWith(detailOf(result));
+                        // A plan of several commits reads under the same locks and checks a commit does, and changes nothing.
+                        if (command.kind === "commitPlan") {
+                            return acceptedWith(planDetailOf(await planCommit(target)));
+                        }
+
+                        return acceptedWith(
+                            detailOf(await commitAndPush({ ...target, message: command.message, ...(command.planToken !== undefined && { planToken: command.planToken }) })),
+                        );
                     } finally {
                         cloneRuns.end(call.callId);
                     }

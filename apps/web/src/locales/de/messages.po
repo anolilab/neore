@@ -3893,6 +3893,10 @@ msgstr "Ein Mitglied meldet sich mit einer Authentifikator-App, einem Passkey, d
 msgid "A menu or a list of choices is open"
 msgstr "Ein Menü oder eine Auswahlliste ist geöffnet"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A merge or cherry-pick is in progress; finish or abort it first."
+msgstr "Ein Merge oder Cherry-Pick läuft gerade; schließe ihn ab oder brich ihn zuerst ab."
+
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "A merge, a rebase or something similar is in progress there."
 msgstr "Dort läuft gerade ein Merge, ein Rebase oder etwas Ähnliches."
@@ -4673,6 +4677,10 @@ msgstr "Backup-Modell hinzufügen"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "Kommentar hinzufügen"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Add a commit"
+msgstr "Commit hinzufügen"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a decision"
@@ -7373,6 +7381,10 @@ msgstr "Frag sechs KI-Modelle. Sieh, wer widerspricht."
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the chat."
 msgstr "Frag etwas, ohne die Antwort zu unterbrechen. Frage und Antwort bleiben hier, solange du sie nicht zum Chat hinzufügst."
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Ask the agent to group them"
+msgstr "Den Agenten gruppieren lassen"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Ask the agent to work in it"
 msgstr "Agent darin arbeiten lassen"
@@ -7966,6 +7978,10 @@ msgstr "Zurück zum Editor"
 #: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Back to Gallery"
 msgstr "Zurück zur Galerie"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Back to one commit"
+msgstr "Zurück zu einem Commit"
 
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
@@ -9550,6 +9566,10 @@ msgstr "Eindeutige Kennung deiner Organisation ändern"
 #: src/features/develop/lib/use-hunk-row.ts
 msgid "Change: {text}"
 msgstr "Änderung: {text}"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "changed"
+msgstr "geändert"
 
 #: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
@@ -11448,6 +11468,10 @@ msgstr "Kommerzielle Projekte, die die absolut beste Bildqualität von Black For
 msgid "Commit"
 msgstr "Committen"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Commit {number}"
+msgstr "Commit {number}"
+
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
 msgstr "Commit {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; dieser Lauf wurde bereits ohne Einrichtung gestartet."
@@ -11464,6 +11488,11 @@ msgstr "Direkt committen und einen {requestNoun} öffnen"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit and push"
 msgstr "Committen und pushen"
+
+#. placeholder {0}: ready?.commits.length ?? 0
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and push in order ({0})"
+msgstr "Der Reihe nach committen und pushen ({0})"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
@@ -11485,6 +11514,10 @@ msgstr "Commit-Nachricht"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit more changes"
 msgstr "Weitere Änderungen committen"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Commit of {path}"
+msgstr "Commit von {path}"
 
 #: src/features/chat/header/use-host-commit.ts
 msgid "Commit outcome not known"
@@ -11522,6 +11555,11 @@ msgstr "Commits"
 msgid "Commits are made under your name and email, with Neore Agent listed as co-author. Off keeps the agent as the author, and so does an account without a name or a verified email."
 msgstr "Commits werden unter deinem Namen und deiner E-Mail-Adresse erstellt, wobei Neore Agent als Co-Autor aufgeführt wird. Ist die Option aus, bleibt der Agent der Autor – ebenso bei einem Konto ohne Namen oder ohne bestätigte E-Mail-Adresse."
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Committed as {sha} and pushed"
+msgstr "Als {sha} committet und gepusht"
+
+#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "Committing and pushing…"
 msgstr "Committe und pushe …"
@@ -13602,6 +13640,7 @@ msgstr "{0} konnte nicht heruntergeladen werden: {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Der Server ist nicht erreichbar, um die Generierung zu starten. Prüfe deine Verbindung und versuche es erneut."
 
+#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
@@ -15503,6 +15542,10 @@ msgstr "Trigger löschen?"
 msgid "Delete with files"
 msgstr "Mit Dateien löschen"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "deleted"
+msgstr "gelöscht"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Deleted"
 msgstr "Gelöscht"
@@ -16662,6 +16705,10 @@ msgstr "Zeichenfläche"
 msgid "Drawing tools"
 msgstr "Zeichenwerkzeuge"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Drop"
+msgstr "Verwerfen"
+
 #: src/features/chat/thread-list/components/thread-group-renderer.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Drop chats here to add them to this collection"
@@ -16671,6 +16718,10 @@ msgstr "Chats hier ablegen, um sie zu dieser Sammlung hinzuzufügen"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Drop chats here to add them to this project"
 msgstr "Chats hier ablegen, um sie zu diesem Projekt hinzuzufügen"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Drop commit {number}"
+msgstr "Commit {number} verwerfen"
 
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "Drop file here"
@@ -22537,6 +22588,10 @@ msgstr "Gruppenbezeichnung"
 msgid "Group selected"
 msgstr "Auswahl gruppieren"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Group with my local model"
+msgstr "Mit meinem lokalen Modell gruppieren"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Guatemala"
 msgstr "Guatemala"
@@ -27679,6 +27734,14 @@ msgstr "Makro-Tele, enger Bildausschnitt"
 msgid "Made by"
 msgstr "Hersteller"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Made on the computer, not pushed"
+msgstr "Auf dem Computer erstellt, nicht gepusht"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Made on the computer. It may or may not have been pushed."
+msgstr "Auf dem Computer erstellt. Ob er gepusht wurde, ist nicht sicher."
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Madrid"
 msgstr "Madrid"
@@ -28138,6 +28201,10 @@ msgstr "Maximale Anzahl von Benutzern, die pro Bereinigungslauf gelöscht werden
 #: src/features/marketing/data/models-data.ts
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Maximale Reasoning-Tiefe für komplexe Architekturen"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "May or may not have been made. Check the repository there."
+msgstr "Möglicherweise erstellt, möglicherweise nicht. Prüfe das Repository dort."
 
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "May run without asking"
@@ -28732,6 +28799,10 @@ msgstr "Aktionen für diese Nachricht"
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
 msgstr "Nachrichteneingabe"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Message of commit {number}"
+msgstr "Nachricht von Commit {number}"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Message rows"
@@ -29658,6 +29729,10 @@ msgstr "Geht in einem geöffneten Menü oder einer Liste nach oben. Pfeil nach o
 msgid "Move up one page"
 msgstr "Eine Seite nach oben"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "moved or copied from {source}, which also has changes of its own"
+msgstr "verschoben oder kopiert von {source}, das selbst auch Änderungen hat"
+
 #. placeholder {0}: directions[direction] ?? direction
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Moved selected node {0}. New position, x: {x}, y: {y}"
@@ -30354,6 +30429,10 @@ msgstr "Nie mit meinen Daten trainieren"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 msgid "Never used"
 msgstr "Nie verwendet"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "new"
+msgstr "neu"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
@@ -32124,6 +32203,10 @@ msgstr "Nicht geprüft"
 msgid "Not collected"
 msgstr "Nicht erfasst"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Not committed"
+msgstr "Nicht committet"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "not configured"
 msgstr "nicht konfiguriert"
@@ -32221,6 +32304,10 @@ msgstr "Nicht geladen: Die Diffs auf dieser Seite waren bereits groß."
 #: src/features/tasks/components/task-check-first.tsx
 msgid "Not looked at yet"
 msgstr "Noch nicht geprüft"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Not made"
+msgstr "Nicht erstellt"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Not managed"
@@ -37573,6 +37660,10 @@ msgstr "Nur lesen"
 msgid "Read the changed lines in the chat. Nothing reaches your repository until you ask for a pull request."
 msgstr "Lies die geänderten Zeilen im Chat. Nichts kommt in dein Repository, bevor du einen Pull Request verlangst."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Read the changes again"
+msgstr "Änderungen erneut einlesen"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Read the docs"
 msgstr "Zur Dokumentation"
@@ -37686,6 +37777,10 @@ msgstr "Lesereihenfolge"
 #: src/features/organization-security/components/audit-log-card.tsx
 msgid "Reading the audit log comes with Team"
 msgstr "Das Audit-Protokoll lesen gehört zu Team"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Reading the changes on the computer…"
+msgstr "Änderungen auf dem Computer werden gelesen…"
 
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Reading the checks…"
@@ -38751,6 +38846,10 @@ msgstr "Chat umbenennen"
 #: src/features/develop/components/files-tab.tsx
 msgid "Renamed"
 msgstr "Umbenannt"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "renamed from {source}"
+msgstr "umbenannt von {source}"
 
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Renamed, or a lockfile or generated file, left out on purpose"
@@ -44153,9 +44252,29 @@ msgstr "{0} von einem Limit von {1} ausgegeben."
 msgid "Split cell"
 msgstr "Zelle teilen"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Split into several commits"
+msgstr "In mehrere Commits aufteilen"
+
 #: src/features/code/components/code-workspace.tsx
 msgid "Split right"
 msgstr "Nach rechts teilen"
+
+#: src/features/chat/header/commit-draft.ts
+msgid "Split these changed files into several commits, each one change of its own, with at most {maximum} commits. Do not run git, do not commit, do not push and do not change any file: I will commit after I have read your proposal.\n"
+"Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
+"```json\n"
+"{ \"commits\": [{ \"message\": \"...\", \"files\": [\"...\"] }] }\n"
+"```\n"
+"\"message\" is the commit message and \"files\" holds paths from this list, written exactly as here, each at most once:\n"
+"{list}"
+msgstr "Teile diese geänderten Dateien in mehrere Commits auf, jeder eine eigene Änderung, höchstens {maximum} Commits. Führe kein git aus, committe nicht, pushe nicht und ändere keine Datei: Ich committe, nachdem ich deinen Vorschlag gelesen habe.\n"
+"Antworte mit GENAU EINEM eingezäunten json-Block und nichts danach, in genau dieser Form:\n"
+"```json\n"
+"{ \"commits\": [{ \"message\": \"...\", \"files\": [\"...\"] }] }\n"
+"```\n"
+"\"message\" ist die Commit-Nachricht und \"files\" enthält Pfade aus dieser Liste, genau so geschrieben wie hier, jeder höchstens einmal:\n"
+"{list}"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -44264,6 +44383,10 @@ msgstr "stabile Physik"
 #: src/features/marketing/data/models-data.ts
 msgid "Stable, consistent frame output"
 msgstr "Stabile, konsistente Frame-Ausgabe"
+
+#: src/features/chat/header/commit-series.tsx
+msgid "staged in part, so no commit takes it"
+msgstr "nur teilweise vorgemerkt, daher in keinem Commit"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/media-run-settings.tsx
@@ -47678,6 +47801,7 @@ msgstr "Der Commit konnte nicht erstellt werden."
 msgid "The commit could not be started."
 msgstr "Der Commit konnte nicht gestartet werden."
 
+#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
 msgstr "Die Commit-Nachricht ist größer als 4096 Byte oder enthält ein Zeichen, das der Computer ablehnt. Kürze sie."
@@ -47693,6 +47817,10 @@ msgstr "Der Commit wurde hier erstellt, aber der Push wurde abgelehnt oder ist f
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "The commit was refused: a hook of the repository or signing may have stopped it."
 msgstr "Der Commit wurde abgelehnt: Ein Hook des Repositorys oder das Signieren hat ihn möglicherweise verhindert."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commits below are made in this order on the computer this chat runs on, and the branch is pushed after each. A file in no commit stays uncommitted. Keep this chat open until the last one is made."
+msgstr "Die folgenden Commits werden in dieser Reihenfolge auf dem Computer erstellt, auf dem dieser Chat läuft, und nach jedem wird der Branch gepusht. Eine Datei in keinem Commit bleibt uncommittet. Lass diesen Chat geöffnet, bis der letzte erstellt ist."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "The companies that run the models and see your requests."
@@ -48019,6 +48147,10 @@ msgstr "Die Dateien kamen an, während sich das Konto geändert hat, und wurden 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first."
 msgstr "Die folgenden Dateien werden auf dem Computer committet, auf dem dieser Chat läuft, und der Branch wird gepusht. Sonst wird nichts gestaged. Lies zuerst den Text."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The files changed since this was proposed, so nothing more was committed."
+msgstr "Die Dateien haben sich seit dem Vorschlag geändert, deshalb wurde nichts weiter committet."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The files could not be read."
@@ -49586,6 +49718,10 @@ msgstr "Es gibt keine Einträge zum Anzeigen."
 #: src/features/chat/thread/edit-composer.tsx
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "Es gibt zu viele entworfene Kommentare, um diese Review daneben zu öffnen. Sende oder verwirf diese zuerst."
+
+#: src/features/chat/header/commit-series.tsx
+msgid "There are too many files for your local model to group."
+msgstr "Für dein lokales Modell sind es zu viele Dateien zum Gruppieren."
 
 #: src/features/chat/requests/unseen-text.tsx
 msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
@@ -51806,6 +51942,10 @@ msgstr "Heute, {label}"
 msgid "Together these rule files are larger than {limit} MB. Shorten or remove some of them."
 msgstr "Zusammen sind diese Regeldateien größer als {limit} MB. Kürze oder entferne einige davon."
 
+#: src/features/chat/header/commit-series.tsx
+msgid "together with {others}"
+msgstr "zusammen mit {others}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "toggle"
 msgstr "umschalten"
@@ -53970,6 +54110,10 @@ msgstr "Prompt verwenden"
 msgid "Use selected"
 msgstr "Auswahl verwenden"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Use the agent's grouping"
+msgstr "Gruppierung des Agenten übernehmen"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Use the agent's text"
 msgstr "Text des Agenten verwenden"
@@ -54982,6 +55126,7 @@ msgid "Wait for the reply to finish, then try again."
 msgstr "Warte, bis die Antwort fertig ist, und versuche es dann erneut."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/lib/use-turn-words.ts
 #: src/features/projects/components/rule-file-proposals-panel.tsx
@@ -57563,6 +57708,7 @@ msgstr "Deine letzten Änderungen sind noch nicht gespeichert."
 msgid "Your limits are cleared."
 msgstr "Deine Limits sind zurückgesetzt."
 
+#: src/features/chat/header/commit-series.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "Your local model is writing…"
 msgstr "Dein lokales Modell schreibt …"
@@ -57574,6 +57720,10 @@ msgstr "Dein lokales Modell hat einen neuen Titel geschrieben"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
 msgstr "Die Antwort deines lokalen Modells lässt sich nicht als Commit-Text verwenden. Versuche es erneut oder wähle in den Einstellungen ein größeres Modell."
+
+#: src/features/chat/header/commit-series.tsx
+msgid "Your local model's answer could not be used, so the commits are as you had them."
+msgstr "Die Antwort deines lokalen Modells war nicht verwendbar, die Commits sind unverändert."
 
 #: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
