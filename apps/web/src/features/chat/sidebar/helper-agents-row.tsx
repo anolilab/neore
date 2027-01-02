@@ -9,6 +9,7 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { HostActivity } from "@neore/backend/acp/activity";
 import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
@@ -29,19 +30,8 @@ const SHOWN_HELPERS = 3;
 const REFRESH_MS = 3000;
 
 type Helpers = NonNullable<UIMessage["hostHelpers"]>;
-
-type HelperState = "done" | "failed" | "running" | "stopped";
-
-interface RunningHelper {
-    durationMs?: number;
-    id: string;
-    status: HelperState;
-    title?: string;
-}
-
-interface RunningHelpersProps {
-    helpers: { rows: RunningHelper[]; running: number; total: number };
-}
+type RunningList = NonNullable<HostActivity["helpers"]>;
+type HelperState = RunningList["rows"][number]["status"];
 
 /** A helper's state in words, with how long it ran where the computer timed it. */
 const useStateWords = (): ((state: HelperState, durationMs: number | undefined) => string) => {
@@ -73,7 +63,7 @@ const More: FC<{ more: number }> = ({ more }) => {
     return more > 0 ? <p className="text-muted-foreground text-xs">{t({ message: plural(more, { one: "# more", other: "# more" }) })}</p> : null;
 };
 
-const RunningHelpers: FC<RunningHelpersProps> = ({ helpers }) => {
+const RunningHelpers: FC<{ helpers: RunningList }> = ({ helpers }) => {
     const { t } = useLingui();
     const stateOf = useStateWords();
     const { rows, running, total } = helpers;

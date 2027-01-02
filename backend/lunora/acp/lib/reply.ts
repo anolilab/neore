@@ -61,7 +61,7 @@ export interface HostTranscript {
     /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
     calls?: CheckCalls;
     children: ChildTranscript[];
-    /** The agent's own helpers as the stored events tell them (`reply-helpers.ts`): all of them, unlike the capped `children`. */
+    /** The agent's own helpers as the stored events tell them (`reply-helpers.ts`): every one of them, with how it ended. */
     helpers?: HelperTally;
     /** The turn ran on the person's own model server (`linked_server` events). */
     linkedServer?: true;

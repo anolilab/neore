@@ -1529,7 +1529,7 @@ describe("a host turn", () => {
         const ended = (spawnId: string, status: string, durationMs?: unknown) => {
             return { kind: "child_end", spawnId, status, ...(durationMs !== undefined && { durationMs }) };
         };
-        // Seventeen helpers, one more than a reply's transcripts are cut to.
+        // Seventeen helpers in one turn: every one is counted.
         const rest = Array.from({ length: 14 }, (_, index) => `x${String(index)}`);
         const running = [
             START("one"),

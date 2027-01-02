@@ -282,7 +282,6 @@ export class ChildLedger {
         const card = this.cards.get(spawnId) as Card;
         const streamed = { reasoning: card.reasoning, text: card.text };
         const durationMs = card.clock?.lengthMs();
-
         const { isCallOver } = card;
 
         // Released at once: the card is a tombstone from here, a few bytes however much the child said.

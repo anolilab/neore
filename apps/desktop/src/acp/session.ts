@@ -2996,8 +2996,8 @@ export class AgentSession {
         turn.end(this.endOf(turn, reason));
         this.observeUnanswered(turn);
 
-        // Before the turn's end is queued: its channel takes nothing after that.
         // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
+        // Ended before the turn's end is queued, since the turn's channel takes nothing after that.
         this.children.endAll(childEndOf(reason, this.cancelRequested));
         this.children.discardUnclaimed();
         turn.noteMissedHelpers(this.children.takeLost());
@@ -3016,6 +3016,7 @@ export class AgentSession {
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
+
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;
 
         // Also covers a prompt that arrives after this one ended, when the queue was still empty (`send`).
@@ -3145,9 +3146,7 @@ export class AgentSession {
         this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
         this.finishChildren();
 
-        if (wasRunning !== undefined) {
-            wasRunning.noteMissedHelpers(this.children.takeLost());
-        }
+        wasRunning?.noteMissedHelpers(this.children.takeLost());
 
         wasRunning?.end(this.endOf(wasRunning, "failed"));
 

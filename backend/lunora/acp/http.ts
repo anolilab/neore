@@ -179,12 +179,9 @@ const optionalString = (value: unknown): string | undefined | null => {
     return typeof value === "string" ? value : null;
 };
 
-/** The events that carry a length the computer timed: a turn's, and one of the agent's own helpers'. */
-const TIMED_KINDS: ReadonlySet<unknown> = new Set(["child_end", "turn_end"]);
-
 /** A `turn_end` or `child_end` keeps the length its computer timed only when it is one: a bad value costs the time, never the post. */
 const withValidDuration = (raw: unknown): unknown => {
-    if (!isRecord(raw) || !TIMED_KINDS.has(raw.kind) || raw.durationMs === undefined || isTurnDuration(raw.durationMs)) {
+    if (!isRecord(raw) || (raw.kind !== "turn_end" && raw.kind !== "child_end") || raw.durationMs === undefined || isTurnDuration(raw.durationMs)) {
         return raw;
     }
 

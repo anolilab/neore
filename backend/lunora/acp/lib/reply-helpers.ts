@@ -14,7 +14,7 @@ export const MAX_COUNTED_HELPERS = 256;
 
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
 
-export interface TalliedHelper {
+interface TalliedHelper {
     /** How long the helper ran, as the computer timed it. */
     durationMs?: number;
     /** How its end was told; absent while it runs. */

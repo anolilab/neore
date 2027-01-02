@@ -804,7 +804,7 @@ export class HostPoster implements SessionObserver {
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, reason, error, { durationMs, missedHelpers, run, summary }).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, { durationMs, run, summary, ...missed }).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -993,7 +993,7 @@ export class HostPoster implements SessionObserver {
         text: string,
         reason: StopReason | "failed",
         error?: string,
-        { missedHelpers, ...details }: Pick<TurnEndDetails, "durationMs" | "missedHelpers" | "run" | "summary"> = {},
+        details: Pick<TurnEndDetails, "durationMs" | "run" | "summary"> & Pick<TurnEndEvent, "dropped"> = {},
     ): Promise<void> {
         const { media } = this.options;
 
@@ -1020,7 +1020,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(endReasonOf(reason), error, { ...details, ...missedHelpers === true && { dropped: true }, stop: reportedStopOf(reason) });
+            channel.end(endReasonOf(reason), error, { ...details, stop: reportedStopOf(reason) });
         }
     }
 

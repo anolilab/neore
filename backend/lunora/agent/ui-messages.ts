@@ -541,7 +541,7 @@ const hostStepsOf = (group: ReadonlyArray<MessageDoc>): { hostSteps?: HostSteps 
     return {};
 };
 
-const hostHelpersOfGroup = (group: ReadonlyArray<MessageDoc>): { hostHelpers?: HostHelpers } => {
+const hostHelpersOf = (group: ReadonlyArray<MessageDoc>): { hostHelpers?: HostHelpers } => {
     for (const row of group) {
         const hostHelpers = readHostHelpers(row.providerMetadata);
 
@@ -668,7 +668,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...hostStopOf(group),
         ...hostSteersOf(group),
         ...hostStepsOf(group),
-        ...hostHelpersOfGroup(group),
+        ...hostHelpersOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),
