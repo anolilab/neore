@@ -48,7 +48,7 @@ import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, owedHandoffOf } from "./lib/pending-handoff";
-import { goesOnWithKeysPrompt, handsOverKeysPrompt } from "./lib/codex-keys";
+import { goesOnWithKeysPrompt, handoffKeyStanding, handsOverKeysPrompt } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
@@ -434,9 +434,9 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const owed = await owedHandoffOf(ctx, thread);
     const handoff = owed === undefined ? undefined : stripHiddenText(owed.text).text;
     // Turns with a key's prompt among them go to no Codex, and a computer that knows one under another name is told (`keyWords`).
-    const handsOverKeys = owed?.hasTurns === true && (await handsOverKeysPrompt(ctx, thread));
+    const { keyWords: handsOverKeys, refused: handoffRefused } = await handoffKeyStanding(ctx, { owed, session, thread });
 
-    if (handsOverKeys && isCodex(session.agentKey, session.agentLabel)) {
+    if (handoffRefused) {
         return { outcome: "key_codex_refused" as const };
     }
 

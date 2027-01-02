@@ -513,13 +513,13 @@ export class ServerAgents {
             isLost: (sessionId) => poster.isLost(sessionId),
             log: options.log,
             observer: poster,
-            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin, turnId }) => {
+            send: (sessionId, text, sent) => {
                 // The core refuses such a call for a server. One that came this far all the same must not run as the person's.
-                if (origin !== undefined) {
-                    throw new Error(ORIGINS[origin.kind].notHere);
+                if (sent.origin !== undefined) {
+                    throw new Error(ORIGINS[sent.origin.kind].notHere);
                 }
 
-                acp.send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin, turnId });
+                acp.send(sessionId, text, { ...sent, origin: undefined });
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });

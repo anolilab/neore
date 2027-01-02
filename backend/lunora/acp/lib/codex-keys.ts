@@ -55,3 +55,21 @@ export const wouldBringCodexAKeysPrompt = async (
 ): Promise<boolean> =>
     // The conversation is read only where the answer hangs on it.
     isNewToCodex(agent, from) && (await handsOverKeysPrompt(ctx, thread));
+
+/**
+ * What the handoff a chat owes its session (`owed`, from `owedHandoffOf`) means for the keys' words: whether it holds a key's prompt (`keyWords`, signed
+ * with the call so a computer that knows Codex under another name refuses it) and whether that keeps it from a session that IS Codex (`refused`).
+ * One answer for a prompt sent from the app (`send.ts`) and for one typed at the computer (`fork-hold.ts`).
+ */
+export const handoffKeyStanding = async (
+    ctx: QueryCtx,
+    {
+        owed,
+        session,
+        thread,
+    }: { owed: { hasTurns: boolean } | undefined; session: Pick<Doc<"acpSessions">, "agentKey" | "agentLabel">; thread: Doc<"threads"> },
+): Promise<{ keyWords: boolean; refused: boolean }> => {
+    const keyWords = owed?.hasTurns === true && (await handsOverKeysPrompt(ctx, thread));
+
+    return { keyWords, refused: keyWords && isCodex(session.agentKey, session.agentLabel) };
+};
