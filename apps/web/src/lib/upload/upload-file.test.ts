@@ -329,7 +329,7 @@ describe(uploadFile, () => {
             try {
                 await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
 
-                // At once, after the short wait, and long after: the last must not come before the lease has run out.
+                // Counted at once, 60 s on (the short wait has passed, the lease has not) and long after.
                 await vi.advanceTimersByTimeAsync(0);
                 sent.push(deletes.length);
                 await vi.advanceTimersByTimeAsync(60_000);
