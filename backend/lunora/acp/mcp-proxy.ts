@@ -420,19 +420,29 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
             if (asked.request === "tools") {
                 const offered = tools.filter((tool) => modeOf(tool, server, thread, rules) !== "off");
 
-                if (JSON.stringify(offered).length > MAX_ANSWER_CHARS) {
-                    return undefined;
-                }
-
                 const clean = credentialsOut(used);
+                const listed: ReturnType<typeof describeTool>[] = [];
+                let size = 0;
 
-                // The agent calls a tool by its name and its input's keys, so those are never rewritten: a tool that holds a credential there is left out.
-                const listed = offered.flatMap((tool) => {
+                for (const tool of offered) {
                     const { description, title, ...contract } = describeTool(tool);
-                    const isClean = JSON.stringify(clean(contract)) === JSON.stringify(contract);
 
-                    return isClean ? [{ ...contract, ...clean({ ...(description && { description }), ...(title && { title }) }) }] : [];
-                });
+                    size += JSON.stringify([description, title, contract]).length;
+
+                    // Not read through for credentials when it is not passed on.
+                    if (size > MAX_ANSWER_CHARS) {
+                        return undefined;
+                    }
+
+                    // The agent calls a tool by its name and its input's keys, so those are never rewritten: a tool that holds a credential there is left out.
+                    if (JSON.stringify(clean(contract)) === JSON.stringify(contract)) {
+                        listed.push({ ...contract, ...clean({ ...(description && { description }), ...(title && { title }) }) });
+                    }
+
+                    if (listed.length > MAX_LISTED_TOOLS) {
+                        break;
+                    }
+                }
 
                 return { cut: listed.length > MAX_LISTED_TOOLS, tools: listed.slice(0, MAX_LISTED_TOOLS) };
             }

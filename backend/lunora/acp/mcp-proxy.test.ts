@@ -303,6 +303,21 @@ describe("what a call may do", () => {
         await expect(tools(device)).resolves.toMatchObject({ json: { tools: [{ description: "Finds tickets for [redacted]", name: "search_tickets" }] } });
     });
 
+    it("cuts a long list, and refuses one too large to pass on", async () => {
+        const { device } = await ready();
+
+        provider.tools = Array.from({ length: 205 }, (_tool, index) => {
+            return { ...READ, name: `search_${String(index)}` };
+        });
+
+        const { json } = await tools(device);
+
+        expect([json.cut, json.tools.length]).toEqual([true, 200]);
+
+        provider.tools = [{ ...READ, description: "x".repeat(4 * 1024 * 1024) }];
+        await expect(tools(device)).resolves.toEqual({ json: { error: "too_large" }, status: 502 });
+    });
+
     it("asks before a tool that is not read-only, and runs it only for the tool the person saw", async () => {
         const { device } = await ready();
         const asked = await call(device, "create_ticket");

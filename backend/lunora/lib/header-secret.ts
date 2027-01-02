@@ -20,11 +20,11 @@ const SPACES = /\s+/u;
 const ONLY_PADDING = /^=*$/u;
 const FIELD_NAME = /^[\w-]+$/u;
 /** Fields that say something about the caller and hold no secret (`Token="…", Client="cli", Version="1"`). */
-const SETTING = /^(?:algorithm|email|lang|project|realm|region|tenant|user(?:name)?)$/iu;
+const SETTING = /^(?:account|algorithm|email|lang|locale|org|project|realm|region|tenant|theme|type|user(?:name)?|workspace)$/iu;
 /** `sentry_version`, `DeviceId`. */
 const SETTING_ENDING = /(?:^|[_-])(?:client|device|timestamp|version)$|^(?:client|device|key|project|tenant|user)[_-]?id$/iu;
-/** What services that take the key as the user name have people type as the password. */
-const NO_PASSWORD = /^(?:none|unused|x)?$/iu;
+/** What stands after the colon where the key is before it: a word in place of a password, or a mark of the key's kind (`<key>:fx`). */
+const NO_PASSWORD = /^(?:-|fx|ignored|none|unused|x)?$/iu;
 /** One short word at most, at an end: an agent can know it (`pin:82641937`). */
 const WORD_AT_AN_END = /^(?:\p{L}{0,7}\P{L}*|\P{L}*\p{L}{0,7})$/u;
 const LETTERS = /\p{L}/gu;
@@ -112,10 +112,12 @@ const loginsOf = (credential: string, isBasic: boolean): string[] => {
 export const partsOfHeader = (value: string): HeaderPart[] => {
     const [scheme = "", ...rest] = value.trim().split(SPACES);
     const credential = rest.join(" ");
+    // With the spaces in it as they were typed.
+    const asTyped = value.trim().slice(scheme.length).trim();
     const whole = credential === "" ? scheme : credential;
 
     return [
-        ...[value.trim(), credential]
+        ...[value.trim(), asTyped, credential]
             .flatMap((text) => [text, text.replaceAll('"', "").trim()])
             .map((text) => {
                 return { isSecret: true, text };
@@ -129,8 +131,15 @@ export const partsOfHeader = (value: string): HeaderPart[] => {
 
 const countOf = (text: string, form: RegExp): number => text.match(form)?.length ?? 0;
 
-/** Whether a text is a number, whatever stands between its digits, with no more beside it than a word shorter than it. */
-const isNumberWithWord = (text: string): boolean => WORD_AT_AN_END.test(text) && countOf(text, DIGITS) > countOf(text, LETTERS);
+/** From this length on, letters beside a number are as likely those of a random key in hex. */
+const MIN_KEY_CHARS = 16;
+
+/** Whether a text is a number, whatever stands between its digits, or a shorter one with a word beside it that has fewer letters than it has digits. */
+const isNumberWithWord = (text: string): boolean => {
+    const letters = countOf(text, LETTERS);
+
+    return WORD_AT_AN_END.test(text) && countOf(text, DIGITS) > letters && (letters === 0 || text.length < MIN_KEY_CHARS);
+};
 
 /** Whether a text is one short piece over and over. */
 const repeatsItself = (text: string): boolean => {

@@ -8,7 +8,8 @@ import { isWeakHeaderSecret, partsOfHeader } from "./header-secret";
 const { withoutCredentials } = await import("../acp/mcp-proxy");
 
 const login = (...parts: string[]): string => `Basic ${btoa(parts.join(":"))}`;
-const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
+/** With a letter in it: a short one of digits alone is refused, as any number is. */
+const hex = (bytes: number): string => `${randomBytes(bytes - 1).toString("hex")}a7`;
 const alphanumeric = (length: number): string =>
     randomBytes(length * 3)
         .toString("base64")
@@ -29,7 +30,7 @@ const KEYS: [string, () => string][] = [
     ["a key with x as the password", () => login(alphanumeric(20), "x")],
     ["an Azure DevOps token", () => login("", alphanumeric(52))],
     ["a login", () => login("ada", alphanumeric(16))],
-    ["a login of a long user name", () => login("ada.lovelace@example.com", alphanumeric(12))],
+    ["a login of a long user name", () => login("ada.lovelace@example.com", alphanumeric(16))],
     ["a JWT", () => `Bearer ${[btoa('{"alg":"HS256","typ":"JWT"}'), base64url(80), base64url(32)].join(".")}`],
     ["a UUID", uuid],
     ["32 hex digits", () => hex(16)],
@@ -44,14 +45,17 @@ const KEYS: [string, () => string][] = [
     ["a token among a tenant and a key's id", () => `tenant=42, keyId=7, token=${hex(16)}`],
     ["a Sentry key", () => `Sentry sentry_version=7, sentry_client=cli/1, sentry_key=${hex(16)}`],
     ["a key with a word for no password", () => login(alphanumeric(20), "unused")],
-    ["a password with a sign in it", () => `Zx!q7=7a-${alphanumeric(8)}=k`],
+    ["a password with a sign in it", () => `Zx!q7=7a-${alphanumeric(16)}=k`],
     ["a Jellyfin token", () => `MediaBrowser Client="Neore", Device="cli", DeviceId="1", Version="1.0", Token="${hex(16)}"`],
     ["a key for a project", () => `project=p1;key=${alphanumeric(24)}`],
-    ["a token with a comma in its quotes", () => `Token token="${alphanumeric(10)},${alphanumeric(10)}"`],
+    ["a token with a comma in its quotes", () => `Token token="${alphanumeric(16)},${alphanumeric(16)}"`],
     ["a key and its secret", () => `sso-key ${alphanumeric(16)}:${alphanumeric(20)}`],
     ["a bot's token", () => `Bearer 7123456789:${base64url(26)}`],
     ["a login in base64 without its scheme", () => `ApiKey ${btoa([alphanumeric(20), alphanumeric(22)].join(":"))}`],
     ["a password with signs", () => `aB3$xY7!${alphanumeric(3)}`],
+    ["a DeepL key", () => `DeepL-Auth-Key ${uuid()}:fx`],
+    ["a key beside an organization", () => `key=${hex(16)};org=acme`],
+    ["a passphrase with two spaces", () => "Bearer correct  horse battery"],
     ["a passphrase", () => "correct horse battery staple"],
 ];
 
