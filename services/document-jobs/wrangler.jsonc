@@ -14,9 +14,13 @@
         "bindings": [{ "name": "ExtractionJob", "class_name": "LocalExtractionJob" }]
     },
     "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LocalExtractionJob"] }],
-    "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files-dev" }],
-    "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions-dev" }] },
+    // The names `backend/wrangler.jsonc` has, so a Worker run in the backend's `lunora dev` session shares its bucket and queue.
+    // The deploy does not read this file: `alchemy.run.ts` names the real ones.
+    "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files" }],
+    "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions" }] },
     "vars": {
+        // `wrangler dev` has no Durable Object jurisdictions: this lets `router.ts` go on without the pin.
+        "ENVIRONMENT": "development",
         // A native server started by hand: `docker run --rm -p 18080:8080 neore-document-parser`.
         "DOC_PARSER_DEV_URL": "http://localhost:18080"
     },
@@ -37,9 +41,9 @@
                     "max_instances": 10
                 }
             ],
-            "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files-dev" }],
-            "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions-dev" }] },
-            "vars": {}
+            "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files" }],
+            "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions" }] },
+            "vars": { "ENVIRONMENT": "development" }
         }
     }
 }
