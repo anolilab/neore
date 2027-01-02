@@ -9,6 +9,7 @@ import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import formatTimeAgo from "@neore/ui/utils/relative-time";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
@@ -65,6 +66,8 @@ interface DeviceView {
     platform: NativeDevicePlatform;
     /** Unset: offered in any chat. A list: only threads of these projects (empty: nowhere). */
     projectIds?: string[];
+    /** How long the computer's latest heartbeat took to come back, in ms; unset when it sent none. */
+    relayRttMs?: number;
     /** The projects of `projectIds` with their titles. */
     scopeProjects?: { _id: string; title: string }[];
     toolNames: string[];
@@ -385,6 +388,13 @@ export const DeviceRow: FC<{
                         <p className="text-muted-foreground text-xs text-pretty tabular-nums">
                             {device.appVersion === undefined ? t`Neore version not reported` : t`Neore ${device.appVersion}`}
                         </p>
+                    )}
+                    {/* A round trip to Neore while the device is up (its route, not a ping to the device); when it is not, how long ago it was last seen. */}
+                    {online && device.relayRttMs !== undefined && (
+                        <p className="text-muted-foreground text-xs text-pretty tabular-nums">{t`${device.relayRttMs} ms to Neore`}</p>
+                    )}
+                    {!online && device.lastSeenAt !== undefined && (
+                        <p className="text-muted-foreground text-xs text-pretty">{t`Last seen: ${formatTimeAgo(device.lastSeenAt, i18n.locale, now)}`}</p>
                     )}
                     {/* Always in the accessibility tree, so the first failure is announced too. `ph-no-capture`: ssh text can carry anything. */}
                     <p className="ph-no-capture text-destructive text-xs" id={errorId} role="status">

@@ -78,6 +78,7 @@ export const collectDevicesForExport = internalQuery
                     name,
                     platform,
                     projectIds,
+                    relayRttMs,
                     transport,
                     unattended,
                     unattendedOffFor,
@@ -103,6 +104,7 @@ export const collectDevicesForExport = internalQuery
                         name,
                         platform,
                         projectIds,
+                        relayRttMs,
                         tools: (manifest ?? []).map((tool) => tool.name),
                         transport,
                         unattended: unattended?.map(({ agentKey, folderId }) => {

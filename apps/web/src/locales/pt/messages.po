@@ -985,6 +985,11 @@ msgstr "mais {0}"
 msgid "{0} more skills are on this computer and not listed."
 msgstr "Há mais {0} skills neste computador que não aparecem na lista."
 
+#. placeholder {0}: device.relayRttMs
+#: src/features/devices/components/devices-settings.tsx
+msgid "{0} ms to Neore"
+msgstr "{0} ms até o Neore"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
@@ -25936,6 +25941,11 @@ msgstr "Última execução"
 #: src/features/code/components/host-details.tsx
 msgid "Last seen"
 msgstr "Visto por último"
+
+#. placeholder {0}: formatTimeAgo(device.lastSeenAt, i18n.locale, now)
+#: src/features/devices/components/devices-settings.tsx
+msgid "Last seen: {0}"
+msgstr "Visto por último: {0}"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Last seen: {lastSeen}"

@@ -94,6 +94,9 @@ const DeviceRelay: FC = () => {
     const release = useMutation(crpc.devices.functions.releaseDeviceCall.mutationOptions());
     const reportProgress = useMutation(crpc.devices.functions.reportDeviceCallProgress.mutationOptions());
 
+    // How long this computer's last heartbeat took to come back; the next one reports it. Cleared by a failed beat, so an old figure is never sent.
+    const lastRoundTripMs = useRef<number | undefined>(undefined);
+
     // What the relay reads a claimed call's payload with, read at call time like the mutations.
     const reads = useRef({ crpc, queryClient });
 
@@ -163,7 +166,15 @@ const DeviceRelay: FC = () => {
                 try {
                     // Only this computer measures itself; a server over SSH sends none.
                     const load = await getNativeDeviceLoad();
-                    const result = await mutations.current.heartbeat({ deviceId: deviceId as Id<"devices">, ...(load && { load }) });
+                    // Timed around the request alone, not the load read above; it goes with the next beat, which is the one that can carry it.
+                    const sentAt = performance.now();
+                    const result = await mutations.current.heartbeat({
+                        deviceId: deviceId as Id<"devices">,
+                        ...(load && { load }),
+                        ...(lastRoundTripMs.current !== undefined && { rttMs: lastRoundTripMs.current }),
+                    });
+
+                    lastRoundTripMs.current = Math.round(performance.now() - sentAt);
 
                     if (!cancelled) {
                         setPaired(result.paired);
@@ -180,7 +191,8 @@ const DeviceRelay: FC = () => {
                         }
                     }
                 } catch {
-                    // Offline or rate-limited: the next beat tries again.
+                    // Offline or rate-limited: the next beat tries again, with no round trip to report.
+                    lastRoundTripMs.current = undefined;
                 }
             })();
 

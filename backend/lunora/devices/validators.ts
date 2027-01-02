@@ -151,6 +151,8 @@ export const vDeviceView = v.object({
     platform: vDevicePlatform,
     /** Unset: offered in any chat. A list: only threads of these (still existing) projects; empty: nowhere. */
     projectIds: v.optional(v.array(v.string())),
+    /** How long the desktop's latest heartbeat took to come back, in ms; unset when it sent none. Show only while the device is online. Display only. */
+    relayRttMs: v.optional(v.number()),
     /** The projects of `projectIds` with their titles, so a start can offer them without paging the person's project list. */
     scopeProjects: v.optional(v.array(v.object({ _id: v.string(), title: v.string() }))),
     toolNames: v.array(v.string()),
