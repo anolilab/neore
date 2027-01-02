@@ -43,6 +43,21 @@ them in by range, and pnpm keeps the locked copy: after a bump run
 `pnpm update -r --depth Infinity @lunora/do @lunora/runtime @lunora/observability @lunora/shard-engine`, then
 `pnpm why @lunora/shard-engine` must show one version (backend lists it as a dev dependency so the test can import it).
 
+**`@lunora/payment` is on alpha.295, one customer for each reference** ([#2354](https://github.com/anolilab/lunora/pull/2354) in alpha.294;
+293 adds an optional `affiliateCode` to a checkout, which only Creem takes and we send none; 295 removes unused code and changes nothing we
+call). `payment_customers.by_reference` is unique on `(provider, referenceId)`. A webhook event is claimed as processing, completed or
+released: a claim a crashed handler left is taken over after five minutes, and a delivery that meets a live claim is answered `503`
+with `reason: "processing"` (`processCreemWebhook` returns before its tier write, and `webhookResponse` passes the status on). Each
+subscription and session row records the event ids applied to it, and a write to one is guarded by its revision. The new columns are
+optional. The payment tables have shard mode `root`, not `.global()`, so `defineMigration` reaches them; the drift gate blocks the
+unique index until a migration over the table exists. A transform can only rewrite its own row and the gate accepts a migration whose `up`
+reads and decides, so `one-payment-customer-per-reference` (`migrations.ts`) verifies: it stops the run on a row whose pair another row
+shares and rewrites nothing, because the rows cannot say which customer is the provider's. A shard that holds such a pair keeps the old
+index, refuses requests with `UNIQUE_INDEX_DUPLICATES` and logs the pair's table and index (`migrations.payment-customers.test.ts`
+pins it); remove all but one row of the pair and the next request builds the index. `seedCustomer` no longer drops duplicate rows: it
+finds the one row of its reference. `billing/payment-store.test.ts` runs the store over the engine's own SQLite and our schema, so the index, the claims
+and the checkout's find-or-create are real; run it after a bump of the package.
+
 **Filed 2026-12-25 from an audit of how we use Lunora ([#2278](https://github.com/anolilab/lunora/issues/2278) to
 [#2290](https://github.com/anolilab/lunora/issues/2290)).** All are fixed in what is installed now (server alpha.345, codegen
 alpha.527, cli alpha.584, runtime alpha.351, testing alpha.364, ratelimit alpha.206); none of the workarounds below is

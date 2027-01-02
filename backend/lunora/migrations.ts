@@ -1279,3 +1279,29 @@ export const addDeviceBlockUndo = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * `payment_customers.by_reference` became unique on `(provider, referenceId)`, so a reference has at most one customer for each provider (`@lunora/payment`
+ * alpha.293 to 295). A shard builds the index only while no two rows share that pair; with a pair shared it keeps the old index, refuses requests and
+ * says why in its log.
+ *
+ * Which of two customers of one reference is the real one cannot be read from the rows (each belongs to a customer at the provider), and a transform can
+ * only rewrite its own row, so this migration does not pick one: it stops the run when it meets a row whose pair is shared, and rewrites nothing, so
+ * no customer is lost or given to another reference. Keep the row that matches the provider's customer for the account, remove the others, and run it again.
+ */
+export const requireOnePaymentCustomerPerReference = defineMigration({
+    id: "one-payment-customer-per-reference",
+    table: "payment_customers",
+    up: async (document, ctx) => {
+        const rows = await ctx.db.count("payment_customers", { provider: document.provider, referenceId: document.referenceId });
+
+        if (rows > 1) {
+            throw new Error(
+                `payment_customers holds ${String(rows)} rows for one (provider, referenceId); keep one and remove the others, then run the migration again`,
+            );
+        }
+
+        // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+        return undefined;
+    },
+});

@@ -138,6 +138,11 @@ Write`; without them the deploy fails, hence the switch.
   answers at once, so a deploy only pays one fan-out per migration. The admin token reaches the CLI only as `LUNORA_ADMIN_TOKEN` in the step's environment;
   the log shows ids and counts only, and production no error detail. A failed or unfinished
   migration fails the job. `backend/deploy-migrations.test.ts` pins it.
+- **`one-payment-customer-per-reference` verifies, it does not merge.** The payment tables live on the root shard (not `.global()`), so the runner
+  reaches `payment_customers`. The migration fails the step, with a message that names no customer or reference, when a row shares its
+  `(provider, referenceId)` with another; the shard has then kept its old index and refuses requests, and the step can be run again once one row of
+  each pair is removed. The query is `SELECT json_extract(__doc__, '$.provider'), json_extract(__doc__, '$.referenceId'), COUNT(*) FROM payment_customers GROUP BY 1, 2 HAVING COUNT(*) > 1`
+  on the root shard. The provider's customer decides which row stays: a row is never removed by a script.
 - **Typed words on stored messages take two migrations, in order.** `backfill-message-typed-text` fills `typedText` on
   user rows saved before the column; `clear-app-written-typed-text` then clears it on prompts the app wrote (tasks,
   triggers, evals, sub-agent, worker and host-worker briefs, goal rounds, pull request wakes and openers, the host guide)

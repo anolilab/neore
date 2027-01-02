@@ -299,10 +299,7 @@ catalogs:
     "@lunora/flags": 1.0.0-alpha.109
     "@lunora/mail": 1.0.0-alpha.151
     "@lunora/notify": 1.0.0-alpha.133
-    # Held at 292: 293 to 295 make `payment_customers.by_reference` unique on `(provider, referenceId)`, which the schema-drift gate
-    # (`lunora build`) refuses without a migration that de-duplicates, and only the deployed table can say whether it holds a duplicate.
-    # Check it (`SELECT provider, referenceId, COUNT(*) FROM payment_customers GROUP BY 1, 2 HAVING COUNT(*) > 1`), then move.
-    "@lunora/payment": 1.0.0-alpha.292
+    "@lunora/payment": 1.0.0-alpha.295
     "@lunora/queue": 1.0.0-alpha.157
     "@lunora/react": 1.0.0-alpha.333
     "@lunora/scheduler": 1.0.0-alpha.188
