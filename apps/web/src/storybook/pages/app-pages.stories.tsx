@@ -25,7 +25,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { codeFixtures, developFixtures, DEVICES, DEVICES_WITH_AGENT, pagesFixtures, workflowFixtures } from "@/storybook/fixtures/workspace";
 import { lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, exitAnimationEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -120,12 +120,14 @@ export const PhoneNotifications: Story = {
         await expect(canvasElement.querySelector(":scope #sidebar-shortcut [role=status]")).toBeNull();
         await userEvent.click(button);
 
-        const menu = within(await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT));
+        const sidebar = await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT);
+        const menu = within(sidebar);
 
         await userEvent.click(await menu.findByRole("button", { name: "Notifications, 1 unread" }, PAGE_WAIT));
 
         const sheet = await screen.findByRole("dialog", { name: "Notifications" }, PAGE_WAIT);
 
+        await exitAnimationEnded(sidebar);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
         await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
         await animationsEnded(sheet);
@@ -136,6 +138,7 @@ export const PhoneNotifications: Story = {
 
         await expectInPage(within(sheet).getByRole("button", { name: "Mark all read" }));
         await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await waitFor(() => expect(button).toHaveFocus());
     },
@@ -160,6 +163,7 @@ export const PhoneNothingUnread: Story = {
         await expect(within(sheet).getByText("You're all caught up.")).toBeVisible();
         // The sheet's state outlives the story: left open, it would cover the next one.
         await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(sheet);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
 };
@@ -307,6 +311,7 @@ export const VaultPlaces: Story = {
         await expect(await within(menu).findByText("Weekly team update draft", undefined, PAGE_WAIT)).toBeVisible();
 
         await userEvent.click(within(list).getByRole("link", { name: "Library" }));
+        await exitAnimationEnded(menu);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
     },
 };

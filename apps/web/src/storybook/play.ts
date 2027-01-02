@@ -75,13 +75,14 @@ export const animationsEnded = async (element: Element): Promise<void> => {
 };
 
 /**
- * Waits until a closing Base UI popup (a dialog) has played its exit animation. Once closed (`data-closed`), the popup
- * stays mounted until its exit animations finish, and an animation moves on only as the browser draws frames, which a
- * loaded CI runner can hold back past `waitFor`'s 1s default. Check that it is gone after this.
+ * Waits until a closing Base UI popup (a dialog, an alert dialog, a menu) has played its exit animation. Once closed
+ * (`data-closed`), the popup stays mounted until its exit animations finish, and an animation moves on only as the browser
+ * draws frames, which a loaded CI runner can hold back past `waitFor`'s 1s default. Take the popup before the press that
+ * closes it, and check that it is gone after this.
  */
 export const exitAnimationEnded = async (popup: Element): Promise<void> => {
     await waitFor(async () => {
         await expect(popup).toHaveAttribute("data-closed");
     });
-    await Promise.allSettled(popup.getAnimations().map(async (animation) => await animation.finished));
+    await animationsEnded(popup);
 };

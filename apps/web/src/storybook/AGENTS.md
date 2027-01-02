@@ -34,9 +34,10 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
 - After `lunoraAnswered`, find what the page shows by role and name, never the first match of a broad query. A fade
   (a toast) holds `opacity: 0` until the browser draws frames: `await transitionsEnded(element)` (`play.ts`), then
   `toBeVisible()`. An alert dialog fades in with a CSS animation, which that does not see: `await animationsEnded(dialog)`.
-  A closing dialog stays mounted through its exit animation: `await exitAnimationEnded(popup)`, then
-  check it is gone. A bottom sheet (the vaul drawer: a phone's dialog) is marked `data-state="closed"`, not `data-closed`, so wait for
+  A closing dialog, alert dialog or menu stays mounted through its exit animation, and a `waitFor`'s 1 s does not cover it on a loaded runner:
+  take the popup before the press that closes it, `await exitAnimationEnded(popup)`, then check it is gone. A bottom sheet (the vaul drawer: a phone's dialog) is marked `data-state="closed"`, not `data-closed`, so wait for
   that and then for `sheet.getAnimations()` (`responsive-dialog.stories.tsx`). `lunoraIdle` waits on Lunora calls only, so a play reading a better-auth list waits for its content.
+- A card's title is drawn with its loading skeleton, and its rows a render after the answer: `findByRole` for the control the story asks for, never a `getByRole` after waiting for the title.
 - Stories share `localStorage`: a draft one story leaves in a chat comes back in the next, with a chunk `lunoraIdle` does not see. A play that
   empties the message box first waits until `useBoundDraftStore` (`composer-drafts.ts`) holds the chat.
 - A story of a page on a phone: `...PHONE` and `await expectInPage(element)` for its main actions (`play.ts`).

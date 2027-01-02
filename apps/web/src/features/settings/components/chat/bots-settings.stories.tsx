@@ -12,6 +12,7 @@ import { ownedBy } from "@/storybook/fixtures/owner";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle, lunoraPending } from "@/storybook/lunora";
+import { exitAnimationEnded } from "@/storybook/play";
 
 import BotsSettings from "./bots-settings";
 
@@ -511,6 +512,7 @@ export const EarlierSaveKeepsReopenedDialog: Story = {
         await userEvent.click(within(first).getByRole("radio", { name: "All tools" }));
         await userEvent.click(within(first).getByRole("button", { name: "Save tools" }));
         await userEvent.click(within(first).getByRole("button", { name: "Cancel" }));
+        await exitAnimationEnded(first);
         await waitFor(async () => await expect(screen.queryByRole("dialog")).toBeNull());
 
         await openTools(canvas);
@@ -588,6 +590,7 @@ export const ReopenBeforeRefresh: Story = {
         await waitFor(async () => await expect(heldList.reads).toBeGreaterThanOrEqual(2), { timeout: 5000 });
         await userEvent.click(within(first).getByRole("radio", { name: "All tools" }));
         await userEvent.click(within(first).getByRole("button", { name: "Save tools" }));
+        await exitAnimationEnded(first);
         await waitFor(async () => await expect(screen.queryByRole("dialog")).toBeNull());
 
         // The list's reads are held from the save on: the reopened dialog reads the pick the save stored, not the live copy.
@@ -595,6 +598,7 @@ export const ReopenBeforeRefresh: Story = {
 
         await waitFor(async () => await expect(within(reopened).getByRole("radio", { name: "All tools" })).toBeChecked());
         await userEvent.click(within(reopened).getByRole("button", { name: "Save tools" }));
+        await exitAnimationEnded(reopened);
         await waitFor(async () => await expect(screen.queryByRole("dialog")).toBeNull());
         await expect(reopenedPatches).toStrictEqual([{ toolSelection: null }]);
 
