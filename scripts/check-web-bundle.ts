@@ -37,7 +37,9 @@ const ENTRY_GZIP_BUDGET_KIB = 132;
 // but the CI build measured 677.0 for this change, just over the old line.
 // 678 -> 485 with the consent code loading after the page: 573.6 -> 484.3 measured.
 // 485 -> 486 after several small additions, the last the upload limits of large documents (~0.1 KiB): 485.2 measured.
-const CLOSURE_GZIP_BUDGET_KIB = 486;
+// 486 -> 395 with Base UI in two chunks (`apps/web/vite.config.ts`): the first page loads the button and two providers of it, not all of it (485 -> 382
+// measured). Jumping by ~100 means that something the first page imports needs another Base UI component: load that on demand.
+const CLOSURE_GZIP_BUDGET_KIB = 395;
 
 interface ManifestChunk {
     file: string;
