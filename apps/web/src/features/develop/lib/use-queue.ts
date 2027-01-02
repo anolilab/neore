@@ -57,14 +57,14 @@ const useSectionRead = (section: InboxSection, offered: boolean, address: string
     return {
         failure: inbox.isError ? "host_error" : failed?.status,
         fetchNext: () => {
-            inbox.fetchNextPage();
+            void inbox.fetchNextPage();
         },
         hasNext: inbox.hasNextPage,
         isFetching: inbox.isFetching,
         isFetchingNext: inbox.isFetchingNextPage,
         items,
         retry: () => {
-            retryFailedPage(client, [DEVELOP_QUERY_ROOT, userId, "inbox", section, address], inbox.fetchNextPage);
+            void retryFailedPage(client, [DEVELOP_QUERY_ROOT, userId, "inbox", section, address], inbox.fetchNextPage);
         },
         section,
         status,
