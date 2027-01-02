@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { build } from "esbuild";
 
@@ -434,6 +434,19 @@ const crashPicker = (app: ElectronApplication): Promise<void> =>
             ?.forcefullyCrashRenderer();
     });
 
+/** The opener opens `child` in a tab of its own, and it is loaded. */
+const openPopup = async (app: ElectronApplication, tabs: Locator, opener: string, child: string): Promise<void> => {
+    await inPage(app, opener, `window.child = window.open(${JSON.stringify(child)}); 1`);
+    await expect(tabs).toHaveCount(2);
+    await expect.poll(() => inPage(app, child, "document.readyState")).toBe("complete");
+};
+
+/** The point button, and our view has the keyboard. */
+const pointAtPage = async (app: ElectronApplication, controls: Page): Promise<void> => {
+    await controls.locator("#point").click();
+    await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
+};
+
 const pause = (ms: number): Promise<void> =>
     new Promise((resolve) => {
         setTimeout(resolve, ms);
@@ -594,16 +607,8 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
         await typeInTab(app, url);
         await expect(inPage(app, url, typed), how).resolves.toEqual(reaches ? ["x", true] : ["", false]);
     };
-    /** The opener on a tab, and a second one that it opened in front of it and may close. */
-    const openChild = async (): Promise<void> => {
-        await inPage(app, opener, `window.child = window.open(${JSON.stringify(child)}); 1`);
-        await expect(tabs).toHaveCount(2);
-        await expect.poll(() => inPage(app, child, "document.readyState")).toBe("complete");
-    };
-    const pointAt = async (): Promise<void> => {
-        await controls.locator("#point").click();
-        await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
-    };
+    const openChild = (): Promise<void> => openPopup(app, tabs, opener, child);
+    const pointAt = (): Promise<void> => pointAtPage(app, controls);
     /** Our view's process ends: pointing ends, which nobody chose, and the keys of the page on screen are held. */
     const losePicker = async (): Promise<void> => {
         await crashPicker(app);
@@ -657,35 +662,6 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
         await pointAt();
         await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
         await heldOpener("the pointed tab closed itself");
-        await pressBack();
-
-        // The person moved on to the chat meanwhile: the keyboard stays there when the pointed tab closes itself.
-        await openChild();
-        await pointAt();
-        await app.evaluate(({ BrowserWindow }) => {
-            BrowserWindow.getAllWindows()[0]?.webContents.focus();
-        });
-        await expect.poll(() => pickerHasKeyboard(app)).toBe(false);
-        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
-        await expect(tabs).toHaveCount(1);
-        await pause(500);
-        expect(await controlsHaveKeyboard(app)).toBe(false);
-        expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isFocused())).toBe(true);
-        await heldOpener("the pointed tab closed itself with the keyboard in the chat");
-        await pressBack();
-
-        // A page that takes the keyboard and closes in the same breath is not the person moving on: the controls get it.
-        await openChild();
-        await pointAt();
-        await app.evaluate(async ({ webContents }, address) => {
-            const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
-
-            contents?.focus();
-            await contents?.executeJavaScript("window.close(); 1");
-        }, child);
-        await expect(tabs).toHaveCount(1);
-        await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
-        await heldOpener("the pointed tab took the keyboard and closed in the same breath");
         await pressBack();
 
         // A tab whose keys are held already closes itself.
@@ -827,6 +803,51 @@ test("a form with a field named children can be pointed at, as the form and what
             // eslint-disable-next-line no-await-in-loop -- as above
             await expect(picker.locator("#card")).toBeHidden();
         }
+    } finally {
+        await done();
+    }
+});
+
+test("a pointed tab that closes itself leaves the keyboard where the person put it, and takes it from a page that closes with it", async () => {
+    const { app, controls, done } = await launch();
+    const opener = `${form}/`;
+    const child = `${form}/child`;
+    const tabs = controls.locator("#tabs [role=tab]");
+    const siteHasKeyboard = (): Promise<boolean | undefined> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isFocused());
+    const openChild = (): Promise<void> => openPopup(app, tabs, opener, child);
+    const pointAt = (): Promise<void> => pointAtPage(app, controls);
+
+    try {
+        await go(controls, opener);
+        await find(app, (candidate) => candidate === opener);
+
+        // The person moved on to the chat meanwhile: the keyboard stays there when the pointed tab closes itself.
+        await openChild();
+        await pointAt();
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()[0]?.webContents.focus();
+        });
+        await expect.poll(() => pickerHasKeyboard(app)).toBe(false);
+        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
+        await expect(tabs).toHaveCount(1);
+        await pause(500);
+        expect(await controlsHaveKeyboard(app)).toBe(false);
+        expect(await siteHasKeyboard()).toBe(true);
+        // The keys of the tab behind are held after an end nobody chose; a press in it gives them back, and a window may open again.
+        await pressInTab(app, opener);
+        await expect(controls.locator("#keys-held")).toBeHidden();
+
+        // A page that takes the keyboard and closes in the same breath is not the person moving on: the controls get it.
+        await openChild();
+        await pointAt();
+        await app.evaluate(async ({ webContents }, address) => {
+            const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
+
+            contents?.focus();
+            await contents?.executeJavaScript("window.close(); 1");
+        }, child);
+        await expect(tabs).toHaveCount(1);
+        await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
     } finally {
         await done();
     }
