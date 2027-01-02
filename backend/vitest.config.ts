@@ -19,7 +19,9 @@ import { timeSharding } from "../scripts/vitest/time-sharding";
 // of more than 1,024 rows and of 1.9 MB rows, and `acp/switch.test.ts` walks a history past the divider search's 3,000-row bound.
 // `agent/branches.test.ts` reads rows of up to 2 MB through the fork-end walk (one of its tests passed 5 s on CI), and `memory/import.test.ts`
 // and `memory/organization-scope.test.ts` seed more rows than their read windows hold (one test of `import` passed 5 s on CI).
+// `acp/lib/blank-secrets.test.ts` reads up to the blanker's whole decoding budget, 8 s a case alone with coverage on, past 20 s beside the rest.
 const SERIAL_FILES = [
+    "lunora/acp/lib/blank-secrets.test.ts",
     "lunora/acp/remote.test.ts",
     "lunora/acp/switch.test.ts",
     "lunora/admin/shard-footprint.test.ts",

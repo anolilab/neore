@@ -17,8 +17,11 @@
   from its TUS create: its declared bytes count against the quota for every add, the finalize inserts the file row only while it is there
   and consumes it, and every discard deletes it in the mutation that schedules the object's delete. The reap runs an hour after the create,
   again each hour the upload state was written in the last one, and discards after a day at the latest; housekeeping discards reservations
-  over 25 h old. A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the
+  over 25 h old. A TUS `DELETE` drops a still-reserved upload at once (`terminateKnowledgeUpload`, from the route, since the handler refuses
+  to terminate a finished one); the web sends it for an upload cancelled or failed before its finalize. A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the
   guest's shard only.
+- **Vector deletes** (`delete-embeddings.ts`) — a failed batch is scheduled again as one job (1 min, 10 min, 1 h), then logged; an error
+  code a retry cannot change is logged at once. Erasure (`gdpr.ts`) deletes in its own mutation, not through this.
 - **Job files** (`extraction-jobs.ts`, `job-state.ts`) — an upload over 5 MB whose create found `knowledgeParserJobs`, the `documentJobs`
   binding and `DOCUMENT_JOBS_SECRET` (up to 2 GiB) is born with `ingestJobId` and is never written by the parser: the parser writers refuse
   it, and a row with no job is written as before (keep it so: `job-less-rows.test.ts`). Who may write in which state is the table above

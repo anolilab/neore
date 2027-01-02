@@ -20,7 +20,7 @@ import { secretSpans, settleSecretToken, stripHiddenText } from "@neore/ai/utils
 import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
-import { isThreadLockedError } from "@neore/client-runtime";
+import { isThreadLockedError, pullRequestOfLines } from "@neore/client-runtime";
 import { Progress } from "@neore/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
@@ -79,6 +79,7 @@ import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRest
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
+import { fitsPullRequestPage } from "@/features/chat/core/utils/pull-request-page";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
@@ -1843,6 +1844,15 @@ const ComposerInput = ({
         }
 
         const { enqueue, settleSteer } = usePromptQueueStore.getState();
+
+        // A message of its own carries them as others' words; added to a running reply they would be the person's.
+        if (pullRequestOfLines(steerText) !== undefined) {
+            enqueue(threadId, { attachments: [], ...(draftFrom !== undefined && { draftFrom }), text: steerText });
+            showInfo(t`These lines are sent as a message of their own, after the reply.`);
+
+            return;
+        }
+
         const proposed = takesTeammates === true;
 
         // The owner is shown all of a proposed message, so a longer one waits for the reply instead.
@@ -2740,6 +2750,12 @@ const ComposerInput = ({
             const { text: clean } = stripHiddenText(prefill);
 
             promptHistory.reset();
+
+            if (!current.includes(clean) && !fitsPullRequestPage(`${current}\n${clean}`)) {
+                showError(t`A message cannot hold more quoted lines. Send the ones in it first.`);
+
+                return;
+            }
 
             if (!current.includes(clean)) {
                 // A rejection warning is about the text that was there: typing clears it (`handleTextChange`), so the prompt does too.

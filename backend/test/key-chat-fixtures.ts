@@ -16,6 +16,8 @@ export const SWITCH = "ab".repeat(16);
 export const WRITE = { computer_chats: ["write"] };
 export const OFFERS = [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" }];
 export const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
+/** A second agent for a key's chat to go to: Codex takes none of a key's prompts. */
+export const GEMINI = { agentKey: "gemini", agentLabel: "Gemini CLI", folderId: "f1", folderLabel: "neore" };
 /** What an agent reports that can load and fork its saved sessions. */
 export const CAN_LOAD_AND_FORK = {
     groups: { sessions: { fork: { degradation: "none", supported: true }, load: { degradation: "none", supported: true } } },

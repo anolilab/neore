@@ -21,7 +21,8 @@ Cookie and analytics consent for the web app, on c15t 3.
 - The desktop shell's offline start precaches the island (`scripts/sw-app-shell.mjs`).
 - The two pages that replace the app after a crash (the root route's error page and the global error fallback) mount a
   `headless` host: the app that would have loaded the code is gone, and PostHog does not start without the choice.
-- A consent library that throws while rendering takes only itself down (`consent-host.tsx`), as a chunk that cannot load.
+- A consent library that throws while rendering takes only itself down (`consent-host.tsx`), as a chunk that cannot load, and
+  is tried once more at each press of the settings button and each return online.
 
 ## When PostHog learns the choice
 
@@ -37,7 +38,10 @@ Cookie and analytics consent for the web app, on c15t 3.
   `SETTLE_WAIT_MS`, and is then treated as having refused.
 - If the island cannot be loaded, PostHog starts as for a visitor who has not agreed: cookieless, with its flags. It keeps that
   refusal under a key of its own and everything else in memory (`UNREAD_CHOICE_OPTIONS` in `analytics-provider.tsx`), so the
-  consent and identity it stored for a visitor who accepted are neither acted on nor overwritten. The island is loaded again
+  consent and identity it stored for a visitor who accepted are neither acted on nor overwritten. The client there only
+  reaches its memory, so the app removes what is stored itself (`setStoredStateOutOfReach` in `posthog-client.ts`): the identity
+  at a sign-out or the end of the session, and at a withdrawal once the island has arrived, which also turns the stored yes into
+  a refusal. The island is loaded again
   when the window is back online, or when the settings button is pressed; should it arrive, its answer applies to that page,
   which keeps its one-page identity until the next load.
 

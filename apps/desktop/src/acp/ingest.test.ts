@@ -2674,6 +2674,10 @@ describe("asking whether a fork of a session's chat is being copied", () => {
 
         await expect(withChat(handoff.fetcher).forkHold("s1")).resolves.toMatchObject({ hold: "clear", pendingHandoff: { text: "Earlier: a question" } });
         await expect(withChat(plain.fetcher).forkHold("s1")).resolves.not.toHaveProperty("pendingHandoff");
+
+        const ofKey = asker(() => Response.json({ pending: false, pendingHandoff: { keyWords: true, text: "Earlier: a question" }, reservationId: "res-1" }));
+
+        await expect(withChat(ofKey.fetcher).forkHold("s1")).resolves.toMatchObject({ pendingHandoff: { keyWords: true, text: "Earlier: a question" } });
     });
 
     it("fails closed on a pending handoff it cannot use: not text, empty, too long, or with no reservation to hold the chat", async () => {

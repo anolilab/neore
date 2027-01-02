@@ -28,6 +28,7 @@ import { ownedBy, OWNER } from "@/storybook/fixtures/owner";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
+import { PHONE } from "@/storybook/play";
 
 import ChatSplitView from "./chat-split-view";
 import { clearComposerDrafts } from "./composer-drafts";
@@ -810,5 +811,24 @@ export const RoutePromptKeptAcrossFocus: Story = {
             await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveTextContent("My own draft"));
             await expect(canvas.getByRole("textbox", { name: "Message" })).not.toHaveTextContent("Prompt from the home page");
         });
+    },
+};
+
+/** On a phone a document covers the page. Out of sight, as its chat has lost the focus, it must not hold the Tab key of the chat that is shown. */
+export const PhoneHiddenDocumentLeavesTheKeys: Story = {
+    ...PHONE,
+    loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.older])],
+    render: (args) => <WithCanvasPanel {...args} />,
+    play: async ({ canvas }) => {
+        await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT);
+        useChatUIStore.getState().openCanvas(DOCUMENT_ID, THREAD_IDS.main);
+        await expect(await canvas.findByRole("dialog", { name: "Launch notes" }, PAGE_WAIT)).toHaveFocus();
+
+        useSplitLayoutStore.getState().dispatch({ threadId: THREAD_IDS.older, type: "open" });
+        await waitFor(() => expect(canvas.queryByRole("dialog", { name: "Launch notes" })).not.toBeInTheDocument());
+
+        (document.activeElement as HTMLElement | null)?.blur();
+        await userEvent.tab();
+        await expect(document.body).not.toHaveFocus();
     },
 };

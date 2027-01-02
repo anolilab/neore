@@ -1,6 +1,15 @@
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { COMMIT_MESSAGE_MAX, commitMessageFits, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "@neore/client-runtime";
+import type { PlannedFile, ProposedCommit } from "@neore/client-runtime";
+import {
+    COMMIT_MESSAGE_MAX,
+    commitMessageFits,
+    commitsFromAnswer,
+    isCommittable,
+    PULL_REQUEST_BODY_MAX,
+    PULL_REQUEST_TITLE_MAX,
+    SERIES_COMMITS_MAX,
+} from "@neore/client-runtime";
 
 export interface CommitDraft {
     /** The pull request's description. */
@@ -29,6 +38,28 @@ Reply with ONE fenced json block and nothing after it, in exactly this shape:
 \`\`\`
 "commit" is the commit message: a short subject in the imperative, a blank line, then why the change was made. "title" is a short ${requestNoun} title. "body" is the ${requestNoun} description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made.`,
     );
+
+/**
+ * The prompt that asks the chat's agent how the changed files would split into several commits. It runs no git: the person reads and edits the
+ * proposal, and the app commits. Each name is a json string. The reply is read back by {@link lastSeriesOf}.
+ */
+export const buildSeriesPrompt = (i18n: Pick<I18n, "_">, files: ReadonlyArray<PlannedFile>): string => {
+    const list = files
+        .filter((file) => isCommittable(file))
+        .map((file) => JSON.stringify(file.path))
+        .join("\n");
+    const maximum = SERIES_COMMITS_MAX;
+
+    return i18n._(
+        msg`Split these changed files into several commits, each one change of its own, with at most ${maximum} commits. Do not run git, do not commit, do not push and do not change any file: I will commit after I have read your proposal.
+Reply with ONE fenced json block and nothing after it, in exactly this shape:
+\`\`\`json
+{ "commits": [{ "message": "...", "files": ["..."] }] }
+\`\`\`
+"message" is the commit message and "files" holds paths from this list, written exactly as here, each at most once:
+${list}`,
+    );
+};
 
 const textOf = (message: DraftMessage): string =>
     (message.parts ?? [])
@@ -85,6 +116,20 @@ export const parseDraft = (text: string): CommitDraft | undefined => {
                 commit: value.commit.replaceAll(CARRIAGE_RETURNS, "\n").trimEnd(),
                 title: value.title.replaceAll(LINE_BREAKS, " ").trim(),
             };
+        }
+    }
+
+    return undefined;
+};
+
+/** The split in the newest assistant reply that has one for these files. */
+export const lastSeriesOf = (messages: ReadonlyArray<DraftMessage>, files: ReadonlyArray<PlannedFile>): ProposedCommit[] | undefined => {
+    for (const message of messages.toReversed()) {
+        const text = message.role === "assistant" ? textOf(message) : "";
+        const commits = text.includes('"commits"') ? commitsFromAnswer(text, files) : undefined;
+
+        if (commits) {
+            return commits;
         }
     }
 

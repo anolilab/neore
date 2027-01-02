@@ -20,7 +20,7 @@ import {
 import type { PlaceRefusal } from "../../devices/validators";
 import type { RunOutcome } from "../../triggers/failure-streak";
 import { MAX_SEND_CHARS } from "./constants";
-import { ORIGINS, originTurnsOn, saysUnreached } from "./origin";
+import { isCodexHeldBack, ORIGINS, originTurnsOn, saysUnreached } from "./origin";
 import {
     AGENTS_PLACE,
     bringsOthersText,
@@ -100,6 +100,10 @@ export const placeRefusal = (device: Doc<"devices"> | null, place: AgentPlace): 
 
     if (offerOf(device, place.agentKey, place.folderId) === undefined) {
         return "not_approved";
+    }
+
+    if (isCodexHeldBack(device, place)) {
+        return "outdated";
     }
 
     // A chat of a run is in no project.

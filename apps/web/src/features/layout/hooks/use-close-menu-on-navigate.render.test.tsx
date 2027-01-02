@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-/** The phone's menu goes when another page opens, and stays while the page does. The store is the real one. */
+/** The phone's sheets go when another page opens, and stay while the page does. The store is the real one. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,5 +52,12 @@ describe("useCloseMenuOnNavigate", () => {
         render(<Frame />);
 
         expect(left()?.isMobileOpen).toBe(false);
+    });
+
+    it("closes a chat's details on a phone as well, and keeps them beside the chat on a computer", () => {
+        act(() => useUIStateStore.getState().setSidebarStates({ right: { isMobileOpen: true, isOpen: true } }));
+        render(<Frame />);
+
+        expect(useUIStateStore.getState().sidebars.right).toEqual({ isMobileOpen: false, isOpen: true });
     });
 });

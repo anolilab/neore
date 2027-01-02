@@ -596,7 +596,7 @@ const MAX_FORK_HOLD_BYTES = 4096;
  * It has no `events`, so the ingest refuses it as a post. The checks run in the ingest's order (flood guard, route owner,
  * signature, then the per-device limit and the owner comparisons inside `checkForkHold`); the answer is `{ pending: boolean, reservationId?, pendingHandoff? }`:
  * a clear answer reserves the chat against a fork (`lib/fork-reservation.ts`) and, for a chat whose agent has not been sent its handoff yet, carries it
- * as `pendingHandoff: { text }` for the computer to put in front of its prompt (the post that starts that prompt's turn says `carriesHandoff: true`, which delivers it, `ingest.ts`), and the same route releases it with
+ * as `pendingHandoff: { text, keyWords? }` for the computer to put in front of its prompt (the post that starts that prompt's turn says `carriesHandoff: true`, which delivers it, `ingest.ts`), and the same route releases it with
  * `check: "fork_release"` and the `reservationId` (answered `{ released }`), and extends a live one with `check: "fork_renew"` (answered `{ renewed }`).
  */
 export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {

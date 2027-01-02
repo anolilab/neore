@@ -1020,6 +1020,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"key_codex_refused\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"large_in_commits\""
             },
             {
@@ -1375,6 +1382,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"interrupted\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_codex_refused\""
             },
             {
               "kind": "literal",
@@ -12509,6 +12523,12 @@
         },
         "appVersion": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "codexSearchOff": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -41453,6 +41473,12 @@
           "optional": false,
           "unique": false
         },
+        "byKey": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "checksFirst": {
           "kind": "boolean",
           "nullable": false,
@@ -47953,6 +47979,13 @@
           "optional": true,
           "unique": false,
           "ref": "bots"
+        },
+        "byKey": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "checksFirst": {
           "kind": "boolean",
