@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 
 import { PhotonImageEditor } from "./photon-image-editor";
 
@@ -52,4 +52,44 @@ export const Default: Story = {
 
 export const BrokenSource: Story = {
     args: { src: "data:image/png;base64,AAAA" },
+};
+
+/** On a phone the image has the width of the page, the tools are under it, and everything in the bar can be reached. */
+export const Phone: Story = {
+    args: { title: "Gradient" },
+    decorators: [
+        (Story) => (
+            <div className="h-[700px]">
+                <Story />
+            </div>
+        ),
+    ],
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+    play: async ({ canvasElement }) => {
+        const page = within(canvasElement);
+
+        await page.findByText("Ready", undefined, { timeout: 15_000 });
+
+        const image = await page.findByRole("img", { name: "Gradient" });
+        const { bottom, width } = image.getBoundingClientRect();
+
+        // 390 px wide, less the padding: the 320 px image is shown whole, not squeezed into the room a column of tools leaves.
+        await expect(width).toBeGreaterThanOrEqual(300);
+
+        for (const button of page.getAllByRole("button")) {
+            const { left, right } = button.getBoundingClientRect();
+
+            // Hidden ones (a tab that is not shown) have no box.
+            if (right > 0) {
+                await expect(left).toBeGreaterThanOrEqual(0);
+                await expect(right).toBeLessThanOrEqual(globalThis.innerWidth);
+            }
+        }
+
+        // The tools lie under the image, and are in the page.
+        const tool = page.getByRole("button", { name: "Lofi" });
+
+        await waitFor(() => expect(tool.getBoundingClientRect().top).toBeGreaterThanOrEqual(bottom));
+        await expect(tool).toBeVisible();
+    },
 };
