@@ -32,5 +32,21 @@ export const withPullRequestPage = (text: string, linesOf?: string): { pageConte
     return linesOf === undefined ? { prompt: text } : { pageContext: pageOf(linesOf, text), prompt: text };
 };
 
+/**
+ * `withPullRequestPage`, and with it the page a draft's attachments bring (notes on places of a page). A message carries one page, so both are one
+ * text: cut from neither, and the server refuses one that is too large.
+ */
+export const withPages = (text: string, linesOf: string | undefined, attached: PageContext | undefined): { pageContext?: PageContext; prompt: string } => {
+    const sent = withPullRequestPage(text, linesOf);
+
+    if (attached === undefined) {
+        return sent;
+    }
+
+    const lines = sent.pageContext;
+
+    return { ...sent, pageContext: lines === undefined ? attached : { ...lines, text: `${lines.text ?? ""}\n\n${attached.text ?? ""}` } };
+};
+
 /** Whether the lines in a text fit the one page a message can carry. */
 export const fitsPullRequestPage = (text: string): boolean => (takePullRequestLines(text)?.quotes.join("\n\n").length ?? 0) <= MAX_PAGE_CHARS;

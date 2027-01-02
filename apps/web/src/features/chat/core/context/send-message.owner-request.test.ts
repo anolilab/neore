@@ -73,6 +73,7 @@ const env = () => {
             guestNoteNotLocal: () => "hosted only",
             localTextOnly: () => "text only",
             ownerRequestOpen: () => "owner request open",
+            pageNotesRefused: () => "page notes refused",
             paused: () => "paused",
 
             sessionNotReady: () => "no session",

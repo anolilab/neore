@@ -41,6 +41,7 @@ import {
     stagedPurposeIs,
     stagingKeyFor,
     UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS,
+    UPLOAD_LEASE_MS,
     uploadStateKeyFor,
 } from "../lib/chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "../lib/content-sniff";
@@ -215,8 +216,10 @@ export const discardUnclaimedUpload = internalMutation
     });
 
 /**
- * A TUS `DELETE` of `userId`'s upload (`lib/upload-route.ts`): while it is still reserved, drops it as the reap does. Without a
- * reservation (finalized, already dropped, another person's, or no `knowledge` upload at all) nothing is touched.
+ * A TUS `DELETE` of `userId`'s upload that the route carried out (`lib/upload-route.ts`): while it is still reserved, drops it as the
+ * reap does. Without a reservation (finalized, already dropped, another person's, or no `knowledge` upload at all) nothing is touched.
+ * The object is deleted again once any write lease has run out, for a chunk that completes it after the first delete: with the
+ * reservation gone, no row can name the key.
  */
 export const terminateKnowledgeUpload = internalMutation
     .input({ uploadId: v.string(), userId: v.string() })
@@ -227,6 +230,9 @@ export const terminateKnowledgeUpload = internalMutation
         }
 
         await dropUpload(ctx, args.userId, args.uploadId);
+        await ctx.scheduler.runAfter(UPLOAD_LEASE_MS, internal.lib.storage_cleanup.deleteObjects, {
+            keys: [stagingKeyFor(args.userId, args.uploadId, "knowledge")],
+        });
 
         return true;
     });

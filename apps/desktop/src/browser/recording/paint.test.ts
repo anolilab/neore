@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { paintOver } from "./develop";
+import { paintOver } from "./paint";
 
 vi.mock("electron", () => {
     return { nativeImage: {} };

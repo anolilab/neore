@@ -17,6 +17,7 @@ import { devtools, subscribeWithSelector } from "zustand/middleware";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
+import type { PageNote } from "@/features/chat/core/utils/page-note";
 import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
 import { updateParkedAttachment } from "@/features/chat/split/composer-drafts";
 
@@ -106,6 +107,8 @@ export interface PendingAttachment {
     fileId?: string; // Lunora file ID after upload
     id: string;
     name: string;
+    /** Set on the picture of a note on a place of a page: the page's words about it, which go with it. */
+    pageNote?: PageNote;
     progress?: number;
     /** Restored by its file id after a reload: `file` is an empty stand-in, and this is the uploaded file's size in bytes. */
     restoredSize?: number;

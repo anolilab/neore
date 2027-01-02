@@ -51,6 +51,7 @@ import { FoldAway } from "@/features/chat/thread/composer-fold";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import { COMPOSER_CARD, COMPOSER_ROUND_CONTROL, COMPOSER_STRIP, COMPOSER_TRAY, ComposerRunning } from "@/features/chat/thread/composer-tray";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
+import { useComposerPageNotes } from "@/features/chat/thread/use-page-notes";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import isImeKey from "@/lib/is-ime-key";
@@ -66,6 +67,7 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import { draftHostPageNotes } from "./host-page-notes";
 import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
@@ -1419,6 +1421,33 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         boxRef.current?.focus();
+    });
+
+    // Notes on places of a page, handed over by the desktop app (`use-page-notes.ts`): no pictures reach a coding agent, so the words alone go
+    // in. Never sent. A box that is shut takes none.
+    useComposerPageNotes(threadId, ({ notes }) => {
+        if (blocked) {
+            return "no-box";
+        }
+
+        const drafted = draftHostPageNotes({ quotes: quotesRef.current, text: cleanPromptText(box.read()) }, notes, MAX_HOST_PROMPT_CHARS, () =>
+            crypto.randomUUID(),
+        );
+
+        if (drafted === undefined) {
+            toast.error(messages.too_large);
+
+            return "no-box";
+        }
+
+        changeQuotes(drafted.quotes);
+        prefillsDuringSend.current?.push(drafted.added);
+        pendingCursor.current = drafted.text.length;
+        box.put(drafted.text);
+        toast.info(t`The pictures of your notes were left out: a coding agent takes text only.`);
+        boxRef.current?.focus();
+
+        return "added-without-pictures";
     });
 
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only

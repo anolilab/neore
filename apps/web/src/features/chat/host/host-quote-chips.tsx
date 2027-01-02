@@ -95,7 +95,7 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
             className="flex max-h-40 flex-col gap-1 overflow-auto"
         >
             {quotes.map((quote) => {
-                const { file, prompt: label } = quote;
+                const { file, page, prompt: label } = quote;
 
                 return (
                     // Lines of a file, what a prompt of the app holds (lines of a diff, comments from the host), or a selection from a prompt that quoted a file, are the person's own files: analytics capture leaves them
@@ -103,11 +103,17 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                     <li
                         className={cn(
                             "bg-muted text-muted-foreground flex flex-wrap items-center gap-x-2 rounded-md border px-2 py-1 text-xs",
-                            (file !== undefined || quote.fileText === true || label !== undefined || isMaskedMessage(quote.text)) && "ph-no-capture",
+                            (file !== undefined || page !== undefined || quote.fileText === true || label !== undefined || isMaskedMessage(quote.text)) &&
+                                "ph-no-capture",
                         )}
                         key={quote.id}
                     >
                         {label === undefined && <span className="sr-only">{file === undefined ? quote.text : `${placeOf(file)}\n${quote.text}`}</span>}
+                        {page !== undefined && (
+                            <span className="max-w-[45%] shrink-0 truncate font-medium" title={page.address}>
+                                {t`From the page`}
+                            </span>
+                        )}
                         {/* The excerpt is for the eye; a screen reader reads the whole quote instead. */}
                         {file !== undefined && (
                             <span aria-hidden="true" className="max-w-[45%] shrink-0 truncate font-mono">
