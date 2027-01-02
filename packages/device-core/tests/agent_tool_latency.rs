@@ -117,16 +117,21 @@ fn ms(time: Duration) -> String {
 /// What the reply says about the limits it met: its closing notes, which name a limit only when one was hit.
 fn hit(reply: &str) -> String {
     let header = reply.lines().next().unwrap_or("");
+    let long = if reply.contains("lines too long for a pattern") {
+        " [long lines left out]"
+    } else {
+        ""
+    };
     let limits: Vec<&str> = reply
         .lines()
         .filter(|line| line.starts_with("[the result is incomplete"))
         .collect();
 
     if limits.is_empty() {
-        format!("{header:.60}")
+        format!("{header:.60}{long}")
     } else {
         format!(
-            "{header:.40} {}",
+            "{header:.40}{long} {}",
             limits
                 .join(" ")
                 .replace("[the result is incomplete: ", "[")
@@ -376,4 +381,96 @@ fn how_long_the_file_tools_take() {
     one_file(&tree, runs);
 
     println!("load after: {}", uptime());
+}
+
+/// The most a regular expression can cost one call. A pattern is matched against a line of at most 8 KiB (a longer one is
+/// counted and left out), the clock is read every 4 KiB matched, and a program may compile to 128 KiB at most; this tries
+/// patterns that compile near that limit on text where the library's fast engine gives up (a Unicode word boundary on non-ASCII
+/// text): one line of 8 KiB, a file of 128 of them (1 MiB), and one line of 1 MiB (left out). It prints the time of each call
+/// and what the reply said; the processor time in `measure`'s table is the figure to trust on a loaded machine.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn how_long_a_regular_expression_takes_on_the_longest_lines() {
+    let dir = toolkit::folder("latency-regex-line");
+    let kit = armed(&dir);
+    let line = |unit: &str, bytes: usize| unit.repeat(bytes / unit.len());
+
+    // Compiling a pattern is before the clock and cannot be cancelled; the 500 characters bound it. The slowest found: full-range
+    // classes, which case folding expands.
+    toolkit::put(&dir, "tiny.txt", "a\n");
+
+    for fold in [false, true] {
+        let classes = r"[\x01-\x{10FFFF}]".repeat(29);
+        let started = Instant::now();
+        let cpu_before = cpu();
+        let reply = call(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": classes, "regex": true, "ignore_case": fold, "path": "tiny.txt" }),
+        );
+
+        println!(
+            "| compile, 29 classes of the whole range, ignore_case {fold} | {} | {} | {} |",
+            ms(started.elapsed()),
+            ms(cpu() - cpu_before),
+            reply.map_or_else(|error| format!("refused: {error:.40}"), |_| "ok".into())
+        );
+    }
+
+    for (name, unit) in [
+        ("letters", "a"),
+        ("words", "word "),
+        ("mixed", "aZ9_ é-"),
+        ("unicode", "abc dé "),
+        ("é only", "é"),
+    ] {
+        for (shape, text) in [
+            ("1 line of 8 KiB", format!("{}\n", line(unit, 8 * 1024))),
+            (
+                "128 lines of 8 KiB",
+                format!("{}\n", line(unit, 8 * 1024 - 1)).repeat(128),
+            ),
+            ("1 line of 1 MiB", format!("{}\n", line(unit, 1_040_000))),
+        ] {
+            toolkit::put(&dir, "line.txt", &text);
+
+            for pattern in [
+                "zzqx",
+                r"\bq\w*\d\b",
+                r"(a|b|c|d|e|f|g|h)+x",
+                r"[a-z]{1,100}q",
+                r"^(\w+\s?)*$",
+                r"(a+)+$",
+                r"\w+\d+\s+\w+q",
+                r"(?i)\b(?:alpha|beta|gamma|delta|epsilon|zeta|eta|theta)\w*x",
+                r"\b[a-z]{1,100}[0-9]",
+                r"(?i)\b[a-z]{1,100}[0-9]",
+                r"\w+\s+\w+\d",
+                r"\b.{1,100}\bq",
+                r"(?:[a-zé ]?\b?){100}q",
+                r"(?:\b[a-zé ]?){200}q",
+                r"(?i)(?:(?:\b|\B)?a?){360}q",
+            ] {
+                let (started, cpu_before) = (Instant::now(), cpu());
+                let reply = call(
+                    &kit,
+                    &dir,
+                    "search",
+                    json!({ "pattern": pattern, "regex": true, "path": "line.txt" }),
+                );
+                let (time, cpu_time) = (started.elapsed(), cpu() - cpu_before);
+
+                println!(
+                    "| {name}, {shape} | `{pattern}` | {} | {} | {} |",
+                    ms(time),
+                    ms(cpu_time),
+                    match &reply {
+                        Ok(reply) => hit(reply),
+                        Err(error) => format!("refused: {error:.60}"),
+                    }
+                );
+            }
+        }
+    }
 }

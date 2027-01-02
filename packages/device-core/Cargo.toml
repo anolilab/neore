@@ -32,7 +32,7 @@ mcp-bridge = ["dep:ureq"]
 # `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
 # independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on. The host that ships
 # is built with it, and it brings the bridge: that is how a coding agent of any kind reaches the app's own MCP server.
-agent = ["mcp-bridge"]
+agent = ["mcp-bridge", "dep:regex"]
 # What only the tests use: `store::test_keychain` (the in-memory keychain the integration tests install), the agent's
 # `Replay` provider, an SQL function of a test's own, and `actions::Confinement::pretend_no_sandbox` (plan as on a computer with no sandbox). Off in
 # every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
@@ -223,6 +223,9 @@ flate2 = { version = "1.1", optional = true }
 memchr = { version = "2", optional = true }
 # Reads OpenCode's database (`token_usage/opencode/`), with SQLite built from source: the system's own may be too old for its JSON functions or missing.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"], optional = true }
+# The `search` tool's `regex` argument (`agent/toolkit/search.rs`): linear-time matching (no backtracking), so a model's pattern
+# cannot hang the tool. Only what a model's pattern needs: `\b`, `\w`, `\d`, `\s` and case-insensitive matching.
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
