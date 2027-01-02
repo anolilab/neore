@@ -57,7 +57,6 @@ export const fitsPage = (text: string, attachments: ReadonlyArray<{ pageNote?: P
     const lines = takePullRequestLines(text)?.quotes.join("\n\n").length ?? 0;
     const notes = pageContextOf(attachments)?.text.length ?? 0;
 
-    // Two line breaks join them.
     return lines + notes + (lines > 0 && notes > 0 ? 2 : 0) <= MAX_PAGE_CHARS;
 };
 

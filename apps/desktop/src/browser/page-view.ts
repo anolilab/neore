@@ -255,7 +255,6 @@ const watch = (contents: WebContents, { events, family, profile, questions }: Ta
     });
     contents.on("destroyed", () => {
         try {
-            // The answers go to the page's own waiting code; the panel reads no state of a page that is gone (`Questions` is given `changed`).
             questions.withdraw();
         } finally {
             // Whatever withdrawing did: the tab must go.
