@@ -6,17 +6,15 @@ import { addCommit, commitMessageFits, commitPathsOf, commitsFromAnswer, dropCom
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
-import { CircleNotchIcon } from "@phosphor-icons/react";
-import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useId, useMemo, useRef } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
-import useSmallJob, { SmallJobError } from "@/features/local-models/hooks/use-small-job";
+import LocalModelButton from "@/features/local-models/components/local-model-button";
+import useLocalModelAnswer from "@/features/local-models/hooks/use-local-model-answer";
 import { GROUP_SYSTEM_PROMPT, groupPromptOf } from "@/features/local-models/lib/background-text";
-import { describeLocalError } from "@/features/local-models/lib/local-errors";
 
 import { buildSeriesPrompt, lastSeriesOf } from "./commit-draft";
 import type { SeriesRun } from "./use-commit-series";
@@ -112,60 +110,39 @@ const ProposeButtons: FC<ProposeProps> = ({ commits, files, onClose, onCommits, 
     const { i18n, t } = useLingui();
     const { messages } = useChatMessages();
     const { data: settings } = useUserSettings();
-    const askModel = useSmallJob();
     const composerTakesPrompt = useComposerTakesPrefill(threadId);
     const model = settings?.backgroundModel;
     const prompt = useMemo(() => groupPromptOf(messages, files), [files, messages]);
     const agentCommits = useMemo(() => lastSeriesOf(messages, files), [files, messages]);
-    const closed = useRef<AbortController | null>(null);
     /** The commits as they were when the model was asked. */
     const asked = useRef("");
     const latest = useRef(commits);
-    const { data, error, isPending, mutate } = useMutation({
-        mutationFn: async (ask: { model: string; prompt: string }) => {
-            const answer = await askModel(ask.model, {
-                maxTokens: GROUP_TOKENS,
-                prompt: ask.prompt,
-                signal: closed.current?.signal,
-                system: GROUP_SYSTEM_PROMPT,
-            });
-
-            return commitsFromAnswer(answer, files) ?? null;
-        },
-        networkMode: "always",
-        onSuccess: (proposed) => {
-            // What the person changed while the model wrote is theirs.
-            if (proposed && JSON.stringify(latest.current) === asked.current) {
+    const { ask, failure, isPending, isUnusable } = useLocalModelAnswer({
+        maxTokens: GROUP_TOKENS,
+        read: (text) => commitsFromAnswer(text, files),
+        // What the person changed while the model wrote is theirs.
+        onAnswer: (proposed) => {
+            if (JSON.stringify(latest.current) === asked.current) {
                 onCommits(proposed);
             }
         },
-        retry: 0,
+        system: GROUP_SYSTEM_PROMPT,
     });
 
     useEffect(() => {
         latest.current = commits;
     }, [commits]);
 
-    useEffect(() => {
-        const controller = new AbortController();
-
-        closed.current = controller;
-
-        return () => {
-            controller.abort();
-        };
-    }, []);
-
     const problem = () => {
-        if (error) {
-            return error instanceof SmallJobError ? i18n._(describeLocalError(error.info)) : t`Could not reach the server. Try again.`;
+        if (failure) {
+            return failure;
         }
 
         if (model && prompt === undefined) {
             return t`There are too many files for your local model to group.`;
         }
 
-        return data === null ? t`Your local model's answer could not be used, so the commits are as you had them.` : "";
+        return isUnusable ? t`Your local model's answer could not be used, so the commits are as you had them.` : "";
     };
 
     return (
@@ -186,27 +163,19 @@ const ProposeButtons: FC<ProposeProps> = ({ commits, files, onClose, onCommits, 
                 <Trans>Use the agent&apos;s grouping</Trans>
             </Button>
             {model && (
-                <Button
-                    aria-disabled={isPending}
-                    disabled={prompt === undefined}
-                    onClick={() => {
-                        if (isPending || prompt === undefined) {
-                            return;
+                <LocalModelButton
+                    idleLabel={t`Group with my local model`}
+                    isDisabled={prompt === undefined}
+                    isPending={isPending}
+                    onAsk={() => {
+                        if (prompt !== undefined) {
+                            asked.current = JSON.stringify(commits);
+                            ask({ model, prompt });
                         }
-
-                        asked.current = JSON.stringify(commits);
-                        mutate({ model, prompt });
                     }}
-                    size="sm"
-                    variant="outline"
-                >
-                    {isPending && <CircleNotchIcon aria-hidden className="size-4 animate-spin" />}
-                    {isPending ? t`Your local model is writing…` : t`Group with my local model`}
-                </Button>
+                    problem={problem()}
+                />
             )}
-            <p className="text-destructive w-full text-sm empty:hidden" role="alert">
-                {problem()}
-            </p>
         </div>
     );
 };

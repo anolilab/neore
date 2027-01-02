@@ -8,18 +8,17 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { CheckIcon, CircleNotchIcon, GitPullRequestIcon, WarningIcon } from "@phosphor-icons/react";
-import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
-import useSmallJob, { SmallJobError } from "@/features/local-models/hooks/use-small-job";
+import LocalModelButton from "@/features/local-models/components/local-model-button";
+import useLocalModelAnswer from "@/features/local-models/hooks/use-local-model-answer";
 import { COMMIT_SYSTEM_PROMPT, commitDraftOf, commitPromptOf } from "@/features/local-models/lib/background-text";
-import { describeLocalError } from "@/features/local-models/lib/local-errors";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
@@ -162,86 +161,44 @@ const LOCAL_DRAFT_TOKENS = 1500;
 
 /** Writes the text from the chat's changes, by the model the person chose for small texts. Offered only when they chose one. */
 const LocalDraftButton: FC<{ draft: CommitDraft; isDisabled: boolean; onDraft: (draft: CommitDraft) => void }> = ({ draft, isDisabled, onDraft }) => {
-    const { i18n, t } = useLingui();
+    const { t } = useLingui();
     const { messages } = useChatMessages();
     const { data: settings } = useUserSettings();
-    const askModel = useSmallJob();
     const model = settings?.backgroundModel;
-    const closed = useRef<AbortController | null>(null);
     /** The form as it was when the model was asked. */
     const asked = useRef(draft);
-    const { data, error, isPending, mutate } = useMutation({
-        mutationFn: async (chosen: string) => {
-            const answer = await askModel(chosen, {
-                maxTokens: LOCAL_DRAFT_TOKENS,
-                prompt: commitPromptOf(messages),
-                signal: closed.current?.signal,
-                system: COMMIT_SYSTEM_PROMPT,
+    const { ask, failure, isPending, isUnusable } = useLocalModelAnswer({
+        maxTokens: LOCAL_DRAFT_TOKENS,
+        read: commitDraftOf,
+        // What the person typed while the model wrote is theirs.
+        onAnswer: (written) => {
+            onDraft({
+                body: draft.body === asked.current.body ? written.body : draft.body,
+                commit: draft.commit === asked.current.commit ? written.commit : draft.commit,
+                title: draft.title === asked.current.title ? written.title : draft.title,
             });
-
-            return commitDraftOf(answer) ?? null;
         },
-        networkMode: "always",
-        onSuccess: (written) => {
-            if (written) {
-                // What the person typed while the model wrote is theirs.
-                onDraft({
-                    body: draft.body === asked.current.body ? written.body : draft.body,
-                    commit: draft.commit === asked.current.commit ? written.commit : draft.commit,
-                    title: draft.title === asked.current.title ? written.title : draft.title,
-                });
-            }
-        },
-        retry: 0,
+        system: COMMIT_SYSTEM_PROMPT,
     });
-
-    // Nobody reads the text once the dialog is closed: the model may stop.
-    useEffect(() => {
-        const controller = new AbortController();
-
-        closed.current = controller;
-
-        return () => {
-            controller.abort();
-        };
-    }, []);
 
     if (!model) {
         return null;
     }
 
-    const problem = () => {
-        if (error) {
-            return error instanceof SmallJobError ? i18n._(describeLocalError(error.info)) : t`Could not reach the server. Try again.`;
-        }
-
-        return data === null ? t`Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings.` : "";
-    };
-
     return (
-        <>
-            {/* Focusable while it works: a disabled button would drop the focus it was pressed with. */}
-            <Button
-                aria-disabled={isPending}
-                disabled={isDisabled}
-                onClick={() => {
-                    if (isPending) {
-                        return;
-                    }
-
-                    asked.current = draft;
-                    mutate(model);
-                }}
-                size="sm"
-                variant="outline"
-            >
-                {isPending && <CircleNotchIcon aria-hidden className="size-4 animate-spin" />}
-                {isPending ? t`Your local model is writing…` : t`Write with my local model`}
-            </Button>
-            <p className="text-destructive w-full text-sm empty:hidden" role="alert">
-                {problem()}
-            </p>
-        </>
+        <LocalModelButton
+            idleLabel={t`Write with my local model`}
+            isDisabled={isDisabled}
+            isPending={isPending}
+            onAsk={() => {
+                asked.current = draft;
+                ask({ model, prompt: commitPromptOf(messages) });
+            }}
+            problem={
+                failure ||
+                (isUnusable ? t`Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings.` : "")
+            }
+        />
     );
 };
 
