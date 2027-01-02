@@ -94,6 +94,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
     clock.stoppedAt = undefined;
+    vi.useRealTimers();
     await rm(directory, { force: true, recursive: true });
 });
 
@@ -360,6 +361,8 @@ describe("ensureVerified", () => {
         const store = createModelStore({ directory });
         const pinned = 1_700_000_000;
 
+        // Only the date stands still: the file's change time is this moment, and a slow runner cannot let the tick pass.
+        vi.useFakeTimers({ toFake: ["Date"] });
         clock.stoppedAt = Date.now();
         await writeFile(file, PAYLOAD);
         await utimes(file, pinned, pinned);
