@@ -193,8 +193,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         if (cursors.some((cursor, index) => pages[index]?.data !== undefined && pages[index].data.continueCursor !== cursor)) {
             setCursors([]);
         }
-        // `pages` itself is a new array on every render; its continuations and read times are what matter.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `pages` is a new array on every render; `continuations` and `readAts` change exactly when a page's data does
     }, [cursors, continuations, readAts]);
     // A confirmed change must not wait for connectivity: a queued removal could run after the owner approved the host again elsewhere.
     // `onlineOnly` refuses the write while offline instead of queuing it; `networkMode: "always"` keeps TanStack from pausing it first.

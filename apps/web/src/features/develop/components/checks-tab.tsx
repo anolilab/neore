@@ -138,7 +138,7 @@ const ChecksPanel = ({
                             // announcement) belongs to that run; a run without an id falls back to its position.
                             <li
                                 className="border-border/50 flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
-                                // eslint-disable-next-line react-x/no-array-index-key
+                                // eslint-disable-next-line react-x/no-array-index-key -- a run without an id falls back to its position (see above)
                                 key={checkId === null ? `${check.name}-${index}` : `run-${checkId}`}
                             >
                                 <Badge variant={VARIANT[check.state]}>{labels[check.state]}</Badge>

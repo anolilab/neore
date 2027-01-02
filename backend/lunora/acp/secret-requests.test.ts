@@ -268,6 +268,23 @@ describe("answering", () => {
         await expect(decryptKey(mcpSecretHeaders[0].encryptedValue, "mcp-headers")).resolves.toBe(SECRET);
     });
 
+    it("takes no header of which a part could come back to the agent, and says so without the value", async () => {
+        const { device, threadId } = await begun();
+
+        await asks(device, HEADER);
+
+        for (const value of ["Bearer 4711", `4711${" ".repeat(8)}`, `Basic ${btoa(["alice", "hunter2"].join(":"))}`, "Bearer 47114712", "a".repeat(20)]) {
+            await expect(answer(threadId, [{ expectedUrl: URL_OF, value }]), value).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                data: { code: "SECRET_HEADER_WEAK", field: 0 },
+                message: expect.not.stringContaining(value.trim()),
+            });
+        }
+
+        expect(await preferences()).not.toHaveProperty("mcpSecretHeaders");
+        await expect(answer(threadId, [{ expectedUrl: URL_OF, value: `Bearer ${SECRET}` }])).resolves.toEqual({ outcome: "saved" });
+    });
+
     it("saves all of several fields or none", async () => {
         const { device, threadId } = await begun();
         const both = {

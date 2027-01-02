@@ -124,9 +124,7 @@ export const beginRepairRows = async (
         throw new LunoraError("CONFLICT", "This is not the file the plugin was installed from. Preview it again to repair it.");
     }
 
-    // The lease is written from the clock (`Date.now()`), so it is read against the clock too, not the action's start time.
-    // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-    refuseUnrepairable(install, pluginSlug, Date.now());
+    refuseUnrepairable(install, pluginSlug, ctx.now);
 
     const installId = install._id as string;
 
@@ -137,8 +135,7 @@ export const beginRepairRows = async (
     const priorStatus = install.status;
     const release = async (status: string): Promise<void> => {
         await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            patch: { leaseUntil: Date.now(), status, updatedAt: ctx.now },
+            patch: { leaseUntil: ctx.now, status, updatedAt: ctx.now },
             where: { generation: claimed },
         });
     };
@@ -147,8 +144,7 @@ export const beginRepairRows = async (
         ctx,
         install._id as Id<"pluginInstalls">,
         install.generation,
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-        { generation: claimed, leaseUntil: Date.now() + LEASE_MS, ...(priorStatus !== "updating" && { status: "installing" }), updatedAt: ctx.now },
+        { generation: claimed, leaseUntil: ctx.now + LEASE_MS, ...(priorStatus !== "updating" && { status: "installing" }), updatedAt: ctx.now },
         STALE,
         priorStatus,
     );
@@ -297,8 +293,7 @@ export const finishRepair = internalMutation
         const version = install.targetVersion ?? install.version;
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            leaseUntil: Date.now(),
+            leaseUntil: ctx.now,
             partial: args.partial,
             status: "installed",
             ...(install.targetVersion !== undefined && { targetVersion: version }),

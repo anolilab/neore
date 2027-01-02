@@ -38,7 +38,7 @@ const routerWithLingui = <TRouter extends AnyRouter>(router: ValidateRouter<TRou
     /** The offline shell's switch to the window's own locale, run once it has hydrated in the one it was rendered in. */
     let pendingSwitch: (() => void) | undefined;
 
-    // eslint-disable-next-line no-param-reassign
+    // eslint-disable-next-line no-param-reassign -- the function's job is to set the options of the router it is given, and it returns that router
     router.options = {
         ...router.options,
         context: {
@@ -70,7 +70,7 @@ const routerWithLingui = <TRouter extends AnyRouter>(router: ValidateRouter<TRou
 
     // `import.meta.env.SSR`, not `router.isServer`: the server branch stays out of the client bundle.
     if (import.meta.env.SSR) {
-        // eslint-disable-next-line no-param-reassign
+        // eslint-disable-next-line no-param-reassign -- the function's job is to set the options of the router it is given, and it returns that router
         router.options.dehydrate = async () => {
             const ogDehydrated = await ogOptions.dehydrate?.();
 
@@ -97,7 +97,7 @@ const routerWithLingui = <TRouter extends AnyRouter>(router: ValidateRouter<TRou
             return { ...serializableDehydrated, dehydratedI18n };
         };
     } else {
-        // eslint-disable-next-line no-param-reassign
+        // eslint-disable-next-line no-param-reassign -- the function's job is to set the options of the router it is given, and it returns that router
         router.options.hydrate = async (dehydrated) => {
             await ogOptions.hydrate?.(dehydrated);
 
