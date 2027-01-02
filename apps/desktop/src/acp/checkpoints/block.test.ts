@@ -2,7 +2,7 @@
  * Undoing one block of a turn's diff, over a real store and a temp folder: the block is named as the page names it, from the
  * patch the turn's summary shows, and the file is held to exactly what the record knows (`block.ts`, `index.ts#block`).
  */
-import { chmodSync, existsSync, readFileSync, renameSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,6 +33,13 @@ const turn = async (made: World, file: string, before: Buffer | string, after: B
     const { patch } = unifiedDiff(file, before.toString(), after.toString());
 
     return { blocks: await Promise.all(diffBlocks(patch).map(async (block) => await blockId(block))), checkpointId: id };
+};
+
+/** The fingerprint of the first block the page would show of one file. */
+const firstBlockOf = async (file: string, before: string, after: string): Promise<string> => {
+    const [block] = diffBlocks(unifiedDiff(file, before, after).patch);
+
+    return await blockId(block as { path: string; text: string });
 };
 
 const bytesOf = (made: World, file: string): string => readFileSync(path.join(made.folder, file), "utf8");
@@ -270,6 +277,150 @@ describe("undoing one block", () => {
         await made.checkpoints.undo(made.root, restoreId);
 
         expect(bytesOf(made, "a.txt")).toBe(numbered(THREE));
+    });
+
+    it("leaves a file an undo wrote ticked for a restore of the files, until the person edits it", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+
+        await said(made, checkpointId, blocks[0] as string);
+
+        // A later turn that leaves the file alone: the undo then lies between two turns, and before the folder as it is now.
+        await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t2" });
+        made.write("b.txt", "later\n");
+        await made.checkpoints.afterTurn(made.root, "t2");
+
+        const edited = async (): Promise<boolean | undefined> => {
+            const planned = await made.checkpoints.plan(made.root, checkpointId);
+
+            return planned.status === "planned" ? planned.plan.rows.find((row) => row.path === "a.txt")?.edited : undefined;
+        };
+
+        await expect(edited()).resolves.toBe(false);
+        made.write("a.txt", "mine\n");
+        await expect(edited()).resolves.toBe(true);
+    });
+
+    it("is on the record once a Finish ends the undo the app stopped in, so that the next block can go", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+        const [first, second] = blocks as [string, string];
+
+        made.crashIn(1);
+        await expect(made.checkpoints.block(made.root, checkpointId, first, false)).rejects.toThrow("the app stopped here");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        await expect(made.checkpoints.finish(made.root, journal?.id ?? "")).resolves.toMatchObject({ phrase: "restored", restored: 1 });
+        await expect(said(made, checkpointId, second)).resolves.toBe("restored");
+        expect(bytesOf(made, "a.txt")).toBe(numbered({ 38: "THIRTY-EIGHT" }));
+    });
+
+    it("compares the file's own bytes: a rewrite of the same size and time, which the capture cannot see, is refused", async () => {
+        const made = world();
+        const file = path.join(made.folder, "a.txt");
+        // Long enough ago that the capture trusts what it read at that size and time.
+        const then = new Date(Date.now() - 3_600_000);
+
+        made.write("a.txt", numbered());
+
+        const { id } = await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t1" });
+
+        made.write("a.txt", numbered(THREE));
+        utimesSync(file, then, then);
+        await made.checkpoints.afterTurn(made.root, "t1");
+
+        const block = await firstBlockOf("a.txt", numbered(), numbered(THREE));
+        const mine = numbered({ ...THREE, 30: "LINE 30" });
+
+        writeFileSync(file, mine);
+        utimesSync(file, then, then);
+
+        await expect(said(made, id, block)).resolves.toBe("folder_changed");
+        expect(bytesOf(made, "a.txt")).toBe(mine);
+    });
+
+    it("records nothing when the file changes between the compare and the write", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+
+        made.set.beforeWrite = () => {
+            made.set.beforeWrite = undefined;
+            made.write("a.txt", "mine\n");
+        };
+
+        await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("folder_changed");
+        expect(bytesOf(made, "a.txt")).toBe("mine\n");
+
+        const [record] = await made.checkpoints.list(made.root);
+
+        expect(record?.undone).toBeUndefined();
+    });
+
+    it("writes nothing when the pairing the call was signed under ends while the block is looked for", async () => {
+        const made = world();
+        const { blocks, checkpointId } = await threeBlocks(made);
+
+        // The search's clock is made between the first look at the pairing and the write.
+        vi.spyOn(made.checkpoints as unknown as { timeLeft: () => () => number }, "timeLeft").mockImplementation(() => {
+            made.set.withdrawn = true;
+
+            return () => 60_000;
+        });
+
+        await expect(said(made, checkpointId, blocks[0] as string)).resolves.toBe("not_enabled");
+        expect(bytesOf(made, "a.txt")).toBe(numbered(THREE));
+    });
+
+    it("keeps the undone blocks of the turn's other files on the record", async () => {
+        const made = world();
+        const files = ["a.txt", "b.txt"];
+
+        for (const file of files) {
+            made.write(file, numbered());
+        }
+
+        const { id } = await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t1" });
+
+        for (const file of files) {
+            made.write(file, numbered(THREE));
+        }
+
+        await made.checkpoints.afterTurn(made.root, "t1");
+
+        const named = await Promise.all(files.map(async (file) => await firstBlockOf(file, numbered(), numbered(THREE))));
+
+        for (const block of named) {
+            // eslint-disable-next-line no-await-in-loop -- one undo at a time, as the computer takes them
+            await expect(said(made, id, block)).resolves.toBe("restored");
+        }
+
+        const [record] = await made.checkpoints.list(made.root);
+
+        expect(record?.undone).toStrictEqual(named);
+    });
+
+    it("finds a block past the first group of changed files", async () => {
+        const made = world();
+        const files = Array.from({ length: 501 }, (_, index) => `f${String(index).padStart(3, "0")}`);
+
+        for (const file of files) {
+            made.write(file, "before\n");
+        }
+
+        const { id } = await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t1" });
+
+        for (const file of files) {
+            made.write(file, `after ${file}\n`);
+        }
+
+        await made.checkpoints.afterTurn(made.root, "t1");
+
+        // Five hundred files on a busy machine can take longer than the search's own time, which another case holds.
+        vi.spyOn(made.checkpoints as unknown as { timeLeft: () => () => number }, "timeLeft").mockReturnValue(() => 60_000);
+
+        await expect(said(made, id, await firstBlockOf("f500", "before\n", "after f500\n"))).resolves.toBe("restored");
+        expect(bytesOf(made, "f500")).toBe("before\n");
     });
 
     it("answers a signed call with counts, or the fixed word of why not", async () => {

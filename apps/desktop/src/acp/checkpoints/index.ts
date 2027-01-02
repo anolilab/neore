@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 
 import { loadSecretPath } from "../../device/addon";
 import { folderKey, worktreeKey, WorktreeLocks } from "../worktree-locks";
-import { findBlock, withUndone } from "./block";
+import { blockWritten, findBlock, withUndone } from "./block";
 import type { CacheEntry, Captured } from "./capture";
 import { capture, CaptureRefused, entryOnDisk } from "./capture";
 import type { SecretTest } from "./exclude";
@@ -121,6 +121,23 @@ const STORE_READ_MS = 5000;
 
 /** How often every store is looked at while the app is open; it is at launch too. */
 const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/** A block undo the app stopped in is on its turn's record only once it is finished. */
+const noteFinishedBlock = async (store: CheckpointStore, { blocksUndone, checkpointId, ops }: Journal): Promise<void> => {
+    const [op] = ops;
+
+    if (blocksUndone === undefined || op?.entry === undefined) {
+        return;
+    }
+
+    const index = await store.readIndex();
+    const checkpoint = index.checkpoints.find((record) => record.id === checkpointId);
+
+    if (checkpoint !== undefined) {
+        Object.assign(checkpoint, blockWritten(checkpoint, blocksUndone, { ...op.entry, path: op.path }));
+        await store.writeIndex(index);
+    }
+};
 
 /** A root whose latest capture was too large: the folder it is in, and the one top-level name that held most of it. For the local window only. */
 export interface TooLargeNote {
@@ -522,13 +539,15 @@ export class Checkpoints {
                 const without = withUndone(found, new Set(undone));
                 const withIt = withUndone(found, new Set([...undone, block]));
                 const [from, to] = redo ? [withIt, without] : [without, withIt];
+                const entry = { mode: now.mode, oid: blobOid(to) };
+                const blocksUndone = [...elsewhere, ...undone, ...(redo ? [] : [block])];
                 const record = async (): Promise<void> => {
-                    checkpoint.undone = [...elsewhere, ...undone, ...(redo ? [] : [block])];
+                    Object.assign(checkpoint, blockWritten(checkpoint, blocksUndone, { ...entry, path: found.path }));
                     await store.writeIndex(index);
                 };
 
                 // Already so: an answer that was lost, asked again. Said as done, and written down.
-                if (now.oid === blobOid(to)) {
+                if (now.oid === entry.oid) {
                     // eslint-disable-next-line no-await-in-loop -- the first candidate that fits ends the loop
                     await record();
 
@@ -545,13 +564,12 @@ export class Checkpoints {
 
                 // eslint-disable-next-line no-await-in-loop -- the first candidate that fits ends the loop
                 return await this.holding(root, async () => {
-                    const entry = { mode: now.mode, oid: blobOid(to) };
-
                     await pin(plain, `pre-${restoreId}`, current.tree);
                     await writeBlob(store.gitDir, entry.oid, to);
                     await pin(plain, `new-${restoreId}`, await writeTree(store, new Map([...current.entries, [found.path, entry]])));
 
                     const result = await applyPlan(this.environment(root, store, plain), {
+                        blocksUndone,
                         checkpointId,
                         current,
                         plan: { otherSession: false, rows: [{ conflict: false, edited: false, op: "restore", path: found.path }], token: "" },
@@ -629,9 +647,17 @@ export class Checkpoints {
 
             const found = await this.journalOf(root, restoreId, ["applying"]);
 
-            return found === undefined
-                ? undefined
-                : await this.holding(root, async () => await finishJournalOps(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal));
+            if (found === undefined) {
+                return undefined;
+            }
+
+            const result = await this.holding(root, async () => await finishJournalOps(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal));
+
+            if (!("stopped" in result) && result.skipped === 0) {
+                await noteFinishedBlock(found.store, found.journal);
+            }
+
+            return result;
         });
     }
 

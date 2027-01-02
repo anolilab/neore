@@ -207,7 +207,7 @@ export const recordRestoreEnd = async (
     const row = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId } });
 
     if (row && row.userId === userId) {
-        // A restore of the files leaves no block of the turn "undone": they are as before the turn, every one of them.
+        // No block is offered once files were put back, so what was undone one by one is not kept.
         await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const, undoneBlocks: [] }) });
     }
 };

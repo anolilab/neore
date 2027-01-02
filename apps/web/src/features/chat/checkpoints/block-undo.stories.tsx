@@ -16,6 +16,8 @@ import { lunora, lunoraHandlers } from "@/storybook/lunora";
 
 const FILE = "src/billing/invoice.ts";
 const NEW_FILE = "src/billing/limits.ts";
+/** Shown from what the agent reported, not from the recorded states: not marked `recorded`. */
+const REPORTED_FILE = "src/billing/tax.ts";
 const PATCH = [
     `--- a/${FILE}`,
     `+++ b/${FILE}`,
@@ -33,6 +35,11 @@ const PATCH = [
     `+++ b/${NEW_FILE}`,
     "@@ -0,0 +1,1 @@",
     "+export const limit = 1;",
+    `--- a/${REPORTED_FILE}`,
+    `+++ b/${REPORTED_FILE}`,
+    "@@ -1,1 +1,1 @@",
+    "-export const rate = 7;",
+    "+export const rate = 19;",
     "",
 ].join("\n");
 
@@ -109,6 +116,7 @@ const meta = {
             files: [
                 { added: 2, path: FILE, recorded: true, removed: 2 },
                 { added: 1, path: NEW_FILE, recorded: true, removed: 0 },
+                { added: 1, path: REPORTED_FILE, removed: 1 },
             ],
             patch: PATCH,
         },
@@ -135,7 +143,7 @@ const openDiff = async () => {
     return within(await screen.findByRole("dialog", { name: "Changes in this turn" }));
 };
 
-/** Each block of a recorded file has its control, a new file's none; an undone one offers to put it back. A file that changed is said so. */
+/** Each block of a recorded file has its control, a new or unrecorded file's none; an undone one can be put back. A changed file is said so. */
 export const FileChangedSince: Story = {
     play: async () => {
         const dialog = await openDiff();
@@ -143,6 +151,7 @@ export const FileChangedSince: Story = {
 
         await expect(list.getAllByRole("listitem")).toHaveLength(2);
         await expect(dialog.queryByRole("list", { name: `Changes of ${NEW_FILE} to undo` })).not.toBeInTheDocument();
+        await expect(dialog.queryByRole("list", { name: `Changes of ${REPORTED_FILE} to undo` })).not.toBeInTheDocument();
         await expect(await list.findByRole("button", { name: `Put back the change at Lines 40 to 42 of ${FILE}` })).toBeVisible();
 
         await userEvent.click(list.getByRole("button", { name: `Undo the change at Lines 1 to 3 of ${FILE}` }));

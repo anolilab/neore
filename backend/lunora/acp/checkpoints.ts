@@ -179,7 +179,7 @@ const startRestore = async (
         return { reason: "unpaired", sent: false };
     }
 
-    if (!isCheckpointCapable(device) || (args.block !== undefined && !isBlockUndoCapable(device))) {
+    if (!isCheckpointCapable(device)) {
         return { reason: "outdated", sent: false };
     }
 
@@ -482,7 +482,7 @@ export const listHostCheckpoints = authQuery
                     capturedAt: row.capturedAt,
                     messageId: row.messageId,
                     restorable: capable && live && here && row.before.status === "recorded",
-                    // Not once the folder's files were put back: every block of the turn is undone then, and none can be.
+                    // Not once a restore has put files back: which of the turn's blocks still stand is not known here then.
                     ...(undoes &&
                         live &&
                         row.state === "ready" &&

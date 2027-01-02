@@ -20,6 +20,8 @@ export interface CheckpointRecord {
     turnId: string;
     /** The blocks of this turn's diff that are undone now, by fingerprint (`block.ts`). What an undo of another block of the same file is judged by. */
     undone?: string[];
+    /** What block undos and put-backs of this turn's diff have written. A restore does not take a file that still holds one for edited. */
+    written?: BlockWrite[];
 }
 
 /** What a name is on disk: the same shape the Rust writer reads and compares (`fs/writer.rs`). Numbers are decimal text. */
@@ -109,8 +111,17 @@ export interface Stopped {
     stopped: StopReason;
 }
 
+/** What a block undo left a file with. */
+export interface BlockWrite {
+    mode: string;
+    oid: string;
+    path: string;
+}
+
 /** What a restore writes down, file by file, so that one the app stopped in can be finished or undone. */
 export interface Journal {
+    /** On a block undo's: what the record's `undone` is once its one row is written, for a Finish. */
+    blocksUndone?: string[];
     checkpointId: string;
     id: string;
     ops: JournalOp[];

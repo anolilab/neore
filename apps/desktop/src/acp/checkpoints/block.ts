@@ -11,10 +11,12 @@ import { MAX_FILE_BYTES, textOf } from "../folder-files";
 import { newDiffLimits, unifiedDiff } from "../unified-diff";
 import type { RunGit } from "./git";
 import { listTree, readBlobs, statPaths } from "./tree";
+import type { BlockWrite, CheckpointRecord } from "./types";
 
-/** The most changed files of a turn that are looked through for a block, and how many have their bytes read at once. */
-const MAX_FILES_SEARCHED = 500;
+/** How many changed files of a turn are looked at together, how many have their bytes read at once, and how many writes a record keeps. */
+const FILES_PER_LOOK = 500;
 const FILES_PER_READ = 16;
+const MAX_BLOCK_WRITES = 500;
 const REGULAR = new Set(["100644", "100755"]);
 
 /** One file of a turn that holds the block asked for. */
@@ -73,6 +75,8 @@ const blocksOf = async (path: string, before: Buffer, after: Buffer): Promise<Fo
         return undefined;
     }
 
+    // The summary matched all the turn's files within one shared budget; here each file has a whole one. Where the summary's ran
+    // short, its lines may be paired otherwise, and its block is then not found here: refused, never other bytes.
     const diff = unifiedDiff(path, oldText, newText, newDiffLimits(Number.MAX_SAFE_INTEGER), { isExactOnly: true });
     const blocks = diffBlocks(diff.patch);
     const ids = await Promise.all(blocks.map(async (block) => await blockId(block)));
@@ -80,24 +84,17 @@ const blocksOf = async (path: string, before: Buffer, after: Buffer): Promise<Fo
     return { after, before, blocks, ids, path };
 };
 
-/**
- * The file of the turn that holds the block, among those that were a regular file both before and after it: a new, a deleted,
- * a linked, a binary and a non-UTF-8 file has no block to undo. Undefined when no file holds it. `left` is the time the search
- * still has, asked before each read of the store (it throws when there is none): the root's lock is held meanwhile.
- */
-export const findBlock = async (run: RunGit, beforeTree: string, afterTree: string, wanted: string, left: () => number): Promise<FoundBlock | undefined> => {
-    const old = await listTree(run, beforeTree, left());
-    const changed = [...(await listTree(run, afterTree, left()))]
-        .filter(([file, { mode, oid }]) => {
-            const was = old.get(file);
-
-            return was !== undefined && was.oid !== oid && REGULAR.has(was.mode) && REGULAR.has(mode);
-        })
-        .map(([file]) => file)
-        .slice(0, MAX_FILES_SEARCHED);
-    const before = await statPaths(run, beforeTree, changed, left());
-    const after = await statPaths(run, afterTree, changed, left());
-    const readable = changed.flatMap((file) => {
+/** Looks for the block in some of the turn's changed files, a few of which have their bytes in memory at a time. */
+const findAmong = async (
+    run: RunGit,
+    [beforeTree, afterTree]: readonly [string, string],
+    files: ReadonlyArray<string>,
+    wanted: string,
+    left: () => number,
+): Promise<FoundBlock | undefined> => {
+    const before = await statPaths(run, beforeTree, files, left());
+    const after = await statPaths(run, afterTree, files, left());
+    const readable = files.flatMap((file) => {
         const was = before.get(file);
         const is = after.get(file);
 
@@ -120,4 +117,38 @@ export const findBlock = async (run: RunGit, beforeTree: string, afterTree: stri
     }
 
     return undefined;
+};
+
+/**
+ * The file of the turn that holds the block, among those that were a regular file both before and after it: a new, a deleted,
+ * a linked, a binary and a non-UTF-8 file has no block to undo. Undefined when no file holds it. `left` is the time the search
+ * still has, asked before each read of the store (it throws when there is none): the root's lock is held meanwhile.
+ */
+export const findBlock = async (run: RunGit, beforeTree: string, afterTree: string, wanted: string, left: () => number): Promise<FoundBlock | undefined> => {
+    const old = await listTree(run, beforeTree, left());
+    const changed = [...(await listTree(run, afterTree, left()))]
+        .filter(([file, { mode, oid }]) => {
+            const was = old.get(file);
+
+            return was !== undefined && was.oid !== oid && REGULAR.has(was.mode) && REGULAR.has(mode);
+        })
+        .map(([file]) => file);
+
+    for (let start = 0; start < changed.length; start += FILES_PER_LOOK) {
+        // eslint-disable-next-line no-await-in-loop -- git takes the names as arguments, which have a limit
+        const found = await findAmong(run, [beforeTree, afterTree], changed.slice(start, start + FILES_PER_LOOK), wanted, left);
+
+        if (found !== undefined) {
+            return found;
+        }
+    }
+
+    return undefined;
+};
+
+/** What a turn's record takes once a block of it was written: which are undone now, and what that left the file with. */
+export const blockWritten = ({ written = [] }: CheckpointRecord, undone: string[], write: BlockWrite): Required<Pick<CheckpointRecord, "undone" | "written">> => {
+    const others = written.filter(({ mode, oid, path }) => mode !== write.mode || oid !== write.oid || path !== write.path);
+
+    return { undone, written: [...others, write].slice(-MAX_BLOCK_WRITES) };
 };
