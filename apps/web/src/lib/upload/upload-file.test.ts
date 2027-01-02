@@ -3,8 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { UploadFailedError } from "./upload-error";
 import { uploadFile } from "./upload-file";
 
+const session = vi.hoisted(() => {
+    return { token: vi.fn(async () => "session-jwt") };
+});
+
 vi.mock("@/lib/auth/server-functions", () => {
-    return { default: async () => "session-jwt" };
+    return { default: session.token };
 });
 
 vi.mock("@/lib/env", () => {
@@ -41,8 +45,16 @@ const tusServer = (createStatus = 201) => {
     return { fetch, requests };
 };
 
+/** A token as the backend mints one, good for `secondsLeft` more of its fifteen minutes. */
+const jwt = (name: string, secondsLeft: number): string => {
+    const exp = Math.floor(Date.now() / 1000) + secondsLeft;
+
+    return `header.${btoa(JSON.stringify({ exp, iat: exp - 900, sub: name }))}.signature`;
+};
+
 afterEach(() => {
     vi.unstubAllGlobals();
+    session.token.mockReset().mockImplementation(async () => "session-jwt");
 });
 
 describe(uploadFile, () => {
@@ -72,6 +84,22 @@ describe(uploadFile, () => {
         expect(progress.at(-1)).toBe(100);
     });
 
+    it("reports 100 percent only once the upload is complete", async () => {
+        vi.stubGlobal("fetch", tusServer().fetch);
+
+        const progress: number[] = [];
+
+        // One chunk and a byte: after the chunk the share rounds to 100.
+        await uploadFile(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.pdf"), {
+            contentType: "application/pdf",
+            onProgress: (percent) => {
+                progress.push(percent);
+            },
+        });
+
+        expect(progress).toStrictEqual([99, 99, 100]);
+    });
+
     it("declares a reference-media purpose on the create's URL, and only then", async () => {
         const server = tusServer();
 
@@ -84,6 +112,55 @@ describe(uploadFile, () => {
             "http://localhost:8788/uploads?purpose=reference-media",
             "http://localhost:8788/uploads",
         ]);
+    });
+
+    it("reads a new bearer during a knowledge upload once the held one runs out", async () => {
+        const server = tusServer();
+        const ending = jwt("ending", 30);
+        const renewed = jwt("renewed", 900);
+
+        vi.stubGlobal("fetch", server.fetch);
+        session.token.mockResolvedValueOnce(ending).mockResolvedValue(renewed);
+
+        await uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose: "knowledge" });
+
+        const sent = server.requests.map((request) => request.headers.get("Authorization"));
+
+        expect(server.requests[0]?.url).toBe("http://localhost:8788/uploads?purpose=knowledge");
+        expect(sent).toStrictEqual([`Bearer ${ending}`, `Bearer ${renewed}`, `Bearer ${renewed}`]);
+        // The renewed one is held, not read for every chunk.
+        expect(session.token).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([undefined, "reference-media" as const])("reads the bearer once for an upload with the purpose %s", async (purpose) => {
+        vi.stubGlobal("fetch", tusServer().fetch);
+        // Running out, which a knowledge upload would answer with a new read.
+        session.token.mockResolvedValue(jwt("ending", 30));
+
+        await uploadFile(new File(["ftyp"], "clip.mp4"), { contentType: "video/mp4", purpose });
+
+        expect(session.token).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops sending once aborted", async () => {
+        const server = tusServer();
+        const controller = new AbortController();
+
+        // The first chunk stays unanswered until the request's signal ends it.
+        vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (init?.method !== "PATCH") {
+                return await server.fetch(input, init);
+            }
+
+            return await new Promise<Response>((_resolve, reject) => {
+                init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                controller.abort();
+            });
+        });
+
+        await expect(
+            uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose: "knowledge", signal: controller.signal }),
+        ).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
     });
 
     it.each([
