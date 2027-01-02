@@ -4722,6 +4722,10 @@ msgstr "Añadir un commit"
 msgid "Add a decision"
 msgstr "Añadir una decisión"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "Añadir un dispositivo"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "Añadir un dominio"
@@ -4866,6 +4870,10 @@ msgstr "Añade comentarios en una línea del diff y luego envía."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "Añadir decisión"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "Añadir dispositivo"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -22212,6 +22220,10 @@ msgstr "Ir al paso {0}"
 msgid "Go to step {step}"
 msgstr "Ir al paso {step}"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "Ir al formulario de un servidor al que accedes con tu propio cliente SSH y tus claves."
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
 msgstr "Ir a la guía"
@@ -24256,6 +24268,10 @@ msgstr "En el mensaje, tal como se escribió"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "Por la mañana"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "En la extensión de Neore, abre el panel lateral y activa «Agents in this browser»."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26419,6 +26435,14 @@ msgstr "Permitir herramientas en las respuestas"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "Permite que el agente use archivos, un terminal y servidores MCP locales en tu propio ordenador mediante la aplicación de escritorio de Neore. Cada acción te pide permiso primero en ese ordenador, y los chats compartidos y las tareas en segundo plano no pueden usarlos."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "Permite que el agente use, a través de la aplicación de escritorio, los archivos, un terminal y los servidores MCP locales de este ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "Permite que el agente use sitios en los que has iniciado sesión, con tu permiso para cada uno."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -33795,6 +33819,10 @@ msgid "Open model picker"
 msgstr "Abrir selector de modelos"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "Abre Neore en la aplicación de escritorio para vincular este ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "Abre Neore en la aplicación de escritorio para vincular este ordenador. Los dispositivos que ya vinculaste aparecen abajo."
 
@@ -34959,6 +34987,10 @@ msgstr "Emparejar un ordenador"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "Empareja un ordenador en la app de escritorio de Neore para que los agentes puedan trabajar con tus archivos. Confirmas el emparejamiento en ese ordenador, y el paso queda completo cuando cualquier ordenador esté emparejado con tu cuenta."
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "Vincula un ordenador, añade un servidor al que accedes por SSH o usa tu navegador."
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "Empareja uno en Ajustes"
@@ -34966,6 +34998,10 @@ msgstr "Empareja uno en Ajustes"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "Vincula la aplicación de escritorio en Configuración → Dispositivos para importar desde un ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "Primero vincula este ordenador: un servidor se añade a través de él."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -43011,6 +43047,10 @@ msgstr "Inicia sesión para bifurcar este flujo de trabajo"
 msgid "Sign in to make your own copy"
 msgstr "Inicia sesión para crear tu propia copia"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "Inicia sesión para vincular un ordenador."
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "Inicia sesión para ver tus chats."
@@ -50366,14 +50406,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "Este chat no tiene ninguna {requestNoun} abierta que esperar."
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Elige otro agente en ese ordenador."
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Usa otro agente o empieza un chat nuevo con Codex."
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "Este chat está archivado. Restáuralo e inténtalo de nuevo."
@@ -50464,6 +50496,14 @@ msgstr "Este chat es demasiado largo para compartirlo como instantánea."
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "Este chat se carga cuando está a la vista."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Elige otro agente en ese ordenador."
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Usa otro agente o empieza un chat nuevo con Codex."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50692,6 +50732,10 @@ msgstr "Este ordenador no tiene un archivo de ajustes para los agentes que elegi
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "Este equipo va holgado"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "Este ordenador ya está vinculado."
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
