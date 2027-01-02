@@ -439,16 +439,22 @@ export const WorkflowGallery: Story = {
     args: { levels: [...WORKFLOW_LEVELS, { path: "gallery", route: WorkflowGalleryRoute }], url: "/workflow/gallery" },
     parameters: { msw: { handlers: handlers(...workflowFixtures()) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findAllByText("Storyboard to clip", undefined, PAGE_WAIT)).not.toHaveLength(0);
+        // The workflow is featured, so it is drawn twice: in the Featured row and in the grid. The two come from separate queries.
+        await waitFor(() => expect(canvas.getAllByRole("link", { name: "Storyboard to clip" })).toHaveLength(2), PAGE_WAIT);
+
         // Each card is a link to the read-only page of its workflow, so it opens by mouse and by keyboard.
-        const [card] = await canvas.findAllByRole("link", { name: "Storyboard to clip" }, PAGE_WAIT);
+        const [link] = canvas.getAllByRole("link", { name: "Storyboard to clip" });
 
-        await expect(card).toHaveAttribute("href", "/workflow/published/gallery_1");
+        await expect(link).toHaveAttribute("href", "/workflow/published/gallery_1");
 
-        // The link covers the whole card: a click on the description, away from the title, lands on it.
-        const [description] = await canvas.findAllByText("Draft a storyboard, render each frame and stitch them into a clip.");
-        const { height, left, top, width } = (description as HTMLElement).getBoundingClientRect();
+        // The link covers the whole card: a click on the description, away from the title, lands on it. Both are asked inside one card.
+        const card = link?.closest<HTMLElement>('[data-slot="card"]');
 
-        await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(card);
+        await expect(card).not.toBeNull();
+
+        const description = within(card as HTMLElement).getByText("Draft a storyboard, render each frame and stitch them into a clip.");
+        const { height, left, top, width } = description.getBoundingClientRect();
+
+        await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(link);
     },
 };
