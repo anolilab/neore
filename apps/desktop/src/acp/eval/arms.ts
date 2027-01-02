@@ -17,7 +17,7 @@ import type { SetName } from "./tasks";
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
 /** The same list as `Arms::parse` in the device core; `first-party.test.ts` and `agent/arms.rs` both check it against `packages/device-core/tests/common/arms.json`. */
-export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10", "s11"] as const;
+export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10", "s11", "s12"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -68,6 +68,14 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
     s11: {
         judgedAs:
             "not by a reduction bar (a run that sends nothing mid-turn is byte for byte the baseline): the final check of the scenarios that send a message while the agent works, measured on its own, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
+        metrics: METRICS,
+        set: "all",
+    },
+    // S12 runs the project's own formatter on a file right after an edit has written it (only where the person was shown the command). A run with no
+    // formatter in its project is byte for byte the baseline, so it is judged on success, by what the formatted file is worth to the task's own check.
+    s12: {
+        judgedAs:
+            "not by a reduction bar (a project with no formatter of its own is byte for byte the baseline): the final check of the tasks whose project has a formatter config, measured on its own, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
         metrics: METRICS,
         set: "all",
     },

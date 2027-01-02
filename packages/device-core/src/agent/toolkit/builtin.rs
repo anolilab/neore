@@ -132,6 +132,22 @@ impl Tool for Builtin {
         }
     }
 
+    fn preview_is_extra(&self) -> bool {
+        matches!(self.kind, Kind::Write | Kind::Edit)
+    }
+
+    fn title_in(&self, ctx: &Ctx, input: &Value) -> String {
+        let title = self.title(input);
+
+        match self.kind {
+            Kind::Write | Kind::Edit | Kind::Patch => self
+                .kit
+                .format_title(ctx, input, self.kind == Kind::Patch)
+                .map_or(title.clone(), |more| format!("{title} ({more})")),
+            _ => title,
+        }
+    }
+
     fn needs_permission(&self, ctx: &Ctx, input: &Value) -> bool {
         // A tool that is off, or a call plan mode refuses, runs at once to say so: nothing to ask about.
         if self.kit.active().is_err()
@@ -185,6 +201,9 @@ impl Tool for Builtin {
     fn preview(&self, ctx: &Ctx, input: &Value) -> Result<Option<Preview>, String> {
         match self.kind {
             Kind::Patch => self.kit.patch_preview(ctx, input),
+            // With arm `s12` a write or an edit that a formatter follows shows the command (and only then has a preview, so
+            // that the bare shape of a plain change stays the one fixed rules read).
+            Kind::Write | Kind::Edit => Ok(self.kit.format_preview(ctx, input)),
             _ => Ok(None),
         }
     }
@@ -288,11 +307,11 @@ impl Builtin {
                 plan::entries(&input).map(|(entries, cut)| plan::summary(&entries, cut))
             }),
             Kind::Outline => self.kit.outline(ctx, &input),
-            Kind::Patch => self.kit.apply_patch(ctx, &input, facts),
+            Kind::Patch => self.kit.apply_patch(ctx, &input, facts, cancel),
             Kind::Search => self.kit.search(ctx, &input, cancel),
             Kind::Find => self.kit.find_files(ctx, &input, cancel),
-            Kind::Write => self.kit.write_file(ctx, &input, facts),
-            Kind::Edit => self.kit.edit_file(ctx, &input, facts),
+            Kind::Write => self.kit.write_file(ctx, &input, facts, cancel),
+            Kind::Edit => self.kit.edit_file(ctx, &input, facts, cancel),
             Kind::List => self.kit.list(ctx, &input),
             // The command says besides its text whether it failed: the loop guard reads that.
             Kind::Bash => {

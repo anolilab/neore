@@ -26,6 +26,10 @@ pub struct Ctx {
     pub result_cap: Option<usize>,
 }
 
+/// What `Ctx::approved` holds for a call whose preview was left out because the request was too large to show with it (a tool whose
+/// preview is only an addition, [`Tool::preview_is_extra`]): it is no digest of anything that was shown.
+pub const PREVIEW_DROPPED: &str = "preview dropped: the request was too large";
+
 /// What a permission request shows besides the call's input: the files a call names and what changes in each. Built from
 /// the files as they are when the question is asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -151,6 +155,18 @@ pub trait Tool: Send + Sync {
     /// What the person is shown for this call.
     fn title(&self, _input: &Value) -> String {
         self.spec().name
+    }
+
+    /// Whether what [`Tool::preview`] shows is only an addition to a call that is asked about whole without it (a write that is
+    /// followed by a formatter): a request too large with it is then asked without it, not refused.
+    fn preview_is_extra(&self) -> bool {
+        false
+    }
+
+    /// [`Tool::title`] for the request that asks about the call, which may say more where the folders decide it (the formatter a
+    /// write is followed by). The title the record and the fold notes use stays [`Tool::title`].
+    fn title_in(&self, _ctx: &Ctx, input: &Value) -> String {
+        self.title(input)
     }
 
     /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.

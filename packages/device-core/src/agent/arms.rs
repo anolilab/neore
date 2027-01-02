@@ -37,6 +37,11 @@ pub struct Arms {
     /// its result and before the next request (`neore/steer`, `acp/steer.rs`). Adds no tool; `equip` turns it into
     /// `Config::steering`. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s11: bool,
+    /// A formatter after an edit: once `write_file`, `edit_file` or `apply_patch` has written a file, the project's own `oxfmt` or
+    /// `prettier` (a program file in its `node_modules/.bin`, each only where its config is; not Rust or Go) is run on that one file,
+    /// in the same sandbox as `bash` with no network, and only if the person was shown the command (`toolkit/format.rs`). Adds no
+    /// tool; nothing runs on Windows. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
+    pub s12: bool,
 }
 
 impl Arms {
@@ -69,6 +74,7 @@ impl Arms {
                 "s7" => arms.s7 = true,
                 "s10" => arms.s10 = true,
                 "s11" => arms.s11 = true,
+                "s12" => arms.s12 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -101,7 +107,7 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10,s11")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10,s11,s12")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
@@ -110,7 +116,8 @@ mod tests {
                 s6: true,
                 s7: true,
                 s10: true,
-                s11: true
+                s11: true,
+                s12: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
@@ -145,8 +152,9 @@ mod tests {
             s7,
             s10,
             s11,
+            s12,
         } = Arms::parse(Some(&names.join(","))).unwrap();
-        let switches = [s4a, s4b, s2, s3a, s6, s7, s10, s11];
+        let switches = [s4a, s4b, s2, s3a, s6, s7, s10, s11, s12];
 
         assert!(switches.iter().all(|on| *on));
         assert_eq!(names.len(), switches.len(), "{names:?}");
