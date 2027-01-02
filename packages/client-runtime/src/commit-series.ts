@@ -6,6 +6,7 @@
 import { cutText } from "@neore/ai/utils/cut-text";
 
 import { COMMIT_MESSAGE_MAX, commitMessageFits } from "./host-commit";
+import { lineFeedsOf, parseJsonObject } from "./json-reply";
 
 /** The most commits one proposal holds: each is a call to the computer, made one after the other. */
 export const SERIES_COMMITS_MAX = 10;
@@ -134,23 +135,13 @@ const ANSWER_CHARS_MAX = 100_000;
 const JSON_FENCE_LINE = /^[ \t]*```json[ \t\r]*$/mu;
 
 /** The json object of a reply: from the first brace to the last, in its last fenced json block when it has one. */
-const jsonOf = (answer: string): unknown => {
+const jsonOf = (answer: string): Record<string, unknown> | undefined => {
     const fenced = cutText(answer, ANSWER_CHARS_MAX).split(JSON_FENCE_LINE).at(-1) ?? "";
     const start = fenced.indexOf("{");
     const end = fenced.lastIndexOf("}");
 
-    if (start === -1 || end < start) {
-        return undefined;
-    }
-
-    try {
-        return JSON.parse(fenced.slice(start, end + 1)) as unknown;
-    } catch {
-        return undefined;
-    }
+    return start === -1 || end < start ? undefined : parseJsonObject(fenced.slice(start, end + 1));
 };
-
-const CARRIAGE_RETURNS = /\r\n?/gu;
 
 /** One proposed commit, its files named by number or path, or `undefined`. `taken` holds the paths earlier commits have. */
 const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<string>): Omit<ProposedCommit, "id"> | undefined => {
@@ -160,7 +151,7 @@ const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<
         return undefined;
     }
 
-    const text = message.replaceAll(CARRIAGE_RETURNS, "\n").trimEnd();
+    const text = lineFeedsOf(message).trimEnd();
     const paths: string[] = [];
 
     for (const entry of named as unknown[]) {
@@ -183,7 +174,7 @@ const commitOf = (value: unknown, files: ReadonlyArray<PlannedFile>, taken: Set<
  * out stays uncommitted.
  */
 export const commitsFromAnswer = (answer: string, files: ReadonlyArray<PlannedFile>): ProposedCommit[] | undefined => {
-    const { commits } = (jsonOf(answer) ?? {}) as { commits?: unknown };
+    const { commits } = jsonOf(answer) ?? {};
 
     if (!Array.isArray(commits) || commits.length === 0 || commits.length > SERIES_COMMITS_MAX) {
         return undefined;
