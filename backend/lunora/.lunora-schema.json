@@ -34227,6 +34227,18 @@
             }
           }
         },
+        "workflowCountedFiles": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "workflowRevision": {
           "kind": "number",
           "nullable": false,

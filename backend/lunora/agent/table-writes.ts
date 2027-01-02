@@ -597,17 +597,24 @@ export const setProjectHostWorktrees = async (db: Database, project: Doc<"projec
  * Stores a workflow's graph, but only while its revision is still the one the caller read (`workflow/write-graph.ts`). `projects` is
  * `.global()`: a read and this write are not one transaction, so the guard is what keeps two saves from both winning. One round only:
  * a miss, at the guard or in the patch itself, is reported and the caller reads again. False means the row moved, or the project is gone.
+ * `countedFiles` is the workflow's list of counted files (`workflowCountedFiles`), written in this same write so the list and the graph agree;
+ * left out, the list stays as it is (a save that only moves the view keeps the revision, and so keeps the list).
  */
 export const patchProjectGraphIf = async (
     db: Database,
     project: Doc<"projects">,
-    graph: { content: WorkflowContent; revision: number; updatedAt: number },
+    graph: { content: WorkflowContent; countedFiles?: ReadonlyArray<string>; revision: number; updatedAt: number },
 ): Promise<boolean> => {
     try {
         const { applied } = await db.patchIf("projects", project._id, {
             maxAttempts: 1,
             // The column's validator takes no `null` handle on a wire, and the content has none (`workflow/graph-patch.ts` leaves them out); only the type says so.
-            patch: { updatedAt: graph.updatedAt, workflowContent: graph.content as Doc<"projects">["workflowContent"], workflowRevision: graph.revision },
+            patch: {
+                updatedAt: graph.updatedAt,
+                workflowContent: graph.content as Doc<"projects">["workflowContent"],
+                ...(graph.countedFiles !== undefined && { workflowCountedFiles: [...graph.countedFiles] }),
+                workflowRevision: graph.revision,
+            },
             where: { workflowRevision: project.workflowRevision ?? null },
         });
 

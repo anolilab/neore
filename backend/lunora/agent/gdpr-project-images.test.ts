@@ -1,7 +1,7 @@
 /**
- * A project's chat files are released when the account is erased, while the owner still holds their grants. A file counts only
- * while the owner holds a grant for it, so a release after the grants are erased counts nothing and the files stay held. A file
- * with no grant was never counted, so it is left alone. A second release finds nothing left to release.
+ * A project's chat files are released when the account is erased: the files its own list says it counted (`workflowCountedFiles`), whether or
+ * not the owner still holds a grant. A file the list does not hold was never counted, so it is left alone. A second release finds nothing left
+ * to release.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,13 +33,14 @@ const storeFor = async (userId: string, hash: string): Promise<string> => {
     return fileId;
 };
 
-/** A project of `userId` whose workflow has one image node per file id. */
-const projectWithImages = async (userId: string, fileIds: string[]): Promise<void> => {
+/** A project of `userId` whose workflow has one image node per file id, and which counted the files in `counted` (none: a row from before the list). */
+const projectWithImages = async (userId: string, fileIds: string[], counted?: string[]): Promise<void> => {
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("projects", {
             createdAt: 0,
             title: "p",
             userId,
+            ...(counted && { workflowCountedFiles: counted }),
             workflowContent: {
                 edges: [],
                 nodes: fileIds.map((fileId, index) => {
@@ -50,10 +51,7 @@ const projectWithImages = async (userId: string, fileIds: string[]): Promise<voi
     });
 };
 
-/**
- * The count a project's workflow retains, as its write does: the files the owner holds a grant for. The retained count is what the
- * release has to give back.
- */
+/** The count a project's workflow retains, as its write does. It is what the release has to give back. */
 const retainCounted = async (fileIds: string[]): Promise<void> => {
     await harness.run(async (ctx: any) => await changeRefcount(ctx, [], fileIds as never));
 };
@@ -69,7 +67,7 @@ describe("chat files of projects in the account erasure", () => {
         const fileId = await storeFor(A, "held");
         const before = await refcountOf(fileId);
 
-        await projectWithImages(A, [fileId]);
+        await projectWithImages(A, [fileId], [fileId]);
         await retainCounted([fileId]);
         expect(await refcountOf(fileId)).toBe(before + 1);
 
@@ -84,7 +82,7 @@ describe("chat files of projects in the account erasure", () => {
         expect(await refcountOf(fileId)).toBe(before);
     });
 
-    it("leaves alone a file the owner holds no grant for, as it was never counted", async () => {
+    it("leaves alone a file the project's list does not hold, as it was never counted", async () => {
         const others = await storeFor(B, "others");
         const before = await refcountOf(others);
 
@@ -95,14 +93,25 @@ describe("chat files of projects in the account erasure", () => {
         expect(await refcountOf(others)).toBe(before);
     });
 
-    it("releases nothing once the grants are erased, which is why the release runs first", async () => {
+    it("releases what the list holds after the grants are erased too, so the order of the steps does not matter", async () => {
         const fileId = await storeFor(A, "after-grants");
+        const before = await refcountOf(fileId);
+
+        await projectWithImages(A, [fileId], [fileId]);
+        await retainCounted([fileId]);
+
+        await harness.run(async (ctx: any) => await eraseChatFileAccessForUser(ctx, A));
+        await harness.run(async (ctx: any) => await releaseProjectImagesForUser(ctx, A));
+
+        expect(await refcountOf(fileId)).toBe(before);
+    });
+
+    it("releases nothing for a project from before the list: what it counted is not known", async () => {
+        const fileId = await storeFor(A, "from-before");
         const before = await refcountOf(fileId);
 
         await projectWithImages(A, [fileId]);
         await retainCounted([fileId]);
-
-        await harness.run(async (ctx: any) => await eraseChatFileAccessForUser(ctx, A));
         await harness.run(async (ctx: any) => await releaseProjectImagesForUser(ctx, A));
 
         expect(await refcountOf(fileId)).toBe(before + 1);

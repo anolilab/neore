@@ -45,10 +45,15 @@ export const forViewer = <T extends { machineId?: unknown; path?: unknown; userI
         runnerThreadAt: _runnerThreadAt,
         runnerThreadId: _runnerThreadId,
         workflowContent: _workflowContent,
+        workflowCountedFiles: _workflowCountedFiles,
         ...rest
     } = project as Partial<
         Record<
-            `runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}` | "hostWorktrees" | "publicAccessToken" | "workflowContent",
+            | `runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}`
+            | "hostWorktrees"
+            | "publicAccessToken"
+            | "workflowContent"
+            | "workflowCountedFiles",
             unknown
         >
     > &

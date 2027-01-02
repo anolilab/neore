@@ -744,11 +744,11 @@ export const eraseProjectsForUser = async (ctx: MutationCtx, userId: string): Pr
 const PROJECTS_RELEASED_PER_ROUND = 20;
 
 /**
- * The chat files the user's projects hold (image nodes and reference media), released while the owner still holds their grants: a file
- * is counted only while the owner holds a grant for it (`workflow/images.ts#countedWorkflowFileIds`), so this runs before
- * `eraseChatFileAccessForUser`. Once it does, nothing is counted and the release is a no-op. A project's workflow is emptied first, in a
- * write guarded on the revision read, and only the files that write found are released (`emptyCountedGraph`): a round run again finds an
- * empty graph and releases nothing twice, and a save that landed meanwhile keeps its own release. A release that fails after the write, or a
+ * The chat files the user's projects counted (image nodes and reference media). What a project counted is its own list
+ * (`workflowCountedFiles`), so the release does not read a grant and does not depend on running before `eraseChatFileAccessForUser`. A
+ * project's workflow is emptied first, in a write guarded on the revision read, and only the files that write found in the list are
+ * released (`emptyCountedGraph`): a round run again finds an empty list and releases nothing twice, and a save that landed meanwhile keeps its
+ * own release. A project from before the list has none: its files stay counted too long. A release that fails after the write, or a
  * project whose saves kept getting in, is not tried again: its files stay counted too long. The project rows go in `eraseProjectsForUser`.
  */
 export const releaseProjectImagesForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {

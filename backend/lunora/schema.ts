@@ -4088,6 +4088,9 @@ export const schema = defineSchema({
                 viewport: v.optional(v.object({ x: v.number(), y: v.number(), zoom: v.number() })),
             }),
         ),
+        // The files this workflow has added a count to and not given back (`workflow/write-graph.ts`), written in the same guarded write as the graph.
+        // Only these are ever released. Absent on a row from before the column: it reads as none, so nothing is released that may never have been counted.
+        workflowCountedFiles: v.optional(v.array(v.string())),
         // How often the graph has changed (`workflow/write-graph.ts`). Absent reads as 0. A save is written only while it still reads the one it started from.
         workflowRevision: v.optional(v.number()),
     })
