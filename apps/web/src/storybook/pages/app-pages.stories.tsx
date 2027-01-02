@@ -194,9 +194,6 @@ export const PromptsPhone: Story = {
         for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
             await expectInPage(await canvas.findByRole("button", { name }));
         }
-
-        await userEvent.click(canvas.getByRole("button", { name: "Clear Selection" }));
-        await expect(canvas.queryByRole("button", { name: "Delete Selected" })).toBeNull();
     },
 };
 

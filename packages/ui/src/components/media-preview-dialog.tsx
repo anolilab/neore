@@ -67,9 +67,9 @@ const MediaPreviewDialog = ({ children, media, onOpenChange, open }: MediaPrevie
                     aria-label={t`Preview`}
                     bottomStickOnMobile={false}
                     className="max-h-[90vh] w-[95vw] max-w-5xl overflow-hidden p-0 max-md:fixed max-md:inset-0 max-md:max-h-none max-md:w-auto max-md:max-w-none max-md:rounded-none max-md:pointer-coarse:[&>button]:top-1.5 max-md:pointer-coarse:[&>button]:size-11"
-                    data-keyboard={keyboardInset > 0 ? "open" : undefined}
+                    data-keyboard={keyboardInset && "open"}
                     showCloseButton
-                    style={{ paddingBottom: keyboardInset }}
+                    style={keyboardInset}
                 >
                     {/* A phone's window is filled: the row with the button to close it stays put over what scrolls. */}
                     {isPhone && <p className="font-heading flex h-14 shrink-0 items-center border-b px-4 text-lg font-semibold">{t`Preview`}</p>}
