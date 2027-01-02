@@ -45,9 +45,7 @@ export const createInstallRow = internalMutation
                 contentHash: args.contentHash,
                 generation: 1,
                 installedAt: now,
-                // The clock, not `ctx.now`: a mutation composed from an action inherits the action's start time.
-                // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-                leaseUntil: Date.now() + LEASE_MS,
+                leaseUntil: ctx.now + LEASE_MS,
                 pluginSlug: args.pluginSlug,
                 status: "installing",
                 updatedAt: now,
@@ -135,8 +133,7 @@ export const finishInstall = internalMutation
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
             // A finished install or repair has every child its file holds, so an earlier partial update no longer applies.
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            leaseUntil: Date.now(),
+            leaseUntil: ctx.now,
             partial: false,
             status: "installed",
             ...(install.targetVersion !== undefined && { targetVersion: version }),

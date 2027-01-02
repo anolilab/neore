@@ -67,12 +67,12 @@ const row = async (id: unknown): Promise<any> => await run(async (ctx) => await 
 
 describe("noteRunProcedureUse", () => {
     it("stamps the use with the clock when an action that started long ago notes it", async () => {
-        // `ctx.now` of a mutation an action calls is the action's start; the agent read the procedure ten minutes after it.
+        // The agent read the procedure ten minutes after the test began: the stamp is the time of the call.
         const STARTED = 1_700_000_000_000;
         const LATER = STARTED + 10 * 60_000;
 
         harness.close();
-        harness = lunoraTest(schema as never, { now: STARTED });
+        harness = lunoraTest(schema as never);
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
         try {

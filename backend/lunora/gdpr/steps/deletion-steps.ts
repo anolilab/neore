@@ -148,9 +148,8 @@ export const snapshotCreatesInFlight = internalMutation
     .input({ userId: v.string() })
     .output(v.object({ until: v.union(v.number(), v.null()) }))
     .mutation(async ({ args: { userId }, ctx: context }) => {
-        // The creates it waits for took their deadlines from the wall clock of their own Workers (`snapshotCreateDeadline`), so the wait is read from it too.
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease deadline compared with the clock that wrote it
-        return { until: await snapshotCreatesInFlightUntil(context, userId, Date.now()) };
+        // The creates it waits for took their deadlines from the wall clock of their own Workers (`snapshotCreateDeadline`); `ctx.now` is the wall clock at this call.
+        return { until: await snapshotCreatesInFlightUntil(context, userId, context.now) };
     });
 
 /** Threads one {@link deleteUserThreadCascade} call visits. */
