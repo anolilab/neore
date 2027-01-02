@@ -21448,6 +21448,14 @@ msgstr "来自 {title}"
 msgid "From my computer"
 msgstr "从我的电脑"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "来自页面"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "来自页面 {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "此后，其请求只能在你的电脑上允许，不能在网页或手机上允许。"
@@ -32494,6 +32502,10 @@ msgstr "备注"
 msgid "Note (optional)"
 msgstr "备注（可选）"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "备注 {number}：{label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "给下次运行的备注（可选）"
@@ -32526,6 +32538,11 @@ msgstr "笔记与决策"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "供参与本项目的所有人使用的笔记与决策。本项目中的聊天会读取它们。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "页面备注只能随文本消息发送给云端模型，并且对话需保留历史记录。请移除备注后再发送。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -48990,6 +49007,10 @@ msgstr "无法下载 PDF。"
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "The picture is a drawn example."
 msgstr "图片为绘制的示例。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "备注中的图片已省略：编程代理只接收文本。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."

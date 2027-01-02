@@ -18,7 +18,7 @@ vi.mock("@/lib/env", () => {
 const UPLOAD_URL = "http://localhost:8788/uploads/upload-1";
 
 /** A TUS server as the backend's upload route answers, recording every request. */
-const tusServer = (createStatus = 201) => {
+const tusServer = (createStatus = 201, locationSuffix?: string) => {
     const requests: { headers: Headers; method: string; url: string }[] = [];
     let offset = 0;
 
@@ -28,7 +28,10 @@ const tusServer = (createStatus = 201) => {
         requests.push({ headers: request.headers, method: request.method, url: request.url });
 
         if (request.method === "POST") {
-            return new Response(null, { headers: { Location: UPLOAD_URL, "Upload-Offset": "0" }, status: createStatus });
+            // The backend's `Location` keeps the create's query.
+            const location = `${UPLOAD_URL}${locationSuffix ?? new URL(request.url).search}`;
+
+            return new Response(null, { headers: { Location: location, "Upload-Offset": "0" }, status: createStatus });
         }
 
         if (request.method === "PATCH") {
@@ -39,7 +42,9 @@ const tusServer = (createStatus = 201) => {
             return new Response(null, { headers: { "Upload-Offset": String(offset) }, status: 204 });
         }
 
-        return new Response(null, { headers: { "Upload-Length": String(offset), "Upload-Offset": String(offset) }, status: 200 });
+        const status = request.method === "DELETE" ? 204 : 200;
+
+        return new Response(null, { headers: { "Upload-Length": String(offset), "Upload-Offset": String(offset) }, status });
     });
 
     return { fetch, requests };
@@ -82,6 +87,18 @@ describe(uploadFile, () => {
         }
 
         expect(progress.at(-1)).toBe(100);
+    });
+
+    it.each(["knowledge", "reference-media"] as const)("answers the id alone for a %s upload, whose Location keeps the create's query", async (purpose) => {
+        vi.stubGlobal("fetch", tusServer().fetch);
+
+        await expect(uploadFile(new File(["ftyp"], "clip.mp4"), { contentType: "video/mp4", purpose })).resolves.toBe("upload-1");
+    });
+
+    it.each(["#part", "?purpose=knowledge#part"])("answers the id alone for a Location ending in %s", async (suffix) => {
+        vi.stubGlobal("fetch", tusServer(201, suffix).fetch);
+
+        await expect(uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose: "knowledge" })).resolves.toBe("upload-1");
     });
 
     it("reports 100 percent only once the upload is complete", async () => {
@@ -180,8 +197,8 @@ describe(uploadFile, () => {
         type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
         const SENT_TOKEN = "session-jwt";
-        /** The one `DELETE` of {@link UPLOAD_URL}, as the stub below records it: with the session's bearer. */
-        const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: UPLOAD_URL };
+        /** The one `DELETE` of a knowledge upload, as the stub below records it: with the session's bearer. */
+        const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: `${UPLOAD_URL}?purpose=knowledge` };
 
         /** The TUS server, with `answer` taking the requests it returns a response for. */
         const stubServer = (answer: (init: RequestInit | undefined, server: Fetch) => Promise<Response> | undefined = () => undefined) => {
@@ -202,16 +219,25 @@ describe(uploadFile, () => {
         const send = async (purpose?: "knowledge" | "reference-media", signal?: AbortSignal) =>
             await uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose, signal });
 
-        /** A server whose first chunk is never answered: the upload is cancelled while it is on the way. */
-        const cancelMidChunk = (controller: AbortController) =>
-            stubServer((init) =>
-                init?.method === "PATCH"
+        /**
+         * A server whose first chunk is never answered: the upload is cancelled while it is on the way. `statuses` answers the `DELETE`s
+         * in turn, the last one every one after it.
+         */
+        const cancelMidChunk = (controller: AbortController, ...statuses: number[]) =>
+            stubServer((init) => {
+                if (init?.method === "DELETE" && statuses.length > 0) {
+                    const status = statuses.length > 1 ? statuses.shift() : statuses[0];
+
+                    return Promise.resolve(new Response(null, { status }));
+                }
+
+                return init?.method === "PATCH"
                     ? new Promise<Response>((_resolve, reject) => {
                           init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
                           controller.abort();
                       })
-                    : undefined,
-            );
+                    : undefined;
+            });
 
         /** A server on which every chunk fails, past the client's retries. */
         const failedUpload = async (purpose: "knowledge" | "reference-media" | undefined, deleteFails = false) => {
@@ -284,6 +310,37 @@ describe(uploadFile, () => {
             const deletes = await failedUpload("knowledge", true);
 
             expect(deletes).toHaveLength(1);
+        });
+
+        it.each([
+            { sentBy: [1, 2, 3], statuses: [409, 409, 409] },
+            { sentBy: [1, 2, 3], statuses: [409, 409, 204] },
+            { sentBy: [1, 2, 3], statuses: [423, 423, 204] },
+            { sentBy: [1, 2, 2], statuses: [409, 204] },
+            { sentBy: [1, 1, 1], statuses: [204] },
+            { sentBy: [1, 1, 1], statuses: [404] },
+        ])("sends a refused DELETE again after 3 s and after the lease, no more: $statuses", async ({ sentBy, statuses }) => {
+            const controller = new AbortController();
+            const deletes = cancelMidChunk(controller, ...statuses);
+            const sent: number[] = [];
+
+            vi.useFakeTimers();
+
+            try {
+                await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+
+                // Counted at once, 60 s on (the short wait has passed, the lease has not) and long after.
+                await vi.advanceTimersByTimeAsync(0);
+                sent.push(deletes.length);
+                await vi.advanceTimersByTimeAsync(60_000);
+                sent.push(deletes.length);
+                await vi.advanceTimersByTimeAsync(600_000);
+                sent.push(deletes.length);
+            } finally {
+                vi.useRealTimers();
+            }
+
+            expect(sent).toStrictEqual(sentBy);
         });
 
         it("sends none when the create was refused, as there is no upload", async () => {

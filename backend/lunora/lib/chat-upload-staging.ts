@@ -58,6 +58,9 @@ export const KNOWLEDGE_UPLOAD_IDLE_MS = 60 * 60 * 1000;
 /** The longest a `knowledge` upload may wait for its finalize, counted from its create, however it moves. */
 export const UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** How long `@lunora/storage` leases an upload to the one chunk being written: a write can still finish within this of a drop. */
+export const UPLOAD_LEASE_MS = 60 * 1000;
+
 /** A reservation older than this has lost its reap; the shard's housekeeping discards it. */
 export const STALE_KNOWLEDGE_RESERVATION_MS = 25 * 60 * 60 * 1000;
 

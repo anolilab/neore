@@ -21448,6 +21448,14 @@ msgstr "{title} から"
 msgid "From my computer"
 msgstr "コンピューターから"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "ページから"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "ページから {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "以後、このチャットのリクエストを許可できるのはお使いのコンピュータだけで、Web やスマートフォンからは許可できません。"
@@ -32494,6 +32502,10 @@ msgstr "メモ"
 msgid "Note (optional)"
 msgstr "メモ（任意）"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "メモ {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "次回の実行へのメモ（任意）"
@@ -32526,6 +32538,11 @@ msgstr "メモと決定事項"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "このプロジェクトに携わる全員のためのメモと決定事項です。このプロジェクトのチャットはこれらを読み込みます。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "ページへのメモは、履歴を保持するチャットで、クラウドモデルへのテキストメッセージとしてのみ送信できます。送信するにはメモを削除してください。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -48990,6 +49007,10 @@ msgstr "PDF をダウンロードできませんでした。"
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "The picture is a drawn example."
 msgstr "画像は描画した例です。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "メモの画像は省きました。コーディングエージェントはテキストのみを受け取ります。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."

@@ -169,6 +169,7 @@ const buildEnv = (live: Live, threadId: string, thread: ThreadRow): SendMessageE
             mediaRunNotSent: noText,
             messageIdReused: noText,
             ownerRequestOpen: noText,
+            pageNotesRefused: noText,
             paused: noText,
             sendInProgress: noText,
             sessionNotReady: noText,

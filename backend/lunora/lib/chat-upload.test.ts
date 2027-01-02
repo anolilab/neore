@@ -601,7 +601,7 @@ describe(purgeStagedUploads, () => {
         objects.set(bobState, { bytes: PDF, uploaded: old });
         objects.set("agent-files/abc", { bytes: PDF, uploaded: old });
 
-        expect(await purgeStagedUploads(storage(), ALICE, now)).toBe(2);
+        expect(await purgeStagedUploads(storage() as never, ALICE, now)).toBe(2);
         expect([...objects.keys()].toSorted(byString)).toStrictEqual(
             ["agent-files/abc", bobState, stagingKeyFor(ALICE, "b"), stagingKeyFor(BOB, "c")].toSorted(byString),
         );

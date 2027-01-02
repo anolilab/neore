@@ -20,6 +20,7 @@ import { secretSpans, settleSecretToken, stripHiddenText } from "@neore/ai/utils
 import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
+import { MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
 import { isThreadLockedError, pullRequestOfLines } from "@neore/client-runtime";
 import { Progress } from "@neore/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -79,6 +80,7 @@ import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRest
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
+import { pageNoteRefusal } from "@/features/chat/core/utils/page-note";
 import { fitsPullRequestPage } from "@/features/chat/core/utils/pull-request-page";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -140,6 +142,7 @@ import { canCaptureRealtime } from "./dictation/web-speech";
 import FlaggedPromptNote from "./flagged-prompt-note";
 import interruptAndSend from "./interrupt-and-send";
 import { queuedBehindTextReply } from "./offscreen-queue";
+import PageNoteChip from "./page-note-chip";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
 import TeammateSteerPanel from "./teammate-steer-panel";
@@ -151,6 +154,7 @@ import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
+import { draftPageNotes, useComposerPageNotes } from "./use-page-notes";
 import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
 import type { NoteTarget } from "./voice-note/note-target-source";
@@ -622,10 +626,16 @@ const AttachmentItem = memo<{
         );
     }
 
-    return <AttachmentPreview attachment={attachment} onEdit={canEdit ? handleEdit : undefined} onRemove={handleRemove} onRetry={handleRetry} />;
+    const preview = <AttachmentPreview attachment={attachment} onEdit={canEdit ? handleEdit : undefined} onRemove={handleRemove} onRetry={handleRetry} />;
+
+    return attachment.pageNote ? <PageNoteChip note={attachment.pageNote}>{preview}</PageNoteChip> : preview;
 });
 
 AttachmentItem.displayName = "AttachmentItem";
+
+/** Whether the chat keeps no history: as picked in the composer, else as saved. Read when asked, never from a render. */
+const isStatelessChat = (thread: { statelessMode?: boolean } | null | undefined): boolean =>
+    (useModelStore.getState().pendingSettings?.statelessMode ?? thread?.statelessMode) === true;
 
 /** How often a pending navigation is checked for a blocker that cancelled it. */
 const CANCEL_POLL_MS = 500;
@@ -943,7 +953,7 @@ const ComposerInput = ({
     const lunora = useChatLunora();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    const { isNewThread, threadId, threadLoad } = useChatThread();
+    const { isNewThread, thread, threadId, threadLoad } = useChatThread();
     const { compact: compactThread } = useCompactThread(threadId);
     const { clear: clearThreadContext } = useClearContext(threadId);
     // `/fork`: `ForkCommandSource` reads the replies and the person's access and hands back what runs the command. Only whether the
@@ -1285,15 +1295,18 @@ const ComposerInput = ({
 
     // Handle file selection
     const handleFileSelect = useCallback(
-        async (files: FileList | File[]) => {
+        // `describe` adds what an attachment carries beside its file, as soon as its chip is there.
+        async (files: FileList | File[], describe?: (attachmentId: string, index: number) => void) => {
             const fileArray = [...files];
 
             // The uploads are independent, so run them together instead of one after another.
             // `addAttachment` still runs in file order because each callback's body is
             // synchronous up to the first await.
             await Promise.all(
-                fileArray.map(async (file) => {
+                fileArray.map(async (file, index) => {
                     const attachmentId = addAttachment(file);
+
+                    describe?.(attachmentId, index);
                     // Outside the `try`, where a logical expression makes the React Compiler skip the component.
                     const fileType = file.type || "unknown";
 
@@ -1985,6 +1998,18 @@ const ComposerInput = ({
                 return true;
             }
 
+            // Anywhere else the page's words of a note would be dropped without a sign.
+            if (
+                draftAttachments.some(({ pageNote }) => pageNote !== undefined) &&
+                pageNoteRefusal({ isStateless: isStatelessChat(thread), isTextMode }) !== undefined
+            ) {
+                showInfo(t`Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this.`, {
+                    id: "composer-page-notes",
+                });
+
+                return true;
+            }
+
             // A queued message can go to another model by the time it is sent, so its note may never count on being heard.
             const noteReach = intent === "queue" && noteTarget.reach === "heard" ? "varies" : noteTarget.reach;
             const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteReach);
@@ -2293,6 +2318,8 @@ const ComposerInput = ({
             holdsSecretSend,
             noteTarget,
             runForkCommand,
+            isTextMode,
+            thread,
         ],
     );
 
@@ -2731,6 +2758,62 @@ const ComposerInput = ({
     );
 
     const getTextEditor = useCallback(() => inputAreaRef.current?.getEditor()?.getEditor() ?? null, []);
+
+    // Notes on places of a page, handed over by the desktop app (`use-page-notes.ts`): the chat's composer takes its own, the new chat's
+    // composer the rest. Never sent: each goes in as a picture that carries the page's words, and the person's words after what is typed.
+    useComposerPageNotes(
+        prefillThreadOf(threadId, compact, threadLoad) ?? (isAutoSubmitTarget && accountId !== undefined ? null : undefined),
+        ({ accountId: takenBy, notes }) => {
+            if ((takenBy !== undefined && takenBy !== accountId) || disabled || fanOut.pick !== undefined) {
+                return "no-box";
+            }
+
+            if (useChatUIStore.getState().editingMessageId !== null) {
+                return "editing";
+            }
+
+            const refusal = pageNoteRefusal({ isStateless: isStatelessChat(thread), isTextMode });
+
+            if (refusal !== undefined) {
+                return refusal;
+            }
+
+            if (mustSignIn) {
+                return "signed-out";
+            }
+
+            if (threadId) {
+                restoreLiveComposerFor(threadId);
+            }
+
+            const store = useChatUIStore.getState();
+            const { composerAttachments } = store;
+
+            if (composerAttachments.length + store.attachedReferences.length + notes.length > MAX_ATTACHED_FILES) {
+                return "too-many-files";
+            }
+
+            const added = draftPageNotes(notes, composerAttachments);
+
+            void handleFileSelect(added.files, (attachmentId, index) => {
+                updateAttachment(attachmentId, { pageNote: added.pageNotes[index] });
+            });
+            promptHistory.reset();
+
+            if (store.composerBannedContent) {
+                store.setComposerBannedContent(null);
+            }
+
+            prefillsDuringSend.current?.push(added.text);
+            setText(textAfterRestore(getComposerText(), { append: true, files: [], text: added.text }));
+            // The words come from the panel, beside a stranger's: none of it counts as typed here.
+            markComposerDraft("shellLink");
+            inputAreaRef.current?.focus();
+
+            return "added";
+        },
+        { awaitStoredDraft: true },
+    );
 
     // A prompt another part of the thread's UI wrote for this thread (`composer-prefill.ts`): added after what is typed,
     // never sent. The same prompt twice is not added twice. A comparison parent's shared composer takes one too: its send
