@@ -759,9 +759,11 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
 
         await write(folder, "a.txt", "one changed\n");
         await write(folder, "b.txt", "two changed\n");
-        await mkdir(path.join(folder, "build"));
-        // As an un-ignored build folder leaves them: the listing alone is over the 1 MiB that a step may print.
-        await Promise.all(Array.from({ length: 6500 }, async (_, index) => await writeFile(path.join(folder, "build", `${String(index).padStart(5, "0")}${"x".repeat(200)}`), "")));
+        // As an un-ignored build folder leaves them: deep names, so that the listing alone is over the 1 MiB that a step may print.
+        const deep = path.join(folder, "build", "a".repeat(200), "b".repeat(200), "c".repeat(200));
+
+        await mkdir(deep, { recursive: true });
+        await Promise.all(Array.from({ length: 2000 }, async (_, index) => await writeFile(path.join(deep, `${String(index).padStart(5, "0")}${"x".repeat(200)}`), "")));
 
         const { states, token } = await plan(folder, ["a.txt", "b.txt"]);
 
@@ -771,7 +773,7 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
         await commit(folder, token, "feat: b", ["b.txt"]);
 
         expect(subjects(folder)).toStrictEqual(["feat: a", "feat: b"]);
-    }, 60_000);
+    });
 
     it("commits nothing when only what git staged changes before it is read", async () => {
         const folder = await makeRepo();
