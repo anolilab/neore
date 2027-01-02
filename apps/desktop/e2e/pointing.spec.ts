@@ -313,6 +313,45 @@ for (const zoom of [1, 1.5]) {
 
             expect(JSON.stringify(taken?.notes.map(({ spot }) => spot))).not.toMatch(FIELD_VALUES);
 
+            // By the keyboard alone: the shortcut, a cross moved by arrows, Enter, a box from Space, and Escape twice.
+            // Sent by the app: the panel takes it before the page of its controls, where the test's own key presses begin.
+            await app.evaluate(({ webContents }) => {
+                const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/browser-window/browser.html"));
+
+                contents?.sendInputEvent({ keyCode: "E", modifiers: [process.platform === "darwin" ? "meta" : "control", "shift"], type: "keyDown" });
+            });
+            await expect(controls.locator("#pointing")).toBeVisible();
+
+            const keys = await find(app, (url) => url.endsWith("/browser-window/picker.html"));
+
+            await keys.waitForLoadState();
+
+            const surface = keys.locator("#surface");
+            const crossAt = (): Promise<number[]> => keys.locator("#cross").evaluate((cross: HTMLElement) => [Number(cross.style.left.replace("px", "")), Number(cross.style.top.replace("px", ""))]);
+
+            await surface.press("ArrowRight");
+
+            const [left = 0, top = 0] = await crossAt();
+
+            await surface.press("ArrowRight");
+            await surface.press("Shift+ArrowDown");
+            await expect(crossAt()).resolves.toEqual([left + 10, top + 50]);
+            await surface.press("Enter");
+            await expect(keys.locator("#card")).toBeVisible();
+            await keys.locator("#note").press("Escape");
+            await expect(keys.locator("#card")).toBeHidden();
+            await surface.press(" ");
+            await surface.press("Shift+ArrowLeft");
+            await surface.press("Shift+ArrowUp");
+            await surface.press("Enter");
+            await expect(keys.locator("#card-words")).toContainText("An area in ");
+            await keys.locator("#note").press("Escape");
+            await expect(keys.locator("#card")).toBeHidden();
+            // Down only: it ends pointing, and our view is gone before the key comes up.
+            await surface.focus();
+            await keys.keyboard.down("Escape");
+            await expect(controls.locator("#pointing")).toBeHidden();
+
             // Another tab ends pointing, and so does a page that asks the person something.
             await controls.locator("#point").click();
             await expect(controls.locator("#pointing")).toBeVisible();
