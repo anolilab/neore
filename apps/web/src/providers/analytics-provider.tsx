@@ -16,6 +16,7 @@ import {
     recordLandingPageview,
     setBootstrapFlags,
     setIdentityExpected,
+    setStoredStateOutOfReach,
     startPostHog,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
@@ -106,7 +107,11 @@ const UNREAD_CHOICE_OPTIONS = {
 } as const satisfies Partial<PostHogConfig>;
 
 const unreadChoiceOptions = (): Partial<PostHogConfig> => {
-    if (getMeasurementConsent() !== undefined) {
+    const isUnread = getMeasurementConsent() === undefined;
+
+    setStoredStateOutOfReach(isUnread);
+
+    if (!isUnread) {
         return {};
     }
 

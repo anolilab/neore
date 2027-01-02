@@ -164,6 +164,88 @@ const dropPendingEvents = (): void => {
     storeEvents([]);
 };
 
+const clearStorageKeys = (storage: Storage, prefix: string): void => {
+    for (const key of Object.keys(storage)) {
+        if (key.startsWith(prefix)) {
+            storage.removeItem(key);
+        }
+    }
+};
+
+/** The `ph_<token>_…` or consent cookie `name`, on this host and every parent domain it may have been set on. */
+const expireCookie = (name: string): void => {
+    if (!globalThis.document) {
+        return;
+    }
+
+    const cookie = `${name}=; path=/; max-age=0`;
+    const labels = globalThis.location.hostname.split(".");
+
+    // Synchronous on purpose: the sign-out reload follows at once, and the async Cookie Store API could lose that race.
+    // eslint-disable-next-line unicorn/no-document-cookie -- see above; posthog-js writes this cookie the same way
+    document.cookie = cookie;
+
+    for (let index = 0; index < labels.length - 1; index += 1) {
+        // eslint-disable-next-line unicorn/no-document-cookie -- see above
+        document.cookie = `${cookie}; domain=.${labels.slice(index).join(".")}`;
+    }
+};
+
+/**
+ * Removes what posthog-js persists about who this visitor is, under `ph_<token>_…` (`parseName` in its `posthog-persistence`): the
+ * `ph_<token>_posthog` cookie, which the server reads for the page's flags, and the localStorage and sessionStorage entries.
+ */
+const removeStoredIdentity = (token: string): void => {
+    const prefix = `ph_${token.replaceAll("+", "PL").replaceAll("/", "SL").replaceAll("=", "EQ")}_`;
+
+    try {
+        clearStorageKeys(globalThis.localStorage, prefix);
+    } catch {
+        // Storage blocked: nothing was persisted there either.
+    }
+
+    // Apart: one storage blocked must not keep the other's identity (the session's window id) past the sign-out.
+    try {
+        clearStorageKeys(globalThis.sessionStorage, prefix);
+    } catch {
+        // Storage blocked: nothing was persisted there either.
+    }
+
+    expireCookie(`${prefix}posthog`);
+};
+
+/** Removes the consent posthog-js stored for itself (`_storageKey` in its `consent`), in either place it may keep it. */
+const removeStoredConsent = (token: string): void => {
+    const key = `__ph_opt_in_out_${token}`;
+
+    try {
+        globalThis.localStorage.removeItem(key);
+    } catch {
+        // Storage blocked: nothing was persisted there either.
+    }
+
+    expireCookie(key);
+};
+
+/**
+ * Whether the client started without reading what an earlier page stored (`UNREAD_CHOICE_OPTIONS`): its `reset` and opt-out then reach
+ * its own memory only, and what must go from the browser is removed here.
+ */
+const storedState: { isOutOfReach: boolean } = { isOutOfReach: false };
+
+export const setStoredStateOutOfReach = (isOutOfReach: boolean): void => {
+    storedState.isOutOfReach = isOutOfReach;
+};
+
+/** The account that left: its identity goes from the browser also where the client cannot take it out. */
+const forgetOutOfReachIdentity = (): void => {
+    const token = import.meta.env.VITE_POSTHOG_API_KEY;
+
+    if (storedState.isOutOfReach && token) {
+        removeStoredIdentity(token);
+    }
+};
+
 /** The event a sign-out tracks just before it drops the queue: it survives the drop (`dropForSignOut`). */
 const SIGN_OUT_EVENT = "signed_out";
 
@@ -204,6 +286,14 @@ export const setMeasurementConsent = (granted: boolean): void => {
     recordMeasurementConsent(granted);
 
     if (!granted) {
+        const token = import.meta.env.VITE_POSTHOG_API_KEY;
+
+        // A withdrawal on a page that started without the stored choice: an earlier yes and its identity go at once.
+        if (storedState.isOutOfReach && token) {
+            removeStoredConsent(token);
+            removeStoredIdentity(token);
+        }
+
         pendingExceptions.length = 0;
         dropPendingEvents();
 
@@ -486,22 +576,12 @@ const departIdentity = (): void => {
 
 const resetState: { pending: boolean } = { pending: false };
 
-const clearStorageKeys = (storage: Storage, prefix: string): void => {
-    for (const key of Object.keys(storage)) {
-        if (key.startsWith(prefix)) {
-            storage.removeItem(key);
-        }
-    }
-};
-
 /**
  * Forget the PostHog identity stored for `token` without loading `posthog-js`: a sign-out while its chunk is still
  * downloading reloads before PostHog could `reset()`, and the next page would otherwise boot (and be bootstrapped by
- * the server, which reads the cookie) as the account that left. Removes what posthog-js persists under
- * `ph_<token>_…` (`parseName` in its `posthog-persistence`): the `ph_<token>_posthog` cookie on this host and every
- * parent domain it may have been set on, and the localStorage and sessionStorage entries. The client is also reset
- * when it starts, for a page that did not reload, and then waits for a new identity rather than applying the one that
- * left. Events and errors still queued for PostHog are dropped with it.
+ * the server, which reads the cookie) as the account that left. Removes what posthog-js persists
+ * (`removeStoredIdentity`). The client is also reset when it starts, for a page that did not reload, and then waits for a
+ * new identity rather than applying the one that left. Events and errors still queued for PostHog are dropped with it.
  */
 export const forgetPostHogIdentity = (token: string): void => {
     resetState.pending = true;
@@ -512,37 +592,7 @@ export const forgetPostHogIdentity = (token: string): void => {
     dropForSignOut();
     pendingExceptions.length = 0;
     landingState.pageview = undefined;
-
-    const prefix = `ph_${token.replaceAll("+", "PL").replaceAll("/", "SL").replaceAll("=", "EQ")}_`;
-
-    try {
-        clearStorageKeys(globalThis.localStorage, prefix);
-    } catch {
-        // Storage blocked: nothing was persisted there either.
-    }
-
-    // Apart: one storage blocked must not keep the other's identity (the session's window id) past the sign-out.
-    try {
-        clearStorageKeys(globalThis.sessionStorage, prefix);
-    } catch {
-        // Storage blocked: nothing was persisted there either.
-    }
-
-    if (!globalThis.document) {
-        return;
-    }
-
-    const cookie = `${prefix}posthog=; path=/; max-age=0`;
-    const labels = globalThis.location.hostname.split(".");
-
-    // Synchronous on purpose: the sign-out reload follows at once, and the async Cookie Store API could lose that race.
-    // eslint-disable-next-line unicorn/no-document-cookie -- see above; posthog-js writes this cookie the same way
-    document.cookie = cookie;
-
-    for (let index = 0; index < labels.length - 1; index += 1) {
-        // eslint-disable-next-line unicorn/no-document-cookie -- see above
-        document.cookie = `${cookie}; domain=.${labels.slice(index).join(".")}`;
-    }
+    removeStoredIdentity(token);
 };
 
 /**
@@ -551,6 +601,7 @@ export const forgetPostHogIdentity = (token: string): void => {
  */
 export const resetStartedPostHog = (posthog: PostHog): void => {
     resetKeepingConsent(posthog);
+    forgetOutOfReachIdentity();
     departIdentity();
     identityState.applied = {};
 };
@@ -573,6 +624,11 @@ const syncIdentity = (posthog: PostHog): void => {
 
     if (isReset) {
         resetKeepingConsent(posthog);
+    }
+
+    // The account this page had applied signed out, or another took its place.
+    if (isReset && applied.userId !== undefined) {
+        forgetOutOfReachIdentity();
     }
 
     // After a reset, which clears super properties.

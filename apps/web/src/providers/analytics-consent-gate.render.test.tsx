@@ -42,7 +42,11 @@ interface Page {
     events: string[];
     flags: () => string | null;
     modules: typeof import("@/lib/analytics/posthog-client");
+    /** Asks for the consent dialog, as the privacy settings do. */
+    openDialog: () => void;
     requests: string[];
+    /** What the app calls on a sign-out. */
+    signOut: () => void;
     unmount: () => void;
 }
 
@@ -109,11 +113,20 @@ const loadPage = async ({ isChunkBlocked = false }: { isChunkBlocked?: boolean }
         return { posthog: client };
     });
 
-    const [{ default: AnalyticsProvider }, { default: ConsentHost }, { default: ConsentIsland }, modules] = await Promise.all([
+    const [
+        { default: AnalyticsProvider },
+        { default: ConsentHost },
+        { default: ConsentIsland },
+        modules,
+        { consentDialogRequests },
+        { resetAnalyticsIdentity },
+    ] = await Promise.all([
         import("./analytics-provider"),
         import("@/lib/consent/consent-host"),
         import("@/lib/consent/consent-island"),
         import("@/lib/analytics/posthog-client"),
+        import("@/lib/consent/consent-requests"),
+        import("@/lib/analytics/track"),
     ]);
 
     let arrive: () => void = () => {};
@@ -156,7 +169,9 @@ const loadPage = async ({ isChunkBlocked = false }: { isChunkBlocked?: boolean }
         events,
         flags: () => screen.getByTestId("flags").textContent,
         modules,
+        openDialog: () => act(() => consentDialogRequests.request(true)),
         requests,
+        signOut: () => act(() => resetAnalyticsIdentity()),
         unmount: view.unmount,
     };
 };
@@ -165,14 +180,22 @@ const snapshot = () => {
     return { cookie: document.cookie, local: { ...localStorage }, session: { ...sessionStorage } };
 };
 
-/** An earlier visit, on which the visitor answered the banner. */
-const visitAndChoose = async (answer: "Accept All" | "Reject All"): Promise<void> => {
+const ACCOUNT = { user: { id: "user-1" } };
+
+/** An earlier visit, on which the visitor answered the banner, signed in if `identity` says so. */
+const visitAndChoose = async (answer: "Accept All" | "Reject All", identity?: typeof ACCOUNT): Promise<void> => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const page = await loadPage();
 
     await page.arrive();
     await user.click(await screen.findByRole("button", { name: answer }));
     await passTime();
+
+    if (identity) {
+        act(() => page.modules.setAnalyticsIdentity(identity));
+        await passTime();
+    }
+
     page.unmount();
 };
 
@@ -311,5 +334,78 @@ describe("PostHog and a consent code that has not arrived", () => {
 
         expect(next.client.has_opted_out_capturing()).toBe(true);
         next.unmount();
+    });
+
+    /** A page with the consent code blocked, for an account that accepted and signed in on an earlier visit. */
+    const blockedPageOfAccount = async (): Promise<Page> => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await visitAndChoose("Accept All", ACCOUNT);
+
+        expect(posthogStored().identity).toContain(ACCOUNT.user.id);
+
+        const page = await loadPage({ isChunkBlocked: true });
+
+        await vi.waitFor(() => expect(page.calls).toContain("init"));
+        act(() => page.modules.setAnalyticsIdentity(ACCOUNT));
+        await passTime();
+
+        return page;
+    };
+
+    const nothingOfTheIdentity = { cookie: [], identity: null };
+
+    it.each([
+        ["signs out", (page: Page) => page.signOut()],
+        ["has their session end", (page: Page) => act(() => page.modules.setAnalyticsIdentity({}))],
+    ])("removes the stored identity when the account on a blocked page %s, and not before", async (_name, leave) => {
+        const page = await blockedPageOfAccount();
+
+        // Who stays signed in keeps theirs.
+        expect(posthogStored().identity).toContain(ACCOUNT.user.id);
+
+        leave(page);
+        await passTime();
+
+        expect(posthogStored()).toMatchObject(nothingOfTheIdentity);
+        // PostHog's own consent belongs to the browser, as after `reset()` on any page.
+        expect(posthogStored().consent).toBe("1");
+        page.unmount();
+    });
+
+    it("leaves a sign-out on a page that started normally to PostHog, which keeps a new anonymous identity", async () => {
+        await visitAndChoose("Accept All", ACCOUNT);
+        const page = await loadPage();
+
+        await page.arrive();
+        act(() => page.modules.setAnalyticsIdentity(ACCOUNT));
+        page.signOut();
+        await passTime();
+
+        expect(posthogStored().identity).toContain("distinct_id");
+        expect(posthogStored().identity).not.toContain(ACCOUNT.user.id);
+        page.unmount();
+    });
+
+    it("removes the stored yes and identity at once when consent is withdrawn after the code arrived late", async () => {
+        const page = await blockedPageOfAccount();
+
+        network.isReachable = true;
+        await act(async () => {
+            globalThis.dispatchEvent(new Event("online"));
+        });
+        await passTime();
+
+        // The stored yes is applied to the page, and what was stored stays.
+        expect(posthogStored()).toMatchObject({ consent: "1" });
+        expect(posthogStored().identity).toContain(ACCOUNT.user.id);
+
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+        page.openDialog();
+        await user.click(await screen.findByRole("button", { name: "Reject All" }));
+        await passTime();
+
+        expect(posthogStored()).toStrictEqual({ consent: null, ...nothingOfTheIdentity });
+        page.unmount();
     });
 });

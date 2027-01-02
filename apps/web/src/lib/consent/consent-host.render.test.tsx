@@ -293,24 +293,82 @@ describe(ConsentHost, () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("keeps the page when the consent code throws while rendering, and gives the choice up as unread", async () => {
+    /** A consent code that throws while rendering. */
+    const Broken = (): never => {
+        throw new Error("the consent library broke");
+    };
+
+    const crashingPage = (load: Load) => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "warn").mockImplementation(() => {});
-        markUnread.mockClear();
-        const Broken = (): never => {
-            throw new Error("the consent library broke");
-        };
 
-        render(
+        return render(
             <>
                 <p>the page</p>
-                <ConsentHost load={async () => Broken} />
+                <ConsentPreferences />
+                <ConsentHost load={load} />
             </>,
         );
+    };
 
-        await waitFor(() => expect(markUnread).toHaveBeenCalledOnce());
+    const failureText = () => screen.getByRole("status").textContent;
+    const hasFailed = async () => await waitFor(() => expect(failureText()).toContain("could not be loaded"));
+
+    it("keeps the page when the consent code throws while rendering, and gives the choice up as unread", async () => {
+        markUnread.mockClear();
+        const load = vi.fn(async () => Broken);
+
+        crashingPage(load);
+        await hasFailed();
+
         expect(screen.getByText("the page")).toBeTruthy();
-        expect(useConsentCodeStatus.getState().status).toBe("failed");
+        expect(markUnread).toHaveBeenCalledOnce();
+        // Not again on its own: a library that always throws must not be loaded in a loop.
+        await settle();
+        expect(load).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["a press in the settings", async (user: ReturnType<typeof person>) => await user.click(settingsButton())],
+        [
+            "coming back online",
+            async () =>
+                act(() => {
+                    globalThis.dispatchEvent(new Event("online"));
+                }),
+        ],
+    ])("tries the consent code once more after it threw, for %s", async (_name, ask) => {
+        const user = person();
+        const load = vi.fn(async () => Broken);
+
+        crashingPage(load);
+        await hasFailed();
+
+        await ask(user);
+        await settle();
+
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(failureText()).toContain("could not be loaded");
+        expect(settingsButton().textContent).toBe("Manage consent preferences");
+    });
+
+    it("shows no failure while it loads again, and opens the dialog when that works", async () => {
+        const user = person();
+        const chunk = held();
+        let isBroken = true;
+
+        crashingPage(async () => (isBroken ? Broken : await chunk.load()));
+        await hasFailed();
+
+        isBroken = false;
+        await user.click(settingsButton());
+
+        expect(failureText()).toBe("");
+        expect(settingsButton().textContent).toBe("Loading consent preferences…");
+
+        chunk.arrive();
+
+        expect(await screen.findByRole("dialog")).toBeTruthy();
     });
 
     it("asks the consent backend the build names, in that mode", async () => {

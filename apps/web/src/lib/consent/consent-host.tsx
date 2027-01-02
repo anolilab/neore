@@ -36,11 +36,17 @@ interface ConsentHostProps extends ConsentIslandProps {
  *
  * Until it has arrived the choice is not known, and PostHog does not start (`whenMeasurementConsentSettled`). When the load fails after
  * its retries, PostHog starts as for a visitor who has not agreed, and the code is loaded again once the window is back online or
- * somebody asks for the consent dialog.
+ * somebody asks for the consent dialog. Code that throws while rendering is dropped and tried again the same way.
  */
 const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHostProps) => {
     const [Island, setIsland] = useState<ComponentType<ConsentIslandProps> | null>(null);
     const isLoadingRef = useRef(false);
+
+    // Dropped after a render crash: the next press or return online loads it again, and mounts it under a new boundary.
+    const handleCrash = useCallback(() => {
+        giveUp();
+        setIsland(null);
+    }, []);
 
     const start = useCallback(() => {
         if (isLoadingRef.current) {
@@ -66,12 +72,16 @@ const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHo
             });
     }, [baseDelay, load]);
 
+    // Apart from the listeners below, which come back after a crash: loading again on our own would loop on a library that always throws.
+    useEffect(() => {
+        start();
+    }, [start]);
+
     useEffect(() => {
         if (Island) {
             return undefined;
         }
 
-        start();
         globalThis.addEventListener("online", start);
 
         const stopListening = consentDialogRequests.store.subscribe(({ pending }) => {
@@ -88,7 +98,7 @@ const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHo
 
     // The host also stands on the error pages, where a consent library that throws while rendering would leave nothing on screen.
     return Island ? (
-        <ErrorBoundary fallback={renderNothing} onError={giveUp} showToast={false}>
+        <ErrorBoundary fallback={renderNothing} onError={handleCrash} showToast={false}>
             <Island {...islandProps} />
         </ErrorBoundary>
     ) : null;
