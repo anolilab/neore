@@ -3,7 +3,7 @@
  * the person's words after what is typed. Nothing is sent by their arriving.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
@@ -336,7 +336,7 @@ describe("the composer taking page notes", () => {
         await expect(handOver()).resolves.toBe("added");
         act(() => useModelStore.getState().setComposerMode("image", undefined));
 
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.showInfo).toHaveBeenCalled());
         expect(harness.sendMessage).not.toHaveBeenCalled();

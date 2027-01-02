@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { AgentTab, BrowserQuestion } from "./agent-browser";
 import { AgentBrowser, agentProfile } from "./agent-browser";
@@ -489,12 +489,14 @@ describe("a person pointing at an agent's tab", () => {
         await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
 
         vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
 
         const pointing = browser.point("tab-1", true);
 
         await vi.advanceTimersByTimeAsync(10_000);
         await expect(pointing).resolves.toBe(false);
-        vi.useRealTimers();
         driver.afterStep = settle;
     });
 });

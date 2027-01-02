@@ -696,7 +696,6 @@ const siteWebPreferences = (isMain: boolean): WebPreferences => {
     };
 };
 
-/** Popups, navigation and webviews of a site window: same-origin stays in the app, sign-in goes to the system browser, the rest is refused. */
 /** The page of the main window that took notes is gone, or is not there any more. */
 const forgetNotesListener = (win: BrowserWindow): void => {
     if (win === state.mainWindow) {
@@ -704,6 +703,7 @@ const forgetNotesListener = (win: BrowserWindow): void => {
     }
 };
 
+/** Popups, navigation and webviews of a site window: same-origin stays in the app, sign-in goes to the system browser, the rest is refused. */
 const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void): void => {
     const contents = win.webContents;
 
