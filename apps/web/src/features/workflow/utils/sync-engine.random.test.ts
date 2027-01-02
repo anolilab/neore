@@ -129,7 +129,7 @@ const labelOf = (store: typeof useWorkflowStore, id: string): string | null => {
 /** What the runs together did, so a run of nothing does not pass. */
 const totals = { conflicts: 0, refused: 0, saves: 0, undone: 0 };
 
-const COUNT = Number(process.env.WORKFLOW_SEEDS ?? 60);
+const COUNT = Number(process.env.WORKFLOW_SEEDS ?? 150);
 const FIRST = Number(process.env.WORKFLOW_FIRST_SEED ?? 1);
 const SEEDS = Array.from({ length: COUNT }, (_unused, index) => index + FIRST);
 const STEPS = 70;
