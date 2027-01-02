@@ -84,19 +84,21 @@ describe("blanking secrets in a server's words", () => {
         expect(performance.now() - began).toBeLessThan(8000);
     });
 
-    it("gives up on a text by its escapes alone, whether or not it holds the secret or a part of it", () => {
-        const text = (word: string): string => `${word} ${String.raw`\\\\\\\\\"`}%252541&amp;amp;quot;`.repeat(260_000);
+    // Each of these reads up to the whole budget of decoded characters, which takes seconds on a loaded runner: one case to a test.
+    const nestedText = (word: string): string => `${word} ${String.raw`\\\\\\\\\"`}%252541&amp;amp;quot;`.repeat(260_000);
 
-        for (const word of ["nothing", SECRET]) {
-            expect(() => blank(text(word)), word).toThrow(TooManyEscapesError);
-        }
+    it.each([
+        ["the secret", SECRET],
+        ["neither the secret nor a part of it", "nothing"],
+    ])("gives up on a text by its escapes alone, when it holds %s", (_held, word) => {
+        expect(() => blank(nestedText(word))).toThrow(TooManyEscapesError);
+    });
 
-        // Near the limit a guess that is a part of the secret is answered like one that is not.
-        const some = text("").slice(0, 500_000);
+    // Near the limit a guess that is a part of the secret is answered like one that is not.
+    it.each(["planted", "nothing"])('answers a text near the limit that repeats "%s"', (word) => {
+        const some = nestedText("").slice(0, 500_000);
 
-        for (const word of ["planted", "nothing"]) {
-            expect(blank(`${`${word} `.repeat(5000)}${some}`).startsWith(`${word} ${word} `)).toBe(true);
-        }
+        expect(blank(`${`${word} `.repeat(5000)}${some}`).startsWith(`${word} ${word} `)).toBe(true);
     });
 
     it("finds one wherever a long text is divided, whole and escaped", () => {
