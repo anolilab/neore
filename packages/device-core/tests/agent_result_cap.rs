@@ -425,7 +425,6 @@ fn many_files(root: &Path, sub: &str, count: usize) {
     }
 }
 
-/// The folder the agent keeps what it cut in, read off the path a capped result names.
 /// A folder that is removed when it goes out of scope, a panic included.
 struct Removed(PathBuf);
 
@@ -435,6 +434,7 @@ impl Drop for Removed {
     }
 }
 
+/// The folder the agent keeps what it cut in, read off the path a capped result names.
 fn scratch_of(result: &str) -> PathBuf {
     kept_path(result).parent().unwrap().to_path_buf()
 }
@@ -610,24 +610,69 @@ fn only_this_agents_own_folder_is_readable_and_only_by_read_file() {
         );
     }
 
-    // No other tool reads or searches it, or writes into it.
-    for (tool_name, input) in [
-        ("search", json!({ "pattern": "line", "path": own })),
-        ("search", json!({ "pattern": "line", "path": file })),
-        ("find_files", json!({ "pattern": "txt", "path": own })),
-        ("outline", json!({ "path": file })),
-        ("list", json!({ "path": own })),
+    // No other tool reads or searches it, or writes into it. The two that would work on the same text in an approved folder are given
+    // a file they can work on (a heading to outline, a text that is there once to edit), so that only where it is can refuse them.
+    std::fs::write(
+        own.join("notes.md"),
+        "# Heading\n\nthe one and only words\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("notes.md"),
+        "# Heading\n\nthe one and only words\n",
+    )
+    .unwrap();
+    assert!(ok(run(&kit, &plain, "outline", json!({ "path": "notes.md" }))).contains("Heading"));
+    ok(run(
+        &kit,
+        &plain,
+        "edit_file",
+        json!({ "path": "notes.md", "old_string": "one and only", "new_string": "same" }),
+    ));
+
+    for (tool_name, input, said) in [
+        (
+            "search",
+            json!({ "pattern": "line", "path": own }),
+            "outside the",
+        ),
+        (
+            "search",
+            json!({ "pattern": "line", "path": file }),
+            "outside the",
+        ),
+        (
+            "find_files",
+            json!({ "pattern": "txt", "path": own }),
+            "outside the",
+        ),
+        (
+            "outline",
+            json!({ "path": own.join("notes.md") }),
+            "outside the",
+        ),
+        ("list", json!({ "path": own }), "outside the"),
         (
             "write_file",
             json!({ "path": own.join("new.txt"), "content": "x" }),
+            "outside the",
         ),
         (
             "edit_file",
-            json!({ "path": file, "old_string": "line", "new_string": "x" }),
+            json!({ "path": own.join("notes.md"), "old_string": "one and only", "new_string": "same" }),
+            "outside the",
         ),
     ] {
-        refused(run(&kit, &plain, tool_name, input));
+        let refusal = refused(run(&kit, &plain, tool_name, input));
+
+        assert!(refusal.contains(said), "{tool_name}: {refusal}");
     }
+
+    assert_eq!(
+        std::fs::read_to_string(own.join("notes.md")).unwrap(),
+        "# Heading\n\nthe one and only words\n",
+        "the file in the agent's folder is not edited"
+    );
 
     assert!(!own.join("new.txt").exists());
     kit.shutdown();
@@ -692,5 +737,65 @@ fn a_cancel_leaves_no_file_of_the_result_it_was_keeping() {
         &cancelled[cancelled.len() - 200..]
     );
     assert_eq!(files_in(&own), before, "no whole file and no part of one");
+    kit.shutdown();
+}
+
+#[test]
+fn a_key_across_the_cut_of_a_long_line_is_not_half_in_the_answer_or_the_file() {
+    let dir = folder("cap-long-line");
+    let kit = armed(&dir, Scrubber::new([SECRET.to_owned()]));
+    // The key starts ten characters before the line is cut at 2,000 characters.
+    let long = format!("{}{SECRET}{}", "a".repeat(1_990), "b".repeat(2_000));
+
+    std::fs::write(dir.join("long.txt"), format!("{long}\nnext line\n")).unwrap();
+
+    let input = json!({ "path": "long.txt" });
+    let whole = ok(run(&kit, &capped(&dir, None), "read_file", input.clone()));
+
+    assert!(whole.contains("[line cut at 2000 characters]"), "{whole}");
+    assert!(!whole.contains("sk-ant"), "half a key is in the line");
+
+    // Capped too: the answer is its head and tail, and the file holds the whole of it.
+    let cut = ok(run(&kit, &capped(&dir, Some(1_500)), "read_file", input));
+    let saved = std::fs::read_to_string(kept_path(&cut)).unwrap();
+
+    assert!(cut.contains("bytes left out of the middle"), "{cut}");
+    assert!(!cut.contains("sk-ant") && !saved.contains("sk-ant"));
+    kit.shutdown();
+}
+
+/// The shell's capture stops at 8 MiB, which can be in the middle of a key the command printed: what could be the start of a held
+/// key at the end of a cut output is dropped before it is scrubbed.
+#[test]
+fn a_key_cut_by_the_capture_limit_of_a_shell_is_not_half_in_the_answer_or_the_file() {
+    if !shell_here() {
+        return;
+    }
+
+    let dir = folder("cap-capture-limit");
+    let kit = armed(&dir, Scrubber::new([SECRET.to_owned()]));
+    // 8 MiB less ten bytes of filler, then the key: ten bytes of it are inside the limit.
+    let command = format!(
+        "head -c {} /dev/zero | tr '\\0' a; printf '%s' '{SECRET}'; echo the-end",
+        8 * 1024 * 1024 - 10
+    );
+    let text = ok(run(
+        &kit,
+        &capped(&dir, None),
+        "bash",
+        json!({ "command": command }),
+    ));
+    let saved = std::fs::read_to_string(kept_path(&text)).unwrap();
+
+    assert!(
+        text.contains("cut at 8 MiB"),
+        "{}",
+        &text[text.len() - 200..]
+    );
+    assert!(
+        !text.contains("sk-ant") && !saved.contains("sk-ant"),
+        "half a key is in the output"
+    );
+    assert!(saved.ends_with('a'), "the filler is all there");
     kit.shutdown();
 }

@@ -131,6 +131,11 @@ impl Toolkit {
         text: &str,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<PathBuf, String> {
+        // The folder went with the agent: it is not made again for a call that runs after the end.
+        if self.closed.load(Ordering::SeqCst) {
+            return Err("the agent has ended".into());
+        }
+
         let active = self.active()?;
         let folder = active.scratch.path();
         let n = self.spills.fetch_add(1, Ordering::SeqCst) + 1;
@@ -180,12 +185,11 @@ impl Toolkit {
                 format!("could not save the result: {error}")
             })?;
 
-        let real = std::fs::canonicalize(&file).map_err(|error| error.to_string())?;
-
+        // The folder is the agent's own, by its real path, so the file is too: nothing after the rename can fail a saved file.
         if self.arms.s3a {
             let mut kept = self.kept.lock().unwrap();
 
-            kept.files.push_back((real.clone(), text.len() as u64));
+            kept.files.push_back((file.clone(), text.len() as u64));
             kept.total += text.len() as u64;
 
             while kept.total > kept.limit && kept.files.len() > 1 {
@@ -197,7 +201,7 @@ impl Toolkit {
             }
         }
 
-        Ok(real)
+        Ok(file)
     }
 }
 
@@ -428,6 +432,23 @@ mod tests {
         off.keep_whole("bash", "three", &idle()).unwrap();
         assert!(first.exists() && second.exists());
         off.shutdown();
+    }
+
+    #[test]
+    fn nothing_is_kept_after_the_agent_has_ended_and_its_folder_is_not_made_again() {
+        let kit = kit("spill-closed", crate::agent::Scrubber::default(), true);
+        let folder = kit
+            .keep_whole("result", "one", &idle())
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+
+        kit.shutdown();
+
+        assert!(!folder.exists());
+        assert!(kit.keep_whole("result", "two", &idle()).is_err());
+        assert!(!folder.exists(), "the folder stayed gone");
     }
 
     #[test]

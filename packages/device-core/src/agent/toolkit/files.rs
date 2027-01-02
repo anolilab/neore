@@ -181,7 +181,8 @@ impl Toolkit {
             .skip(from - 1)
             .take(end.saturating_sub(from - 1))
             .map(|(index, line)| {
-                let line = line.trim_end_matches('\r');
+                // Scrubbed before it is cut, so a key that straddles the cut is not left half in the line.
+                let line = self.scrubber.scrub(line.trim_end_matches('\r'));
 
                 if line.chars().count() > LINE_CHARS {
                     cut_line = true;
