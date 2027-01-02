@@ -11,6 +11,7 @@ import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, tool
 import { ToolName } from "../chat/tools";
 import { WORDS_MARK_VERSION } from "../agent/others-words";
 import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { agentCreationOffered, createAgentTool, createSkillFromAgent } from "./agent-creation";
 import { agentInputProblem } from "./agent-creation-input";
 import { getEnabledSkillsForSystemPrompt, loadSkillForInvocation } from "./executor";
@@ -281,6 +282,22 @@ describe("createSkillFromAgent", () => {
         users.set(A, { isAnonymous: true });
 
         await expect(create(proposal(await seedThread(A)))).resolves.toMatchObject({ status: "refused" });
+        await expect(skillsOf(A)).resolves.toHaveLength(0);
+    });
+
+    it("refuses an account that was suspended after the run began, and creates nothing", async () => {
+        const args = proposal(await seedThread(A));
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: A, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "A", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        await expect(create(args)).resolves.toStrictEqual({ reason: ACCOUNT_CLOSED_MESSAGE, status: "refused" });
         await expect(skillsOf(A)).resolves.toHaveLength(0);
     });
 
