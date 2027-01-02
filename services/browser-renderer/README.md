@@ -155,6 +155,6 @@ session it reconnected to is left to its keepAlive, as `/action` leaves it. A se
 
 `test:browser` drives `src/login.ts` through local test sites on 127.0.0.1 and 127.0.0.2 (two origins), with
 cross-site frames in their own process, and needs
-Chromium (`pnpm --filter browser-renderer exec playwright install chromium`). CI's unit-test job installs no browser,
-so it runs only `test`. Deploys belong to CI (Alchemy); do not run the
+Chromium (`pnpm --filter browser-renderer exec playwright install chromium`). The unit-test job installs no browser and runs only
+`test`; the `Browser renderer (Chromium)` job of `.github/workflows/test.yml` runs `test:browser` when this service or the workflow changes. Deploys belong to CI (Alchemy); do not run the
 package's `deploy` script or `pnpm deploy`.
