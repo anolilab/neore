@@ -4489,6 +4489,10 @@ msgstr "Aceptar con Tab el siguiente mensaje sugerido"
 msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
 msgstr "Acepta primero la invitación de tu organización: abre el enlace de su correo e inicia sesión de otra forma."
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Acceptable use"
+msgstr "Uso aceptable"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"

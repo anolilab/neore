@@ -29,7 +29,7 @@ const PUBLIC_ROUTES: SitemapEntry[] = [
     { changefreq: "monthly", path: "/tutorials", priority: "0.6" },
     { changefreq: "yearly", path: "/kuendigen", priority: "0.2" },
     { changefreq: "yearly", path: "/widerrufen", priority: "0.2" },
-    ...["/agb", "/auftragsverarbeitung", "/datenschutz", "/impressum", "/unterauftragnehmer", "/widerruf"].map((path): SitemapEntry => {
+    ...["/agb", "/auftragsverarbeitung", "/datenschutz", "/impressum", "/nutzungsrichtlinien", "/unterauftragnehmer", "/widerruf"].map((path): SitemapEntry => {
         return { changefreq: "yearly", only: ["de", "en"], path, priority: "0.2" };
     }),
 ];

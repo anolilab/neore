@@ -29,6 +29,10 @@ export const LEGAL_DOCUMENTS = {
         de: { description: "Impressum und Angaben gemäß § 5 DDG für Neore Chat.", title: "Impressum" },
         en: { description: "Who is behind Neore Chat, and how to reach them.", title: "Imprint" },
     },
+    "/nutzungsrichtlinien": {
+        de: { description: "Was mit Neore erlaubt ist und was nicht.", title: "Nutzungsrichtlinien" },
+        en: { description: "What is allowed with Neore and what is not.", title: "Acceptable use policy" },
+    },
     "/unterauftragnehmer": {
         de: { description: "Die Anbieter, die Daten für Neore verarbeiten können.", title: "Unterauftragnehmer" },
         en: { description: "The providers that can process data for Neore.", title: "Sub-processors" },

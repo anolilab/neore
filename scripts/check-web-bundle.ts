@@ -27,7 +27,8 @@ const MANIFEST = join(CLIENT_DIRECTORY, ".vite", "manifest.json");
 // 240 -> 132 with the consent code loading after the page: `@c15t/*` (~87 KiB) is in a chunk of its own that the app loads once it has
 // appeared (`src/lib/consent/consent-host.tsx`). 218.6 -> 131.3 measured; the rest of the way from 240 is the provider logo sheet, which left
 // the entry before this (#2338). Nothing eagerly loaded may import `@c15t/*`.
-const ENTRY_GZIP_BUDGET_KIB = 132;
+// 132 -> 133 with the legal pages: seven new public routes, whose words, heads and pages all load on demand (131.3 -> 132.0 measured).
+const ENTRY_GZIP_BUDGET_KIB = 133;
 // 600 -> 675 with the dependency refresh (#589): c15t 3 (@c15t/core + schema, ~+30),
 // posthog-js 1.447 (~+14), TanStack Start's createServerFn as its own chunk (+11), and
 // ~25 of small shared chunks the new chunk split hoists into the first load.

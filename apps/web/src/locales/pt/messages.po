@@ -4489,6 +4489,10 @@ msgstr "Aceitar com Tab o próximo prompt sugerido"
 msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
 msgstr "Aceite primeiro o convite da sua organização: abra o link no e-mail dela e entre de outra forma."
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Acceptable use"
+msgstr "Uso aceitável"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"

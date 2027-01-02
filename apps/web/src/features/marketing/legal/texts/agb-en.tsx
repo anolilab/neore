@@ -141,12 +141,19 @@ const AgbEn: FC = () => (
             <ul>
                 <li>break the law or prepare criminal offences,</li>
                 <li>infringe the rights of others, in particular copyright, trademark and personality rights,</li>
-                <li>create depictions of child sexual abuse, or sexualised depictions of real people without their consent,</li>
-                <li>deceive people, for example with unlabelled deepfakes, false identities or mass disinformation,</li>
+                <li>
+                    create or spread pornographic, sexually explicit or sexually suggestive content (NSFW); depictions of child sexual abuse are prohibited
+                    without exception,
+                </li>
+                <li>swap the faces of real people, transfer them into other images or videos, or create deepfakes of them,</li>
+                <li>deceive people, for example with false identities or mass disinformation,</li>
                 <li>spread malware, break into other people’s systems or send unwanted bulk messages,</li>
                 <li>carry out practices prohibited by Article 5 of Regulation (EU) 2024/1689 (AI Act),</li>
                 <li>get around limits, blocks or safeguards, or disrupt the service.</li>
             </ul>
+            <p>
+                The <Link to="/nutzungsrichtlinien">acceptable use policy</Link> has details and examples; it is part of these terms.
+            </p>
             <p>
                 (2) Neore is not intended to decide about people on its own where the decision has legal or similarly significant effects for them, for example
                 on job applications, loans, insurance or treatment.

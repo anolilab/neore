@@ -301,6 +301,11 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                                 </Link>
                             </li>
                             <li>
+                                <Link className={LINK} to="/nutzungsrichtlinien">
+                                    {t`Acceptable use`}
+                                </Link>
+                            </li>
+                            <li>
                                 <Link className={LINK} to="/datenschutz">
                                     {t`Privacy`}
                                 </Link>

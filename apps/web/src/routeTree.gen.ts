@@ -27,6 +27,7 @@ import { Route as publicDatenschutzRouteImport } from './routes/(public)/datensc
 import { Route as publicGuestRouteImport } from './routes/(public)/guest'
 import { Route as publicImpressumRouteImport } from './routes/(public)/impressum'
 import { Route as publicKuendigenRouteImport } from './routes/(public)/kuendigen'
+import { Route as publicNutzungsrichtlinienRouteImport } from './routes/(public)/nutzungsrichtlinien'
 import { Route as publicUnterauftragnehmerRouteImport } from './routes/(public)/unterauftragnehmer'
 import { Route as publicWiderrufRouteImport } from './routes/(public)/widerruf'
 import { Route as publicWiderrufenRouteImport } from './routes/(public)/widerrufen'
@@ -188,6 +189,12 @@ const publicKuendigenRoute = publicKuendigenRouteImport.update({
   path: '/kuendigen',
   getParentRoute: () => rootRouteImport,
 } as any)
+const publicNutzungsrichtlinienRoute =
+  publicNutzungsrichtlinienRouteImport.update({
+    id: '/(public)/nutzungsrichtlinien',
+    path: '/nutzungsrichtlinien',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const publicUnterauftragnehmerRoute =
   publicUnterauftragnehmerRouteImport.update({
     id: '/(public)/unterauftragnehmer',
@@ -569,6 +576,7 @@ export interface FileRoutesByFullPath {
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
   '/kuendigen': typeof publicKuendigenRoute
+  '/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
   '/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
   '/widerruf': typeof publicWiderrufRoute
   '/widerrufen': typeof publicWiderrufenRoute
@@ -654,6 +662,7 @@ export interface FileRoutesByTo {
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
   '/kuendigen': typeof publicKuendigenRoute
+  '/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
   '/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
   '/widerruf': typeof publicWiderrufRoute
   '/widerrufen': typeof publicWiderrufenRoute
@@ -743,6 +752,7 @@ export interface FileRoutesById {
   '/(public)/guest': typeof publicGuestRoute
   '/(public)/impressum': typeof publicImpressumRoute
   '/(public)/kuendigen': typeof publicKuendigenRoute
+  '/(public)/nutzungsrichtlinien': typeof publicNutzungsrichtlinienRoute
   '/(public)/unterauftragnehmer': typeof publicUnterauftragnehmerRoute
   '/(public)/widerruf': typeof publicWiderrufRoute
   '/(public)/widerrufen': typeof publicWiderrufenRoute
@@ -835,6 +845,7 @@ export interface FileRouteTypes {
     | '/guest'
     | '/impressum'
     | '/kuendigen'
+    | '/nutzungsrichtlinien'
     | '/unterauftragnehmer'
     | '/widerruf'
     | '/widerrufen'
@@ -920,6 +931,7 @@ export interface FileRouteTypes {
     | '/guest'
     | '/impressum'
     | '/kuendigen'
+    | '/nutzungsrichtlinien'
     | '/unterauftragnehmer'
     | '/widerruf'
     | '/widerrufen'
@@ -1008,6 +1020,7 @@ export interface FileRouteTypes {
     | '/(public)/guest'
     | '/(public)/impressum'
     | '/(public)/kuendigen'
+    | '/(public)/nutzungsrichtlinien'
     | '/(public)/unterauftragnehmer'
     | '/(public)/widerruf'
     | '/(public)/widerrufen'
@@ -1099,6 +1112,7 @@ export interface RootRouteChildren {
   publicGuestRoute: typeof publicGuestRoute
   publicImpressumRoute: typeof publicImpressumRoute
   publicKuendigenRoute: typeof publicKuendigenRoute
+  publicNutzungsrichtlinienRoute: typeof publicNutzungsrichtlinienRoute
   publicUnterauftragnehmerRoute: typeof publicUnterauftragnehmerRoute
   publicWiderrufRoute: typeof publicWiderrufRoute
   publicWiderrufenRoute: typeof publicWiderrufenRoute
@@ -1250,6 +1264,13 @@ declare module '@tanstack/react-router' {
       path: '/kuendigen'
       fullPath: '/kuendigen'
       preLoaderRoute: typeof publicKuendigenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/nutzungsrichtlinien': {
+      id: '/(public)/nutzungsrichtlinien'
+      path: '/nutzungsrichtlinien'
+      fullPath: '/nutzungsrichtlinien'
+      preLoaderRoute: typeof publicNutzungsrichtlinienRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(public)/unterauftragnehmer': {
@@ -1960,6 +1981,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicGuestRoute: publicGuestRoute,
   publicImpressumRoute: publicImpressumRoute,
   publicKuendigenRoute: publicKuendigenRoute,
+  publicNutzungsrichtlinienRoute: publicNutzungsrichtlinienRoute,
   publicUnterauftragnehmerRoute: publicUnterauftragnehmerRoute,
   publicWiderrufRoute: publicWiderrufRoute,
   publicWiderrufenRoute: publicWiderrufenRoute,

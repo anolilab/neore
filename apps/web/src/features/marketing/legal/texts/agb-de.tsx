@@ -149,12 +149,19 @@ const AgbDe: FC = () => (
             <ul>
                 <li>gegen Gesetze zu verstoßen oder Straftaten vorzubereiten,</li>
                 <li>Rechte anderer zu verletzen, insbesondere Urheber-, Marken- und Persönlichkeitsrechte,</li>
-                <li>Darstellungen sexuellen Missbrauchs von Kindern oder sexualisierte Darstellungen realer Personen ohne deren Einwilligung zu erzeugen,</li>
-                <li>Menschen zu täuschen, etwa durch nicht gekennzeichnete Deepfakes, gefälschte Identitäten oder massenhafte Falschinformation,</li>
+                <li>
+                    pornografische, sexuell explizite oder sexuell anzügliche Inhalte (NSFW) zu erzeugen oder zu verbreiten; Darstellungen sexuellen Missbrauchs
+                    von Kindern sind ausnahmslos verboten,
+                </li>
+                <li>Gesichter echter Personen auszutauschen, in andere Bilder oder Videos zu übertragen oder Deepfakes von ihnen zu erstellen,</li>
+                <li>Menschen zu täuschen, etwa durch gefälschte Identitäten oder massenhafte Falschinformation,</li>
                 <li>Schadsoftware zu verbreiten, in fremde Systeme einzudringen oder unerwünschte Massennachrichten zu versenden,</li>
                 <li>Praktiken auszuführen, die Artikel 5 der Verordnung (EU) 2024/1689 (KI-Verordnung) verbietet,</li>
                 <li>Limits, Sperren oder Sicherheitsvorkehrungen zu umgehen oder den Betrieb zu stören.</li>
             </ul>
+            <p>
+                Einzelheiten und Beispiele stehen in den <Link to="/nutzungsrichtlinien">Nutzungsrichtlinien</Link>; sie sind Teil dieser Bedingungen.
+            </p>
             <p>
                 (2) Neore ist nicht dafür bestimmt, allein über Menschen zu entscheiden, wenn die Entscheidung für sie rechtliche oder ähnlich erhebliche Folgen
                 hat, etwa bei Bewerbungen, Krediten, Versicherungen oder Behandlungen.

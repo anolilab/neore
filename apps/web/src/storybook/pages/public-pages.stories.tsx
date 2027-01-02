@@ -16,6 +16,7 @@ import AuftragsverarbeitungDe from "@/features/marketing/legal/texts/auftragsver
 import DatenschutzDe from "@/features/marketing/legal/texts/datenschutz-de";
 import DatenschutzEn from "@/features/marketing/legal/texts/datenschutz-en";
 import ImpressumDe from "@/features/marketing/legal/texts/impressum-de";
+import NutzungsrichtlinienDe from "@/features/marketing/legal/texts/nutzungsrichtlinien-de";
 import UnterauftragnehmerDe from "@/features/marketing/legal/texts/unterauftragnehmer-de";
 import WiderrufDe from "@/features/marketing/legal/texts/widerruf-de";
 import ComparePage from "@/features/marketing/search-pages/compare-page";
@@ -212,6 +213,13 @@ export const RightOfWithdrawal: Story = {
 
 export const DataProcessing: Story = {
     args: at(AuftragsverarbeitungDe, "/auftragsverarbeitung"),
+    play: async ({ canvas, canvasElement }) => {
+        await expectContents(canvas, canvasElement, "de");
+    },
+};
+
+export const AcceptableUse: Story = {
+    args: at(NutzungsrichtlinienDe, "/nutzungsrichtlinien"),
     play: async ({ canvas, canvasElement }) => {
         await expectContents(canvas, canvasElement, "de");
     },
