@@ -6,7 +6,7 @@
 import { useEffect, useEffectEvent } from "react";
 
 import type { PageNote } from "@/features/chat/core/utils/page-note";
-import { nextPageNoteNumber, pageNoteFileName } from "@/features/chat/core/utils/page-note";
+import { nextPageNoteNumber, pageNoteFileName, pageNoteRefusal } from "@/features/chat/core/utils/page-note";
 import type { PageNoteResult, PageNotesRequest } from "@/features/chat/core/utils/page-note-requests";
 import { pageNotesChannel } from "@/features/chat/core/utils/page-note-requests";
 import { subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -79,4 +79,48 @@ export const draftPageNotes = (
         pageNotes,
         text: notes.map(({ note }, index) => `${String(first + index)}. ${note.trim()}`).join("\n"),
     };
+};
+
+/** What a composer knows when notes arrive. The order of the refusals below is the policy, and the first that holds is the answer. */
+export interface PageNotesState {
+    /** The account the notes were taken under; another one gets nothing. */
+    accountId: string | undefined;
+    /** Files and references in the draft, counted when asked: after the composer has its stored draft back. */
+    attachedCount: () => number;
+    isDisabled: boolean;
+    isEditing: boolean;
+    hasFanOutPick: boolean;
+    isStateless: boolean;
+    isTextMode: boolean;
+    maxFiles: number;
+    mustSignIn: boolean;
+    /** The account this composer belongs to. */
+    ownAccountId: string | undefined;
+    /** What is done once the notes are sure to be taken for this composer and before the draft is counted. */
+    prepare: () => void;
+}
+
+/** Why a composer cannot take `count` notes now, or `undefined` for it can. */
+export const refusePageNotes = (state: PageNotesState, count: number): PageNoteResult | undefined => {
+    if ((state.accountId !== undefined && state.accountId !== state.ownAccountId) || state.isDisabled || state.hasFanOutPick) {
+        return "no-box";
+    }
+
+    if (state.isEditing) {
+        return "editing";
+    }
+
+    const refusal = pageNoteRefusal({ isStateless: state.isStateless, isTextMode: state.isTextMode });
+
+    if (refusal !== undefined) {
+        return refusal;
+    }
+
+    if (state.mustSignIn) {
+        return "signed-out";
+    }
+
+    state.prepare();
+
+    return state.attachedCount() + count > state.maxFiles ? "too-many-files" : undefined;
 };

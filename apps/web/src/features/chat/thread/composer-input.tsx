@@ -155,7 +155,7 @@ import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
-import { draftPageNotes, useComposerPageNotes } from "./use-page-notes";
+import { draftPageNotes, refusePageNotes, useComposerPageNotes } from "./use-page-notes";
 import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
 import type { NoteTarget } from "./voice-note/note-target-source";
@@ -2775,34 +2775,33 @@ const ComposerInput = ({
     useComposerPageNotes(
         prefillThreadOf(threadId, compact, threadLoad) ?? (isAutoSubmitTarget && accountId !== undefined ? null : undefined),
         ({ accountId: takenBy, notes }) => {
-            if ((takenBy !== undefined && takenBy !== accountId) || disabled || fanOut.pick !== undefined) {
-                return "no-box";
-            }
-
-            if (useChatUIStore.getState().editingMessageId !== null) {
-                return "editing";
-            }
-
-            const refusal = pageNoteRefusal({ isStateless: isStatelessChat(thread), isTextMode });
+            const refusal = refusePageNotes(
+                {
+                    accountId: takenBy,
+                    attachedCount: () => useChatUIStore.getState().composerAttachments.length + useChatUIStore.getState().attachedReferences.length,
+                    hasFanOutPick: fanOut.pick !== undefined,
+                    isDisabled: disabled,
+                    isEditing: useChatUIStore.getState().editingMessageId !== null,
+                    isStateless: isStatelessChat(thread),
+                    isTextMode,
+                    maxFiles: MAX_ATTACHED_FILES,
+                    mustSignIn,
+                    ownAccountId: accountId,
+                    prepare: () => {
+                        if (threadId) {
+                            restoreLiveComposerFor(threadId);
+                        }
+                    },
+                },
+                notes.length,
+            );
 
             if (refusal !== undefined) {
                 return refusal;
             }
 
-            if (mustSignIn) {
-                return "signed-out";
-            }
-
-            if (threadId) {
-                restoreLiveComposerFor(threadId);
-            }
-
             const store = useChatUIStore.getState();
             const { composerAttachments } = store;
-
-            if (composerAttachments.length + store.attachedReferences.length + notes.length > MAX_ATTACHED_FILES) {
-                return "too-many-files";
-            }
 
             const added = draftPageNotes(notes, composerAttachments);
 
