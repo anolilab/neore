@@ -331,6 +331,30 @@ describe("the answer to a save", () => {
         expect(diffGraphs(arrived.base, canvas).putEdges?.map((edge) => edge.id)).toEqual(["w2"]);
     });
 
+    it("does not stamp the new revision on a member of a group the save removed: the server drew it out of the group with the text the other tab gave it", () => {
+        const group = step("g", "Group", { position: { x: 100, y: 50 }, type: "group" });
+        const member = step("m", "stale", { parentId: "g", position: { x: 10, y: 5 } });
+        const known = base([withRev(group, 1), withRev(member, 1)], [], 1);
+        const canvas = { edges: [], nodes: [step("m", "stale", { position: { x: 110, y: 55 } })] };
+        const acked = acknowledge(
+            known,
+            { removeNodes: [{ id: "g", rev: 1 }] },
+            { droppedEdges: [], keptEdges: [], refused: [], revision: 3, status: "merged" },
+            canvas,
+        );
+
+        // The member stays as this tab knew it: what the server now has of it arrives, is newer, and is merged or asked about like any other.
+        expect(acked.base.nodes.find((node) => node.id === "m")).toMatchObject({ data: { label: "stale" }, rev: 1 });
+
+        const arrived = reconcile(acked.base, canvas, {
+            edges: [],
+            nodes: [withRev(step("m", "edited elsewhere", { position: { x: 110, y: 55 } }), 3)],
+            revision: 3,
+        });
+
+        expect(arrived.conflicts.get("m")?.kind).toBe("edited");
+    });
+
     it("can draw a step out of a group where it is drawn", () => {
         const group = step("g", "G", { position: { x: 100, y: 50 }, type: "group" });
         const member = step("m", "M", { parentId: "g", position: { x: 10, y: 5 } });

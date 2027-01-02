@@ -181,7 +181,7 @@ describe("two editors and a server, at random", () => {
             }
         };
         const players: Player[] = [];
-        const holds: (() => void)[] = [];
+        const holds: { at: number; release: () => void }[] = [];
         let counter = 0;
         let clock = 0;
 
@@ -322,7 +322,7 @@ describe("two editors and a server, at random", () => {
             }
         };
         const releaseAll = (): void => {
-            const pending = [...holds];
+            const pending = holds.map((held) => held.release);
 
             holds.length = 0;
 
@@ -356,6 +356,11 @@ describe("two editors and a server, at random", () => {
 
         const run = async (): Promise<void> => {
             for (let index = 0; index < STEPS; index += 1) {
+                // A request that is still out after half a minute is answered: a request does not wait for ever.
+                while (holds[0] !== undefined && Date.now() - holds[0].at > 30_000) {
+                    holds.shift()?.release();
+                }
+
                 const player = pick(players)!;
                 const state = player.store.getState();
                 const ids = state.nodes.map((node) => node.id).filter((id) => id !== "img");
@@ -418,10 +423,10 @@ describe("two editors and a server, at random", () => {
                         await reload(player);
                     } else if (special < 0.84) {
                         note("the next save is slow");
-                        holds.push(server.hold());
+                        holds.push({ at: Date.now(), release: server.hold() });
                     } else if (special < 0.92) {
                         note("a slow save arrives");
-                        holds.shift()?.();
+                        holds.shift()?.release();
                     } else {
                         note(`${player.name} resolves`);
 
@@ -682,7 +687,13 @@ describe("two editors and a server, at random", () => {
                     const joined = labelsOnServer.has(source) && labelsOnServer.has(target);
 
                     // A wire goes with a step that is removed, and a step that is put back does not bring it along.
-                    const endRemoved = players.some((other) => other.last.get(source)?.label === null || other.last.get(target)?.label === null);
+                    const endRemoved = players.some(
+                        (other) =>
+                            other.last.get(source)?.label === null ||
+                            other.last.get(target)?.label === null ||
+                            other.revived.has(source) ||
+                            other.revived.has(target),
+                    );
 
                     if (later || endRemoved || player.undone.has(id) || shownAnywhere(source) || shownAnywhere(target)) {
                         continue;

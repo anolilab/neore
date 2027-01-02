@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dropHeldDrafts, readHeldDraft, writeHeldDraft } from "./held-draft";
+import { draftGeneration, dropHeldDrafts, readHeldDraft, writeHeldDraft } from "./held-draft";
 import type { HeldStep } from "./sync-engine";
 import { step } from "./sync-test-kit";
 
@@ -80,6 +80,23 @@ describe("the steps kept for a choice", () => {
         }
 
         expect(readHeldDraft("u1", "p1")).toEqual([]);
+    });
+
+    it("are not written again by a page that was open at sign-out: an editor closed after the clean-up keeps nothing on the device", () => {
+        const opened = draftGeneration();
+
+        writeHeldDraft("u1", "p1", held, [], opened);
+        dropHeldDrafts("u1");
+
+        expect(readHeldDraft("u1", "p1")).toEqual([]);
+
+        // The page closes its editor after the sign-out has cleaned up: what it would keep is not kept.
+        expect(writeHeldDraft("u1", "p1", held, [], opened)).toBe(true);
+        expect(readHeldDraft("u1", "p1")).toEqual([]);
+
+        // An editor opened after it (the next sign-in) keeps as usual.
+        expect(writeHeldDraft("u1", "p1", held, [], draftGeneration())).toBe(true);
+        expect(readHeldDraft("u1", "p1")).toEqual(held);
     });
 
     it("say so when the device cannot keep them", () => {

@@ -680,13 +680,17 @@ export const acknowledge = (
     );
     // A wire the server dropped (a step of it is gone there) is not in the graph it has, and is not sent again at once: the next thing that arrives says why.
     const dropped = new Set((sent.putEdges ?? []).filter((edge) => result.droppedEdges.includes(edge.id)).map((edge) => edge.id));
-    // A step the server refused stays as this tab last knew it, whatever the merge did to it on the way (a member of a removed group is stamped with the new
-    // revision there): the step as it now stands is taken in as an arrival below, and is newer than this.
+    // A step the server refused stays as this tab last knew it, whatever the merge did to it on the way: the step as it now stands is taken in as an arrival below, and is newer.
     const original = byId(base.nodes);
+    // The merge also changes steps the save did not name (a member of a removed group is drawn out of it and takes the new `rev`): what this tab knows of those is
+    // the old step, not the old text under the new `rev`, so what the server now has of them is news when it arrives.
+    const named = new Set([...(sent.putNodes ?? []), ...(sent.moveNodes ?? []), ...(sent.removeNodes ?? [])].map((item) => item.id));
     const next: Base = {
         viewport: sent.viewport ?? base.viewport,
         edges: taken.content.edges.filter((edge) => !dropped.has(edge.id)),
-        nodes: keepingObjects(base.nodes, taken.content.nodes).map((node) => (refusedIds.has(node.id) ? (original.get(node.id) ?? node) : node)),
+        nodes: keepingObjects(base.nodes, taken.content.nodes).map((node) =>
+            refusedIds.has(node.id) || !named.has(node.id) ? (original.get(node.id) ?? node) : node,
+        ),
         revision: Math.max(base.revision, result.revision),
     };
     const current = new Map(result.refused.map((refusal) => [refusal.id, refusal.current] as const));

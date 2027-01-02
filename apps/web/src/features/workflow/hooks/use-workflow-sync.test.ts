@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncStore } from "../stores/sync-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowNode } from "../types";
+import { dropHeldDrafts } from "../utils/held-draft";
 import { forgetLefts } from "../utils/left-save";
 import { FakeServer, step, wire } from "../utils/sync-test-kit";
 
@@ -341,6 +342,23 @@ describe("the workflow sync hook", () => {
         expect(useSyncStore.getState().status.conflicts).toEqual([]);
         expect(globalThis.localStorage.getItem("neore-workflow-held:u2:workflow-1")).toBeNull();
         expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toContain("mine, not decided");
+    });
+
+    it("keeps nothing on the device for a page that was open at sign-out, when it closes its editor after the clean-up", async () => {
+        const { rerender, unmount } = renderHook(() => useWorkflowSync("workflow-1", current, loaded));
+
+        say("b", "mine, not decided");
+        server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
+        current = readOf(server);
+        rerender();
+        say("b", "typed on after the conflict");
+
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toContain("mine, not decided");
+
+        dropHeldDrafts("u1");
+        unmount();
+
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toBeNull();
     });
 
     it("does not start from a graph another account loaded", async () => {
