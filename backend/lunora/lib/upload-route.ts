@@ -38,9 +38,10 @@
  *   the stamp are. Each finalize step refuses an object stamped for another
  *   purpose, and checks the real bytes against its own allowlist.
  * - **The reap.** A staging object is deleted an hour after its create (a chat
- *   upload over 25 MiB: a day) unless a finalize took it. A `knowledge` object is the file itself, so it is instead
- *   deleted once it has sat untouched for an hour, or a day after its create at
- *   the latest, and only if no `knowledgeFiles` row names it
+ *   upload over 25 MiB: a day) unless a finalize took it. A `knowledge` object
+ *   is the file itself, so it is instead deleted once it has sat untouched for
+ *   an hour, or a day after its create at the latest, and only if no
+ *   `knowledgeFiles` row names it
  *   (`knowledge/uploads.ts#reapKnowledgeUpload`, on the caller's shard).
  * - **The knowledge quota.** A `knowledge` create is capped at what is left of
  *   the caller's quota and reserves its declared size there
@@ -57,11 +58,12 @@
  *   `purpose` there is refused (400) by `refuseDeclaredPurpose`.
  * - **Size caps from the declared type.** A create declaring more than its
  *   purpose's cap for that type, or no size, is refused (413) before a byte is
- *   stored. A `chat` document may declare up to `MAX_JOB_DOCUMENT_BYTES` only
- *   where the document-jobs path is open for the caller ({@link DOCUMENT_JOBS_FLAG},
- *   the binding and the secret); the finalize asks that again, and no chunk may run past the declared length. Requests that are
+ *   stored, and no chunk may run past the declared length. Requests that are
  *   not creates are bounded by the length declared at creation, so they carry
- *   no purpose and use the largest cap. A `knowledge` create may declare up to
+ *   no purpose and use the largest cap. A `chat` document may declare up to
+ *   `MAX_JOB_DOCUMENT_BYTES` only where the document-jobs path is open for the
+ *   caller ({@link DOCUMENT_JOBS_FLAG}, the binding and the secret), which the
+ *   finalize asks again. A `knowledge` create may declare up to
  *   `MAX_KNOWLEDGE_JOB_UPLOAD_BYTES` only where the document-jobs path is open
  *   for the caller ({@link KNOWLEDGE_JOBS_FLAG}, the `documentJobs` binding
  *   and `DOCUMENT_JOBS_SECRET`), and `MAX_FILE_SIZE` everywhere else.

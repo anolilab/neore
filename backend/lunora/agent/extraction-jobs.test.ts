@@ -1855,7 +1855,7 @@ describe("row write rules", () => {
 });
 
 describe("a file over the parser's cap", () => {
-    /** The stored object as R2 reports it: larger than the parser takes. Its body is never read. */
+    /** Whether the stored object's body, reported over the parser's cap, was cancelled unread. */
     let cancelled: boolean;
 
     beforeEach(() => {

@@ -250,7 +250,6 @@ export const finalizeStagedUploadFile = async (
     }
 
     try {
-        // The gate is asked only for an object over the ordinary cap.
         const isLarge = takesLargeDocuments && object.size > MAX_EXTRACTION_DOCUMENT_BYTES && (await readsLargeDocumentsNow(ctx, userId));
         const { contentType, maxBytes } = await checkStagedObject(object, (type) => uploadLimitFor(type, isLarge), CHAT_UPLOAD_ALLOWED_MIME);
 
@@ -299,8 +298,8 @@ export const finalizeStagedUpload = async (
 };
 
 /**
- * The keys under `prefix` last written before `cutoff`, at most {@link PURGE_MAX_PAGES} pages of them. A large chat upload is older
- * only before `largeCutoff`: it takes long to send and to finalize.
+ * The keys under `prefix` last written before `cutoff` (a large chat upload: before `largeCutoff`), at most
+ * {@link PURGE_MAX_PAGES} pages of them.
  */
 const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: string, cutoff: number, largeCutoff = cutoff): Promise<string[]> => {
     const stale: string[] = [];

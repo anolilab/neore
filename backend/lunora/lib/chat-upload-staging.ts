@@ -50,8 +50,8 @@ export const UPLOAD_STATE_PREFIX = "upload-state/";
 export const STAGING_TTL_MS = 60 * 60 * 1000;
 
 /**
- * The same for a chat upload over 25 MiB: sending 2 GiB and copying it into the file store can outlast {@link STAGING_TTL_MS},
- * and the reap must not take the object from under either.
+ * The same for a chat upload over 25 MiB: one of up to 2 GiB can still be being copied into the file store when
+ * {@link STAGING_TTL_MS} ends, and the reap must not delete the copy's source.
  */
 export const LARGE_STAGING_TTL_MS = 24 * 60 * 60 * 1000;
 

@@ -210,7 +210,7 @@ export const getFile = async (
     const url = await signedReadUrl(ctx.storage, file.storageId);
     // A document with no text goes to the model as the file itself, which a provider (or the gateway) reads whole: not a large one.
     // A size that cannot be read does not stop the message: the file is sent as it always was.
-    const unread =
+    const metadata =
         !file.extractedText && isDocumentMimeType(file.mediaType)
             ? await ctx.storage.getMetadata(file.storageId).catch((error: unknown) => {
                   storageLogger.warn(`Could not read the size of attached file ${fileId}`, error);
@@ -236,7 +236,7 @@ export const getFile = async (
             storageId: file.storageId,
             url,
         },
-        isTooLargeToSend: exceedsDocumentLimit(unread?.size ?? 0),
+        isTooLargeToSend: exceedsDocumentLimit(metadata?.size ?? 0),
     };
 };
 

@@ -99,7 +99,7 @@ const twoByte = (bytes: number) => "é".repeat(bytes / 2);
 
 beforeAll(async () => {
     registerModule(registry, "agent_files", await import("./files"));
-    // The gate asks the row about a document job first; a gate that cannot is not the same as one that is closed.
+    // The gate reads the row before the flag: unregistered, it throws and a large file reads as `unavailable`.
     registerModule(registry, "agent_extraction_jobs", await import("./extraction-jobs"));
     registerModule(registry, "lib_storage_cleanup", await import("../lib/storage-cleanup"));
 });
@@ -438,8 +438,6 @@ describe("deleting a file", () => {
 
         registerModule(registry, "crons", await import("../crons"));
         registerModule(registry, "agent_files", await import("./files"));
-        // The gate asks the row about a document job first; a gate that cannot is not the same as one that is closed.
-        registerModule(registry, "agent_extraction_jobs", await import("./extraction-jobs"));
         await saveLargeText();
 
         await harness.run(async (ctx: any) => await eraseChatFileAccessForUser(ctx, OWNER));

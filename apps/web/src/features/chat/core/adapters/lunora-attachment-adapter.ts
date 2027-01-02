@@ -150,7 +150,6 @@ export const toAttachmentError = (error: unknown, file: Pick<File, "name" | "typ
             case "expired": {
                 return new AttachmentUploadError(file.name, "expired", error);
             }
-            // The create is refused for a document over the ordinary cap where the server does not read large ones: that cap is the one to name.
             case "too-large": {
                 return new AttachmentTooLargeError(file.name, attachmentSizeLimit(file));
             }

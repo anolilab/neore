@@ -2,8 +2,7 @@
  * How large a document may be to have its text extracted.
  *
  * One number, enforced at every hop a document crosses on its way to the
- * document-parser Worker (a larger chat or knowledge document takes the
- * container reader instead, {@link MAX_JOB_DOCUMENT_BYTES}): the web upload UI (chat attachments, which import
+ * document-parser Worker: the web upload UI (chat attachments, which import
  * this module through `@neore/backend/document-limits`), the backend before it
  * stores or reads the bytes (`lib/upload-route.ts`, `lib/chat-upload.ts`, `agent/extraction.ts`,
  * `knowledge/ingest.ts`), and the parser itself (`MAX_DOCUMENT_BYTES` in
@@ -11,6 +10,9 @@
  * video are not extracted and keep their own limits.
  *
  * No imports: the web app bundles this file.
+ *
+ * A larger chat or knowledge document takes the container reader instead,
+ * where that is open for the person ({@link MAX_JOB_DOCUMENT_BYTES}).
  */
 
 /**

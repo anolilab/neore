@@ -11,7 +11,7 @@
  *
  * A `knowledge` upload reserves its size against the quota from its create, so one
  * cancelled or failed here is terminated (TUS `DELETE`), which frees it at once.
- * So is any upload over 25 MB, which would otherwise leave its parts behind.
+ * So is any upload over 25 MB, which frees its parts at once.
  */
 import { createTusAdapter } from "@lunora/client/upload";
 import { exceedsDocumentLimit } from "@neore/backend/document-limits";
