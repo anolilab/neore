@@ -122,7 +122,7 @@ export const enableThreadLock = authMutation
         // text of a locked chat ever reaches a model (`agent/model-requests.ts`). Each request is answered within seconds.
         await refuseWhileModelRequestInFlight(context, threadId);
 
-        // A pull request watch's wake turn is claimed for this chat: the lock waits for it, so no message of a locked chat reaches a
+        // A wake turn (a pull request watch's or a background command's) is claimed for this chat: the lock waits for it, so no message of a locked chat reaches a
         // model (`agent/wake-lease.ts`). It is held from the claim until the turn ends, or lapses if the job dies.
         if (await wakeLeaseHeld(context, userId, threadId, now)) {
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");

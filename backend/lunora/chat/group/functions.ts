@@ -619,7 +619,7 @@ export const updateGroupChat = authMutation
 
         const options = requireGroupOptions({ debateRounds, mode, skillIds, synthesizerSkillId });
 
-        // A pull request watch is writing to this chat: it does not become a group chat until it is done.
+        // A wake (a pull request watch's or a background command's) is writing to this chat: it does not become a group chat until it is done.
         await refuseWhileWaking(ctx, userId, threadId);
         await requireUsableSkills(ctx, added, { organizationId: ctx.user.activeOrganization?.id, userId });
 

@@ -26,8 +26,6 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             charges: 0,
             closed: false,
             during: undefined as (() => Promise<void>) | undefined,
-            endsAfter: [9000, 9000] as number[],
-            endsBefore: [9000, 9000] as number[],
             enqueueFails: false,
             fail: false,
             failBeforeModel: false,
@@ -40,6 +38,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             refundedKeys: [] as string[][],
             refunds: 0,
             tier: "premium" as "free" | "premium",
+            windowEnds: [9000, 9000] as number[],
         },
         registry: new Map<string, unknown>(),
         runs: [] as Record<string, any>[],
@@ -77,7 +76,7 @@ vi.mock("../tasks/account", async (importOriginal) => {
 
             return {
                 keys: original.roundQuotaKeys(account),
-                windowEnds: probe.endsBefore.map((end, index) => Math.min(end, probe.endsAfter[index] ?? end)),
+                windowEnds: probe.windowEnds,
             };
         },
         loadTaskAccount: async () => (probe.gone ? null : { isAdmin: false, isAnonymous: probe.anonymous, isClosed: probe.closed, tier: probe.tier }),
@@ -178,8 +177,7 @@ beforeEach(() => {
     probe.beforeStart = undefined;
     probe.onSave = undefined;
     probe.generated = 0;
-    probe.endsBefore = [Date.now() + 3_600_000, Date.now() + 3_600_000];
-    probe.endsAfter = probe.endsBefore;
+    probe.windowEnds = [Date.now() + 3_600_000, Date.now() + 3_600_000];
     probe.tier = "premium";
     probe.fail = false;
     probe.failWith = undefined;
@@ -1573,19 +1571,17 @@ describe("a turn fenced to its lease", () => {
 });
 
 describe("the window a charge is recorded against", () => {
-    it("is the earlier of the reads before and after the charge, so a rollover in between does not credit the new window", async () => {
+    it("is the one the charge names, kept on the obligation for the refund", async () => {
         const { linkId } = await seed();
 
         await start(linkId);
-        // The window rolled over between the charge and the later read: the later read names the new day's window.
-        probe.endsBefore = [Date.now() + 1000, Date.now() + 1000];
-        probe.endsAfter = [Date.now() + 86_400_000, Date.now() + 86_400_000];
+        probe.windowEnds = [Date.now() + 1000, Date.now() + 86_400_000];
         await runJob(enqueued[0]!);
 
         // (the job completed: inspect the obligation the begin step wrote)
         const row = await rowOf(linkId);
 
-        expect(row.watchWakeRefund.windowEnds).toEqual(probe.endsBefore);
+        expect(row.watchWakeRefund.windowEnds).toEqual(probe.windowEnds);
     });
 });
 
