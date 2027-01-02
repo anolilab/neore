@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Non è possibile chiedere ai modelli locali di queste righe. Scegli un altro modello per inviarle."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Chiedi informazioni su righe"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "Un messaggio non può contenere altre righe citate. Invia prima quelle già presenti."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modello: {modelFilter}"
@@ -7312,6 +7324,10 @@ msgstr "Fai una domanda a parte"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Chiedi delle righe {lines}"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "Chiedi informazioni su righe di {path}"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -36236,6 +36252,10 @@ msgstr "Premi Maiusc+Invio per inviare"
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "Premilo di nuovo nella pagina tra qualche secondo. Subito dopo che scrivi, le risposte di una pagina vengono trattenute."
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "Premi la prima riga e poi l’ultima, quindi scegli la chat in cui chiedere. Le righe vanno nella sua casella del messaggio e non viene ancora inviato nulla."
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "Chiusura prec."
@@ -49832,6 +49852,10 @@ msgstr "Questi commenti sono troppo lunghi per essere inviati come un unico mess
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "Queste istruzioni sono lunghe {length} caratteri, più dei {INSTRUCTIONS_MAX} che un'attività può contenere. Accorciale per salvare l'attività."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "Queste righe vengono inviate come messaggio a sé, dopo la risposta."
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

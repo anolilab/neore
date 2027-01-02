@@ -33,6 +33,7 @@ import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
 import type { FileEntry } from "../lib/use-reviewed-files";
 import { fileKeyOf, NONE, useReviewedFiles } from "../lib/use-reviewed-files";
+import AskAboutFileButton from "./ask-about-file-button";
 import DiffToolbar from "./diff-toolbar";
 import DiffView from "./diff-view";
 import type { DraftEditStore } from "./draft-edits";
@@ -365,6 +366,7 @@ const FileRowView = ({ context, file, filesPage, focus, found, showDiff, ...revi
                     <span className="text-success-foreground shrink-0 font-mono text-xs">+{file.additions}</span>
                     <span className="text-destructive shrink-0 font-mono text-xs">−{file.deletions}</span>
                 </button>
+                {open && showDiff && <AskAboutFileButton file={file} sha={context.patchSha} />}
                 {viewedEnabled && (
                     <div className="border-border/50 flex shrink-0 items-center gap-2 self-stretch border-l px-4">
                         <Checkbox

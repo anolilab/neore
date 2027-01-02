@@ -919,6 +919,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                         guestNoteNotSendable: () => t`This message cannot be sent in this chat.`,
                         guestNoteSessionNotReady: () =>
                             t`We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab.`,
+                        localNoLines: () => t`Local models cannot be asked about these lines. Choose another model to send them.`,
                         localImagesOnly: () => t`Local models take text and images only. Remove the other files to send.`,
                         mediaRunNotSent: () => t`We could not confirm your session in time. The run was not started; try again.`,
                         ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,

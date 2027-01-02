@@ -48,7 +48,7 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
     const excerpt = isOpen ? getPageContextExcerpt(info, text) : "";
 
     return (
-        <div className={cn("w-full max-w-sm surface-flat rounded-xl text-left text-xs", className)}>
+        <div className={cn("ph-no-capture w-full max-w-sm surface-flat rounded-xl text-left text-xs", className)}>
             <div className="flex items-center gap-2 px-2.5 py-2">
                 <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">

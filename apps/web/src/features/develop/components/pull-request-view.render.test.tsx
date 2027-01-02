@@ -65,6 +65,9 @@ vi.mock("./failure-notice", () => {
     return { default: () => <p>Failure notice</p> };
 });
 
+vi.mock("./ask-about-file", () => {
+    return { default: ({ children }: { children: unknown }) => children };
+});
 vi.mock("./checks-tab", () => {
     return { default: () => null };
 });

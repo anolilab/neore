@@ -4,7 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, pullRequestOfLines } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -200,6 +200,7 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
                     text,
                     ...(agent.model !== undefined && { model: { optionId: agent.model.optionId, valueId: agent.model.valueId } }),
                     ...(draftFrom !== undefined && { draftFrom }),
+                    ...(pullRequestOfLines(text) !== undefined && { taint: "web" }),
                     ...(isTyped && { typed: true }),
                     ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
                 }),

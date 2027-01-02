@@ -8,10 +8,13 @@
  * A quote is a message's text or lines of a file in the Files view (`file`). The second says where the lines came from in the first
  * line of the quote, which is part of the prompt.
  */
+import { wholePullRequestLines } from "@neore/client-runtime";
+
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { formatQuote } from "@/features/chat/core/utils/quote-selection";
 import type { FileQuoteSource } from "@/features/chat/files/file-quote";
 import { cleanFileText, formatFileQuote, formatFileTextQuote, refuseFileQuote } from "@/features/chat/files/file-quote";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 export interface HostQuote {
     /** Lines of a file, not a message's text: `messageId` is then empty. */
@@ -119,4 +122,16 @@ export const addHostQuote = (
     ];
 
     return composeHostPrompt(quotes, draft.text).length > limit ? { kind: "too_long" } : { kind: "added", quotes };
+};
+
+/** A draft that comes back as text, with the lines of a pull request in it as the chips they were: as text, the line that says whose they are could be edited away. */
+export const withLinesAsChips = (text: string): { quotes: HostQuote[]; text: string } => {
+    const { quotes, rest } = wholePullRequestLines(text);
+
+    return {
+        quotes: quotes.map((quote) => {
+            return { id: crypto.randomUUID(), messageId: "", prompt: revealHidden(quote.label).text, text: quote.text };
+        }),
+        text: rest,
+    };
 };

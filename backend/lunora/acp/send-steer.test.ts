@@ -141,6 +141,69 @@ const runningTurn = async (protocol = 15) => {
     return { device, threadId };
 };
 
+describe("text that strangers wrote in", () => {
+    const taintOfLastCall = async () => ((await sentCalls()).at(-1) as Row).taintedBy;
+    const sessionTaint = async (threadId: string) => (await rows("acpSessions", { threadId }))[0]?.taintedBy;
+    const endTurn = async (threadId: string) => {
+        const running = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, running as never, { reason: "finished" }, Date.now()));
+    };
+    const lastPrompt = async (threadId: string) => (await rows("messages", { threadId })).findLast((row) => row.message?.role === "user") as Row;
+
+    it("is signed so, taken as it is written, and never the person's own, whatever else their client says", async () => {
+        const device = await pairedDevice(ownerId, 15);
+        const threadId = await hostThread(device);
+
+        expect((await sendAs(ownerId, threadId, "see these lines", { own: true, taint: "web", typed: true })).outcome).toBe("sent");
+
+        expect(await taintOfLastCall()).toEqual(["web"]);
+        expect(inputOf((await sentCalls())[0] as Row)).toMatchObject({ asWritten: true });
+        expect(await sessionTaint(threadId)).toEqual(["web"]);
+
+        const prompt = await lastPrompt(threadId);
+
+        expect(prompt.typedHere).not.toBe(true);
+        expect(prompt.ownHere).not.toBe(true);
+    });
+
+    it("marks words added to a running turn too", async () => {
+        const { threadId } = await runningTurn();
+
+        expect((await sendAs(ownerId, threadId, "see these lines", { steer: true, taint: "web" })).outcome).toBe("steered");
+        expect(await taintOfLastCall()).toEqual(["web"]);
+        expect(await sessionTaint(threadId)).toEqual(["web"]);
+    });
+
+    it("stays on the chat for what is sent after it, and for an edit that leaves the lines out", async () => {
+        const device = await pairedDevice(ownerId, 15);
+        const threadId = await hostThread(device);
+
+        await sendAs(ownerId, threadId, "see these lines", { taint: "web" });
+        await report(device, threadId, [{ kind: "turn_start", text: "see these lines" }]);
+        await endTurn(threadId);
+
+        const first = await lastPrompt(threadId);
+
+        expect((await sendAs(ownerId, threadId, "only my words", { fromMessageId: first._id, typed: true })).outcome).toBe("sent");
+        expect(await taintOfLastCall()).toEqual(["web"]);
+        expect((await lastPrompt(threadId)).typedHere).not.toBe(true);
+    });
+
+    it("adds to what the chat was marked with before, and its absence takes nothing away", async () => {
+        const { threadId } = await runningTurn();
+        const [session] = await rows("acpSessions", { threadId });
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", session!._id, { taintedBy: ["files"] } as never));
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+        expect(await taintOfLastCall()).toEqual(["files"]);
+
+        await sendAs(ownerId, threadId, "see these lines", { steer: true, taint: "web" });
+        expect(new Set(await taintOfLastCall())).toEqual(new Set(["files", "web"]));
+        expect(new Set(await sessionTaint(threadId))).toEqual(new Set(["files", "web"]));
+    });
+});
+
 describe("words added to the turn that runs", () => {
     it("is one signed send that names the running turn, and nothing else is written", async () => {
         const { threadId } = await runningTurn();

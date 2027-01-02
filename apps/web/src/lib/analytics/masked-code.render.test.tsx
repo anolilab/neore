@@ -3,6 +3,7 @@
  * it is drawn with one word in its data, and no element outside `ph-no-capture` may hold that word. A new place goes into the list below; the rows
  * of messages (queue, search palette) are checked where they are drawn.
  */
+import PageContextChip from "@neore/chat-ui/chat/page-context-chip";
 import { composeDiffComments } from "@neore/client-runtime";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,6 +19,7 @@ import PinItem from "@/features/chat/pins/pin-item";
 import SearchResults from "@/features/chat/search/search-results";
 import HostChanges from "@/features/chat/thread/host-changes";
 import ReviewFollowUp from "@/features/chat/thread/review-follow-up";
+import AskAboutFileDialog from "@/features/develop/components/ask-about-file-dialog";
 import Conversation from "@/features/develop/components/conversation";
 import FilesTab from "@/features/develop/components/files-tab";
 import HostMarkdown from "@/features/develop/components/host-markdown";
@@ -377,6 +379,27 @@ const PLACES: Place[] = [
             />
         ),
         name: "the chip of a selection from a masked message",
+    },
+    {
+        draw: () => (
+            <PageContextChip info={{ excerptRanges: [{ end: 12, start: 0 }], kind: "page", title: SECRET, url: "https://example.com/" }} text={`"${SECRET}"`} />
+        ),
+        name: "the page that lines of a pull request are sent with",
+        press: "Show attached content",
+    },
+    {
+        draw: () => (
+            <AskAboutFileDialog
+                asking={{ ask: () => {}, quote: () => "", targets: [] }}
+                error={null}
+                isOpening={false}
+                onOpenChange={() => {}}
+                open
+                patch={PATCH}
+                path={PATH}
+            />
+        ),
+        name: "the dialog that chooses lines of a pull request",
     },
     {
         draw: () => <PinItem pin={{ _id: "p1", createdAt: 0, messageId: "m1", messageRole: "user", selectedText: `const ${SECRET} = 1;` }} />,

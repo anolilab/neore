@@ -62,6 +62,21 @@ question survives a reload. What a prompt of the app quotes from a Git host (rev
 dialog and popup for itself, since those are drawn elsewhere on the page. `lib/analytics/masked-code.render.test.tsx` walks through the places: add a
 new one there.
 
+## Lines of a pull request
+
+Strangers wrote them, so a question about them (`features/develop/components/ask-about-file.tsx`) goes out with word of it. They are quoted under one fixed line,
+`PULL_REQUEST_LINES_START`, which tells the agent how to take them and by which every send knows them (`pull-request-lines.ts` in the client runtime). It is never
+translated. Two places act on it, and a new way to send a message goes through one of them:
+
+- `postHostMessage` (and `use-fan-out-send.ts` for a message to several agents) sends `taint: "web"` to `/hosts/send`. The server takes that one value, only ever adds it, and drops the claims `own` and `typed`. The session keeps the
+  taint, so a later message, an edit and a second run have it too.
+- `withPullRequestPage` takes the lines out of a text for the cloud and sends them as `pageContext`, which taints the chat as any page does. Words added to a running reply
+  cannot carry a page: such a message is queued instead. A local model is not given the lines, since its turn is saved as the person's own.
+
+A message box never holds the lines as text that can be edited, since the line that says whose they are could go: they are a chip without "Edit as text", and a draft that
+comes back as text (a reload, a chat opened again, a refused send) has them as chips again (`composerContent` in the cloud's box, `withLinesAsChips` in the coding agent's).
+The editor of a queued message does show them as text, so the message keeps `linesOf` from when it was queued.
+
 ## Known limits
 
 - A queued prompt that quotes a file is not mirrored to `sessionStorage`, so it is gone after a reload. Its `tried` bit (a send whose

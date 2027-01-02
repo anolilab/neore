@@ -34,6 +34,7 @@ export * from "./next-prompt";
 export * from "./parse-diff-comments";
 export * from "./patch-lines";
 export * from "./pull-request-diff";
+export * from "./pull-request-lines";
 export * from "./pull-request-review";
 export * from "./pull-request-writes";
 export * from "./query-client";

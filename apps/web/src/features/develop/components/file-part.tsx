@@ -9,6 +9,7 @@ import { TOUCH } from "../lib/touch";
 import type { CodeSource } from "../lib/use-code-source";
 import type { FileEntry } from "../lib/use-reviewed-files";
 import { fileKeyOf } from "../lib/use-reviewed-files";
+import AskAboutFileButton from "./ask-about-file-button";
 import DiffView from "./diff-view";
 import ReviewDiff from "./review-diff";
 
@@ -16,7 +17,7 @@ const NONE_THREADS: never[] = [];
 const NONE_DRAFTS: never[] = [];
 
 /** The file's name, its size, and the way to the Files tab. */
-const FileHeader = ({ file, onOpenFile }: { file: FileEntry; onOpenFile: (path: string) => void }) => {
+const FileHeader = ({ file, source: { onOpenFile, patchSha, showDiff } }: { file: FileEntry; source: CodeSource }) => {
     const { t } = useLingui();
 
     return (
@@ -29,6 +30,7 @@ const FileHeader = ({ file, onOpenFile }: { file: FileEntry; onOpenFile: (path: 
             <Button className={`h-auto px-1 py-0.5 text-xs ${TOUCH}`} onClick={() => onOpenFile(file.path)} type="button" variant="link">
                 {t`Open in Files`}
             </Button>
+            {showDiff && <AskAboutFileButton file={file} sha={patchSha} />}
         </div>
     );
 };
@@ -120,7 +122,7 @@ const FilePart = ({
     threads?: boolean;
 }) => (
     <div className="surface-raised overflow-hidden rounded-xl" data-review-file="">
-        <FileHeader file={file} onOpenFile={source.onOpenFile} />
+        <FileHeader file={file} source={source} />
         {shows && (
             <div className="bg-[var(--surface-code)] outline-none" data-review-panel="" tabIndex={-1}>
                 <FileDiff file={file} source={source} {...(part !== undefined && { part })} {...(threads !== undefined && { threads })} />
