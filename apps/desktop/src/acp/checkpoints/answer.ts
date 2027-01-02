@@ -49,11 +49,14 @@ export const answerOf = (outcome: ApplyOutcome | PlanResult): string => {
     return JSON.stringify({ counts: { restored, skipped }, phrase });
 };
 
-/** The part of a signed `acp_restore` the engine acts on: ids and the rows the person ticked (indexes), never a path. */
+/** The part of a signed `acp_restore` the engine acts on: ids and the rows the person ticked (indexes), or a block's fingerprint, never a path. */
 export interface RestoreRequest {
+    /** One block of the turn's diff to undo, or with `redo` to put back: then no plan, and no rows. */
+    block?: string;
     checkpointId: string;
     dryRun: boolean;
     planToken?: string;
+    redo?: boolean;
     selected: number[];
 }
 
@@ -61,13 +64,19 @@ export interface RestoreRequest {
  * Carries out one restore call and answers with its document (`answerOf`). Whatever goes wrong inside is answered with one fixed word, never the
  * error's own text: git's output and a file error carry paths and tree ids, and neither is signed, stored in a receipt or sent.
  */
-export const runRestore = async (checkpoints: Pick<Checkpoints, "apply" | "plan">, root: CheckpointRoot, request: RestoreRequest): Promise<string> => {
+export const runRestore = async (checkpoints: Pick<Checkpoints, "apply" | "block" | "plan">, root: CheckpointRoot, request: RestoreRequest): Promise<string> => {
+    const carriedOut = async (): Promise<ApplyOutcome | PlanResult> => {
+        if (request.block !== undefined) {
+            return await checkpoints.block(root, request.checkpointId, request.block, request.redo === true);
+        }
+
+        return request.dryRun
+            ? await checkpoints.plan(root, request.checkpointId)
+            : await checkpoints.apply(root, request.checkpointId, request.planToken ?? "", request.selected);
+    };
+
     try {
-        return answerOf(
-            request.dryRun
-                ? await checkpoints.plan(root, request.checkpointId)
-                : await checkpoints.apply(root, request.checkpointId, request.planToken ?? "", request.selected),
-        );
+        return answerOf(await carriedOut());
     } catch (error) {
         throw error instanceof RestoreRefused ? error : new RestoreRefused("failed");
     }

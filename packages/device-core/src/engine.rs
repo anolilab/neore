@@ -1824,6 +1824,8 @@ impl DeviceState {
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
+                // This build takes an `acp_restore` that names one block of a turn's diff. The backend hands one to no computer that has not said so.
+                "acpBlockUndo": true,
             }),
         ))
     }

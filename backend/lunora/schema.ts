@@ -293,6 +293,8 @@ export const schema = defineSchema({
         state: v.union(v.literal("ready"), v.literal("expired"), v.literal("restored")),
         threadId: v.id("threads"),
         turnId: v.string(),
+        // The blocks of this turn's diff that are undone, by fingerprint (a hash of a path and a block: neither can be read from it).
+        undoneBlocks: v.optional(v.array(v.string())),
         userId: v.string(),
         worktreeId: v.optional(v.string()),
     })
@@ -1669,6 +1671,8 @@ export const schema = defineSchema({
         alertPending: v.optional(v.boolean()),
         // The desktop app's version, as the page relayed it beside the last manifest. Unsigned and display-only.
         appVersion: v.optional(v.string()),
+        // Set while the signed manifest says the app takes a restore of one block (`acpBlockUndo`). Read through `isBlockUndoCapable`.
+        blockUndo: v.optional(v.boolean()),
         // The computer's app starts Codex for a run nobody is there for with web search off, from the signed manifest. No protocol number: one that
         // merged out of order would make an older app look capable (`acp/lib/origin.ts#isCodexHeldBack`).
         codexSearchOff: v.optional(v.boolean()),

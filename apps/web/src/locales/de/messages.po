@@ -9709,6 +9709,10 @@ msgstr "Änderungen im Ordner, die nicht committet sind, fehlen in den Worktrees
 msgid "Changes in this turn"
 msgstr "Änderungen in diesem Durchgang"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "Änderungen an {file} zum Rückgängigmachen"
+
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
 msgstr "Änderungen der Agenten dieser Nachricht"
@@ -26585,6 +26589,10 @@ msgstr "Zeile {0}: {1}"
 msgid "Line {0}: not valid JSON"
 msgstr "Zeile {0}: kein gültiges JSON"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "Zeile {from}"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "Zeile {line}, Spalte {column}"
@@ -26635,6 +26643,10 @@ msgstr "Linear-Issue {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "Linear Multistep"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "Zeilen {from} bis {to}"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -37358,6 +37370,14 @@ msgstr "Push-Benachrichtigungen in diesem Browser"
 msgid "Pushed {0} as {1}."
 msgstr "{0} als {1} gepusht."
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "Wiederherstellen"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "Änderung wiederherstellen: {where} in {file}"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "In „{name}“ legen"
@@ -37397,6 +37417,10 @@ msgstr "Fügt einen Prompt in das Eingabefeld ein, der diesen Branch auf {base} 
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "Fügt einen Prompt in das Eingabefeld ein, der den Branch dieses Forks in einer lokalen Kopie auf {base} rebased, Konflikte löst und Build und Tests prüft. Er wird nicht gepusht. Es wird nichts gesendet."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "Änderung wird wiederhergestellt…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -48242,6 +48266,10 @@ msgstr "Die Felder, mit denen ein Lauf gestartet wird"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "Die Datei bei {hostLabel} passt nicht zu diesem Diff, daher wird nicht mehr davon angezeigt."
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "Die Datei wurde seit diesem Durchgang geändert, daher ist nichts passiert."
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "Die Datei wurde seit diesem Vorschlag geändert, er kann nicht mehr übernommen werden."
@@ -50299,6 +50327,10 @@ msgstr "Das lässt sich nicht mehr hinzufügen."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "Das kann diesem Chat nicht hinzugefügt werden."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "Diese Änderung lässt sich nicht einzeln rückgängig machen. Stellen Sie stattdessen die Dateien wieder her."
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53436,6 +53468,7 @@ msgstr "Unterstrichen"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "Rückgängig"
 
@@ -53443,9 +53476,21 @@ msgstr "Rückgängig"
 msgid "Undo (Ctrl+Z)"
 msgstr "Rückgängig (Strg+Z)"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "Änderung rückgängig machen: {where} in {file}"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "Rückgängig öffnet den Thread wieder. Deine gesendete Antwort bleibt auf {hostLabel}."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "Änderung wird rückgängig gemacht…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "Rückgängig gemacht"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"

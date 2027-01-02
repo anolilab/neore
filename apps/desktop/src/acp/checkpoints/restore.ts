@@ -8,7 +8,7 @@ import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
 import type { Entry } from "./tree";
 import { compareText, listTree, readBlobs } from "./tree";
-import type { CheckpointRecord, Journal, JournalOp, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord, Stopped, StopReason } from "./types";
+import type { BlockWrite, CheckpointRecord, Journal, JournalOp, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord, Stopped, StopReason } from "./types";
 import type { RootWriter } from "./writer";
 import { WriteRefused } from "./writer";
 
@@ -102,10 +102,23 @@ const differing = (left: ReadonlyMap<string, Entry>, right: ReadonlyMap<string, 
     return found;
 };
 
+/**
+ * The paths that differ between two states by someone else's doing: not where the later one holds what a block undo wrote, which the
+ * person asked this app for.
+ */
+const changedBetween = (left: ReadonlyMap<string, Entry>, right: ReadonlyMap<string, Entry>, written: ReadonlySet<string>): string[] =>
+    differing(left, right).filter((file) => {
+        const entry = right.get(file);
+
+        return entry === undefined || !written.has(writeKey({ ...entry, path: file }));
+    });
+
+const writeKey = ({ mode, oid, path }: BlockWrite): string => `${mode} ${oid} ${path}`;
+
 /** Whether two recorded states are the two ends of one turn, with nothing recorded or unrecorded between them. */
 const sameTurn = (step: Step, next: Step): boolean => step.kind === "before" && next.kind === "after" && next.record.id === step.record.id && next.index === step.index + 1;
 
-const compare = async (plain: RunGit, steps: ReadonlyArray<Step>, current: Captured): Promise<Compared> => {
+const compare = async (plain: RunGit, steps: ReadonlyArray<Step>, current: Captured, written: ReadonlySet<string>): Promise<Compared> => {
     const [first] = steps;
 
     if (first === undefined) {
@@ -130,10 +143,10 @@ const compare = async (plain: RunGit, steps: ReadonlyArray<Step>, current: Captu
             const next = steps[at + 1];
 
             if (next === undefined) {
-                return differing(treeOfStep(step), current.entries);
+                return changedBetween(treeOfStep(step), current.entries, written);
             }
 
-            return sameTurn(step, next) ? [] : differing(treeOfStep(step), treeOfStep(next));
+            return sameTurn(step, next) ? [] : changedBetween(treeOfStep(step), treeOfStep(next), written);
         }),
     );
 
@@ -169,7 +182,8 @@ export const makePlan = async (input: PlanInput): Promise<PlanOutcome> => {
     }
 
     const steps = stepsFrom(records, at);
-    const { chosen, gapChanged, inLater } = await compare(plain, steps, current);
+    const written = new Set(records.flatMap((record) => record.written ?? []).map((write) => writeKey(write)));
+    const { chosen, gapChanged, inLater } = await compare(plain, steps, current, written);
     const rows: PlanRow[] = [];
     const files = new Set([...chosen.keys(), ...current.entries.keys()]);
 
@@ -450,6 +464,8 @@ const isTaken = (writer: RootWriter, file: string, ops: ReadonlyArray<JournalOp>
 };
 
 export interface ApplyInput {
+    /** For a block undo: kept on its journal ({@link Journal.blocksUndone}). */
+    blocksUndone?: string[];
     checkpointId: string;
     /** The pre-restore capture of the folder: the plan was made again from it and matched the token. */
     current: Captured;
@@ -517,6 +533,7 @@ export const applyPlan = async (env: Environment, input: ApplyInput): Promise<Ap
     }
 
     const journal: Journal = {
+        ...(input.blocksUndone !== undefined && { blocksUndone: input.blocksUndone }),
         checkpointId: input.checkpointId,
         id: input.restoreId,
         ops: inOrder(ops),

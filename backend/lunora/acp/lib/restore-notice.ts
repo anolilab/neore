@@ -4,4 +4,4 @@
  * string: no path, no file name, nothing from the restore. `restore-result.test.ts` pins its text, because it reaches a model.
  */
 export const RESTORE_NOTICE =
-    "Note from the app: the person restored the files of the working folder to an earlier point, outside this conversation. Files may differ from what you remember; read a file again before relying on it.";
+    "Note from the app: the person put files of the working folder, or single changes in them, back to an earlier state, outside this conversation. Files may differ from what you remember; read a file again before relying on it.";

@@ -9709,6 +9709,10 @@ msgstr "Le modifiche nella cartella senza commit non sono nei worktree."
 msgid "Changes in this turn"
 msgstr "Modifiche in questo turno"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "Modifiche di {file} da annullare"
+
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
 msgstr "Modifiche degli agenti di questo messaggio"
@@ -26585,6 +26589,10 @@ msgstr "Riga {0}: {1}"
 msgid "Line {0}: not valid JSON"
 msgstr "Riga {0}: JSON non valido"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "Riga {from}"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "Riga {line}, colonna {column}"
@@ -26635,6 +26643,10 @@ msgstr "Issue Linear {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "Multistep lineare"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "Righe da {from} a {to}"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -37358,6 +37370,14 @@ msgstr "Notifiche push su questo browser"
 msgid "Pushed {0} as {1}."
 msgstr "Push di {0} eseguito come {1}."
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "Ripristina"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "Ripristina la modifica: {where} di {file}"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "Metti in «{name}»"
@@ -37397,6 +37417,10 @@ msgstr "Inserisce nel composer un prompt per fare il rebase di questo branch su 
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "Inserisce nel composer un prompt per fare il rebase del branch di questo fork su {base} in una copia locale, risolvere i conflitti e verificare build e test. Non viene fatto push. Non viene inviato nulla."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "Ripristino della modifica…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -48242,6 +48266,10 @@ msgstr "I campi con cui viene avviata un'esecuzione"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "Il file su {hostLabel} non corrisponde a questo diff, quindi non ne viene mostrato altro."
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "Il file è cambiato dopo questo turno, quindi non è stato fatto nulla."
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "Il file è cambiato dopo questo suggerimento, che non può più essere applicato."
@@ -50299,6 +50327,10 @@ msgstr "Questo non si può più aggiungere."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "Impossibile aggiungerlo a questa chat."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "Questa modifica non può essere annullata da sola. Ripristina invece i file."
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53436,6 +53468,7 @@ msgstr "Sottolineato"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "Annulla"
 
@@ -53443,9 +53476,21 @@ msgstr "Annulla"
 msgid "Undo (Ctrl+Z)"
 msgstr "Annulla (Ctrl+Z)"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "Annulla la modifica: {where} di {file}"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "Annullando si riapre la discussione. La risposta che hai pubblicato resta su {hostLabel}."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "Annullamento della modifica…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "Annullata"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"

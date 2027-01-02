@@ -593,6 +593,7 @@ export const vCheckpointStateRecord = v.object({
  * plus two of the backend's own: `failed` (refused or ended with no phrase from the list) and `no_answer` (the computer never answered).
  */
 export const vRestoreEndPhrase = v.union(
+    v.literal("block_unavailable"),
     v.literal("checkpoint_gone"),
     v.literal("failed"),
     v.literal("folder_changed"),

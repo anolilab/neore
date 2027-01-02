@@ -17,10 +17,12 @@
     "add-approval-run-turn",
     "add-approval-teammate-steered",
     "add-approval-tool-origins",
+    "add-block-phrase-acp-checkpoints",
     "add-check-marks-persistent-chunks",
     "add-connector-delivery-marks",
     "add-connector-event-cursor",
     "add-device-agents-cleared-up-to",
+    "add-device-block-undo",
     "add-device-others-switch",
     "add-device-unattended",
     "add-group-pause-file-ids",
@@ -51,6 +53,7 @@
     "add-turn-end-asking-mode",
     "add-turn-end-run-counts",
     "add-turn-end-stop-persistent-chunks",
+    "add-undone-blocks-acp-checkpoints",
     "add-usage-limit-persistent-chunks",
     "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
@@ -552,6 +555,13 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"block_unavailable\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"checkpoint_gone\""
                 },
                 {
@@ -696,6 +706,18 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "undoneBlocks": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "userId": {
           "kind": "string",
@@ -12614,6 +12636,12 @@
         },
         "appVersion": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "blockUndo": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

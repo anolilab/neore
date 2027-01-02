@@ -104,6 +104,12 @@ export const isCheckpointCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_CHECKPOINT_PROTOCOL;
 
 /**
+ * Whether one block of a turn's diff may be undone on this computer: one that restores files and says in its signed manifest that it takes
+ * a block. A capability of its own, not a protocol number: nothing else follows from it.
+ */
+export const isBlockUndoCapable = (device: DeviceKind & Pick<Doc<"devices">, "blockUndo">): boolean => isCheckpointCapable(device) && device.blockUndo === true;
+
+/**
  * Whether the computer answers `acp_move`: the desktop app itself (a server over SSH and a machine paired by code run no folder worktrees of the
  * person's own) that reported a protocol which knows it. Unreported is NOT capable: an older build never signs a result for an unknown call.
  */

@@ -9709,6 +9709,10 @@ msgstr "文件夹中未提交的更改不会包含在工作树中。"
 msgid "Changes in this turn"
 msgstr "本轮的更改"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "可撤销的 {file} 更改"
+
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
 msgstr "此消息的各代理所做的更改"
@@ -26585,6 +26589,10 @@ msgstr "第 {0} 行：{1}"
 msgid "Line {0}: not valid JSON"
 msgstr "第 {0} 行：不是有效的 JSON"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "第 {from} 行"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "第 {line} 行，第 {column} 列"
@@ -26635,6 +26643,10 @@ msgstr "Linear 议题 {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "线性多步"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "第 {from} 至 {to} 行"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -37358,6 +37370,14 @@ msgstr "此浏览器上的推送通知"
 msgid "Pushed {0} as {1}."
 msgstr "已将 {0} 推送为 {1}。"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "恢复"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "恢复 {file} {where}的更改"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "放入“{name}”"
@@ -37397,6 +37417,10 @@ msgstr "在输入框中填入一条提示，将此分支变基到 {base}、解�
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "在输入框中填入一条提示，在本地副本中将此复刻的分支变基到 {base}、解决冲突并检查构建和测试。不会推送。不会发送任何内容。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "正在恢复更改…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -48242,6 +48266,10 @@ msgstr "启动运行时使用的字段"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "{hostLabel} 上的文件与此差异不一致，因此不再显示更多内容。"
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "此轮之后文件已更改，因此未做任何操作。"
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "提出建议后文件已发生变化，无法再应用。"
@@ -50299,6 +50327,10 @@ msgstr "无法再添加此内容。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "无法将此内容添加到此聊天。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "无法单独撤销此更改。请改为还原文件。"
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53436,6 +53468,7 @@ msgstr "下划线"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "撤销"
 
@@ -53443,9 +53476,21 @@ msgstr "撤销"
 msgid "Undo (Ctrl+Z)"
 msgstr "撤销（Ctrl+Z）"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "撤销 {file} {where}的更改"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "撤销会重新打开讨论。你发布的回复仍保留在 {hostLabel} 上。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "正在撤销更改…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "已撤销"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"
