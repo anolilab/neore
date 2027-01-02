@@ -71,6 +71,18 @@ describe("toMinimapPreview", () => {
 });
 
 describe("buildMinimapItems", () => {
+    it("leaves out the report of a command that ended: nobody typed it", () => {
+        const report = {
+            id: "r1",
+            parts: [{ providerMetadata: { neore: { commandOutput: true } }, text: "[Background command ended]", type: "text" }],
+            role: "user",
+            text: "[Background command ended]",
+        };
+        const items = buildMinimapItems([{ id: "u1", role: "user", text: "Run it" }, report, { id: "u2", role: "user", text: "Thanks" }]);
+
+        expect(items.map((item) => item.id)).toStrictEqual(["u1", "u2"]);
+    });
+
     it("keeps only user prompts, in order", () => {
         const items = buildMinimapItems([
             { id: "u1", role: "user", text: "hello" },

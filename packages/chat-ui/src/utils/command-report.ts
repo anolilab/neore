@@ -15,23 +15,4 @@ export const isCommandReport = (part: PartLike): boolean =>
 
 export const isCommandReportMessage = ({ parts }: { parts: ReadonlyArray<PartLike> }): boolean => parts.some((part) => isCommandReport(part));
 
-/** The JSON string a line ends in, `undefined` when it ends in none. */
-const quoted = (line: string | undefined): string | undefined => {
-    try {
-        const value: unknown = JSON.parse(line?.slice(line.indexOf(": ") + 2) ?? "");
-
-        return typeof value === "string" ? value : undefined;
-    } catch {
-        return undefined;
-    }
-};
-
-/** The command and its output, decoded from the report's quoted lines. Display only, as plain text. */
-export const readCommandReport = (text: string): { command: string; output: string } => {
-    const lines = text.split("\n");
-
-    return {
-        command: quoted(lines.find((line) => line.startsWith("Command: "))) ?? "",
-        output: quoted(lines.find((line) => line.startsWith("Output"))) ?? "",
-    };
-};
+export { readCommandReport } from "@neore/ai/utils/command-report-text";

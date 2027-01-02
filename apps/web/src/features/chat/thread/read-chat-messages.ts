@@ -6,6 +6,7 @@ const MAX_PAGES = 5;
 
 interface ReadMessage {
     order: number;
+    parts?: ReadonlyArray<{ providerMetadata?: unknown; text?: unknown; type: string }>;
     role: string;
     stepOrder: number;
     text: string;

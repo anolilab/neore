@@ -160,4 +160,10 @@ describe("helpers", () => {
         expect(isUserPromptRow({ _id: "3", message: { role: "user" }, tool: true })).toBe(false);
         expect(isUserPromptRow({ _id: "4", tool: false })).toBe(false);
     });
+
+    it("does not list the report of a command that ended as a prompt", () => {
+        const report = { content: [{ providerOptions: { neore: { commandOutput: true } }, text: "[Background command ended]", type: "text" }], role: "user" };
+
+        expect(isUserPromptRow({ _id: "5", message: report, tool: false })).toBe(false);
+    });
 });

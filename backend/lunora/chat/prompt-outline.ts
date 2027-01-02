@@ -15,6 +15,7 @@ import { listActivePathPage } from "../agent/branches";
 import { viewRowsForCaller } from "./sensitive-terms-store";
 import { listMessagesByThreadIdHandler } from "../agent/client";
 import { extractText } from "../agent/shared";
+import { messageCarriesCommandOutput } from "./lib/attached-text";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { throwThreadLocked } from "../lib/thread-lock";
 import { liteAuthQuery } from "../lib/crpc";
@@ -71,8 +72,11 @@ const promptText = (row: OutlineRow): string | undefined => {
     return fromMessage || row.text;
 };
 
-/** `message` is the stored model message; a user prompt is a non-tool row with role `user`. */
-export const isUserPromptRow = (row: OutlineRow): boolean => !row.tool && (row.message as { role?: string } | undefined)?.role === "user";
+/** `message` is the stored model message; a user prompt is a non-tool row with role `user` that the person typed: a command's report is no prompt. */
+export const isUserPromptRow = (row: OutlineRow): boolean =>
+    !row.tool &&
+    (row.message as { role?: string } | undefined)?.role === "user" &&
+    !messageCarriesCommandOutput(row.message as Parameters<typeof messageCarriesCommandOutput>[0]);
 
 export const getThreadPromptOutline = liteAuthQuery
     .input({

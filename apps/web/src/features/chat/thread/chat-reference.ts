@@ -3,6 +3,7 @@
  * attachment, so it reaches the model through the same upload checks as any file.
  * Pure helpers; the composer owns the reads and the upload.
  */
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 
 export interface ChatReference {
     id: string;
@@ -18,6 +19,8 @@ interface ThreadRow {
 }
 
 interface TranscriptMessage {
+    /** What the row is made of: a command's report (`isCommandReportMessage`) is a user row that nobody typed. */
+    parts?: ReadonlyArray<{ providerMetadata?: unknown; text?: unknown; type: string }>;
     role: string;
     text: string;
 }
@@ -58,7 +61,11 @@ export const buildChatTranscript = (title: string, messages: ReadonlyArray<Trans
         "---",
     ].join("\n");
 
-    const entries = messages.filter((message) => (message.role === "user" || message.role === "assistant") && message.text.trim() !== "");
+    // A command's report is a computer's output, not words of the person: read as "User:" it would pass for theirs.
+    const entries = messages.filter(
+        (message) =>
+            (message.role === "user" || message.role === "assistant") && message.text.trim() !== "" && !isCommandReportMessage({ parts: message.parts ?? [] }),
+    );
     const kept: string[] = [];
     let remaining = maxCharacters - header.length;
     let dropped = false;

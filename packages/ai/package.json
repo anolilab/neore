@@ -70,6 +70,10 @@
             "types": "./dist/utils/permission-options.d.ts",
             "default": "./dist/utils/permission-options.js"
         },
+        "./utils/command-report-text": {
+            "types": "./dist/utils/command-report-text.d.ts",
+            "default": "./dist/utils/command-report-text.js"
+        },
         "./utils/cut-text": {
             "types": "./dist/utils/cut-text.d.ts",
             "default": "./dist/utils/cut-text.js"

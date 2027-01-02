@@ -3,6 +3,7 @@
  * preview for its tooltip and accessible name.
  */
 
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { toPromptPreview } from "@neore/chat-ui/utils/prompt-preview";
 
 /** Below this many prompts the rail adds nothing and is not rendered. */
@@ -59,9 +60,18 @@ export const lastPromptId = (messages: ReadonlyArray<{ id: string; role: string 
     messages.findLast((message) => message.role === "user" && !isProvisionalId(message.id))?.id;
 
 /** The user prompts of a message list, in order. Callers pass the active branch path, so each prompt appears once. */
-export const buildMinimapItems = (messages: ReadonlyArray<{ _creationTime?: number; id: string; role: string; text: string }>): MinimapItem[] =>
+export const buildMinimapItems = (
+    messages: ReadonlyArray<{
+        _creationTime?: number;
+        id: string;
+        parts?: ReadonlyArray<{ providerMetadata?: unknown; text?: unknown; type: string }>;
+        role: string;
+        text: string;
+    }>,
+): MinimapItem[] =>
     messages
-        .filter((message) => message.role === "user")
+        // A command's report is a user row that nobody typed: it is no prompt to jump to.
+        .filter((message) => message.role === "user" && !isCommandReportMessage({ parts: message.parts ?? [] }))
         .map((message) => {
             // Seeded and local rows can lack a creation time (see MessageTimestamp); formatting NaN would print "Invalid Date".
             // A prompt still sending carries this device's clock; its time is the server's once it is stored, so it shows none until then.
