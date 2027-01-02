@@ -15,7 +15,6 @@ export interface ConflictRow {
 interface WorkflowConflictNoticeProps {
     conflicts: ReadonlyArray<ConflictRow>;
     onChoose: (id: string, choice: "mine" | "theirs") => void;
-    /** Selects the step on the canvas. */
     onShow?: (id: string) => void;
 }
 

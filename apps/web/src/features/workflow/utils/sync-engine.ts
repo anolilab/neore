@@ -338,7 +338,6 @@ export class SyncEngine {
         this.lastKey = key;
     }
 
-    /** Merges an arrival into the canvas and the base. */
     private take(arrival: Arrival, compare: boolean): void {
         const { base } = this;
 
