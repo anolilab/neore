@@ -12,7 +12,7 @@ import { acquireUnloadGuard } from "@/lib/unload-guard";
 import { withoutHistory } from "../stores/history-store";
 import { useSyncStore } from "../stores/sync-store";
 import { useWorkflowStore } from "../stores/workflow-store";
-import { draftGeneration, readHeldDraft, writeHeldDraft } from "../utils/held-draft";
+import { openDraftSession, readHeldDraft, writeHeldDraft } from "../utils/held-draft";
 import type { FlushResult } from "../utils/sync-engine";
 import { SyncEngine } from "../utils/sync-engine";
 import type { LoadedFrom, WorkflowRead } from "./workflow-arrival";
@@ -69,7 +69,7 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
         }
 
         const id = projectId as Id<"projects">;
-        const opened = draftGeneration();
+        const opened = openDraftSession(userId);
         const engine = new SyncEngine({
             onHeld: (heldProject, steps, chosen) => {
                 // What waits for a choice is kept on this device, so leaving the page or reloading does not lose it.

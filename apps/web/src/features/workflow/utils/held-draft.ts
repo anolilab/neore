@@ -1,12 +1,25 @@
+import { draftClearMarks } from "@/features/chat/split/draft-clear-marks";
+
 import type { HeldStep } from "./sync-engine";
 
 /** Apart from the editor, so the sign-out path that drops it (`dropStoredDrafts`), which every page loads, does not bring the editor with it. */
 const KEY_PREFIX = "neore-workflow-held:";
 
 /** Counts the clean-ups (sign-out): an editor that was open before one does not write its drafts after it. */
-let generation = 0;
+const cleanups = { count: 0 };
 
-export const draftGeneration = (): number => generation;
+/** What an editor knew of the clean-ups when it opened: a clear made since, here or in another tab, ends its right to write. */
+export interface DraftSession {
+    count: number;
+    marks: string[];
+}
+
+export const openDraftSession = (userId: string): DraftSession => {
+    return { count: cleanups.count, marks: draftClearMarks(userId) };
+};
+
+const isLive = (userId: string, since: DraftSession): boolean =>
+    since.count === cleanups.count && draftClearMarks(userId).every((mark, index) => mark === "" || mark === since.marks[index]);
 
 const keyOf = (userId: string, projectId: string): string => `${KEY_PREFIX}${userId}:${projectId}`;
 
@@ -37,14 +50,14 @@ export const writeHeldDraft = (
     projectId: string,
     held: ReadonlyArray<HeldStep>,
     chosen: ReadonlyArray<string> = [],
-    since?: number,
+    since?: DraftSession,
 ): boolean => {
-    const key = keyOf(userId, projectId);
-
     // The page was open when the drafts were cleaned up (sign-out): what it would keep now is not the next sign-in's to find.
-    if (since !== undefined && since !== generation) {
+    if (since !== undefined && !isLive(userId, since)) {
         return true;
     }
+
+    const key = keyOf(userId, projectId);
 
     try {
         const mine = new Set([...held.map((item) => item.id), ...chosen]);
@@ -79,7 +92,7 @@ export const dropHeldDraft = (userId: string, projectId: string): void => {
 
 /** Removes what this device keeps of `userId`'s steps waiting for a choice; every account's when it is undefined. */
 export const dropHeldDrafts = (userId?: string): void => {
-    generation += 1;
+    cleanups.count += 1;
     const prefix = userId === undefined ? KEY_PREFIX : `${KEY_PREFIX}${userId}:`;
 
     try {

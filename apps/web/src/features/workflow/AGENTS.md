@@ -22,6 +22,7 @@ How the editor saves and takes in a workflow. The server's side is `backend/luno
 ## LIMITS
 
 - **A new step sent twice** after another tab removed it is added back (the server cannot tell a second send from a new step, `mergePatch`); the random run excuses only that. A wire has no `rev`: when both tabs change the same wire, the last save wins.
+- **Undoing one's own removal** puts the step back for everyone, also when another tab removed it too: nothing is stored of a removed step, so there is no conflict to show. The random run calls such steps `revived`.
 - **Closing during a rate-limit wait** sends nothing at once: on the web the close warning covers it; the desktop app has no such warning (it would keep the window from quitting), so what the left engine still waits to send is lost if the app quits before the wait is over.
 - **Hot reload** (development only) makes a new engine from the graph the canvas was first loaded from, as a fresh page would; reload the page after an edit to these files.
 

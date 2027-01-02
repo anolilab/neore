@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { draftGeneration, dropHeldDrafts, readHeldDraft, writeHeldDraft } from "./held-draft";
+import { dropHeldDrafts, openDraftSession, readHeldDraft, writeHeldDraft } from "./held-draft";
 import type { HeldStep } from "./sync-engine";
 import { step } from "./sync-test-kit";
 
@@ -83,7 +83,7 @@ describe("the steps kept for a choice", () => {
     });
 
     it("are not written again by a page that was open at sign-out: an editor closed after the clean-up keeps nothing on the device", () => {
-        const opened = draftGeneration();
+        const opened = openDraftSession("u1");
 
         writeHeldDraft("u1", "p1", held, [], opened);
         dropHeldDrafts("u1");
@@ -95,8 +95,32 @@ describe("the steps kept for a choice", () => {
         expect(readHeldDraft("u1", "p1")).toEqual([]);
 
         // An editor opened after it (the next sign-in) keeps as usual.
-        expect(writeHeldDraft("u1", "p1", held, [], draftGeneration())).toBe(true);
+        expect(writeHeldDraft("u1", "p1", held, [], openDraftSession("u1"))).toBe(true);
         expect(readHeldDraft("u1", "p1")).toEqual(held);
+    });
+
+    it("are not written either after another tab cleaned up the account's drafts: its marker, not this module's count, says so", () => {
+        const opened = openDraftSession("u1");
+
+        // Another tab signs out: it removes the keys and writes the marker, and this tab's module never hears of it.
+        globalThis.localStorage.setItem("neore-draft-cleared:u1", "1:abc");
+
+        expect(writeHeldDraft("u1", "p1", held, [], opened)).toBe(true);
+        expect(readHeldDraft("u1", "p1")).toEqual([]);
+
+        // A clear of every account counts too, and a clear of another account does not.
+        writeHeldDraft("u1", "p1", held, [], openDraftSession("u1"));
+        globalThis.localStorage.setItem("neore-draft-cleared:u2", "1:abc");
+
+        expect(writeHeldDraft("u1", "p2", held, [], openDraftSession("u1"))).toBe(true);
+        expect(readHeldDraft("u1", "p2")).toEqual(held);
+
+        const later = openDraftSession("u1");
+
+        globalThis.localStorage.setItem("neore-draft-cleared:*", "2:def");
+        writeHeldDraft("u1", "p3", held, [], later);
+
+        expect(readHeldDraft("u1", "p3")).toEqual([]);
     });
 
     it("say so when the device cannot keep them", () => {

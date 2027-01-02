@@ -8,6 +8,8 @@ import { dropRecentSearches } from "@/features/chat/thread-list/lib/recent-searc
 import { dropTravelMemory } from "@/features/time-zone/lib/travel-memory";
 import { dropHeldDrafts } from "@/features/workflow/utils/held-draft";
 
+import { ALL_ACCOUNTS, CLEARED_KEY_PREFIX } from "./draft-clear-marks";
+
 /**
  * Unsent composer state by thread, for the split view. The composer's draft (text, attachments, references) is one global
  * value, so when focus moves to another pane the outgoing state is parked here and the incoming pane's is taken back out.
@@ -59,22 +61,6 @@ export const handOverDraftOwnership = (owner: string | undefined): void => {
         draftOwnership.handOver(owner);
     } else if (draftOwnership.first && owner !== undefined) {
         draftOwnership.first = { ...draftOwnership.first, owner };
-    }
-};
-
-/**
- * `neore-draft-cleared:<userId | *>`: `<ms>:<random>`, written each time a tab removes that account's drafts (every account's for
- * `*`). Not a draft key. Tabs compare the whole value, never its time, so a clock set back cannot pass an old clear off as new.
- */
-const CLEARED_KEY_PREFIX = "neore-draft-cleared:";
-const ALL_ACCOUNTS = "*";
-
-/** The clear markers that concern `userId` (its own, then every account's), "" for none or unreadable. A change is a new clear. */
-export const draftClearMarks = (userId: string): string[] => {
-    try {
-        return [userId, ALL_ACCOUNTS].map((account) => globalThis.localStorage.getItem(`${CLEARED_KEY_PREFIX}${account}`) ?? "");
-    } catch {
-        return ["", ""];
     }
 };
 
@@ -434,3 +420,5 @@ export const pruneParkedModelStates = (keep: ReadonlyArray<string>): void => {
         announceParked();
     }
 };
+
+export { draftClearMarks } from "./draft-clear-marks";
