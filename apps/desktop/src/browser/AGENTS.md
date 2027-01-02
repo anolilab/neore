@@ -52,10 +52,13 @@ A web browser docked in the main window. Off until the person switches it on in 
   are never read or decrypted. Values stay in this process: no error, log or window carries one, and errors are our own words
   (`CookieImportError`), never the cause's. The copy of the store waits in a 0700 folder and is deleted before the function returns.
 - **Pointing at a page** (`pointing/`, `window/picker.*`; reasoning and what is not proven: `docs/agents/desktop-browser.md`, "Pointing at a page"):
-    - The picker lies over the tab's page and takes the mouse, keys and wheel; the page also drops its own mouse events meanwhile
-      (`before-mouse-event`), our own wheel excepted. Nothing is drawn by the page or put into it.
+    - The picker lies over the tab's page and takes the mouse, keys and wheel. The page also drops its own mouse events (and half a second
+      beyond, for a double click) and cancels its own keys; touch and pen are held back by the view alone. A page that takes the keyboard
+      (reload, address row) gives it back to the picker, one tick later. Nothing is drawn by the page or put into it.
+    - The picker stays at zoom 1: places are counted on it. A new channel of it reads places through `placeOf`.
     - A picture is taken with `everyField` on every try, covered before it is cut. No note is kept without its picture.
-    - Words are an allow-list (`spot.ts`), bounded, never a value or an address; no name or text of what is, holds or names a field.
+    - Words are an allow-list (`spot.ts`), bounded, never a value or an address; no name or text of what is, holds or names a field, and no
+      name put together from elsewhere in the page (`aria-labelledby`, `aria-owns`, a label holding a field).
     - A driver is made for the person's own tab only for pointing, and **no agent call reaches that tab or its driver** (`agent/agent-panel.ts`,
       `panel.peekAgent`; tested in `panel.test.ts`). One `PageDriver` per page, shared: a second one would take the first one's messages.
     - Agents' calls on a pointed tab are refused before the driver attaches, one under way is waited for (`AgentBrowser.point`), and the

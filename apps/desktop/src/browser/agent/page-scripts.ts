@@ -149,6 +149,7 @@ export const MEASURE = `(() => {
  * What a person pointed at. `this` is the element under the place; with a box they drew (counted from the corner of `this`), it is the smallest
  * element around it that holds all of the box. Gives `element` and its `facts`: nothing but what is listed here, and never a value or an address.
  * `isPrivate`: a field or an editable part, in one, or holding text shown as dots, whose words can be what was filled in.
+ * `isNamedFromOutside`: it or something in it takes words for its name from elsewhere in the page (a filled field, say).
  */
 export const DESCRIBE = String.raw`function (x, y, width, height) {
     const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
@@ -168,11 +169,29 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
     for (let node = element; node && !isPrivate; node = parentOf(node)) {
         isPrivate = isField(node) || isDotted(node);
     }
+    const isInside = (node) => {
+        for (let at = node; at; at = parentOf(at)) {
+            if (at === element) { return true; }
+        }
+        return false;
+    };
+    // A name can pull in what stands elsewhere: by these two attributes, or by a label of the element's own kind that holds a field.
+    const borrows = (node) =>
+        ["aria-labelledby", "aria-owns"].some((name) => {
+            const ids = node.getAttribute(name)?.trim().split(/\s+/).filter(Boolean);
+            // An attribute without ids can stand for elements set by a script.
+            return ids !== undefined && (ids.length === 0 || ids.some((id) => {
+                const other = node.getRootNode().getElementById?.(id);
+                return other && !isInside(other);
+            }));
+        }) || [...(node.labels ?? [])].some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
+    let isNamedFromOutside = false;
     const open = [element, ...labels];
     for (let count = 0; !isPrivate && open.length > 0; count += 1) {
         const node = open.pop();
         // Too much to look through is taken as private.
         isPrivate = count > 3000 || isDotted(node);
+        isNamedFromOutside ||= isInside(node) && borrows(node);
         open.push(...node.children, ...(node.shadowRoot?.children ?? []));
     }
     const steps = [];
@@ -189,6 +208,7 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
         facts: {
             classes: (element.getAttribute("class") ?? "").trim().split(/\s+/).join(" ").slice(0, 1000),
             id: (element.getAttribute("id") ?? "").slice(0, 1000),
+            isNamedFromOutside,
             isPrivate,
             path: steps.join(" > ").slice(0, 2000),
             tag: element.localName,

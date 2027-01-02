@@ -180,9 +180,15 @@ A person clicks a thing on a page, writes a note, and puts the notes in the mess
 
 - **Our own view over the page**, not the protocol's highlighter (`Overlay`): that one draws in the page's surface, runs per frame process and has
   no place for a note. The view is see-through only where nothing is drawn, takes all input, and is a second local page with its own sender check.
-- **Second layer.** Should the view let something through, the page drops its own mouse events while pointing (`before-mouse-event` with
-  `preventDefault`, Electron 45). Our wheel turn is sent through the protocol and is let through by a flag. Keys are not dropped: the view holds
-  the keyboard. Not known: that the view takes a real mouse and shows the page through on a real screen of each system.
+- **Second layer.** The page drops its own mouse events while pointing (`before-mouse-event` with `preventDefault`, Electron 45) and cancels
+  every key (`before-input-event`); our wheel turn goes in through the protocol and is let through by a flag. **Touch and pen have no such
+  hook**: only the view holds them back. Not known: that the view takes a real mouse and shows the page through on a real screen of each system.
+- **A page that loads takes the keyboard** (`focusOnNavigation` of the person's profile, and `panel.navigate` focuses it): a dev server reloading
+  mid-note would have had the rest of the note and `Enter` typed into a signed-in site, and a hostile page can time that. The keys are
+  cancelled, and the focus goes back to the picker on the next tick (from inside the `focus` event the tab would keep it). Text that arrives
+  without a key (an input method, dictation) is covered by the focus going back only.
+- **Half a second more** of dropped mouse events after pointing ends: "Put notes in message" takes our view away within 3 ms, and the second
+  click of a double click would press what lies there. An agent's own input is let through.
 - **Why `everyField` and not "the person worked here".** A driver forgets that at every navigation (to `contents.isFocused()`, which is false
   while our view has the keyboard), and the picture is tried again after one. `everyField` holds on every try.
 - **A place inside a frame** of another site is looked up in that frame's own session, if the frame lies upright and unscaled; otherwise the frame

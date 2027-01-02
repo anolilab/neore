@@ -42,7 +42,7 @@ import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
-import { pageContextOf } from "../utils/page-note";
+import { pageContextOf, pageNoteRefusal } from "../utils/page-note";
 import type { QueuedOverrides } from "../utils/prompt-queue";
 import { withPages, withPullRequestPage } from "../utils/pull-request-page";
 import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
@@ -651,7 +651,7 @@ const runSendMessageBody = async (
         const notesPage = composerSend ? pageContextOf(attachments) : undefined;
         const isStateless = (consumedSettings?.statelessMode ?? threadDataRef.current?.statelessMode) === true;
 
-        if (notesPage !== undefined && (currentMode !== "text" || isStateless)) {
+        if (notesPage !== undefined && pageNoteRefusal({ isStateless, isTextMode: currentMode === "text" }) !== undefined) {
             handBackDraft();
 
             if (!background) {

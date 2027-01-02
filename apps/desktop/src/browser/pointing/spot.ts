@@ -4,8 +4,8 @@
  */
 import { secretSpans } from "@neore/ai/utils";
 
-import type { SpotFacts } from "../agent/driver.js";
 import { plainAddress, shortened, titleOf, wordsOf } from "../agent/snapshot.js";
+import type { SpotFacts } from "../agent/spots.js";
 
 export const SPOT_LIMITS = {
     address: 1500,

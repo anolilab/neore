@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Spot, SpotFacts } from "../agent/driver";
+import type { Spot, SpotFacts } from "../agent/spots";
 import type { Images } from "./crop";
 import { PAGE_NOTE_LIMITS } from "./notes";
 import type { Outline, PointDriver, PointTarget } from "./pointing";
@@ -18,7 +18,7 @@ const image = {
 };
 const images: Images = { createFromBitmap: () => image, createFromBuffer: () => image };
 
-const page = { box: SPOT.box, document: 1, moves: false, shown: true };
+const page = { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true };
 const done: string[] = [];
 const driver: PointDriver = {
     boxOf: async () => page.box,
@@ -29,6 +29,10 @@ const driver: PointDriver = {
     glance: async () => { return { name: "Place order", role: "button", tag: "button" }; },
     picture: async (options) => {
         done.push(`picture ${String(options?.everyField)}`);
+
+        if (page.leaves) {
+            page.document += 1;
+        }
 
         if (page.moves) {
             page.box = { ...page.box, y: page.box.y + 20 };
@@ -102,7 +106,7 @@ beforeEach(() => {
     outlines.length = 0;
     view.isOpen = false;
     picture.bytes = 1000;
-    Object.assign(page, { box: SPOT.box, document: 1, moves: false, shown: true });
+    Object.assign(page, { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true });
     vi.clearAllMocks();
 });
 
@@ -230,6 +234,45 @@ describe("pointing at a page", () => {
         await made.pick({ height: 0, width: 0, x: 40, y: 30 });
 
         expect(made.state().card).toBeUndefined();
+
+        // Another document in the same place, before anyone said it went somewhere.
+        page.moves = false;
+        page.leaves = true;
+        await made.pick({ height: 0, width: 0, x: 40, y: 30 });
+
+        expect(made.state().card).toBeUndefined();
+        expect(made.state().message).toBe("The page keeps moving. Try again.");
+    });
+
+    it("says it waits while an agent's call runs, and no longer once it attaches", async () => {
+        let free = (_value: boolean): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const waiting = new Promise<boolean>((resolve) => {
+            free = resolve;
+        });
+
+        agents.mockImplementationOnce(async () => await waiting);
+
+        const made = create();
+        const starting = made.start(target());
+
+        expect(made.state()).toMatchObject({ isActive: false, isWaiting: true });
+
+        free(true);
+        await starting;
+
+        expect(made.state()).toMatchObject({ isActive: true, isWaiting: false });
+    });
+
+    it("hands nothing over while a card is open, whose words would be lost", async () => {
+        const made = await pointing();
+
+        await noted(made);
+        await made.pick({ height: 0, width: 0, x: 40, y: 30 });
+        made.handOver();
+
+        expect(made.state()).toMatchObject({ isActive: true, isSending: false });
+        expect(deliver).not.toHaveBeenCalled();
     });
 
     it("needs a character of a note, at most ten notes and at most 10 MB of them", async () => {
@@ -378,6 +421,11 @@ describe("handing the notes over", () => {
 
 describe("a place the picker names", () => {
     const size = { height: 600, width: 400 };
+
+    it("is counted by the view's own size when the menu has zoomed it", () => {
+        expect(readPlace({ height: 10, width: 10, x: 40, y: 60 }, size, 1.5)).toEqual({ height: 15, width: 15, x: 60, y: 90 });
+        expect(readPlace({ x: 300, y: 10 }, size, 1.5)).toBeUndefined();
+    });
 
     it("is a point or a box inside the view, and nothing else", () => {
         expect(readPlace({ x: 1, y: 2 }, size)).toEqual({ height: 0, width: 0, x: 1, y: 2 });

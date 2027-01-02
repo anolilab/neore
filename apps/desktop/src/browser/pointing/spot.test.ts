@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { SpotFacts } from "../agent/driver";
+import type { SpotFacts } from "../agent/spots";
 import { labelOf, pageWords, SPOT_LIMITS, spotWords } from "./spot";
 
 const facts: SpotFacts = {

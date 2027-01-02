@@ -137,6 +137,15 @@ const notesOf = (attachments: ReadonlyArray<NoteHolder> | undefined): PageNote[]
 /** The number the next note of a draft takes, after those it already holds. */
 export const nextPageNoteNumber = (attachments: ReadonlyArray<NoteHolder>): number => Math.max(0, ...notesOf(attachments).map(({ number }) => number)) + 1;
 
+/** Why a draft with a note cannot go as it is headed: the page's words go with a text message of a chat that keeps its history only. */
+export const pageNoteRefusal = ({ isStateless, isTextMode }: { isStateless: boolean; isTextMode: boolean }): "text-only" | "wrong-mode" | undefined => {
+    if (!isTextMode) {
+        return "wrong-mode";
+    }
+
+    return isStateless ? "text-only" : undefined;
+};
+
 /** The page a send carries beside its files (`pageContext` of `/chat/start`), or `undefined` for none. */
 export const pageContextOf = (attachments: ReadonlyArray<NoteHolder> | undefined): { text: string; title: string; url: string } | undefined => {
     const notes = notesOf(attachments).toSorted((a, b) => a.number - b.number);

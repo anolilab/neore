@@ -161,6 +161,8 @@ const localView = (preload: string): WebContentsView => {
 
 interface PanelKeys {
     onCloseTab: () => void;
+    /** The picker's page ended: nothing takes the mouse and the keys in its place. */
+    onPickerGone: () => void;
     onPointKey: () => void;
 }
 
@@ -173,7 +175,7 @@ type MainPanelWindow = PanelWindow & {
 };
 
 /** The panel's views in one main window. The site keeps the whole window's surface, so it is told a narrower viewport instead. */
-const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPointKey }: PanelKeys): MainPanelWindow => {
+const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPointKey }: PanelKeys): MainPanelWindow => {
     const controls = localView(PRELOAD);
     let picker: WebContentsView | undefined;
     let pageBox: Box | undefined;
@@ -317,12 +319,17 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPointKey }: Panel
             } else if (key === "w") {
                 event.preventDefault();
                 onCloseTab();
-            } else if (key === "r") {
-                // Not a reload of our own view.
+            } else if (["0", "+", "-", "=", "r"].includes(key)) {
+                // Not a reload of our own view, and no zoom: places on it are counted as the page's.
                 event.preventDefault();
             }
         });
         view.webContents.once("did-finish-load", () => view.webContents.focus());
+        view.webContents.on("render-process-gone", () => {
+            if (picker === view) {
+                onPickerGone();
+            }
+        });
         reportLoadFailure(view.webContents.loadFile(PICKER_PAGE), "the picker");
         raisePicker();
     };
@@ -546,6 +553,16 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     let pointed: PageView | undefined;
     const watched = new WeakSet<PageView>();
 
+    /** A page that loads, or is gone to from the address row, takes the keyboard: it goes back to our view, with what is half written there. */
+    const keepKeyboard = (page: PageView): void => {
+        // Once the page has the focus: taken from inside its own event, the page would have it after all.
+        setImmediate(() => {
+            if (pointed === page && pointing.tab !== undefined) {
+                current?.panel.picker()?.contents.focus();
+            }
+        });
+    };
+
     /** The tab on screen, when a page with a web address is in it and asks the person nothing. */
     const pointTarget = (): (PointTarget & { page: PageView }) | undefined => {
         const { open, tabs } = panel.view();
@@ -600,6 +617,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
         if (!watched.has(page)) {
             watched.add(page);
+            page.contents.on("focus", () => keepKeyboard(page));
             page.contents.on("did-navigate", () => {
                 if (pointed === page && pointing.tab !== undefined) {
                     pointing.navigated();
@@ -627,13 +645,14 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     };
 
     const pointingView = (): PointingView => {
-        const { isSending, message, notes } = pointing.state();
+        const { isSending, isWaiting, message, notes } = pointing.state();
 
         return {
             isActive: pointing.tab !== undefined,
             isAvailable: pointing.listening && !isSending && pointTarget() !== undefined,
             isSending,
             isSupported: pointing.listening,
+            isWaiting,
             message,
             notes: notes.length,
         };
@@ -732,7 +751,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         const sweeper = setInterval(() => panel.sweep(), SWEEP_MS);
 
         sweeper.unref();
-        current = { panel: createPanelWindow(win, { onCloseTab: closeActiveTab, onPointKey: togglePointing }), win };
+        current = { panel: createPanelWindow(win, { onCloseTab: closeActiveTab, onPickerGone: () => endPointing(), onPointKey: togglePointing }), win };
         win.on("resize", refresh);
         // A new document starts with the window's full width again.
         win.webContents.on("did-navigate", refresh);
@@ -855,9 +874,20 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         });
     };
     const placeOf = (value: unknown): Box | undefined => {
-        const size = current?.panel.picker()?.size;
+        const picker = current?.panel.picker();
 
-        return size === undefined ? undefined : readPlace(value, size);
+        if (picker === undefined) {
+            return undefined;
+        }
+
+        // The menu can zoom our view too, and it then counts places larger than the page lies under it: it goes back to its own size.
+        const zoom = picker.contents.getZoomFactor();
+
+        if (zoom !== 1) {
+            picker.contents.setZoomFactor(1);
+        }
+
+        return readPlace(value, picker.size, zoom);
     };
 
     handlePicker(PICKER_CHANNEL.state, pickerState);

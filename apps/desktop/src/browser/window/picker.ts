@@ -225,7 +225,8 @@ surface.addEventListener("keydown", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") {
+    // The Escape that closes an input method's list of characters is not ours.
+    if (event.key !== "Escape" || event.isComposing) {
         return;
     }
 
@@ -325,7 +326,7 @@ const showNotes = (state: PickerState): void => {
         }),
     );
     $("strip").hidden = state.notes.length === 0;
-    handOver.disabled = state.isSending;
+    handOver.disabled = state.isSending || state.card !== undefined;
     handOver.textContent = `Put ${String(state.notes.length)} ${state.notes.length === 1 ? "note" : "notes"} in message`;
 };
 

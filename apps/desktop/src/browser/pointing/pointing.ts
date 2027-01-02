@@ -66,6 +66,8 @@ export interface PointingState {
     card?: Card;
     isActive: boolean;
     isSending: boolean;
+    /** A start waits for an agent's call: the page still gets clicks. */
+    isWaiting: boolean;
     message: string;
     notes: WaitingNote[];
 }
@@ -102,15 +104,20 @@ const scaled = ({ height, width, x, y }: Box, by: number): Box => {
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** A place the picker names: a point of its view, or a box in it. Anything else, or outside the view, is nothing. */
-export const readPlace = (value: unknown, view: Size): Box | undefined => {
+/**
+ * A place the picker names: a point of its view, or a box in it, counted by a view at `zoom` times its size. Anything else, or outside the view,
+ * is nothing.
+ */
+export const readPlace = (value: unknown, view: Size, zoom = 1): Box | undefined => {
     const { height = 0, width = 0, x, y } = (value ?? {}) as Partial<Record<keyof Box, unknown>>;
 
     if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height) || x < 0 || y < 0 || width < 0 || height < 0) {
         return undefined;
     }
 
-    return x + width <= view.width && y + height <= view.height ? { height, width, x, y } : undefined;
+    const place = scaled({ height, width, x, y }, zoom);
+
+    return place.x + place.width <= view.width && place.y + place.height <= view.height ? place : undefined;
 };
 
 export class Pointing {
@@ -157,6 +164,7 @@ export class Pointing {
             ...(this.session?.card !== undefined && { card: this.session.card }),
             isActive: this.session !== undefined,
             isSending: this.pending !== undefined,
+            isWaiting: this.starting?.isAttaching === false,
             message: this.message,
             notes: this.notes,
         };
@@ -201,6 +209,7 @@ export class Pointing {
         }
 
         starting.isAttaching = true;
+        this.options.onChange();
 
         try {
             await target.driver.startPointing(target.isAsking);
@@ -390,7 +399,8 @@ export class Pointing {
 
     /** Pointing ends and the site is told a batch waits. The list empties only once the site says it took them. */
     public handOver(): void {
-        if (!this.isListening || this.pending !== undefined || this.notes.length === 0) {
+        // Not with a card open: what is typed in it would be lost with our view.
+        if (!this.isListening || this.pending !== undefined || this.notes.length === 0 || this.session?.card !== undefined) {
             return;
         }
 

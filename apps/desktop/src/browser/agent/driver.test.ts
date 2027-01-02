@@ -72,13 +72,15 @@ const createDriver = (): { contents: FakeContents; driver: PageDriver } => {
     return { contents, driver: new PageDriver(contents as unknown as WebContents) };
 };
 
-const mouse = (contents: FakeContents, type: string): boolean => {
+const isDropped = (contents: FakeContents, emitted: string, type: string): boolean => {
     const event = { preventDefault: vi.fn() };
 
-    contents.emit("before-mouse-event", event, { type });
+    contents.emit(emitted, event, { type });
 
     return event.preventDefault.mock.calls.length > 0;
 };
+const mouse = (contents: FakeContents, type: string): boolean => isDropped(contents, "before-mouse-event", type);
+const keyboard = (contents: FakeContents, type: string): boolean => isDropped(contents, "before-input-event", type);
 
 afterEach(() => {
     vi.useRealTimers();
@@ -113,7 +115,9 @@ describe("a picture of a page a person points at", () => {
 });
 
 describe("a page a person points at", () => {
-    it("drops its own mouse events, and takes them again when pointing ends", async () => {
+    it("drops its own mouse events, and takes them again half a second after pointing ends", async () => {
+        vi.useFakeTimers();
+
         const { contents, driver } = createDriver();
 
         expect(mouse(contents, "mouseDown")).toBe(false);
@@ -125,8 +129,58 @@ describe("a page a person points at", () => {
         }
 
         driver.stopPointing();
+        // The second click of a double-click on "Put notes in message" comes a moment after our view has gone.
+        await vi.advanceTimersByTimeAsync(499);
+
+        expect(mouse(contents, "mouseDown")).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(1);
 
         expect(mouse(contents, "mouseDown")).toBe(false);
+    });
+
+    it("lets an agent's own mouse through in that half second", async () => {
+        const { contents, driver } = createDriver();
+        const dropped: boolean[] = [];
+
+        await driver.startPointing(() => false);
+        driver.stopPointing();
+        await driver.begin(
+            () => {},
+            () => false,
+        );
+
+        const send = contents.debugger.sendCommand;
+
+        contents.debugger.sendCommand = async (method: string) => {
+            if (method === "Input.dispatchMouseEvent") {
+                dropped.push(mouse(contents, "mouseDown"));
+            }
+
+            return await send(method);
+        };
+        await driver.scroll("down");
+
+        expect(dropped).toEqual([false]);
+        expect(mouse(contents, "mouseDown")).toBe(true);
+    });
+
+    it("takes no key while it is pointed at, whichever it is", async () => {
+        const { contents, driver } = createDriver();
+
+        expect(keyboard(contents, "keyDown")).toBe(false);
+
+        // Also while it still attaches, before our view is there.
+        const starting = driver.startPointing(() => false);
+
+        for (const type of ["keyDown", "rawKeyDown", "char", "keyUp"]) {
+            expect(keyboard(contents, type), type).toBe(true);
+        }
+
+        await starting;
+        driver.stopPointing();
+
+        expect(keyboard(contents, "keyDown")).toBe(false);
     });
 
     it("lets our own turn of the wheel through", async () => {

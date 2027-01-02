@@ -302,11 +302,12 @@ const renderAgent = (tab: TabView | undefined): void => {
 
 const point = $<HTMLButtonElement>("point");
 
-const renderPointing = ({ isActive, isAvailable, isSending, isSupported, message, notes }: PointingView): void => {
+const renderPointing = ({ isActive, isAvailable, isSending, isSupported, isWaiting, message, notes }: PointingView): void => {
     point.hidden = !isSupported;
     point.disabled = !isActive && !isAvailable;
     point.setAttribute("aria-pressed", String(isActive));
     $("pointing").hidden = !isActive;
+    $("pointing-text").textContent = isWaiting ? "Waiting for the agent…" : "Pointing. The page gets no clicks.";
     // While pointing, the picker shows the notes and what went wrong: a line more here would move the page under the outline.
     $("notes-waiting").hidden = isActive || notes === 0;
     $("notes-count").textContent = notes === 1 ? "1 note waits" : `${String(notes)} notes wait`;

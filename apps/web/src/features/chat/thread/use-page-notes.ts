@@ -9,8 +9,10 @@ import type { PageNote } from "@/features/chat/core/utils/page-note";
 import { nextPageNoteNumber, pageNoteFileName } from "@/features/chat/core/utils/page-note";
 import type { PageNoteResult, PageNotesRequest } from "@/features/chat/core/utils/page-note-requests";
 import { pageNotesChannel } from "@/features/chat/core/utils/page-note-requests";
-import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
+
+import { isDraftHeld } from "./composer-prefill";
 
 /**
  * `target` is the chat whose notes this composer takes, `null` for the new chat's composer, `undefined` for one that takes none.
@@ -36,12 +38,8 @@ export const useComposerPageNotes = (
                 return;
             }
 
-            if (threadId !== undefined) {
-                const bound = useBoundDraftStore.getState();
-
-                if (isSendStarting(threadId) || (awaitStoredDraft && (!bound.owners.has(threadId) || bound.restoreAfterSendFor === threadId))) {
-                    return;
-                }
+            if (threadId !== undefined && isDraftHeld(threadId, awaitStoredDraft)) {
+                return;
             }
 
             const request = pageNotesChannel.store.getState().take();

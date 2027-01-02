@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { cropRegion, paintOutline } from "./crop";
+import type { Images } from "./crop";
+import { cropRegion, paintOutline, pictureOf } from "./crop";
 
 const PAGE = { height: 600, width: 800 };
 
@@ -46,5 +47,32 @@ describe("the part of the page a picture shows", () => {
         expect(inked(6, 6)).toBe(false);
         expect(inked(3, 3)).toBe(false);
         expect(inked(23, 23)).toBe(false);
+    });
+});
+
+describe("the picture of a note", () => {
+    it("is cut from the page with what must not be seen already painted over", () => {
+        const size = { height: 40, width: 60 };
+        const cut: Buffer[] = [];
+        const imageOf = (bitmap: Buffer): ReturnType<Images["createFromBitmap"]> => {
+            return {
+                crop: () => {
+                    cut.push(bitmap);
+
+                    return imageOf(bitmap);
+                },
+                getSize: () => size,
+                toBitmap: () => Buffer.from(bitmap),
+                toJPEG: () => Buffer.alloc(1),
+            };
+        };
+        const images: Images = { createFromBitmap: imageOf, createFromBuffer: () => imageOf(Buffer.alloc(size.width * size.height * 4, 0xff)) };
+
+        pictureOf(images, { covers: [{ height: 10, width: 10, x: 30, y: 20 }], png: Buffer.alloc(1), ...size }, { height: 5, width: 5, x: 2, y: 2 });
+
+        const dot = (x: number, y: number): number => cut[0]?.[(y * size.width + x) * 4] ?? -1;
+
+        expect(dot(35, 25)).toBe(0x80);
+        expect(dot(55, 35)).toBe(0xff);
     });
 });

@@ -55,6 +55,12 @@ const STYLE = `<style>body { margin: 0; background: #fff; height: 2000px } input
     button { position: absolute; left: 20px; top: 200px; width: 120px; height: 40px }</style>`;
 
 let web = "";
+/** A form with a field that takes the keyboard by itself, and buttons whose names are put together from filled fields elsewhere. */
+let form = "";
+
+let slowPage = "";
+
+const placed = (left: number, top: number, width = 200): string => `style="position: absolute; left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px; height: 30px"`;
 
 test.beforeAll(async () => {
     const built = await build({
@@ -68,6 +74,33 @@ test.beforeAll(async () => {
     const reader = `${built.outputFiles[0]?.text ?? ""}\nwindow.readPageNoteBatch = neoreReader.readPageNoteBatch;`;
 
     await serve(SITE_PORT, (url) => (url === "/reader.js" ? reader : SITE_PAGE));
+
+    form = await serve(0, () => `<title>Form</title>
+        <input id="auto" autofocus ${placed(20, 20)}>
+        <button id="order" ${placed(20, 80, 120)}>Place order</button>
+        <div role="button" aria-owns="town" ${placed(20, 140)}>Send</div>
+        <button ${placed(20, 190)}><span aria-labelledby="other">Go</span></button>
+        <input id="town" value="SecretTown" ${placed(300, 140, 100)}>
+        <input id="other" value="SecretTown" ${placed(300, 190, 100)}>
+        <script>
+            window.seen = [];
+            for (const type of ["mousedown", "click", "keydown", "keypress", "beforeinput"]) {
+                addEventListener(type, () => seen.push(type), true);
+            }
+        </script>`);
+    // A page that takes a while, for an agent's call that is still under way.
+    const slow = http.createServer((_request, response) => {
+        setTimeout(() => {
+            response.setHeader("content-type", "text/html");
+            response.end("<title>Slow</title>");
+        }, 3000);
+    });
+
+    servers.push(slow);
+    await new Promise<void>((resolve) => {
+        slow.listen(0, "127.0.0.1", resolve);
+    });
+    slowPage = `http://127.0.0.1:${String((slow.address() as AddressInfo).port)}/`;
 
     const frame = await serve(0, () => `${STYLE}<input style="top: 10px" autocomplete="cc-number" value="4242"><button style="top: 60px; height: 30px">Pay now</button>`);
     const other = frame.replace("127.0.0.1", "localhost");
@@ -164,34 +197,237 @@ const pressInTab = (app: ElectronApplication, url: string): Promise<void> =>
         });
     }, url);
 
+/** The app with the panel open beside the stand-in site. */
+const launch = async (): Promise<{ app: ElectronApplication; controls: Page; done: () => Promise<void>; site: Page }> => {
+    const userData = mkdtempSync(path.join(tmpdir(), "neore-e2e-pointing-"));
+
+    writeFileSync(path.join(userData, "browser.json"), JSON.stringify({ enabled: true }));
+
+    const app = await electron.launch({ args: [".", `--user-data-dir=${userData}`], cwd: appDirectory });
+    const done = async (): Promise<void> => {
+        await app.close();
+        rmSync(userData, { force: true, recursive: true });
+    };
+    const site = await find(app, (url) => url.startsWith(SITE));
+
+    // Room for the whole test page beside the site, also at 150 %.
+    await app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.setContentSize(1400, 900);
+    });
+    await app.evaluate(({ Menu }) => {
+        Menu.getApplicationMenu()
+            ?.items.flatMap((item) => item.submenu?.items ?? [])
+            .find((item) => item.label === "Browser Panel")
+            ?.click();
+    });
+
+    return { app, controls: await find(app, (url) => url.endsWith("/browser-window/browser.html")), done, site };
+};
+
+const go = async (controls: Page, url: string): Promise<void> => {
+    const address = controls.locator("#address");
+
+    await address.fill(url);
+    await address.press("Enter");
+};
+
+/** Keys straight to the tab's page, past our view: what a page that took the keyboard would get. */
+const typeInTab = (app: ElectronApplication, url: string): Promise<void> =>
+    app.evaluate(async ({ webContents }, address) => {
+        const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
+
+        for (const keyCode of ["x", "Enter"]) {
+            for (const type of ["keyDown", "char", "keyUp"] as const) {
+                contents?.sendInputEvent({ keyCode, type });
+            }
+        }
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+        });
+    }, url);
+
+const pickerHasKeyboard = (app: ElectronApplication): Promise<boolean> =>
+    app.evaluate(({ webContents }) => webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/picker.html"))?.isFocused() === true);
+
+test("a reload, a double click, a zoomed view and a lost one do not give the page what is meant for ours", async () => {
+    const { app, controls, done } = await launch();
+    const url = `${form}/`;
+
+    try {
+        await go(controls, url);
+
+        const page = await find(app, (candidate) => candidate === url);
+
+        await controls.locator("#point").click();
+
+        const picker = await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
+
+        await picker.waitForLoadState();
+
+        const words = picker.locator("#card-words");
+        const note = picker.locator("#note");
+        const card = picker.locator("#card");
+
+        // Names put together from a filled field elsewhere, through an element that owns it or a child that is labelled by it.
+        for (const [top, text] of [
+            [155, "Send"],
+            [205, "Go"],
+        ] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one card after the other
+            await picker.mouse.click(30, top);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(words).toContainText(text);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(words).not.toContainText("SecretTown");
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await picker.locator("#cancel").click();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(card).toBeHidden();
+        }
+
+        await picker.mouse.click(70, 100);
+        await note.fill("First");
+        await picker.locator("#add").click();
+        await expect(card).toBeHidden();
+
+        await picker.mouse.click(70, 100);
+        await note.fill("Half a ");
+        // The words in the card would be lost with our view.
+        await expect(picker.locator("#hand-over")).toBeDisabled();
+        // The Escape that closes an input method's list is not ours.
+        await note.dispatchEvent("keydown", { bubbles: true, isComposing: true, key: "Escape" });
+        await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+        });
+        await expect(card).toBeVisible();
+
+        const reloads: [string, () => Promise<unknown>][] = [
+            ["the page reloads itself", () => inPage(app, url, "location.reload()")],
+            ["the reload button", () => controls.locator("#reload").click()],
+            ["the address row", () => go(controls, url)],
+        ];
+
+        for (const [how, reload] of reloads) {
+            // eslint-disable-next-line no-await-in-loop -- one reload after the other
+            await inPage(app, url, "window.before = 1");
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await reload();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect.poll(() => inPage(app, url, "window.before === undefined && document.readyState === 'complete'"), { message: how }).toBe(true);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect.poll(() => pickerHasKeyboard(app), { message: how }).toBe(true);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await typeInTab(app, url);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(inPage(app, url, "[document.querySelector('#auto').value, window.seen]"), how).resolves.toEqual(["", []]);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(note, how).toHaveValue("Half a ");
+        }
+
+        await picker.locator("#cancel").click();
+        await expect(card).toBeHidden();
+
+        // The menu's zoom on our view: a place is still the same place of the page.
+        await app.evaluate(({ webContents }) => {
+            webContents
+                .getAllWebContents()
+                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
+                ?.setZoomFactor(1.5);
+        });
+        await picker.mouse.click(30 / 1.5, 205 / 1.5);
+        // Visible, and another element than the card before: its words stay in the hidden card.
+        await expect(card).toBeVisible();
+        await expect(words).toContainText("button “Go”");
+        await expect
+            .poll(() =>
+                app.evaluate(({ webContents }) => webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/picker.html"))?.getZoomFactor()),
+            )
+            .toBe(1);
+        await picker.locator("#cancel").click();
+        await expect(card).toBeHidden();
+
+        // The second click of a double-click on "Put notes in message" arrives once our view has gone.
+        await app.evaluate(async ({ webContents }, address) => {
+            const all = webContents.getAllWebContents();
+            const contents = all.find((candidate) => candidate.getURL() === address);
+
+            // Not awaited: our view is gone before it answers.
+            const picking = all.find((candidate) => candidate.getURL().endsWith("/picker.html"));
+
+            void Promise.allSettled([picking?.executeJavaScript("window.neorePicker.handOver()")]);
+            // Long enough for the panel to have taken it, well within the half second.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 100);
+            });
+
+            for (const type of ["mouseDown", "mouseUp"] as const) {
+                contents?.sendInputEvent({ button: "left", clickCount: 2, type, x: 60, y: 100 });
+            }
+        }, url);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 700);
+        });
+        await expect(inPage(app, url, "window.seen")).resolves.toEqual([]);
+        await pressInTab(app, url);
+        await expect(inPage(app, url, "window.seen")).resolves.toContain("mousedown");
+
+        // Our view's process ends: pointing ends, and nothing is held back from the page any more.
+        await expect(controls.locator("#point")).toBeEnabled();
+        await controls.locator("#point").click();
+        await expect(controls.locator("#pointing")).toBeVisible();
+        await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
+        await app.evaluate(({ webContents }) => {
+            webContents
+                .getAllWebContents()
+                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
+                ?.forcefullyCrashRenderer();
+        });
+        await expect(controls.locator("#pointing")).toBeHidden();
+        expect(page.url()).toBe(url);
+    } finally {
+        await done();
+    }
+});
+
+test("says it waits while an agent's call runs, and that the page gets no clicks only once it does not", async () => {
+    const { app, controls, done } = await launch();
+    const ask = (question: object): Promise<{ ok?: { token: string } }> =>
+        app.evaluate((_electron, asked) => (globalThis as unknown as { neoreShell: { agentBrowser: (value: unknown) => Promise<object> } }).neoreShell.agentBrowser(asked), {
+            agent: { id: "bot1", name: "Ada" },
+            threadId: "t1",
+            ...question,
+        });
+
+    try {
+        const first = await ask({ id: 1, input: { url: `${form}/` }, phase: "describe", tool: "browser_open" });
+
+        await ask({ id: 2, phase: "run", token: first.ok?.token });
+        // The agent's tab, beside the person's empty one.
+        await controls.locator("#tabs [role=tab]").nth(1).click();
+        await expect(controls.locator("#point")).toBeEnabled();
+
+        const second = await ask({ id: 3, input: { url: slowPage }, phase: "describe", tool: "browser_open" });
+        const running = ask({ id: 4, phase: "run", token: second.ok?.token });
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 500);
+        });
+        await controls.locator("#point").click();
+        await expect(controls.locator("#pointing-text")).toHaveText("Waiting for the agent…");
+        await running;
+        await expect(controls.locator("#pointing-text")).toHaveText("Pointing. The page gets no clicks.");
+    } finally {
+        await done();
+    }
+});
+
 for (const zoom of [1, 1.5]) {
     test(`points at a page and hands over notes, at ${String(zoom * 100)} %`, async () => {
-        const userData = mkdtempSync(path.join(tmpdir(), "neore-e2e-pointing-"));
-
-        writeFileSync(path.join(userData, "browser.json"), JSON.stringify({ enabled: true }));
-
-        const app = await electron.launch({ args: [".", `--user-data-dir=${userData}`], cwd: appDirectory });
+        const { app, controls, done, site } = await launch();
 
         try {
-            const site = await find(app, (url) => url.startsWith(SITE));
-
-            // Room for the whole test page beside the site, also at 150 %.
-            await app.evaluate(({ BrowserWindow }) => {
-                BrowserWindow.getAllWindows()[0]?.setContentSize(1400, 900);
-            });
-
-            await app.evaluate(({ Menu }) => {
-                Menu.getApplicationMenu()
-                    ?.items.flatMap((item) => item.submenu?.items ?? [])
-                    .find((item) => item.label === "Browser Panel")
-                    ?.click();
-            });
-
-            const controls = await find(app, (url) => url.endsWith("/browser-window/browser.html"));
-            const address = controls.locator("#address");
-
-            await address.fill(`${web}/`);
-            await address.press("Enter");
+            await go(controls, `${web}/`);
 
             const page = await find(app, (url) => url === `${web}/`);
 
@@ -281,7 +517,10 @@ for (const zoom of [1, 1.5]) {
             await expect(controls.locator("#notes-count")).toHaveText("3 notes wait");
             await expect(controls.locator("#pointing")).toBeHidden();
 
-            // With pointing over, the page gets its mouse back.
+            // With pointing over, the page gets its mouse back, after the half second a second click needs.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 700);
+            });
             await pressInTab(app, `${web}/`);
             expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toContain("mousedown");
 
@@ -388,8 +627,7 @@ for (const zoom of [1, 1.5]) {
                 }),
             ).toEqual([false, "undefined"]);
         } finally {
-            await app.close();
-            rmSync(userData, { force: true, recursive: true });
+            await done();
         }
     });
 }

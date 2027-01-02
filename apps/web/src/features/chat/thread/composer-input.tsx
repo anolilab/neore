@@ -80,6 +80,7 @@ import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRest
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
+import { pageNoteRefusal } from "@/features/chat/core/utils/page-note";
 import { fitsPullRequestPage } from "@/features/chat/core/utils/pull-request-page";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -631,6 +632,10 @@ const AttachmentItem = memo<{
 });
 
 AttachmentItem.displayName = "AttachmentItem";
+
+/** Whether the chat keeps no history: as picked in the composer, else as saved. Read when asked, never from a render. */
+const isStatelessChat = (thread: { statelessMode?: boolean } | null | undefined): boolean =>
+    (useModelStore.getState().pendingSettings?.statelessMode ?? thread?.statelessMode) === true;
 
 /** How often a pending navigation is checked for a blocker that cancelled it. */
 const CANCEL_POLL_MS = 500;
@@ -1993,10 +1998,11 @@ const ComposerInput = ({
                 return true;
             }
 
-            // Notes on a page go with a text message of a chat that keeps its history only: anywhere else their words would be dropped.
-            const isStateless = (useModelStore.getState().pendingSettings?.statelessMode ?? thread?.statelessMode) === true;
-
-            if (draftAttachments.some(({ pageNote }) => pageNote !== undefined) && (!isTextMode || isStateless)) {
+            // Anywhere else the page's words of a note would be dropped without a sign.
+            if (
+                draftAttachments.some(({ pageNote }) => pageNote !== undefined) &&
+                pageNoteRefusal({ isStateless: isStatelessChat(thread), isTextMode }) !== undefined
+            ) {
                 showInfo(t`Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this.`, {
                     id: "composer-page-notes",
                 });
@@ -2313,7 +2319,7 @@ const ComposerInput = ({
             noteTarget,
             runForkCommand,
             isTextMode,
-            thread?.statelessMode,
+            thread,
         ],
     );
 
@@ -2766,12 +2772,10 @@ const ComposerInput = ({
                 return "editing";
             }
 
-            if (!isTextMode) {
-                return "wrong-mode";
-            }
+            const refusal = pageNoteRefusal({ isStateless: isStatelessChat(thread), isTextMode });
 
-            if ((useModelStore.getState().pendingSettings?.statelessMode ?? thread?.statelessMode) === true) {
-                return "text-only";
+            if (refusal !== undefined) {
+                return refusal;
             }
 
             if (mustSignIn) {
