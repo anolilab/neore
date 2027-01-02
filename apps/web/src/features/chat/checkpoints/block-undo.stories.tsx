@@ -147,7 +147,7 @@ export const FileChangedSince: Story = {
 
         await userEvent.click(list.getByRole("button", { name: `Undo the change at Lines 1 to 3 of ${FILE}` }));
 
-        await expect(await list.findByRole("alert")).toHaveTextContent("The file changed since this turn, so nothing was done.");
+        await expect(await list.findByText("The file changed since this turn, so nothing was done.")).toBeVisible();
         await waitFor(() => expect(asked).toHaveLength(1));
         await expect(asked[0]).toMatchObject({ messageId: PROMPT.id, redo: false, threadId: THREAD_IDS.main });
     },
@@ -164,6 +164,7 @@ export const PutBack: Story = {
 
         await waitFor(() => expect(asked).toHaveLength(1));
         await expect(asked[0]).toMatchObject({ redo: true });
-        await expect(list.queryByRole("alert")).not.toBeInTheDocument();
+        await waitFor(() => expect(list.queryByText("Putting the change back…")).not.toBeInTheDocument());
+        await expect(list.queryByText(/nothing was done/u)).not.toBeInTheDocument();
     },
 };

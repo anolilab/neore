@@ -110,7 +110,7 @@ export const findBlock = async (run: RunGit, beforeTree: string, afterTree: stri
         const blobs = await readBlobs(run, group.flatMap(({ newOid, oldOid }) => [oldOid, newOid]), left);
 
         for (const { file, newOid, oldOid } of group) {
-            // eslint-disable-next-line no-await-in-loop
+            // eslint-disable-next-line no-await-in-loop -- in order, so that the search stops at the first file that holds the block
             const found = await blocksOf(file, blobs.get(oldOid) as Buffer, blobs.get(newOid) as Buffer);
 
             if (found?.ids.includes(wanted) === true) {

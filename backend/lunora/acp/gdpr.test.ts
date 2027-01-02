@@ -348,6 +348,34 @@ describe("the export of coding-agent sessions and events", () => {
         });
     });
 
+    it("includes which blocks of a turn's diff the person undid", async () => {
+        const device = await insertDevice(A);
+        const threadId = await insertSession(A, device, 0);
+        const recorded = { fileCount: 1, status: "recorded" };
+
+        await harness.run(async (ctx: any) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+            await ctx.db.insert("acpCheckpoints", {
+                before: recorded,
+                capturedAt: 1,
+                checkpointId: "ckpt_1",
+                messageId: "m1",
+                sessionId: session._id,
+                state: "ready",
+                threadId,
+                turnId: "turn-1",
+                undoneBlocks: ["c".repeat(64)],
+                userId: A,
+            });
+        });
+
+        const pages = await collectAll(A);
+        const [first] = pages.flatMap((page) => page.sessions);
+
+        expect(first).toMatchObject({ checkpoints: [{ undoneBlocks: ["c".repeat(64)] }] });
+    });
+
     it("includes the agent's usage report with the time it was observed, which dates its values", async () => {
         const device = await insertDevice(A);
         const threadId = await insertSession(A, device, 0);

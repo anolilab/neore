@@ -135,7 +135,7 @@ export const BlockUndoProvider: FC<BlockUndoProviderProps> = ({ changes, childre
                           return { ...block, isUndone: undone.has(block.id) };
                       }),
             isBusy: isRunning,
-            said: asked && text !== undefined ? { id: asked.id, isRunning, text } : undefined,
+            said: asked && text !== undefined ? { id: asked.id, text } : undefined,
             toggle: (block) => {
                 setFailure(undefined);
                 setAsked({ id: block.id, redo: block.isUndone });

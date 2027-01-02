@@ -27,7 +27,7 @@ export interface BlockUndo {
     /** A block's call is on its way: one at a time, as the computer takes one restore at a time. */
     isBusy: boolean;
     /** What became of the latest one, where there is something to say. */
-    said: { id: string; isRunning: boolean; text: string } | undefined;
+    said: { id: string; text: string } | undefined;
     toggle: (block: OfferedBlock) => void;
 }
 
@@ -68,11 +68,9 @@ export const BlockUndoRows: FC<{ path: string }> = ({ path }) => {
                         >
                             {block.isUndone ? t`Put back` : t`Undo`}
                         </Button>
-                        {said && (
-                            <span aria-live="polite" className="text-muted-foreground w-full" role={said.isRunning ? "status" : "alert"}>
-                                {said.text}
-                            </span>
-                        )}
+                        <span className="text-muted-foreground w-full" role="status">
+                            {said?.text}
+                        </span>
                     </li>
                 );
             })}
