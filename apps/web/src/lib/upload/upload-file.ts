@@ -46,7 +46,7 @@ const renewedBearerHeaders = (): (() => Promise<Record<string, string>>) => {
     };
 };
 
-/** How long a termination may take. Past it the server's reap drops the upload, as for any other failure. */
+/** How long a termination may take. */
 const TERMINATE_TIMEOUT_MS = 15_000;
 
 /** TUS termination of an upload given up on. A failure is ignored: the server's reap drops the upload then. */

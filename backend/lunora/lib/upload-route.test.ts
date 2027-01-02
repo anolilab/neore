@@ -599,7 +599,7 @@ describe("terminating a knowledge upload", () => {
         harness.close();
     });
 
-    /** The route as {@link userId} reaches it, its knowledge mutations running on the harness. */
+    /** The route as `userId` reaches it, its knowledge mutations running on the harness. */
     const serve = async (bucket: R2UploadBucket, userId: string, request: Request): Promise<Response> => {
         const run = (kind: "runMutation" | "runQuery") => async (reference: unknown, args: Record<string, unknown>) => {
             if (reference === internal.lib.rate_limiter_mutations.applyRateLimit) {
@@ -671,7 +671,7 @@ describe("terminating a knowledge upload", () => {
 
     it("frees the quota while a chunk is still being written, when the handler itself refuses", async () => {
         const { bucket, objects } = fakeBucket();
-        const { key, location } = await startUpload(bucket, 0);
+        const { key, location, uploadId } = await startUpload(bucket, 0);
         let body!: ReadableStreamDefaultController<Uint8Array>;
         const chunk = new Request(location, {
             body: new ReadableStream<Uint8Array>({
@@ -685,7 +685,7 @@ describe("terminating a knowledge upload", () => {
             method: "PATCH",
         } as RequestInit);
         const writing = serve(bucket, ALICE, chunk);
-        const stateKey = `${uploadStatePrefixFor(ALICE)}${key.split("/").pop()!}.json`;
+        const stateKey = `${uploadStatePrefixFor(ALICE)}${uploadId}.json`;
         const isLeased = () => new TextDecoder().decode(objects.get(stateKey)?.bytes).includes('"lock"');
 
         await vi.waitFor(() => {

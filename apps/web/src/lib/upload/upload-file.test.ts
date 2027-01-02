@@ -179,8 +179,8 @@ describe(uploadFile, () => {
     describe("terminating an upload given up on", () => {
         type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-        /** The one `DELETE` of {@link UPLOAD_URL}, as the stub below records it: with the session's bearer. */
         const SENT_TOKEN = "session-jwt";
+        /** The one `DELETE` of {@link UPLOAD_URL}, as the stub below records it: with the session's bearer. */
         const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: UPLOAD_URL };
 
         /** The TUS server, with `answer` taking the requests it returns a response for. */
