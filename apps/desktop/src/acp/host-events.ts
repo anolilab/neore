@@ -145,6 +145,8 @@ export interface TurnEndEvent {
     askingMode?: string;
     /** Events of the turn were dropped while the backend was out of reach: nothing is to be concluded from what is missing. */
     dropped?: boolean;
+    /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known. */
+    durationMs?: number;
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
@@ -319,9 +321,9 @@ export interface ForkHoldReserved {
     /**
      * The handoff the chat's agent has not been sent yet (a fork that fell back to a new chat, a switch): the backend's send path is the only
      * reader of it, so a prompt typed here puts `text` in front of itself and says so in its `turn_start` (`carriesHandoff`), which is what ends
-     * the backend's wait. Absent: nothing is owed, send the prompt as it is.
+     * the backend's wait. Absent: nothing is owed, send the prompt as it is. `keyWords`: it holds words an API key wrote, which Codex does not get.
      */
-    pendingHandoff?: { text: string };
+    pendingHandoff?: { keyWords?: boolean; text: string };
     release: () => Promise<void>;
 
     /**
@@ -349,6 +351,8 @@ export type CloseReason = "app_stopped" | "stop_unanswered";
 export interface TurnEndDetails {
     /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
+    /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known, and of a turn it never got. */
+    durationMs?: number;
     /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
     neverSent?: boolean;
     /** Why a prompt of an API key's never reached the agent. */
@@ -662,7 +666,7 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
     error?: string,
-    { askingMode, dropped, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "stop" | "summary" | "usageLimit"> = {},
+    { askingMode, dropped, durationMs, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
@@ -670,6 +674,7 @@ export const turnEndEvent = (
         ...(error !== undefined && { error: error.slice(0, 1000) }),
         ...(askingMode !== undefined && { askingMode }),
         ...(dropped === true && { dropped }),
+        ...(durationMs !== undefined && { durationMs }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };

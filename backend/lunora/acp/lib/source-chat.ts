@@ -4,7 +4,7 @@ import { agentSwitchOf } from "../../agent/agent-switch-logic";
 import { type ByteMeter, pathPageBefore } from "../../agent/branch-rows";
 import { getMaxMessage } from "../../agent/messages";
 import { holdsOnlyOwnersWords } from "../../agent/others-words";
-import { isStrangersPrompt, messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
+import { carriesOthersAppText, isKeyPrompt, isStrangersPrompt } from "../../chat/lib/attached-text";
 import { isUnreceivedOriginPrompt } from "./unreceived-prompt";
 
 /** Chats looked through, one made from the other. */
@@ -15,16 +15,22 @@ const MAX_PAGES = 20;
 /** Rows weigh up to 2 MB, and the same mutation reads more than these. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** A prompt nobody typed: a stranger's, or one the app wrote, such as a task's or a webhook's, which an API key can have made. */
-const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean => isStrangersPrompt(message) || messageCarriesAppWrittenText(message);
+/** A prompt nobody typed: a stranger's, or one the app wrote, such as a webhook's or the run of a task an API key made. A task the person wrote is theirs. */
+const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean => isStrangersPrompt(message) || carriesOthersAppText(message);
 
 /**
  * Whether a chat that this one was moved or branched from held a prompt nobody typed when it was. The divider of a move says so itself
  * (`AgentSwitchPart.originPrompted`), but not one from before cloud chats counted, nor of a prompt that an edit replaced or that is too far up to be handed over.
  * So every version of the chat counts, and one that is gone (an API key can delete a chat) or too long to read through counts as holding one, as does one whose link
  * was taken back when an agent did not fork (`fork-fallback.ts#dropBranchLinks`) and an imported one, whose file names no key: it only holds "Continue", until the person writes something.
+ * With `isKeysAlone` only an API key's prompts are looked for, which Codex is handed none of (`codex-keys.ts`); what cannot be read counts there too. An import does
+ * not: no key can make one, and counting each would keep every imported chat from Codex.
  */
-export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<boolean> => {
+export const comesFromUntypedChat = async (
+    ctx: QueryCtx,
+    threadId: Id<"threads">,
+    { isKeysAlone = false }: { isKeysAlone?: boolean } = {},
+): Promise<boolean> => {
     const meter: ByteMeter = { limit: MAX_BYTES, used: 0 };
     let current = threadId;
     let pages = 0;
@@ -41,7 +47,7 @@ export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads"
 
             const top = await ctx.db.get("threads", current);
 
-            return top?.createdBy?.startsWith("import:") === true;
+            return !isKeysAlone && top?.createdBy?.startsWith("import:") === true;
         }
 
         if (link.branchType === "subagent") {
@@ -74,7 +80,10 @@ export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads"
                     (row) =>
                         row._creationTime <= link.createdAt &&
                         !isUnreceivedOriginPrompt(row) &&
-                        (isUntyped(row.message as Parameters<typeof isUntyped>[0]) || agentSwitchOf(row)?.originPrompted === true),
+                        // What a divider says was handed over names no sender: the chat it came from is looked through for itself.
+                        (isKeysAlone
+                            ? isKeyPrompt(row.message as Parameters<typeof isKeyPrompt>[0])
+                            : isUntyped(row.message as Parameters<typeof isUntyped>[0]) || agentSwitchOf(row)?.originPrompted === true),
                 )
             ) {
                 return true;

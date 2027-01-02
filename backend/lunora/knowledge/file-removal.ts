@@ -1,12 +1,15 @@
 /**
  * Removing one knowledge file with everything hanging off it: chunks, their
- * embeddings (deferred — an action deletes vectors), the thread and project
- * links, and the object stored for a pasted, folder or archive document.
+ * embeddings (deferred — an action deletes vectors and retries a failed
+ * delete), the thread and project links, and the object stored for a pasted,
+ * folder or archive document.
  * An uploaded file's vault row is the user's and stays.
  *
  * Many files at once (a collection deleted with its files) are not removed in
  * the caller's mutation: they are marked {@link DELETING_STATUS} and drained a
- * bounded batch at a time by `knowledge/housekeeping.ts`.
+ * bounded batch at a time by `knowledge/housekeeping.ts`. So is a single file a
+ * document job read, which may hold four times the passages one mutation should
+ * delete; its job is told to stop and what it wrote is deleted.
  */
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -72,4 +75,36 @@ export const deleteKnowledgeFile = async (ctx: Pick<MutationCtx, "db" | "schedul
     ]);
     await scheduleObjectDeletion(ctx, [file.storageKey]);
     await ctx.db.delete("knowledgeFiles", file._id);
+};
+
+/**
+ * Tells the document-jobs Worker to stop a file's job and deletes everything written under the file's `extracted/` prefix. A no-op for a
+ * file that never had a job. Safe to ask twice: a removal asks at once, and the drain's last step again, for a write that was in flight.
+ */
+export const scheduleKnowledgeJobStop = async (ctx: Pick<MutationCtx, "scheduler">, file: Doc<"knowledgeFiles">): Promise<void> => {
+    if (file.ingestJobId === undefined || file.ingestFileRef === undefined) {
+        return;
+    }
+
+    await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, {
+        fileRef: file.ingestFileRef,
+        jobId: file.ingestJobId,
+        purge: "file",
+    });
+};
+
+/**
+ * What removing one file does: a file with no job goes at once, with its passages. A job's file is marked, so no batch can add to it, and
+ * drained in bounded steps.
+ */
+export const removeKnowledgeFile = async (ctx: Pick<MutationCtx, "db" | "scheduler">, file: Doc<"knowledgeFiles">, now: number): Promise<void> => {
+    if (file.ingestJobId === undefined) {
+        await deleteKnowledgeFile(ctx, file);
+
+        return;
+    }
+
+    await ctx.db.patch("knowledgeFiles", file._id, { status: DELETING_STATUS, updatedAt: now });
+    await scheduleKnowledgeJobStop(ctx, file);
+    await ctx.scheduler.runAfter(0, internal.knowledge.housekeeping.drainDeletingFiles, {});
 };

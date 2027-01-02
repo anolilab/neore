@@ -17,6 +17,9 @@ export const COMMIT_PATH_MAX_BYTES = 512;
 const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 const CONTROL_ANYWHERE = /[\p{Cc}\p{Cs}\\:]/u;
 
+/** A plan's token as the computer mints it (`commit-plan.ts`): 32 hex digits. */
+export const PLAN_TOKEN = /^[0-9a-f]{32}$/u;
+
 /** A relative path of the repository: no escape, no `.git` segment, no pathspec syntax (`acp_commit.rs#paths`). */
 const isPlainPath = (path: string): boolean =>
     path !== "" &&
@@ -79,6 +82,33 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
     return { branch, repository: repo.url, sha };
 };
 
+/** Nothing to commit, `A`dded, `M`odified, `D`eleted, staged in `P`art, or `R<index>` renamed from the path at that index. */
+const PLAN_STATE = /^(?:[ADMP]|R\d{1,3})?$/u;
+
+export interface CommitPlanDetail {
+    states: string[];
+    token: string;
+}
+
+/** What the computer signed back for a plan (`plan<TAB>token<TAB>states`), judged here as untrusted text. */
+export const parsePlanDetail = (output: string | undefined): CommitPlanDetail | undefined => {
+    const parts = (output ?? "").split("\t");
+    const [marker, token = "", list = ""] = parts;
+    const states = list.split(",");
+
+    if (parts.length !== 3 || marker !== "plan" || !PLAN_TOKEN.test(token) || states.length > COMMIT_PATHS_MAX) {
+        return undefined;
+    }
+
+    const isNamed = states.every((state, index) => {
+        const from = state.startsWith("R") ? Number(state.slice(1)) : undefined;
+
+        return PLAN_STATE.test(state) && (from === undefined || (from < states.length && from !== index));
+    });
+
+    return isNamed ? { states, token } : undefined;
+};
+
 /** The reasons the backend itself ends a queued commit with: at the claim (`claimDeviceCall`), or when a stop finds the computer has not taken it. */
 export const COMMIT_OUTDATED_REASON = "the app on that computer is out of date; update it, then try again";
 export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the computer took the commit";
@@ -98,6 +128,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit stages plain paths inside the repository",
     "a file of this chat is staged in part, and staging it again would replace what was staged",
     "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer",
+    "a merge or cherry-pick is in progress; finish or abort it first",
     COMMIT_CANCELLED_REASON,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,
@@ -113,6 +144,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
     "the branch name is not one this app can report",
     "the commit was made here, but the push was refused or failed, and nothing was forced",
+    "the files changed since this was proposed, so nothing more was committed",
     "the pairing changed before the commit started, so it was not made",
     "the repository's origin is not an https address this app will push to",
     "the repository does not say which branch is its default, so this app cannot tell",

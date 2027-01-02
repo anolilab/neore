@@ -65,6 +65,7 @@ import {
 } from "./agent-run";
 import { FIND_TOOLS, offerLoadedToolsEachStep } from "./tool-discovery";
 import { buildAgentTools } from "./agent-tools";
+import type { TaskAuthor } from "./attached-text";
 import { appWrittenPrompt } from "./attached-text";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
 import { collectQuestionPreviews } from "./request-preview";
@@ -258,6 +259,8 @@ export interface HeadlessRunOptions {
     prompt?: string;
     /** The prompt quotes what a command on a computer of the person's printed: marked so, for the taint of every later call. */
     promptQuotesCommandOutput?: true;
+    /** Whose words the app's saved prompt holds, where the caller knows (`attached-text.ts#TaskAuthor`). */
+    promptAuthor?: TaskAuthor;
     /** The prompt is what a person typed into the thread (a message to a worker): saved as typed, not as the app's text. */
     promptTyped?: true;
     /**
@@ -577,7 +580,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 shouldAutoContinue,
             }),
             ...(prompt !== undefined && {
-                prompt: options.promptTyped ? prompt : appWrittenPrompt(prompt, options.promptQuotesCommandOutput && { commandOutput: true }),
+                prompt: options.promptTyped
+                    ? prompt
+                    : appWrittenPrompt(prompt, options.promptAuthor, options.promptQuotesCommandOutput && { commandOutput: true }),
             }),
             ...(shouldStop && { stopWhen: [stepCountIs(options.maxSteps ?? getMaxSteps(true)), stopWhenRequested(shouldStop)] }),
             ...(system !== undefined && { system }),

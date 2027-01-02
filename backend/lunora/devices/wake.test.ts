@@ -56,7 +56,7 @@ const internals = await import("./internal");
 const wake = await import("./wake");
 const { signDevicePayload } = await import("./lib/signing");
 const { computeTaint } = await import("./lib/taint");
-const { appWrittenPrompt } = await import("../chat/lib/attached-text");
+const { appWrittenPrompt, carriesOthersAppText } = await import("../chat/lib/attached-text");
 const { softDeleteThread } = await import("../agent/threads");
 const { addMessagesHandler } = await import("../agent/messages");
 const { docsToModelMessages } = await import("../agent/mapping");
@@ -619,7 +619,7 @@ describe("the woken turn", () => {
                     messages:
                         role === "assistant"
                             ? [{ message: { content: text, role } }]
-                            : appWrittenPrompt(text, marks).map((message) => {
+                            : appWrittenPrompt(text, undefined, marks).map((message) => {
                                   return { message };
                               }),
                     ...(promptMessageId !== undefined && { promptMessageId: promptMessageId as never }),
@@ -738,6 +738,8 @@ describe("the woken turn", () => {
 
         expect(computeTaint(docsToModelMessages(messages))).toStrictEqual(["device"]);
         expect(foldedTaint(messages.map((row) => row.message))).toStrictEqual(["device"]);
+        // Nobody's own words: a chat moved to a computer holds "Continue" after it (`acp/lib/source-chat.ts`).
+        expect(carriesOthersAppText(messages[0]!.message)).toBe(true);
         // What the chat reads, so that it draws the report as a row and not as the person's words.
         expect(toUIMessages(messages)[0]!.parts[0]).toMatchObject({ providerMetadata: { neore: { commandOutput: true } } });
 

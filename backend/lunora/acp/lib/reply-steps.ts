@@ -13,7 +13,7 @@ type StepKind = (typeof STEP_KINDS)[number];
 export interface HostSteps {
     /** How many calls were refused, by the person or a rule of theirs. */
     declined: number;
-    /** From when the prompt was sent to when the turn ended, waiting included; absent where the server did not see both when they happened. */
+    /** How long the agent had the turn, waiting for the person included, as its computer timed it; absent where it sent no time. */
     durationMs?: number;
     /** How many calls ran and failed. */
     failed: number;

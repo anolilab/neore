@@ -6,19 +6,22 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { setActiveLeafHandler } from "../../agent/branches";
 import { addMessagesHandler } from "../../agent/messages";
-import { originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
+import { asOutsideAgentText, originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
-import type { TurnOrigin } from "./origin";
+import { lacksSearchOff, type TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
 import { beginsNoWork, goesOnWithUntypedWork, UNTYPED_WORK } from "./untyped-work";
 
 /** The saved prompt, marked by who wrote it. */
-const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
+const promptContent = (
+    text: string,
+    by: { appWritten?: boolean; marks?: NotTypedMarks; ofKey?: boolean; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin },
+) => {
     if (by.origin !== undefined) {
         return [originTextPart(text, by.origin)];
     }
@@ -27,7 +30,9 @@ const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotType
         return [sentAgainTextPart(text, by.sentAgainFrom, by.marks ?? {})];
     }
 
-    return by.appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, by.marks ?? {});
+    const content = by.appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, by.marks ?? {});
+
+    return by.ofKey === true ? asOutsideAgentText({ content }).content : content;
 };
 
 /**
@@ -56,8 +61,12 @@ export const queueHostTurn = async (
         impersonated?: boolean;
         /** A job sends it, with nobody there. */
         isUnwatched?: boolean;
+        /** The text brings words an API key wrote, under the person's name (`codex-keys.ts`): the computer gives Codex none of them. */
+        keyWords?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
+        /** The person runs or sends again a key's prompt that names no key: it is saved as an outside agent's still, and never as typed. */
+        ofKey?: boolean;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
         origin: TurnOrigin | undefined;
         /** Nothing but what the owner typed, and commands they picked, is in the text: what `typed` says, or a little less. Saved as `messages.ownHere`. */
@@ -79,12 +88,12 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, keyWords, ofKey, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
     // What nobody typed stays so, also when the person sends it again.
     const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
-    const mayBeOwn = appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+    const mayBeOwn = appWritten !== true && ofKey !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
     const isTyped = args.typed === true && mayBeOwn;
     const isOwn = isTyped || (args.own === true && mayBeOwn);
     // Whatever no client vouches for may hold words of others, so the computer has the agent take it as it is written: no name in it calls a command, an agent or a
@@ -97,6 +106,13 @@ export const queueHostTurn = async (
     // so it is asked of every such text, whoever sends it and whatever their client says of it.
     const leavesUntypedWork = !hasOrigin && beginsNoWork(text, args.marks ?? {}) && (await goesOnWithUntypedWork(ctx, { parentMessageId, session, threadId }));
     const isHeldToAsking = args.sentAgainFrom !== undefined || (isContinue && leavesUntypedWork);
+    // Going on with a run's work or a key's is held back from Codex as the run itself is (`origin.ts#isCodexHeldBack`).
+    const device = isHeldToAsking ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }) : null;
+
+    if (device !== null && lacksSearchOff(device, session.agentKey, session.agentLabel)) {
+        return { error: "outdated" };
+    }
+
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -116,6 +132,7 @@ export const queueHostTurn = async (
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
                     ...(origin === undefined && takesAsWritten && { asWritten: true }),
                     ...(isHeldToAsking && { holdToAsking: true }),
+                    ...(keyWords === true && { keyWords: true }),
                     // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
                     ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
@@ -160,7 +177,7 @@ export const queueHostTurn = async (
         fromUser: true,
         messages: [
             {
-                message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
+                message: { content: promptContent(text, { appWritten, marks: args.marks, ofKey, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
                 // A command is no work, and it says something new only where it brought the agent the conversation.
                 ...(leavesUntypedWork && (isContinue || handoff !== undefined) && { providerMetadata: UNTYPED_WORK }),
                 status: "success",

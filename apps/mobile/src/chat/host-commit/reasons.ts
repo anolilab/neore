@@ -6,6 +6,7 @@
 import { pickByLocale } from "@/notifications/approval-category";
 
 export const COMMIT_PHRASES = [
+    "A merge or cherry-pick is in progress; finish or abort it first.",
     "A commit has a message.",
     "A commit message is plain text.",
     "A commit names a folder.",
@@ -31,6 +32,7 @@ export const COMMIT_PHRASES = [
     "The commit was made here, but the push was refused or failed, and nothing was forced.",
     "The computer could not commit and push.",
     "The computer did not answer.",
+    "The files changed since this was proposed, so nothing more was committed.",
     "The pairing changed before the commit started, so it was not made.",
     "The repository's origin is not an https address this app will push to.",
     "The repository does not say which branch is its default, so this app cannot tell.",
@@ -69,6 +71,7 @@ const de: Table = {
         "Eine Datei dieses Chats ist teilweise hinzugefügt, und sie erneut hinzuzufügen würde ersetzen, was schon hinzugefügt war.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Ein Hook hat verändert, was der Commit enthält, deshalb wurde nicht gepusht; der Commit bleibt auf diesem Computer.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Ein Merge oder Cherry-Pick läuft gerade; schließe ihn ab oder brich ihn zuerst ab.",
     "A pull request needs a title.": "Ein Pull Request braucht einen Titel.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git konnte den Commit nicht erstellen (vielleicht hat ein Hook oder das Signieren ihn abgelehnt).",
     "Git could not stage this chat's files.": "Git konnte die Dateien dieses Chats nicht hinzufügen.",
@@ -90,6 +93,7 @@ const de: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "Der Commit wurde hier erstellt, aber der Push wurde abgelehnt oder ist fehlgeschlagen; es wurde nichts erzwungen.",
     "The computer could not commit and push.": "Der Computer konnte nicht committen und pushen.",
     "The computer did not answer.": "Der Computer hat nicht geantwortet.",
+    "The files changed since this was proposed, so nothing more was committed.": "Die Dateien haben sich seit dem Vorschlag geändert, deshalb wurde nichts weiter committet.",
     "The pairing changed before the commit started, so it was not made.": "Die Kopplung hat sich geändert, bevor der Commit begann; er wurde nicht erstellt.",
     "The repository's origin is not an https address this app will push to.": "Der Origin des Repositorys ist keine https-Adresse, an die diese App pusht.",
     "The repository does not say which branch is its default, so this app cannot tell.": "Das Repository sagt nicht, welcher Branch sein Standard ist; diese App kann es deshalb nicht wissen.",
@@ -115,6 +119,7 @@ const es: Table = {
         "Un archivo de este chat está preparado en parte, y volver a prepararlo reemplazaría lo que ya estaba preparado.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook cambió lo que contiene el commit, así que no se subió; el commit se queda en este ordenador.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Hay un merge o un cherry-pick en curso; termínalo o cancélalo primero.",
     "A pull request needs a title.": "Un pull request necesita un título.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git no pudo hacer el commit (puede que un hook o la firma lo rechazaran).",
     "Git could not stage this chat's files.": "Git no pudo preparar los archivos de este chat.",
@@ -136,6 +141,7 @@ const es: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "El commit se hizo aquí, pero el push fue rechazado o falló, y no se forzó nada.",
     "The computer could not commit and push.": "El ordenador no pudo hacer commit y push.",
     "The computer did not answer.": "El ordenador no respondió.",
+    "The files changed since this was proposed, so nothing more was committed.": "Los archivos han cambiado desde la propuesta, así que no se ha hecho ningún commit más.",
     "The pairing changed before the commit started, so it was not made.": "La vinculación cambió antes de que empezara el commit, así que no se hizo.",
     "The repository's origin is not an https address this app will push to.": "El origin del repositorio no es una dirección https a la que esta app haga push.",
     "The repository does not say which branch is its default, so this app cannot tell.": "El repositorio no indica cuál es su rama por defecto, así que esta app no puede saberlo.",
@@ -161,6 +167,7 @@ const fr: Table = {
         "Un fichier de cette discussion est ajouté en partie, et l’ajouter de nouveau remplacerait ce qui l’était.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook a modifié le contenu du commit, il n’a donc pas été poussé ; le commit reste sur cet ordinateur.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Un merge ou un cherry-pick est en cours ; terminez-le ou abandonnez-le d’abord.",
     "A pull request needs a title.": "Une pull request a besoin d’un titre.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git n’a pas pu créer le commit (un hook ou la signature l’a peut-être refusé).",
     "Git could not stage this chat's files.": "Git n’a pas pu ajouter les fichiers de cette discussion.",
@@ -182,6 +189,7 @@ const fr: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "Le commit a été fait ici, mais le push a été refusé ou a échoué, et rien n’a été forcé.",
     "The computer could not commit and push.": "L’ordinateur n’a pas pu commiter et pousser.",
     "The computer did not answer.": "L’ordinateur n’a pas répondu.",
+    "The files changed since this was proposed, so nothing more was committed.": "Les fichiers ont changé depuis la proposition : plus rien n’a été commité.",
     "The pairing changed before the commit started, so it was not made.": "L’association a changé avant le début du commit ; il n’a donc pas été fait.",
     "The repository's origin is not an https address this app will push to.": "L’origin du dépôt n’est pas une adresse https vers laquelle cette app pousse.",
     "The repository does not say which branch is its default, so this app cannot tell.": "Le dépôt n’indique pas quelle est sa branche par défaut ; cette app ne peut donc pas le savoir.",
@@ -207,6 +215,7 @@ const it: Table = {
         "Un file di questa chat è in staging solo in parte, e rimetterlo in staging sostituirebbe ciò che era già in staging.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Un hook ha cambiato il contenuto del commit, quindi non è stato inviato; il commit resta su questo computer.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "È in corso un merge o un cherry-pick; concludilo o annullalo prima.",
     "A pull request needs a title.": "Una pull request ha bisogno di un titolo.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git non ha potuto creare il commit (forse un hook o la firma lo hanno rifiutato).",
     "Git could not stage this chat's files.": "Git non ha potuto mettere in staging i file di questa chat.",
@@ -228,6 +237,7 @@ const it: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "Il commit è stato fatto qui, ma il push è stato rifiutato o è fallito, e nulla è stato forzato.",
     "The computer could not commit and push.": "Il computer non ha potuto fare commit e push.",
     "The computer did not answer.": "Il computer non ha risposto.",
+    "The files changed since this was proposed, so nothing more was committed.": "I file sono cambiati dopo la proposta, quindi non è stato fatto nessun altro commit.",
     "The pairing changed before the commit started, so it was not made.": "L’associazione è cambiata prima che il commit iniziasse, quindi non è stato fatto.",
     "The repository's origin is not an https address this app will push to.": "L’origin del repository non è un indirizzo https a cui questa app faccia push.",
     "The repository does not say which branch is its default, so this app cannot tell.": "Il repository non dice quale sia il suo branch predefinito, quindi questa app non può saperlo.",
@@ -253,6 +263,7 @@ const ja: Table = {
         "このチャットのファイルは一部だけステージされており、もう一度ステージするとステージ済みの内容が置き換わります。",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "フックがコミットの内容を変更したため、プッシュしませんでした。コミットはこのコンピューターに残っています。",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "マージまたはチェリーピックが進行中です。先に完了するか中止してください。",
     "A pull request needs a title.": "プルリクエストにはタイトルが必要です。",
     "Git could not make the commit (a hook or signing may have refused it).": "Git がコミットを作成できませんでした（フックまたは署名が拒否した可能性があります）。",
     "Git could not stage this chat's files.": "Git がこのチャットのファイルをステージできませんでした。",
@@ -274,6 +285,7 @@ const ja: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "コミットはここで作成されましたが、プッシュは拒否されたか失敗しました。強制プッシュはしていません。",
     "The computer could not commit and push.": "コンピューターがコミットとプッシュを行えませんでした。",
     "The computer did not answer.": "コンピューターから応答がありませんでした。",
+    "The files changed since this was proposed, so nothing more was committed.": "提案の後でファイルが変更されたため、これ以上コミットしませんでした。",
     "The pairing changed before the commit started, so it was not made.": "コミットの開始前にペアリングが変わったため、コミットは作成されませんでした。",
     "The repository's origin is not an https address this app will push to.": "リポジトリの origin が、このアプリがプッシュする https アドレスではありません。",
     "The repository does not say which branch is its default, so this app cannot tell.": "リポジトリがデフォルトブランチを示していないため、このアプリでは判別できません。",
@@ -299,6 +311,7 @@ const pl: Table = {
         "Plik z tego czatu jest dodany do poczekalni częściowo, a ponowne dodanie zastąpiłoby to, co już tam jest.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Hook zmienił zawartość commita, więc nie został wypchnięty; commit pozostaje na tym komputerze.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Trwa merge lub cherry-pick; najpierw go dokończ albo przerwij.",
     "A pull request needs a title.": "Pull request wymaga tytułu.",
     "Git could not make the commit (a hook or signing may have refused it).": "Git nie mógł utworzyć commita (być może odrzucił go hook lub podpisywanie).",
     "Git could not stage this chat's files.": "Git nie mógł dodać do poczekalni plików z tego czatu.",
@@ -320,6 +333,7 @@ const pl: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "Commit został utworzony tutaj, ale push został odrzucony lub się nie powiódł; niczego nie wymuszono.",
     "The computer could not commit and push.": "Komputer nie mógł zatwierdzić i wypchnąć.",
     "The computer did not answer.": "Komputer nie odpowiedział.",
+    "The files changed since this was proposed, so nothing more was committed.": "Pliki zmieniły się od czasu propozycji, więc nic więcej nie zostało zatwierdzone.",
     "The pairing changed before the commit started, so it was not made.": "Parowanie zmieniło się przed rozpoczęciem commita, więc nie został utworzony.",
     "The repository's origin is not an https address this app will push to.": "Origin repozytorium nie jest adresem https, na który ta aplikacja wypycha zmiany.",
     "The repository does not say which branch is its default, so this app cannot tell.": "Repozytorium nie podaje, która gałąź jest domyślna, więc ta aplikacja nie może tego ustalić.",
@@ -345,6 +359,7 @@ const pt: Table = {
         "Um arquivo deste chat está preparado em parte, e prepará-lo de novo substituiria o que já estava preparado.",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.":
         "Um hook alterou o conteúdo do commit, então ele não foi enviado; o commit fica neste computador.",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "Há um merge ou cherry-pick em andamento; conclua-o ou aborte-o primeiro.",
     "A pull request needs a title.": "Um pull request precisa de um título.",
     "Git could not make the commit (a hook or signing may have refused it).": "O Git não conseguiu fazer o commit (um hook ou a assinatura pode tê-lo recusado).",
     "Git could not stage this chat's files.": "O Git não conseguiu preparar os arquivos deste chat.",
@@ -366,6 +381,7 @@ const pt: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "O commit foi feito aqui, mas o push foi recusado ou falhou, e nada foi forçado.",
     "The computer could not commit and push.": "O computador não conseguiu fazer commit e push.",
     "The computer did not answer.": "O computador não respondeu.",
+    "The files changed since this was proposed, so nothing more was committed.": "Os arquivos mudaram desde a proposta, então nenhum outro commit foi feito.",
     "The pairing changed before the commit started, so it was not made.": "O pareamento mudou antes de o commit começar, então ele não foi feito.",
     "The repository's origin is not an https address this app will push to.": "O origin do repositório não é um endereço https para o qual este app faça push.",
     "The repository does not say which branch is its default, so this app cannot tell.": "O repositório não diz qual é a sua branch padrão, então este app não consegue saber.",
@@ -389,6 +405,7 @@ const zh: Table = {
     "A commit stages plain paths inside the repository.": "提交只暂存仓库内的普通路径。",
     "A file of this chat is staged in part, and staging it again would replace what was staged.": "此聊天的某个文件已被部分暂存，再次暂存会替换已暂存的内容。",
     "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.": "某个钩子更改了提交的内容，因此没有推送；该提交保留在这台电脑上。",
+    "A merge or cherry-pick is in progress; finish or abort it first.": "正在进行合并或拣选；请先完成或中止。",
     "A pull request needs a title.": "拉取请求需要标题。",
     "Git could not make the commit (a hook or signing may have refused it).": "Git 无法完成提交（可能被钩子或签名拒绝）。",
     "Git could not stage this chat's files.": "Git 无法暂存此聊天的文件。",
@@ -409,6 +426,7 @@ const zh: Table = {
     "The commit was made here, but the push was refused or failed, and nothing was forced.": "提交已在此完成，但推送被拒绝或失败，且没有强制推送。",
     "The computer could not commit and push.": "电脑无法提交并推送。",
     "The computer did not answer.": "电脑没有回应。",
+    "The files changed since this was proposed, so nothing more was committed.": "文件在生成建议后发生了变化，因此没有再提交任何内容。",
     "The pairing changed before the commit started, so it was not made.": "提交开始前配对发生了变化，因此没有提交。",
     "The repository's origin is not an https address this app will push to.": "仓库的 origin 不是此应用会推送的 https 地址。",
     "The repository does not say which branch is its default, so this app cannot tell.": "仓库没有说明默认分支是哪个，因此此应用无法判断。",

@@ -86,6 +86,8 @@ const repairFor = <T extends { previousAnswer?: string }>(repair: T | undefined,
 const runAgent = async (
     ctx: ActionCtx,
     claim: {
+        /** An API key made the task (`true`), or the person did (`false`). */
+        byKey?: boolean;
         contextDivider?: boolean;
         continueThreadId?: string;
         freshContext?: boolean;
@@ -195,6 +197,11 @@ const runAgent = async (
     const system = withTeamNotes(project?.context);
     const given = claim.given ? await givenInput(ctx, claim.given, { cycle: round.cycle, taskId: round.taskId, userId }) : undefined;
     const taskPrompt = buildTaskPrompt({ ...claim, repair: repairFor(claim.repair, "threadId" in thread && !claim.freshContext) });
+    // Whose words the saved prompt holds. It is the person's only with nothing of others in it: not what changed, what an agent on a computer set up, a reviewer's note
+    // or what the last round and its check said.
+    const hasOthersText = given !== undefined || claim.fromComputer === true || claim.repair !== undefined || claim.reviewNote !== undefined;
+    const theirOwn = claim.byKey === false && !hasOthersText ? ("owner" as const) : undefined;
+    const promptAuthor = claim.byKey === true ? ("key" as const) : theirOwn;
 
     const { lastRequest, text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
@@ -223,6 +230,7 @@ const runAgent = async (
         personalization: claim.fromComputer ? "none" : "full",
         // What changed goes ahead of the task, as data (`buildEventPayload`), never into its instructions.
         prompt: given === undefined ? taskPrompt : `${given}\n\n${taskPrompt}`,
+        ...(promptAuthor !== undefined && { promptAuthor }),
         ...(claim.reasoningEffort !== undefined && { reasoningEffort: claim.reasoningEffort }),
         skill,
         // The person's choice of servers for the task's project narrows the run's tools, whether or not they may still file into it.

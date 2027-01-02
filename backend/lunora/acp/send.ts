@@ -25,7 +25,7 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import { extractText } from "../agent/shared";
-import { messageCarriesAppWrittenText, promptOriginOf } from "../chat/lib/attached-text";
+import { isKeyPrompt, messageCarriesAppWrittenText, promptOriginOf } from "../chat/lib/attached-text";
 import { type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -39,7 +39,7 @@ import { readCappedBody } from "./http";
 import { isGivenUpNow } from "./lib/retire-marker";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
-import { ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
+import { isCodex, ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
 import { hostContextForTurn } from "./lib/host-context-send";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
@@ -47,7 +47,8 @@ import { RESTORE_NOTICE } from "./lib/restore-notice";
 import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
-import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
+import { awaitingReattach, owedHandoffOf } from "./lib/pending-handoff";
+import { goesOnWithKeysPrompt, handsOverKeysPrompt } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
@@ -78,6 +79,7 @@ const vSendResult = v.union(
             v.literal("context_unsupported"),
             v.literal("earlier_session"),
             v.literal("fork_pending"),
+            v.literal("key_codex_refused"),
             v.literal("left_organization"),
             v.literal("locked"),
             v.literal("moving"),
@@ -376,6 +378,24 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: EDIT_REFUSALS[target.outcome] };
     }
 
+    // The prompt an edit, a resend or a "Run it again" begins from.
+    const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
+
+    // Codex takes neither a key's own message nor the person's that brings a key's words back (`lib/codex-keys.ts`).
+    const repeatsKeys =
+        args.origin === undefined && (await goesOnWithKeysPrompt(ctx, { parentMessageId: target?.parentId, sentAgain, session, text, threadId }));
+
+    // A new session with no saved one to load is handed the chat, so one with a key's prompt in it gets none started.
+    const wouldBeHandedKeys = reopens && session.nativeSessionId === undefined;
+
+    // Before the rate limit and any reopen: such a message starts no agent.
+    if (
+        isCodex(session.agentKey, session.agentLabel) &&
+        (args.origin?.kind === "api_key" || repeatsKeys || (wouldBeHandedKeys && (await handsOverKeysPrompt(ctx, thread))))
+    ) {
+        return { outcome: "key_codex_refused" as const };
+    }
+
     const limited = await checkRateLimit(ctx, `hosts/send:${args.plan}`, { key: userId });
 
     if (!limited.ok) {
@@ -411,8 +431,15 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The first prompt after a switch carries what the agent is taking over (harness-switch.md, S3); the saved
     // message is the user's own words alone. A prompt too long for the call with it is refused, never cut.
     // The handoff is earlier conversation, sent ahead of the prompt: it is cleaned the same way.
-    const pendingHandoff = await pendingHandoffOf(ctx, thread);
-    const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
+    const owed = await owedHandoffOf(ctx, thread);
+    const handoff = owed === undefined ? undefined : stripHiddenText(owed.text).text;
+    // Turns with a key's prompt among them go to no Codex, and a computer that knows one under another name is told (`keyWords`).
+    const handsOverKeys = owed?.hasTurns === true && (await handsOverKeysPrompt(ctx, thread));
+
+    if (handsOverKeys && isCodex(session.agentKey, session.agentLabel)) {
+        return { outcome: "key_codex_refused" as const };
+    }
+
     // Files were put back from a checkpoint since the agent's last turn: ONE fixed notice rides this prompt, joined after any handoff. Together they count
     // against the call's input cap, which refuses the send (`too_large`), never cuts either. It is cleared when the agent opens this turn (`ingest.ts`).
     const restoreNotice = session.restoreNoticePending === true ? RESTORE_NOTICE : undefined;
@@ -420,7 +447,6 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // below wrote nothing, so the session's stamp is not moved by it.
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
     // An edit, a resend or a "Run it again" of what an API key wrote: the person's own act, and still the key's words.
-    const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
     const isEdit = target?.outcome === "ok";
     const sentAgainFrom = args.origin === undefined ? promptOriginOf(sentAgain?.message as Parameters<typeof promptOriginOf>[0]) : undefined;
     const wasOwn = sentAgain?.typedHere === true || sentAgain?.ownHere === true;
@@ -436,6 +462,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             handoff,
             impersonated: args.impersonated,
             isUnwatched: args.isUnwatched,
+            // Signed for the computer, which may know the agent as Codex where its name here does not.
+            keyWords: repeatsKeys || (args.origin === undefined && handsOverKeys),
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},
@@ -445,6 +473,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
                     ? { draft: "assistantText" }
                     : {},
             ),
+            // What a key wrote in a cloud chat, or a task it made, names no key (`sentAgainFrom`): the new prompt keeps the outside agent's mark instead.
+            ofKey: sentAgainFrom === undefined && isKeyPrompt(sentAgain?.message as Parameters<typeof isKeyPrompt>[0]),
             origin: args.origin,
             own,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
@@ -534,6 +564,7 @@ const STATUS: Record<string, number> = {
     context_unsupported: 409,
     earlier_session: 409,
     fork_pending: 409,
+    key_codex_refused: 403,
     left_organization: 403,
     locked: 403,
     moving: 409,

@@ -30,8 +30,11 @@
  * `knowledge/<userId>/<uploadId>`, so its finalize
  * (`knowledge/uploads.ts#finalizeKnowledgeUpload`) copies nothing. That key is
  * outside {@link STAGING_PREFIX}: no staging finalize addresses it, and neither
- * the per-key reap nor the sweep deletes it. One that no row names after
- * {@link UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS} is deleted by a job of its own.
+ * the per-key reap nor the sweep deletes it. One that no row names is deleted by
+ * a job of its own once it has sat untouched for {@link KNOWLEDGE_UPLOAD_IDLE_MS},
+ * and at the latest {@link UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS} after its create
+ * (`knowledge/uploads.ts#reapKnowledgeUpload`). Until then the bytes it declared
+ * count against the uploader's quota (`knowledgeUploadReservations`).
  */
 
 /** Every staging object lives under this prefix, and nothing else does. */
@@ -49,8 +52,14 @@ export const STAGING_TTL_MS = 60 * 60 * 1000;
 /** Where a `knowledge` upload is written, for good. The batch imports (`knowledge/documents.ts`) store under it too, named by a UUID. */
 export const KNOWLEDGE_UPLOAD_PREFIX = "knowledge/";
 
-/** How long a `knowledge` upload may wait for its finalize, from its create, before it is deleted. */
+/** How long a `knowledge` upload may sit with nothing written to its state before its reap discards it. */
+export const KNOWLEDGE_UPLOAD_IDLE_MS = 60 * 60 * 1000;
+
+/** The longest a `knowledge` upload may wait for its finalize, counted from its create, however it moves. */
 export const UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** A reservation older than this has lost its reap; the shard's housekeeping discards it. */
+export const STALE_KNOWLEDGE_RESERVATION_MS = 25 * 60 * 60 * 1000;
 
 /**
  * What a guest hears from the upload route and from the finalize: neither takes a guest's `knowledge` upload, whose key
@@ -87,6 +96,9 @@ export const uploadStatePrefixFor = (userId: string): string => {
 
     return `${UPLOAD_STATE_PREFIX}${userId}/`;
 };
+
+/** Where `@lunora/storage` keeps one upload's state, `<statePrefix><id>.json` (`upload-route.test.ts` pins it). */
+export const uploadStateKeyFor = (userId: string, uploadId: string): string => `${uploadStatePrefixFor(userId)}${uploadId}.json`;
 
 /**
  * What an upload is for. Chat is the default and what every object without a

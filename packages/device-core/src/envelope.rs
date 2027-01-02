@@ -384,7 +384,9 @@ impl NonceSet {
 /// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
 /// 25: a run a webhook started, under a switch of its own (the manifest's `othersSwitchId`), the backend's `MIN_WEBHOOK_RUN_PROTOCOL`. One of before would let a rule answer in it.
 /// 26: a start's `asks: true`, an agent that opens in the mode in which it asks or not at all, the backend's `MIN_ASKING_START_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 26;
+/// 27: several commits from one set of changes: `acp_commit` takes a `plan` and a `planToken`, the backend's `MIN_COMMIT_PLAN_PROTOCOL`. One of
+/// before drops the token and would commit without the check.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 27;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
