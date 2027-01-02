@@ -936,6 +936,7 @@ const commitEntries = async (
             return mode === undefined || object === undefined ? [] : ["--cacheinfo", `${mode},${object},${name}`];
         });
         const removed = names.filter((name) => !commit.entries.has(name));
+        const present = names.filter((name) => commit.entries.has(name));
 
         const found = await run(["rev-parse", "--git-path", "index"]);
 
@@ -955,6 +956,16 @@ const commitEntries = async (
             (await exitOf(run, ["update-index", "--add", "--replace", ...kept, ...(removed.length > 0 ? ["--force-remove", "--", ...removed] : [])], { indexFile })) !== 0
         ) {
             throw new Error(STAGE_FAILED);
+        }
+
+        // The file was compared with the plan, what `add` staged for it was not: a hunk unstaged since, or a save undone before that comparison,
+        // would be committed unshown. Git compares the two its own way (filters, line endings), and reads them only after the refresh.
+        if (
+            present.length > 0 &&
+            ((await exitOf(run, ["update-index", "-q", "--refresh"], { indexFile })) !== 0 ||
+                (await exitOf(run, ["diff-files", "--quiet", "--ignore-submodules=all", "--", ...present], { indexFile })) !== 0)
+        ) {
+            throw new Error(TREE_CHANGED);
         }
 
         // This index holds the parent's files: on a commit made meanwhile (in a terminal) it would undo that one. Git itself refuses a HEAD that

@@ -337,6 +337,9 @@ export const CommitSeriesRun: FC<{ isRunning: boolean; run: SeriesRun; state: Ho
             case "not_pushed": {
                 return t`Made on the computer, not pushed`;
             }
+            case "push_unknown": {
+                return t`Made on the computer. It may or may not have been pushed.`;
+            }
             default: {
                 return t`May or may not have been made. Check the repository there.`;
             }

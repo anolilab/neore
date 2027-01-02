@@ -229,8 +229,8 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
 
         announced.current = run.token;
 
-        const isUnknown =
-            state.kind === "unknown" || state.kind === "unreachable" || (state.kind === "failed" && outcomeOfFailedCommit(state.reason) === "unknown");
+        const outcome = state.kind === "failed" ? outcomeOfFailedCommit(state.reason) : undefined;
+        const isUnknown = state.kind === "unknown" || state.kind === "unreachable" || outcome === "unknown" || outcome === "push_unknown";
 
         if (run.made.length === run.commits.length) {
             notice("done");

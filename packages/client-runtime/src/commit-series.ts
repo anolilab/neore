@@ -199,14 +199,16 @@ export const commitsFromAnswer = (answer: string, files: ReadonlyArray<PlannedFi
         : undefined;
 };
 
-/** What became of a commit that did not succeed: certainly not made, made on the computer but not pushed, or not known. */
-export type FailedCommitOutcome = "not_made" | "not_pushed" | "unknown";
+/**
+ * What became of a commit that did not succeed: certainly not made, made on the computer but certainly not pushed, made with nothing saying
+ * whether the push arrived, or not known at all.
+ */
+export type FailedCommitOutcome = "not_made" | "not_pushed" | "push_unknown" | "unknown";
 
-/** The backend's phrases (`acp/lib/commit-input.ts#commitReasonOf`) that leave a commit on the computer. */
-const NOT_PUSHED: ReadonlySet<string> = new Set([
-    "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.",
-    "The commit was made here, but the push was refused or failed, and nothing was forced.",
-]);
+// The backend's phrases (`acp/lib/commit-input.ts#commitReasonOf`) that leave a commit on the computer. A push that git says failed may have
+// arrived: a connection can drop after the server took it.
+const NOT_PUSHED = "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.";
+const PUSH_UNKNOWN = "The commit was made here, but the push was refused or failed, and nothing was forced.";
 
 /** The ones after which nothing says whether it was made. */
 const NOT_KNOWN: ReadonlySet<string> = new Set([
@@ -224,5 +226,9 @@ export const outcomeOfFailedCommit = (reason: string | undefined): FailedCommitO
         return "unknown";
     }
 
-    return NOT_PUSHED.has(reason) ? "not_pushed" : "not_made";
+    if (reason === PUSH_UNKNOWN) {
+        return "push_unknown";
+    }
+
+    return reason === NOT_PUSHED ? "not_pushed" : "not_made";
 };

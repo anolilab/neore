@@ -826,14 +826,17 @@ describe("several commits from one set of changes", () => {
         expect(hook.open.mock.calls[0]).toStrictEqual([{ body: "", title: "One thing" }, "c1"]);
     });
 
-    it("does not say a commit was not made when it may have been", async () => {
+    it.each([
+        ["The commit was made here, but the push was refused or failed, and nothing was forced.", "Made on the computer. It may or may not have been pushed."],
+        ["A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.", "Made on the computer, not pushed"],
+    ])("says what is known of a commit that ended with: %s", async (reason, told) => {
         const { dialog, user } = await openTwo();
 
         await user.click(inOrder(2));
-        setState({ kind: "failed", reason: "The commit was made here, but the push was refused or failed, and nothing was forced." }, IDLE, "c1");
+        setState({ kind: "failed", reason }, IDLE, "c1");
         dialog.redraw();
 
-        expect(screen.getByText("Made on the computer, not pushed")).toBeTruthy();
+        expect(screen.getByText(told)).toBeTruthy();
         expect(screen.getByText("Not made")).toBeTruthy();
     });
 

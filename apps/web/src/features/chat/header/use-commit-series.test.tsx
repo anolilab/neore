@@ -260,6 +260,16 @@ describe(useCommitSeries, () => {
         focusManager.setFocused(undefined);
     });
 
+    it("starts nothing after a push that failed, and does not say the commit was not pushed", async () => {
+        const { end, view } = await setup();
+
+        await end("c1", { reason: "The commit was made here, but the push was refused or failed, and nothing was forced.", state: "failed" });
+
+        await waitFor(() => expect(view.result.current.isRunning).toBe(false));
+        expect(backend.sent).toHaveLength(1);
+        expect(backend.notices).toStrictEqual([{ title: "Commit outcome not known" }]);
+    });
+
     it("treats an answer it cannot read as not known, and starts nothing after it", async () => {
         const { end, view } = await setup();
 

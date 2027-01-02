@@ -27676,6 +27676,10 @@ msgstr "Hersteller"
 msgid "Made on the computer, not pushed"
 msgstr "Auf dem Computer erstellt, nicht gepusht"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Made on the computer. It may or may not have been pushed."
+msgstr "Auf dem Computer erstellt. Ob er gepusht wurde, ist nicht sicher."
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Madrid"
 msgstr "Madrid"

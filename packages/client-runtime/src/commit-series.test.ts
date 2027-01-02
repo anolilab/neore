@@ -133,7 +133,8 @@ describe(commitsFromAnswer, () => {
 describe(outcomeOfFailedCommit, () => {
     it("never says a commit was not made when it may have been", () => {
         expect(outcomeOfFailedCommit("Git could not make the commit (a hook or signing may have refused it).")).toBe("not_made");
-        expect(outcomeOfFailedCommit("The commit was made here, but the push was refused or failed, and nothing was forced.")).toBe("not_pushed");
+        expect(outcomeOfFailedCommit("A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.")).toBe("not_pushed");
+        expect(outcomeOfFailedCommit("The commit was made here, but the push was refused or failed, and nothing was forced.")).toBe("push_unknown");
         expect(outcomeOfFailedCommit("Git did not finish in time.")).toBe("unknown");
         expect(outcomeOfFailedCommit("The computer's answer was not one this app can read.")).toBe("unknown");
         expect(outcomeOfFailedCommit(undefined)).toBe("unknown");

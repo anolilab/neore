@@ -754,6 +754,56 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
         expect(filesOf(folder, "HEAD")).toStrictEqual(["M\ta.txt"]);
     });
 
+    it("commits nothing when only what git staged changes before it is read", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\nand one more line\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+        // Part of the change, as unstaging a hunk leaves it: the file itself stays as it was shown.
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+        const part = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: folder, encoding: "utf8", input: "one changed\n" }).trim();
+        const unstaging: Git = async (args, options) => {
+            const result = await noPush(args, options);
+
+            if (args.includes("add")) {
+                git(folder, "update-index", "--cacheinfo", `100644,${part},a.txt`);
+            }
+
+            return result;
+        };
+
+        await expect(commitWhile(folder, token, ["a.txt"], unstaging)).rejects.toThrow(TREE_CHANGED);
+        expect(ahead(folder)).toBe("0");
+        expect(await readFile(path.join(folder, "a.txt"), "utf8")).toBe("one changed\nand one more line\n");
+    });
+
+    it("compares what it staged as git does: through line endings, a filter, a link and a mode", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(home, ".gitconfig"), '[filter "upper"]\n\tclean = tr a-z A-Z\n');
+
+        try {
+            await write(folder, ".gitattributes", "*.txt text\n*.up filter=upper\n");
+            publish(folder);
+            await write(folder, "a.txt", "one\r\nchanged\r\n");
+            await write(folder, "shout.up", "quiet\n");
+            await symlink("a.txt", path.join(folder, "link"));
+            await write(folder, "run.sh", "exit 0\n");
+            await chmod(path.join(folder, "run.sh"), 0o755);
+
+            const paths = ["a.txt", "shout.up", "link", "run.sh"];
+            const { token } = await plan(folder, paths);
+
+            await commit(folder, token, "feat: all", paths);
+
+            expect(git(folder, "show", "HEAD:a.txt")).toBe("one\nchanged\n");
+            expect(git(folder, "show", "HEAD:shout.up")).toBe("QUIET\n");
+        } finally {
+            await rm(path.join(home, ".gitconfig"), { force: true });
+        }
+    });
+
     it("commits nothing over a commit made while it was being prepared", async () => {
         const folder = await makeRepo();
 

@@ -27676,6 +27676,10 @@ msgstr "開発元"
 msgid "Made on the computer, not pushed"
 msgstr "コンピューター上で作成済み、未プッシュ"
 
+#: src/features/chat/header/commit-series.tsx
+msgid "Made on the computer. It may or may not have been pushed."
+msgstr "コンピューター上で作成されました。プッシュされたかどうかは分かりません。"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Madrid"
 msgstr "マドリード"
