@@ -14,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, dialog, ipcMain, nativeImage, session, webContents as allContents } from "electron";
 
 import { showNative } from "../ask-native.js";
@@ -555,19 +555,42 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         return attach();
     };
 
-    const handle = <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
-        ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-            if (!isOwnFrame(event, current?.panel.controls.webContents, pageUrl)) {
-                throw new Error("browser: not the panel's controls");
-            }
+    /**
+     * What every channel of the panel admits, in one place: the page that sent it is one of our own and the only one for this channel (`isOwnFrame`),
+     * and no profile is being signed out, apart from what `isExempt` names. A new admission rule goes here and reaches both sets of channels.
+     */
+    const registrar = ({
+        contents,
+        isExempt = () => false,
+        refusal,
+        url,
+    }: {
+        contents: () => WebContents | undefined;
+        isExempt?: (channel: string) => boolean;
+        refusal: string;
+        url: string;
+    }) => {
+        return <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
+            ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+                if (!isOwnFrame(event, contents(), url)) {
+                    throw new Error(refusal);
+                }
 
-            if (channel !== BROWSER_CHANNEL.view && signOut.isOwed()) {
-                throw new Error("browser: the profiles are being signed out");
-            }
+                if (!isExempt(channel) && signOut.isOwed()) {
+                    throw new Error("browser: the profiles are being signed out");
+                }
 
-            return handler(...args);
-        });
+                return handler(...args);
+            });
+        };
     };
+    const handle = registrar({
+        contents: () => current?.panel.controls.webContents,
+        // The controls read the view while a sign-out runs, to show that it does.
+        isExempt: (channel) => channel === BROWSER_CHANNEL.view,
+        refusal: "browser: not the panel's controls",
+        url: pageUrl,
+    });
     const tabId = (value: unknown): string => {
         if (typeof value !== "string") {
             throw new TypeError("browser: a tab id must be text");
@@ -633,20 +656,8 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     });
 
-    /** As `handle`, for the picker: nobody but it, and the controls are refused here. */
-    const handlePicker = <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
-        ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-            if (!isOwnFrame(event, current?.panel.picker()?.contents, pickerUrl)) {
-                throw new Error("browser: not the picker");
-            }
-
-            if (signOut.isOwed()) {
-                throw new Error("browser: the profiles are being signed out");
-            }
-
-            return handler(...args);
-        });
-    };
+    /** For the picker: nobody but it, and the controls are refused here. */
+    const handlePicker = registrar({ contents: () => current?.panel.picker()?.contents, refusal: "browser: not the picker", url: pickerUrl });
     const placeOf = (value: unknown): Box | undefined => {
         const picker = current?.panel.picker();
 
