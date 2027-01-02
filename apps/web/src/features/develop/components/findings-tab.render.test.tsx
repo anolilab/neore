@@ -181,7 +181,7 @@ const thread = {
 
 const READY: Sources = { discussions: "off", store: "ready", threads: "ready" };
 
-const give = (findings: StoreFinding[], threads: (typeof thread)[] = [], previousHeadSha: string | null = null) => {
+const give = (findings: StoreFinding[], threads: (typeof thread)[] = [], previousHeadSha: string | null = null, recorded: Store["threads"] = []) => {
     const store: Store = {
         findings,
         reading: {
@@ -194,7 +194,7 @@ const give = (findings: StoreFinding[], threads: (typeof thread)[] = [], previou
             total: 5,
             unread: [{ path: "x.png", state: "no_diff" }],
         },
-        threads: [],
+        threads: recorded,
     };
     const shelves = shelvesOf({ discussions: [], fallbackTitle: "Comment", store, threads: threads as never });
 
@@ -461,6 +461,30 @@ describe("FindingsTab", () => {
 
         await waitFor(() => expect(actions.dismissThread).toHaveBeenCalledTimes(2));
         expect(actions.dismissThread.mock.calls[1]?.[0]).toMatchObject({ reason: "not_a_problem", threadId: "t1" });
+    });
+
+    it("closes the form as soon as the store says the reason is posted, before the dismissal has answered", async () => {
+        const user = userEvent.setup();
+
+        give([], [thread]);
+        // Not answered in this test: the store says the reason is posted before the host has.
+        actions.dismissThread.mockReturnValue(
+            new Promise(() => {
+                // No answer in this test.
+            }),
+        );
+
+        const { rerender } = render(view());
+
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
+        expect(screen.getByText("Why is this not to be fixed here?")).toBeTruthy();
+
+        give([], [thread], null, [{ at: 1, note: "", reason: "not_a_problem", threadId: "t1" }]);
+        rerender(view());
+
+        expect(screen.getByText("Your reason is posted, the thread is still open.")).toBeTruthy();
+        expect(screen.queryByText("Why is this not to be fixed here?")).toBeNull();
     });
 
     it("says nothing was posted when the reply itself was refused", async () => {

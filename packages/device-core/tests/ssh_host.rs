@@ -170,6 +170,11 @@ struct Server {
 
 impl Server {
     fn start(sshd: &Path, name: &str) -> Server {
+        Server::start_on(sshd, name, std::iter::repeat_with(free_port).take(10))
+    }
+
+    /// On the first of these ports that nobody has.
+    fn start_on(sshd: &Path, name: &str, ports: impl IntoIterator<Item = u16>) -> Server {
         let dir = PathBuf::from(format!("/tmp/ns-{name}-{}", std::process::id()));
 
         let _ = fs::remove_dir_all(&dir);
@@ -204,7 +209,19 @@ impl Server {
         .unwrap();
         run("chmod", &["700", &wrapper.to_string_lossy()]);
 
-        let port = free_port();
+        // A port that is free now can be another program's before sshd has it: then the next one is tried.
+        for port in ports {
+            if let Some(child) = Server::listen(sshd, &dir, port) {
+                return Server { child, dir, port };
+            }
+        }
+
+        panic!("sshd found every port taken");
+    }
+
+    /// Starts sshd on `port`, and waits until it says that it listens: a connection alone could be to another program that has the port.
+    /// `None` when the port is taken.
+    fn listen(sshd: &Path, dir: &Path, port: u16) -> Option<Child> {
         let user = run("id", &["-un"]);
 
         fs::write(
@@ -212,7 +229,7 @@ impl Server {
             format!(
                 "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host_key\nAuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\nStrictModes no\nAllowUsers {user}\nLogLevel INFO\nMaxStartups 100\n{penalties}",
                 dir = dir.display(),
-                penalties = if disables_source_penalties(sshd, &dir) {
+                penalties = if disables_source_penalties(sshd, dir) {
                     "PerSourcePenalties no\n"
                 } else {
                     ""
@@ -232,16 +249,26 @@ impl Server {
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(15);
 
-        while TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err() {
+        loop {
+            let has_ended = child.try_wait().unwrap().is_some();
+            // Read after the look at the process: what it said before it ended is all there.
+            let said = fs::read_to_string(dir.join("sshd.log")).unwrap_or_default();
+
+            if has_ended && said.contains("Address already in use") {
+                return None;
+            }
+
             assert!(
-                Instant::now() < deadline && child.try_wait().unwrap().is_none(),
-                "sshd did not start:\n{}",
-                fs::read_to_string(dir.join("sshd.log")).unwrap_or_default()
+                !has_ended && Instant::now() < deadline,
+                "sshd did not start:\n{said}"
             );
+
+            if said.contains("Server listening on") {
+                return Some(child);
+            }
+
             thread::sleep(Duration::from_millis(50));
         }
-
-        Server { child, dir, port }
     }
 
     fn target(&self, key: &str) -> Target {
@@ -1074,6 +1101,17 @@ fn the_first_party_agents_start_check_tells_the_shipped_binary_from_a_replaced_o
     );
 
     end_master(&target, &paths);
+}
+
+/// Between the choice of a free port and sshd's bind another program can take it.
+#[test]
+fn a_server_goes_to_the_next_port_when_another_program_has_the_first() {
+    let Some(sshd) = sshd_binary() else { return };
+    let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let taken = other.local_addr().unwrap().port();
+    let server = Server::start_on(&sshd, "taken", [taken, free_port(), free_port()]);
+
+    assert_ne!(server.port, taken);
 }
 
 /// A server whose key needs a passphrase, with no shared connection: the check asks nobody (the interaction here declines

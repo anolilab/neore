@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readLineFrom } from "./read-line";
 
@@ -38,6 +38,10 @@ const ask = async (typedBefore: string, options: { discardTyped: boolean }, answ
 };
 
 describe("readLineFrom", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     it("takes a line typed before the prompt when asked to keep it, which is what a stale answer to a forged question looks like", async () => {
         expect(await ask("y\n", { discardTyped: false }, "n\n")).toBe("y");
     });
@@ -47,14 +51,19 @@ describe("readLineFrom", () => {
     });
 
     // What Linux makes of a Ctrl-D typed while nothing reads the terminal key by key: between two prompts, say.
-    it("ends at a Ctrl-D typed before the prompt, with nothing on the line", async () => {
+    // Readline reads a dumb terminal by rules of its own.
+    it.each(["xterm-256color", "dumb"])("ends at a Ctrl-D typed before the prompt, with nothing on the line (%s)", async (terminal) => {
+        vi.stubEnv("TERM", terminal);
+
         const input = Object.assign(new PassThrough(), { isTTY: true });
 
         input.write("\0");
         expect(await readLineFrom(input, screen("> "), "> ")).toBeNull();
     });
 
-    it("keeps what was typed before the prompt, also when a Ctrl-D came after it", async () => {
+    it.each(["xterm-256color", "dumb"])("keeps what was typed before the prompt, also when a Ctrl-D came after it (%s)", async (terminal) => {
+        vi.stubEnv("TERM", terminal);
+
         const input = Object.assign(new PassThrough(), { isTTY: true });
         const stderr = screen("> ");
 

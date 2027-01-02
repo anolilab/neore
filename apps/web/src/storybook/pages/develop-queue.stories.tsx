@@ -178,7 +178,8 @@ export const SkipFailed: Story = {
     play: async ({ canvas }) => {
         await first(canvas);
         await userEvent.click(await pressable(canvas, "Skip until tomorrow"));
-        await expect(await canvas.findByText(/Could not save the skip of/)).toBeVisible();
+        // The save goes out behind the page's own reads.
+        await expect(await canvas.findByText(/Could not save the skip of/, undefined, PAGE_WAIT)).toBeVisible();
         await expect(await first(canvas)).toBeVisible();
     },
 };
