@@ -161,6 +161,26 @@ describe("createProject machine and folder", () => {
             expect(project).not.toHaveProperty("path");
         });
 
+        it("hides the files a workflow counted from a member, in a project and in a list, and keeps them for the owner", async () => {
+            const { member, owner, projectId } = await seed();
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("projects", projectId, { workflowCountedFiles: ["file-1"] }));
+
+            const seen = (await as(member).query(getProject as never, { projectId } as never)) as Record<string, unknown>;
+            const own = (await as(owner).query(getProject as never, { projectId } as never)) as Record<string, unknown>;
+            const listed = (await as(member).query(
+                listProjects as never,
+                { organizationId: ORG, paginationOpts: { cursor: null, numItems: 10 } } as never,
+            )) as {
+                page: Record<string, unknown>[];
+            };
+
+            expect(seen).not.toHaveProperty("workflowCountedFiles");
+            expect(listed.page.length).toBeGreaterThan(0);
+            expect(listed.page.every((project) => !("workflowCountedFiles" in project))).toBe(true);
+            expect(own.workflowCountedFiles).toEqual(["file-1"]);
+        });
+
         it("hides the owner's runner from a member, and keeps it for the owner", async () => {
             const { member, owner, projectId } = await seed();
             const runner = { runnerKind: "host", runnerThreadAt: 7, runnerThreadId: "thread-1" };

@@ -497,12 +497,36 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   are `.global()`: a throw does not undo what was written, while a shard row a mutation wrote does come back when it throws later. So too high
   is allowed and too low is not, and every writer follows one order: **count before the row that names the file is written, release after
   the row that named it is gone or changed**. `changeRefcount` counts first and never throws from a release (the count stays high).
-- A release must be due from the stored rows, so a retry releases once: a graph is emptied in a write guarded on its revision
-  (`projects.ts#emptyCountedGraph`), and only the files that write found are released. A delete (`deleteProject`) and an erasure step
-  (`releaseProjectImagesForUser`) do it; a save does the same by writing the new graph (`workflow/write-graph.ts`). A write that lost the
-  guard releases nothing, and a release that fails is not made again, so the file stays counted too long. The trade: the graph is emptied
-  just before the row is deleted, so a delete that fails between the two leaves a live workflow with an empty graph (its files still counted).
-  The erasure step costs 26 D1 statements for one project with ten files, and a round takes up to 20 projects.
+- **A workflow remembers what it counted.** `projects.workflowCountedFiles` is the list of files whose count this workflow added and has not
+  released, and only those are ever released. What a graph names is not what was counted: a file is counted only while the owner holds a
+  grant for it (`chatFileAccess`, `workflow/images.ts#workflowCountChanges`), and a grant can arrive after the node (a count nobody adds) or go
+  away before the node (a count nobody releases). Working out "what was counted" again from the grants of the moment released a count that
+  was never added, and another account's file went from 1 to 0 while in use. A save now counts the files the graph names, the owner may use
+  and the list lacks, and releases the files the list holds and the graph no longer names; the list is written in the same guarded write as the
+  graph (`patchProjectGraphIf`, under the revision read), so the two agree and a save that loses a round rereads both. A file whose grant went
+  away stays listed (and counted) while a step names it; a file named before its grant is counted by the first save that changes the graph
+  after the grant arrives. Releasing reads no grant, so an erasure no longer has to run before the grants are erased. The list is at most
+  `MAX_COUNTED_FILES` (1,000 ids, about 40 KB); a save or a create that would count more is refused (BAD_REQUEST) before anything is counted,
+  because a list cut short would leave a named file uncounted. It is the owner's alone (`forViewer`, `getWorkflow`, the gallery and the export
+  never carry it) and a copy (gallery fork, create) counts for its own owner and starts its own list.
+- **A row from before the column has no list, and reads as an empty one:** a save, a delete or an erasure releases nothing from it, and its
+  saves count the files it names. What it counted before is not known, and guessing from the grants is the bug; a backfill of a `.global()`
+  table would have to guess the same way (`defineMigration` does not reach it). The cost is too high, never too low: each file such a workflow
+  already counted keeps one extra count, so the unused-file sweep never takes it (until a recount exists), and the files of a deleted old
+  workflow stay counted. Counting is two D1 statements a file and a request has 50, so a save counts at most `CARRIED_FILES_PER_SAVE` (5) of
+  the files the graph already named (a row from before, or a grant that arrived after the step), in the graph's order, and the next saves
+  count the rest. A file the save newly names is always counted in full. A file not counted yet is in no list and is never released. Measured:
+  the first save of an old row naming 40 counted pictures costs 16 statements (about 86 if it counted all 40); until every file is listed,
+  each save of such a row costs up to 10 statements more.
+- A release must be due from the stored rows, so a retry releases once: a graph and its list are emptied in a write guarded on the revision
+  (`projects.ts#emptyCountedGraph`), and only the files that write found in the list are released. A delete (`deleteProject`) and an erasure
+  step (`releaseProjectImagesForUser`) do it; a save does the same by writing the new graph and list (`workflow/write-graph.ts`). A write that
+  lost the guard releases nothing, and a release that fails is not made again, so the file stays counted too long. The trade: the graph is
+  emptied just before the row is deleted, so a delete that fails between the two leaves a live workflow with an empty graph (its files still
+  counted). The list changes only in a write that moves `workflowRevision`: a save that only moves the view leaves it as it is. The erasure
+  step costs 24 D1 statements for one project with ten files, a delete 30, and a round takes up to 20 projects. A save costs the same 26
+  (ten new pictures) and 47 (ten swapped) as before the list, and 3 when every named file is already listed: the grant and file reads now
+  cover only the files not yet listed.
 - Shard rows. A message row is in the shard's transaction and its counts are not. A message update counts, writes the row, then schedules the
   release; a delete schedules it after the rows are gone. **Nothing releases inside the mutation that removes the rows**
   (`agent/file-release.ts`): a release made there stays when a later step of the same mutation throws, the rows come back, and the retry
@@ -526,9 +550,8 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   itself makes no `chatFiles` statement (for 100 messages of 12 files that was 2,500 D1 statements, 25 a message, inside one mutation; the job
   spends the same in 100 calls of 25), so a delete page is cheaper for the person.
   A copy or fork made meanwhile counts before its rows are written, so the late release only brings the count to what the rows need.
-- Not counted, so a file they alone name can go after its last other user: a saved version (`workflowVersions.content`), the graph of a run
-  (`workflowExecutions`), and a file a graph named before its owner held a grant for (`chatFileAccess`): when the grant arrives nobody counts
-  it, and a save that then drops the node releases a count it never added. Each needs a record of what was counted (a column or a table).
+- Not counted, so a file they alone name can go after its last other user: a saved version (`workflowVersions.content`) and the graph of a run
+  (`workflowExecutions`). Each needs a record of what was counted (a column or a table).
 - Too high is not corrected anywhere. A recount reads every stored message (per shard, in `shardSweeps()`) and every graph (one pass over
   `projects`), so it costs a paged scan of both plus one read per distinct file. It may only lower a count that was above the rows it found in two
   passes a day apart with the same value, written with `patchIf` on that value: a count is added before its row is written, so one pass alone

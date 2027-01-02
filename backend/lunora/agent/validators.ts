@@ -1082,6 +1082,9 @@ export const vProjectDocFields = {
     // Written only by `projects/functions.ts:setProjectSubAgentRole`: the roles whose instructions a sign-in not the owner's own wrote.
     subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
     updatedAt: v.optional(v.number()),
+    // The files a workflow has counted and not released: the owner's alone (`projects/machine-location.ts#forViewer`). Written only with the graph
+    // (`workflow/write-graph.ts`, `agent/projects.ts`), never by a caller.
+    workflowCountedFiles: v.optional(v.array(v.string())),
     // How many times the graph of a workflow has changed; absent reads as 0. Written only by `workflow/write-graph.ts` and the erasure of an account.
     workflowRevision: v.optional(v.number()),
 };

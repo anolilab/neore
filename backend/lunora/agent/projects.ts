@@ -25,7 +25,7 @@ import {
 import { admitOrganization } from "../lib/rls/scope";
 import { withoutRevs } from "../workflow/graph-patch";
 import { withNormalizedGroups } from "../workflow/group-shape";
-import { countedWorkflowFileIds } from "../workflow/images";
+import { assertCountedFilesWithinLimit, workflowCountChanges } from "../workflow/images";
 import { changeRefcount } from "./files";
 import { patchProjectGraphIf } from "./table-writes";
 import { listThreadItem } from "./threads";
@@ -42,51 +42,37 @@ const EMPTY_WORKFLOW = { edges: [], nodes: [] };
 const EMPTY_GRAPH_ROUNDS = 3;
 
 /**
- * Empties the graph of `project` in a write guarded on the revision that was read, and returns the files it counted, which the caller
- * releases once the row that named them is gone or changed. The release is due from that write, so a step that runs again finds an empty
- * graph and releases nothing, and a save that landed meanwhile keeps its own release. `null`: writes kept getting in, nothing was emptied.
- * A chat file nothing counts is deleted by the unused-file sweep (`docs/agents/backend-lunora.md`).
+ * Empties the graph and the list of counted files of `project` in a write guarded on the revision that was read, and returns what the list
+ * held, which the caller releases once the row that named them is gone or changed. The release is due from that write, so a step that runs
+ * again finds an empty list and releases nothing, and a save that landed meanwhile keeps its own release. `null`: writes kept getting in,
+ * nothing was emptied. A row from before the list has none to release: its files stay counted (too high, never too low). A chat file
+ * nothing counts is deleted by the unused-file sweep (`docs/agents/backend-lunora.md`).
  */
 export const emptyCountedGraph = async (ctx: Pick<MutationCtx, "db" | "now">, project: Doc<"projects">): Promise<Id<"chatFiles">[] | null> => {
-    const ownerId = project.userId ?? undefined;
-
-    if (!ownerId) {
-        return [];
-    }
-
     let current: Doc<"projects"> | null = project;
 
     for (let round = 0; round < EMPTY_GRAPH_ROUNDS && current !== null; round += 1) {
-        const { previous } = await countedWorkflowFileIds(ctx.db, ownerId, current.workflowContent, undefined);
+        const counted = (current.workflowCountedFiles ?? []) as Id<"chatFiles">[];
 
-        if (previous.length === 0) {
+        if (counted.length === 0) {
             return [];
         }
 
-        if (await patchProjectGraphIf(ctx.db, current, { content: EMPTY_WORKFLOW, revision: (current.workflowRevision ?? 0) + 1, updatedAt: ctx.now })) {
-            return previous;
+        if (
+            await patchProjectGraphIf(ctx.db, current, {
+                content: EMPTY_WORKFLOW,
+                countedFiles: [],
+                revision: (current.workflowRevision ?? 0) + 1,
+                updatedAt: ctx.now,
+            })
+        ) {
+            return counted;
         }
 
         current = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: project._id } });
     }
 
     return current === null ? [] : null;
-};
-
-/**
- * What writing `nextContent` over `previousContent` does to the files the workflow counts: those it newly names, and those it no longer
- * names. A save counts the first before it writes and releases the second after (`workflow/write-graph.ts`), so a failure between the two
- * can leave a file counted too long, never a file in use uncounted.
- */
-export const workflowImageChanges = async (
-    ctx: Pick<MutationCtx, "db">,
-    ownerId: string,
-    previousContent: unknown,
-    nextContent: unknown,
-): Promise<{ added: Id<"chatFiles">[]; released: Id<"chatFiles">[] }> => {
-    const { next, previous } = await countedWorkflowFileIds(ctx.db, ownerId, previousContent, nextContent);
-
-    return { added: next.filter((id) => !previous.includes(id)), released: previous.filter((id) => !next.includes(id)) };
 };
 
 export const publicProject = (project: Doc<"projects">): ProjectDocument =>
@@ -265,14 +251,21 @@ export const createProject = internalMutation
         const workflowContent = args.workflowContent && withoutRevs(withNormalizedGroups(args.workflowContent));
 
         // Counted before the row that names them is written: a failure from here on leaves them counted too long, never a graph that names
-        // files nobody counts (`projects` and `chatFiles` are `.global()`, so nothing is undone).
-        if (args.userId && workflowContent) {
-            const { next } = await countedWorkflowFileIds(ctx.db, args.userId, undefined, workflowContent);
+        // files nobody counts (`projects` and `chatFiles` are `.global()`, so nothing is undone). The row remembers what was counted, and only
+        // that: a copy counts for its own owner and takes nothing over from the graph it came from.
+        let counted: Id<"chatFiles">[] = [];
 
-            await changeRefcount(ctx, [], next);
+        if (args.userId && workflowContent) {
+            ({ added: counted } = await workflowCountChanges(ctx.db, args.userId, undefined, workflowContent));
+            assertCountedFilesWithinLimit(counted);
+            await changeRefcount(ctx, [], counted);
         }
 
-        const insertedId = await ctx.db.insert("projects", { ...args, createdAt: ctx.now, ...(workflowContent && { workflowContent }) });
+        const insertedId = await ctx.db.insert("projects", {
+            ...args,
+            createdAt: ctx.now,
+            ...(workflowContent && { workflowContent, workflowCountedFiles: counted }),
+        });
         const projectId = insertedId as Id<"projects">;
 
         const project = await ctx.db.projects.findFirst({ where: { _id: projectId } });

@@ -56,6 +56,8 @@ export const getWorkflow = authQuery
         return {
             ...project,
             workflowContent: await signWorkflowImages(context, project.userId, await signOwnedUrlFieldsForDisplay(context, project.userId, content)),
+            // The editor has no use for what the server counted.
+            workflowCountedFiles: undefined,
             workflowRevision: withRevisions === true ? project.workflowRevision : undefined,
         };
     });

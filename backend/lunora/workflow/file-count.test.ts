@@ -1,8 +1,9 @@
 /**
  * The count of who uses a stored file is never too low (`agent/files.ts#changeRefcount`), whatever fails or runs twice.
- * `chatFiles` and `projects` are `.global()` (D1): a throw does not undo what was written, so each write of a create, a gallery copy, a delete
- * and an account erasure is failed in turn, before it takes effect and after, and the count is looked at against the rows that name the file.
- * A count too high is allowed; the unused-file sweep only ever takes a file with no count (`isUnusedFileDue`).
+ * `chatFiles` and `projects` are `.global()` (D1): a throw does not undo what was written, so each write of a create, a save, a gallery copy, a
+ * delete and an account erasure is failed in turn, before it takes effect and after, and the count is looked at against what each workflow
+ * says it counted (`projects.workflowCountedFiles`). A count too high is allowed; the unused-file sweep only ever takes a file with no count
+ * (`isUnusedFileDue`).
  */
 import { DatabaseSync } from "node:sqlite";
 
@@ -17,8 +18,8 @@ import { eraseProjectsForUser, releaseProjectImagesForUser } from "../agent/gdpr
 import { deleteProject } from "../agent/projects";
 import schema from "../schema";
 import { completeFork } from "./fork";
-import { createWorkflow } from "./functions";
-import { countedWorkflowFileIds } from "./images";
+import { createWorkflow, updateWorkflowContent } from "./functions";
+import { workflowFileIds } from "./images";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -228,18 +229,32 @@ describe("the count of who uses a file is never too low", () => {
             return ids;
         });
 
+    /** A workflow as this code writes it: it counted every file it names, unless `fields` says otherwise (`workflowCountedFiles: undefined` is a row from before). */
     const seedProject = async (userId: string, fileIds: string[], fields: Record<string, unknown> = {}): Promise<string> =>
         await run(
             async (ctx) =>
-                (await ctx.db.insert("projects", {
-                    createdAt: 1,
-                    isPublic: false,
-                    projectType: "workflow",
-                    title: "W",
-                    userId,
-                    workflowContent: graphOf(fileIds),
-                    ...fields,
-                })) as string,
+                (await ctx.db.insert(
+                    "projects",
+                    Object.fromEntries(
+                        Object.entries({
+                            createdAt: 1,
+                            isPublic: false,
+                            projectType: "workflow",
+                            title: "W",
+                            userId,
+                            workflowContent: graphOf(fileIds),
+                            workflowCountedFiles: fileIds,
+                            ...fields,
+                        }).filter(([, value]) => value !== undefined),
+                    ),
+                )) as string,
+        );
+
+    const listOf = async (projectId: string): Promise<string[] | undefined> =>
+        await run(
+            async (ctx) =>
+                ((await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } })) as { workflowCountedFiles?: string[] })
+                    .workflowCountedFiles,
         );
 
     const refcountOf = async (fileId: string): Promise<number> =>
@@ -252,20 +267,18 @@ describe("the count of who uses a file is never too low", () => {
             return (page as { _id: string }[]).map((project) => project._id);
         });
 
-    /** What each stored graph counts for a file, and what the sweep would do with the file. */
+    /** What each workflow says it counted for a file (and that the graph still names every one of them), and what the sweep would do with the file. */
     const expectNeverLow = async (label: string) => {
         await run(async (ctx) => {
             const needed = new Map<string, number>();
             const { page: projects } = await ctx.db.projects.findMany({ consistency: "primary" });
 
-            for (const project of projects as { userId?: string; workflowContent?: unknown }[]) {
-                if (!project.userId) {
-                    continue;
-                }
+            for (const project of projects as { workflowContent?: unknown; workflowCountedFiles?: string[] }[]) {
+                const named = new Set(workflowFileIds(project.workflowContent));
+                const listed = project.workflowCountedFiles ?? [];
 
-                const { previous } = await countedWorkflowFileIds(ctx.db, project.userId, project.workflowContent, undefined);
-
-                for (const fileId of previous) {
+                for (const fileId of listed) {
+                    expect(named.has(fileId as never), `${label}: the list holds a file the graph no longer names`).toBe(true);
                     needed.set(fileId, (needed.get(fileId) ?? 0) + 1);
                 }
             }
@@ -359,7 +372,66 @@ describe("the count of who uses a file is never too low", () => {
         });
     });
 
+    describe("copying a workflow whose author lost a grant it once counted", () => {
+        it("counts for the copy what the forker may use, and the copy takes over no list", async () => {
+            const [granted] = await seedFiles(1, { holders: ["author"], refcount: 1 });
+            const [lost] = await seedFiles(1, { holders: [], refcount: 1 });
+            const source = await seedProject("author", [granted!, lost!], { isPublic: true });
+
+            await run(async (ctx) => await ctx.runMutation(completeFork, { sourceProjectId: source, userId: "forker", vaultRows: [] }));
+
+            const all = await projectIds();
+            const copy = all.find((id) => id !== source)!;
+
+            expect(await listOf(copy)).toEqual([granted]);
+            expect(await listOf(source)).toEqual([granted, lost]);
+            expect([await refcountOf(granted!), await refcountOf(lost!)]).toEqual([2, 1]);
+
+            await run(async (ctx) => await ctx.runMutation(deleteProject, { projectId: copy }));
+            expect([await refcountOf(granted!), await refcountOf(lost!)]).toEqual([1, 1]);
+        });
+    });
+
+    describe("saving a workflow", () => {
+        it.each([
+            ["with a list that lacks a file it names", { lists: true }],
+            ["from before the column, with no list", { lists: false }],
+        ])("never takes a file off that another workflow counts, whichever write fails and however often it is run: a row %s", async (_label, { lists }) => {
+            let mine = "";
+            let next: string[] = [];
+
+            const writes = await failingEachWrite(
+                "save",
+                async () => {
+                    // `late` is named by both: the other workflow counted it, this one was granted it only after it named it.
+                    const [shared, kept, late, added] = await seedFiles(4, { holders: ["owner", "other"], refcount: 2 });
+
+                    await run(async (ctx) => {
+                        await ctx.db.patch("chatFiles", late!, { refcount: 1 });
+                        await ctx.db.patch("chatFiles", added!, { refcount: 0 });
+                    });
+                    mine = await seedProject("owner", [shared!, kept!, late!], { workflowCountedFiles: lists ? [shared!, kept!] : undefined });
+                    await seedProject("other", [shared!, kept!, late!]);
+                    next = [kept!, added!];
+                },
+                async () => await owner().mutation(updateWorkflowContent as never, { projectId: mine, workflowContent: graphOf(next) } as never),
+            );
+
+            expect(writes).toBeGreaterThan(1);
+        });
+    });
+
     describe("deleting a workflow", () => {
+        it("releases nothing for a row from before the column: what it counted is not known", async () => {
+            const [file] = await seedFiles(1, { refcount: 1 });
+            const projectId = await seedProject("owner", [file!], { workflowCountedFiles: undefined });
+
+            await run(async (ctx) => await ctx.runMutation(deleteProject, { projectId }));
+
+            expect(await refcountOf(file!)).toBe(1);
+            expect(await projectIds()).toEqual([]);
+        });
+
         it("never takes a file off that another workflow still names, whichever write fails, and however often it is run", async () => {
             let mine = "";
             let shared: string[] = [];
@@ -420,6 +492,25 @@ describe("the count of who uses a file is never too low", () => {
             expect(writes).toBeGreaterThan(1);
         });
 
+        it("releases nothing for a row from before the column, before or after the grants are gone", async () => {
+            const [file] = await seedFiles(1, { refcount: 1 });
+
+            await seedProject("owner", [file!], { workflowCountedFiles: undefined });
+            await erase();
+
+            expect(await refcountOf(file!)).toBe(1);
+            expect(await projectIds()).toEqual([]);
+        });
+
+        it("releases what the list holds even when the owner's grant is already gone", async () => {
+            const [file] = await seedFiles(1, { holders: [], refcount: 1 });
+
+            await seedProject("owner", [file!]);
+            await run(async (ctx) => await releaseProjectImagesForUser(ctx, "owner"));
+
+            expect(await refcountOf(file!)).toBe(0);
+        });
+
         it("releases a file once, however often the step is run", async () => {
             const shared = await seedFiles(1, { holders: ["owner", "other"], refcount: 2 });
 
@@ -446,8 +537,8 @@ describe("the count of who uses a file is never too low", () => {
                 PROJECT_WRITE,
                 (database) => {
                     rawPrepare
-                        .call(database, 'UPDATE "projects" SET "workflowContent" = ?, "workflowRevision" = 1 WHERE "userId" = ?')
-                        .run(JSON.stringify(graphOf([kept!])), "owner");
+                        .call(database, 'UPDATE "projects" SET "workflowContent" = ?, "workflowCountedFiles" = ?, "workflowRevision" = 1 WHERE "userId" = ?')
+                        .run(JSON.stringify(graphOf([kept!])), JSON.stringify([kept!]), "owner");
                     rawPrepare.call(database, 'UPDATE "chatFiles" SET "refcount" = "refcount" - 1 WHERE "id" = ?').run(dropped!);
                 },
                 async () => await run(async (ctx) => await releaseProjectImagesForUser(ctx, "owner")),
@@ -483,7 +574,7 @@ describe("the count of who uses a file is never too low", () => {
 
             const { cost } = await measureDb(async () => await run(async (ctx) => await releaseProjectImagesForUser(ctx, "owner")));
 
-            expect(cost.global).toBe(26);
+            expect(cost.global).toBe(24);
         });
 
         it("deleting a workflow", async () => {
@@ -494,7 +585,7 @@ describe("the count of who uses a file is never too low", () => {
 
             const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deleteProject, { projectId })));
 
-            expect(cost.global).toBe(32);
+            expect(cost.global).toBe(30);
         });
     });
 });

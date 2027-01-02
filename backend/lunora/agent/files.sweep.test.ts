@@ -6,15 +6,19 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
-import { countedWorkflowFileIds } from "../workflow/images";
+import { workflowCountChanges } from "../workflow/images";
 import { addFile, changeRefcount, isUnusedFileDue, UNREFERENCED_FILE_GRACE_MS, UNTOUCHED_FILE_RETENTION_MS } from "./files";
 
 type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
+/** What the workflow under test remembers it counted: `projects.workflowCountedFiles`. */
+let counted: string[];
+
 beforeEach(() => {
     harness = lunoraTest(schema as never);
+    counted = [];
 });
 
 afterEach(() => {
@@ -121,12 +125,13 @@ const refcountOf = async (fileId: string): Promise<number> => {
     return file.refcount;
 };
 
-/** What a workflow write does to the refcount: the same pair `recountWorkflowImages` feeds `changeRefcount`. */
-const workflowWrite = async (previousContent: unknown, nextContent: unknown) => {
+/** What a workflow write does to the refcount: counts what is new, releases what the workflow's own list holds and the graph no longer names. */
+const workflowWrite = async (nextContent: unknown) => {
     await harness.run(async (ctx: any) => {
-        const { next, previous } = await countedWorkflowFileIds(ctx.db, "user-owner", previousContent, nextContent);
+        const { added, list, released } = await workflowCountChanges(ctx.db, "user-owner", counted, nextContent);
 
-        await changeRefcount(ctx, previous, next);
+        await changeRefcount(ctx, released, added);
+        counted = list;
     });
 };
 
@@ -139,7 +144,8 @@ describe("a workflow's file nodes against the refcount", () => {
         const { fileId } = await storeAs("notes.pdf", "application/pdf");
 
         await reference([], [fileId]);
-        await workflowWrite(fileNode(fileId), undefined);
+        await workflowWrite(fileNode(fileId));
+        await workflowWrite(undefined);
 
         expect(await refcountOf(fileId)).toBe(1);
     });
@@ -147,14 +153,14 @@ describe("a workflow's file nodes against the refcount", () => {
     it("counts a reference video when a node adds it, and releases it once when the node is removed", async () => {
         const { fileId } = await storeAs("clip.mp4", "video/mp4");
 
-        await workflowWrite(undefined, fileNode(fileId));
+        await workflowWrite(fileNode(fileId));
         expect(await refcountOf(fileId)).toBe(1);
 
-        await workflowWrite(fileNode(fileId), undefined);
+        await workflowWrite(undefined);
         expect(await refcountOf(fileId)).toBe(0);
         expect(await row(fileId)).toHaveProperty("unreferencedSince");
 
-        await workflowWrite(fileNode(fileId), undefined);
+        await workflowWrite(undefined);
         expect(await refcountOf(fileId)).toBe(0);
     });
 
@@ -162,8 +168,8 @@ describe("a workflow's file nodes against the refcount", () => {
         const video = await storeAs("a.mp4", "video/mp4");
         const audio = await storeAs("b.mp3", "audio/mpeg");
 
-        await workflowWrite(undefined, fileNode(video.fileId));
-        await workflowWrite(fileNode(video.fileId), fileNode(audio.fileId));
+        await workflowWrite(fileNode(video.fileId));
+        await workflowWrite(fileNode(audio.fileId));
 
         expect(await refcountOf(video.fileId)).toBe(0);
         expect(await refcountOf(audio.fileId)).toBe(1);
@@ -172,8 +178,8 @@ describe("a workflow's file nodes against the refcount", () => {
     it("a foreign video keeps nothing alive and is not decremented", async () => {
         const { fileId } = await storeAs("theirs.mp4", "video/mp4", "user-other");
 
-        await workflowWrite(undefined, fileNode(fileId));
-        await workflowWrite(fileNode(fileId), undefined);
+        await workflowWrite(fileNode(fileId));
+        await workflowWrite(undefined);
 
         expect(await refcountOf(fileId)).toBe(0);
     });

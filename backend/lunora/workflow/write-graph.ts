@@ -10,7 +10,6 @@ import { LunoraError } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { changeRefcount } from "../agent/files";
-import { workflowImageChanges } from "../agent/projects";
 import { patchProjectGraphIf } from "../agent/table-writes";
 import type { WorkflowContent, WorkflowPatch, WorkflowPatchResult } from "../agent/validators";
 import { throwNotFound } from "../lib/error-helpers";
@@ -18,6 +17,7 @@ import { systemDb } from "../lib/rls/scope";
 import { ownedStorageRefsInUrlFields } from "../lib/stored-url-fields";
 import { assertJsonWithinLimit } from "../lib/validators";
 import { MAX_PATCH_LAG, mergePatch, replaceGraph } from "./graph-patch";
+import { assertCountedFilesWithinLimit, workflowCountChanges } from "./images";
 
 /** Reads and writes of one save: the graph is read again only when another save landed between them. */
 export const MAX_SAVE_ROUNDS = 3;
@@ -128,13 +128,26 @@ export const writeGraph = async (
 
             assertJsonWithinLimit(merge.content, "The workflow");
 
-            const { added, released } = merge.changed ? await workflowImageChanges(counting, callerId, stored, merge.content) : { added: [], released: [] };
+            // Worked out from the list on the row just read; the guarded write below lands only while that row is still the current one.
+            const { added, list, released } = merge.changed
+                ? await workflowCountChanges(db, callerId, project.workflowCountedFiles, merge.content, stored)
+                : { added: [], list: undefined, released: [] };
+
+            if (list !== undefined) {
+                assertCountedFilesWithinLimit(list);
+            }
+
             const fresh = added.filter((id) => !held.has(id));
 
             await changeRefcount(counting, [], fresh, { onCounted: (id) => held.add(id) });
             writing = true;
 
-            const written = await patchProjectGraphIf(db, project, { content: merge.content, revision: result.revision, updatedAt: ctx.now });
+            const written = await patchProjectGraphIf(db, project, {
+                content: merge.content,
+                countedFiles: list,
+                revision: result.revision,
+                updatedAt: ctx.now,
+            });
 
             writing = false;
 

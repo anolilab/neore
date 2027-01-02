@@ -10,13 +10,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 
-import { getProject, listProjects } from "../agent/projects";
+import { getProject, listPinnedProjects, listProjects } from "../agent/projects";
 import type { WorkflowNode, WorkflowPatch, WorkflowPatchResult } from "../agent/validators";
 import schema from "../schema";
-import { createWorkflow, getWorkflow, saveWorkflowPatch, updateWorkflowContent } from "./functions";
-import { readPublicWorkflow } from "./gallery";
+import { createWorkflow, getWorkflow, listStartableWorkflows, listWorkflows, saveWorkflowPatch, updateWorkflowContent } from "./functions";
+import { browseGallery, readPublicWorkflow } from "./gallery";
 import { restoreVersion, saveVersion } from "./presence";
 import { MAX_PATCH_ITEMS, MAX_PATCH_LAG, mergePatch } from "./graph-patch";
+import { MAX_COUNTED_FILES } from "./images";
 import { MAX_SAVE_ROUNDS } from "./write-graph";
 
 const { hooks, sessionFrom } = vi.hoisted(() => {
@@ -179,6 +180,7 @@ describe("saving a graph from several tabs", () => {
         (await harness.run(async (ctx: any) => await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } }))) as {
             updatedAt?: number;
             workflowContent: { edges: { id: string }[]; nodes: WorkflowNode[] };
+            workflowCountedFiles?: string[];
             workflowRevision?: number;
         };
 
@@ -880,6 +882,9 @@ describe("saving a graph from several tabs", () => {
 
             expect(cost.global - lost * rivalWrite.cost.global).toBeLessThanOrEqual(25);
             expect(await refcountOf(fileId)).toBe(lost >= MAX_SAVE_ROUNDS ? 0 : 1);
+            const { workflowCountedFiles } = await row(projectId);
+
+            expect(workflowCountedFiles).toEqual(lost >= MAX_SAVE_ROUNDS ? undefined : [fileId]);
         });
 
         describe("a save with many pictures", () => {
@@ -899,7 +904,7 @@ describe("saving a graph from several tabs", () => {
             it("costs no more than a person's own request may use: ten pictures swapped for ten others", async () => {
                 const before = await seedPictures("old", 10);
                 const after = await seedPictures("new", 10);
-                const projectId = await seed({ workflowContent: { ...graph(), nodes: withPictures(before) } });
+                const projectId = await seed({ workflowContent: { ...graph(), nodes: withPictures(before) }, workflowCountedFiles: before });
 
                 await harness.run(async (ctx: any) => {
                     for (const id of before) {
@@ -921,6 +926,19 @@ describe("saving a graph from several tabs", () => {
                 expect(cost.global).toBeLessThanOrEqual(47);
                 expect(new Set(await Promise.all(before.map(async (id) => await refcountOf(id))))).toEqual(new Set([0]));
                 expect(new Set(await Promise.all(after.map(async (id) => await refcountOf(id))))).toEqual(new Set([1]));
+            });
+        });
+
+        describe("a save of a graph with many pictures that are already counted", () => {
+            it("reads no grant and no file: only the row", async () => {
+                const files = await seedPictures("held", 10);
+                const projectId = await seed({ workflowContent: { ...graph(), nodes: [...withPictures(files), step("z", "z")] }, workflowCountedFiles: files });
+
+                await warmGlobalDb(harness);
+
+                const { cost } = await measureDb(async () => await save(projectId, 0, { putNodes: [step("z", "edited", { rev: 0 })] }));
+
+                expect(cost.byTable).toEqual({ projects: 3 });
             });
         });
 
@@ -956,7 +974,10 @@ describe("saving a graph from several tabs", () => {
 
             it("does not take a count below what another writer holds when a picture is dropped", async () => {
                 const fileId = await seedPicture();
-                const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+                const projectId = await seed({
+                    workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] },
+                    workflowCountedFiles: [fileId],
+                });
 
                 await setCount(fileId, 2);
                 await inGapOfPatchIf(others(fileId, 1), async () => await save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] }), {
@@ -984,7 +1005,10 @@ describe("saving a graph from several tabs", () => {
 
             it("leaves a count too high, never too low, when a release keeps changing under it", async () => {
                 const fileId = await seedPicture();
-                const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+                const projectId = await seed({
+                    workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] },
+                    workflowCountedFiles: [fileId],
+                });
 
                 await setCount(fileId, 1);
 
@@ -1039,7 +1063,10 @@ describe("saving a graph from several tabs", () => {
 
         it("leaves a picture counted too long, never too short, when releasing it fails after the write, and the save stands", async () => {
             const fileId = await seedPicture();
-            const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+            const projectId = await seed({
+                workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] },
+                workflowCountedFiles: [fileId],
+            });
 
             await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", fileId, { refcount: 1 }));
             hooks.onRefcount = async (previous) => {
@@ -1053,6 +1080,354 @@ describe("saving a graph from several tabs", () => {
             expect(result).toMatchObject({ refused: [], revision: 1 });
             expect(labelsOf(await nodesOf(projectId))).toEqual(["no picture", "b", "c"]);
             expect(await refcountOf(fileId)).toBe(1);
+        });
+
+        describe("what a workflow remembers it counted", () => {
+            const listOf = async (projectId: string) => {
+                const { workflowCountedFiles } = await row(projectId);
+
+                return workflowCountedFiles;
+            };
+            const seedFile = async (holders: string[], refcount: number) =>
+                (await harness.run(async (ctx: any) => {
+                    const id = await ctx.db.insert("chatFiles", {
+                        hash: `f${String(Math.random())}`,
+                        lastTouchedAt: 0,
+                        mediaType: "image/png",
+                        refcount,
+                        storageId: `agent-files/${String(Math.random())}`,
+                    });
+
+                    for (const userId of holders) {
+                        await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId });
+                    }
+
+                    return id as string;
+                })) as string;
+            const grant = async (fileId: string, userId: string) => {
+                await harness.run(async (ctx: any) => await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId, userId }));
+            };
+            const revoke = async (fileId: string, userId: string) => {
+                await harness.run(async (ctx: any) => {
+                    const { page } = await ctx.db.chatFileAccess.findMany({ where: { fileId, userId } });
+
+                    for (const access of page as { _id: string }[]) {
+                        await ctx.db.delete("chatFileAccess", access._id);
+                    }
+                });
+            };
+            const named = (fileId: string) => {
+                return { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] };
+            };
+            const dropPicture = { putNodes: [step("a", "no picture", { rev: 0 })] };
+
+            it.each([undefined, []])(
+                "never takes a count off a file of another account that the workflow never counted, though its owner was granted it later (list %j)",
+                async (list) => {
+                    const fileId = await seedFile(["other"], 1);
+                    const projectId = await seed({ workflowContent: named(fileId), ...(list && { workflowCountedFiles: list }) });
+
+                    await grant(fileId, "owner");
+                    await save(projectId, 0, dropPicture);
+
+                    expect(await refcountOf(fileId)).toBe(1);
+                    expect(await listOf(projectId)).toEqual([]);
+                },
+            );
+
+            it("counts a file named before its owner held a grant on the first save that changes the graph after the grant", async () => {
+                const fileId = await seedFile(["other"], 1);
+                const projectId = await seed({ workflowContent: named(fileId), workflowCountedFiles: [] });
+
+                await save(projectId, 0, { putNodes: [step("b", "b1", { rev: 0 })] });
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, []]);
+
+                await grant(fileId, "owner");
+                await save(projectId, 1, { putNodes: [step("b", "b2", { rev: 1 })] });
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([2, [fileId]]);
+
+                await save(projectId, 2, { putNodes: [step("b", "b3", { rev: 2 })] });
+                expect(await refcountOf(fileId)).toBe(2);
+
+                await save(projectId, 3, dropPicture);
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, []]);
+            });
+
+            it("releases a count whose grant went away once the step that names the file is dropped, and not before", async () => {
+                const fileId = await seedFile(["owner"], 1);
+                const projectId = await seed({ workflowContent: named(fileId), workflowCountedFiles: [fileId] });
+
+                await revoke(fileId, "owner");
+                await save(projectId, 0, { putNodes: [step("b", "b1", { rev: 0 })] });
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, [fileId]]);
+
+                await save(projectId, 1, dropPicture);
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([0, []]);
+            });
+
+            it("counts what a row from before names on its first changing save, and releases nothing it may never have counted", async () => {
+                const fileId = await seedFile(["owner"], 1);
+                const other = await seedFile(["owner"], 1);
+                const projectId = await seed({
+                    workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b", "b", { data: { imageFileId: other, label: "b" } }), step("c")] },
+                });
+
+                // Counted once by the code before the column; the save cannot know, so it counts again (too high, never too low).
+                await save(projectId, 0, { putNodes: [step("c", "c1", { rev: 0 })] });
+                expect([await refcountOf(fileId), await refcountOf(other), await listOf(projectId)]).toEqual([2, 2, [fileId, other]]);
+
+                await save(projectId, 1, dropPicture);
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, [other]]);
+            });
+
+            it("releases nothing for a row from before when the save drops a step", async () => {
+                const fileId = await seedFile(["owner"], 1);
+                const projectId = await seed({ workflowContent: named(fileId) });
+
+                await save(projectId, 0, dropPicture);
+
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, []]);
+            });
+
+            it("keeps its list through an account merge, which moves the grants before the projects, whatever is saved in between", async () => {
+                const counted = await seedFile(["guest"], 1);
+                const late = await seedFile(["guest"], 0);
+                const twoPictures = { ...graph(), nodes: [picture(counted, 0), step("b", "b", { data: { imageFileId: late, label: "b" } }), step("c")] };
+                const projectId = await seed({ workflowContent: twoPictures, workflowCountedFiles: [counted] }, "guest");
+
+                // The merge has moved the grants to the account that stays; the project still belongs to the guest.
+                await harness.run(async (ctx: any) => {
+                    const { page } = await ctx.db.chatFileAccess.findMany({ where: { userId: "guest" } });
+
+                    for (const access of page as { _id: string }[]) {
+                        await ctx.db.patch("chatFileAccess", access._id, { userId: "owner" });
+                    }
+                });
+
+                // A save that drops what was counted releases it from the list, with no grant to read; what was named and never counted is not counted now.
+                await save(projectId, 0, dropPicture, "guest");
+                expect([await refcountOf(counted), await refcountOf(late), await listOf(projectId)]).toEqual([0, 0, []]);
+
+                await harness.run(async (ctx: any) => await ctx.db.patch("projects", projectId, { userId: "owner" }));
+                await save(projectId, 1, { putNodes: [step("c", "c1", { rev: 0 })] });
+                expect([await refcountOf(late), await listOf(projectId)]).toEqual([1, [late]]);
+            });
+
+            describe("a row from before the list that names many files already counted", () => {
+                const seedLegacy = async (count: number) => {
+                    const files = await seedPictures("legacy", count);
+
+                    await harness.run(async (ctx: any) => {
+                        for (const id of files) {
+                            await ctx.db.patch("chatFiles", id, { refcount: 1 });
+                        }
+                    });
+
+                    return { files, projectId: await seed({ workflowContent: { ...graph(), nodes: [...withPictures(files), step("z", "z")] } }) };
+                };
+                const countsOf = async (files: string[]) => await Promise.all(files.map(async (id) => await refcountOf(id)));
+                const textEdit = (revision: number) => {
+                    return { putNodes: [step("z", `z${String(revision)}`, { rev: revision })] };
+                };
+
+                it("counts five of them on each save, in the graph's order, and all of them in the end", async () => {
+                    const { files, projectId } = await seedLegacy(12);
+
+                    await save(projectId, 0, textEdit(0));
+                    expect(await countsOf(files)).toEqual([2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1]);
+                    expect(await listOf(projectId)).toEqual(files.slice(0, 5));
+
+                    await save(projectId, 1, textEdit(1));
+                    await save(projectId, 2, textEdit(2));
+                    expect(await countsOf(files)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]);
+                    expect(await listOf(projectId)).toEqual(files);
+                });
+
+                it("never releases one it has not counted yet", async () => {
+                    const { files, projectId } = await seedLegacy(12);
+
+                    await save(projectId, 0, textEdit(0));
+                    await save(projectId, 1, {
+                        removeNodes: [
+                            { id: "p11", rev: 0 },
+                            { id: "p0", rev: 0 },
+                        ],
+                    });
+
+                    // `p0` was counted by the first save and is released; `p11` never was, so its count stands.
+                    expect(await refcountOf(files[11]!)).toBe(1);
+                    expect(await refcountOf(files[0]!)).toBe(1);
+                });
+
+                it("counts every file a save newly names, besides the five", async () => {
+                    const { files, projectId } = await seedLegacy(12);
+                    const added = await seedPictures("added", 8);
+
+                    await save(projectId, 0, {
+                        putNodes: withPictures(added).map((node) => {
+                            return { ...node, id: `n${node.id}` };
+                        }),
+                    });
+
+                    expect(await countsOf(added)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+                    const listed = await listOf(projectId);
+                    const counts = await countsOf(files);
+
+                    expect(listed).toHaveLength(13);
+                    expect(counts.filter((count) => count === 2)).toHaveLength(5);
+                });
+
+                it("stays within the statements a request may use on its first save", async () => {
+                    const { projectId } = await seedLegacy(40);
+
+                    await warmGlobalDb(harness);
+
+                    const { cost } = await measureDb(async () => await save(projectId, 0, textEdit(0)));
+
+                    // Counting all forty would take about 86.
+                    expect(cost.global).toBe(16);
+                });
+            });
+
+            it("keeps a file counted while any step still names it", async () => {
+                const fileId = await seedFile(["owner"], 1);
+                const twice = { ...graph(), nodes: [picture(fileId, 0), step("b", "b", { data: { imageFileId: fileId, label: "b" } }), step("c")] };
+                const projectId = await seed({ workflowContent: twice, workflowCountedFiles: [fileId] });
+
+                await save(projectId, 0, dropPicture);
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, [fileId]]);
+            });
+
+            it("writes the list with the graph, and leaves it alone when only the view moved", async () => {
+                const projectId = await seed();
+                const fileId = await seedFile(["owner"], 0);
+
+                await save(projectId, 0, { putNodes: [picture(fileId)] });
+                expect([await revisionOf(projectId), await listOf(projectId)]).toEqual([1, [fileId]]);
+
+                const { workflowContent } = await row(projectId);
+
+                await as().mutation(
+                    updateWorkflowContent as never,
+                    { projectId, workflowContent: { ...workflowContent, viewport: { x: 5, y: 5, zoom: 2 } } } as never,
+                );
+                expect([await revisionOf(projectId), await listOf(projectId), await refcountOf(fileId)]).toEqual([1, [fileId], 1]);
+            });
+
+            it("writes neither the list nor the graph when the write that carries them throws", async () => {
+                const projectId = await seed({ workflowCountedFiles: [] });
+                const fileId = await seedFile(["owner"], 0);
+
+                hooks.beforeWrite = async () => {
+                    throw new Error("the write failed");
+                };
+                await expect(save(projectId, 0, { putNodes: [picture(fileId)] })).rejects.toThrow("the write failed");
+
+                expect([await revisionOf(projectId), await listOf(projectId)]).toEqual([undefined, []]);
+            });
+
+            it("counts a file once when another save counted it in the round this one lost", async () => {
+                const projectId = await seed({ workflowCountedFiles: [] });
+                const fileId = await seedFile(["owner"], 0);
+
+                hooks.beforeWrite = async (db) => {
+                    hooks.beforeWrite = undefined;
+
+                    const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+
+                    // This save has counted it once already; the other save's own count makes two.
+                    await db.patch("chatFiles", fileId, { refcount: 2 });
+                    await db.patch("projects", projectId, {
+                        workflowContent: mergePatch(project.workflowContent, { putNodes: [picture(fileId)] }, 1).content,
+                        workflowCountedFiles: [fileId],
+                        workflowRevision: 1,
+                    });
+                };
+                await save(projectId, 0, { putNodes: [picture(fileId)] });
+
+                expect([await refcountOf(fileId), await listOf(projectId)]).toEqual([1, [fileId]]);
+            });
+
+            it("releases only once when two saves drop the same step", async () => {
+                const fileId = await seedFile(["owner", "other"], 2);
+                const projectId = await seed({ workflowContent: named(fileId), workflowCountedFiles: [fileId] });
+
+                hooks.beforeWrite = async (db) => {
+                    hooks.beforeWrite = undefined;
+
+                    const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+
+                    await db.patch("projects", projectId, {
+                        workflowContent: mergePatch(project.workflowContent, dropPicture, 1).content,
+                        workflowCountedFiles: [],
+                        workflowRevision: 1,
+                    });
+                    await db.patch("chatFiles", fileId, { refcount: 1 });
+                };
+                await save(projectId, 0, dropPicture);
+
+                expect(await refcountOf(fileId)).toBe(1);
+            });
+
+            it("refuses a save that would count more files than a workflow may hold, and counts nothing", async () => {
+                const files = await seedPictures("many", MAX_COUNTED_FILES + 1);
+                const projectId = await seed({ workflowCountedFiles: [] });
+
+                await expect(
+                    as().mutation(updateWorkflowContent as never, { projectId, workflowContent: { edges: [], nodes: withPictures(files) } } as never),
+                ).rejects.toMatchObject({
+                    code: "BAD_REQUEST",
+                });
+                expect([await refcountOf(files[0]!), await refcountOf(files.at(-1)!), await revisionOf(projectId), await listOf(projectId)]).toEqual([
+                    0,
+                    0,
+                    undefined,
+                    [],
+                ]);
+            });
+
+            it("reads through every list a workflow appears in, and only the owner's own reads carry the list", async () => {
+                const fileId = await seedFile(["owner"], 0);
+                const projectId = (await as().mutation(
+                    createWorkflow as never,
+                    { title: "Made", workflowContent: { edges: [], nodes: [picture(fileId)] } } as never,
+                )) as string;
+
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.patch("projects", projectId, {
+                            galleryCategory: "image",
+                            galleryPublishedAt: 1,
+                            isPublic: true,
+                            pinnedAt: 1,
+                            publicAccessToken: "token",
+                        }),
+                );
+
+                const page = { paginationOpts: { cursor: null, numItems: 10 } };
+                const listed = (await as().query(listWorkflows as never, page as never)) as { page: { workflowCountedFiles?: string[] }[] };
+                const pinned = (await as().query(listPinnedProjects as never, { userId: "owner" } as never)) as { workflowCountedFiles?: string[] }[];
+                const startable = await as().query(listStartableWorkflows as never, {} as never);
+                const gallery = await as().query(browseGallery as never, {} as never);
+
+                expect(listed.page.map((project) => project.workflowCountedFiles)).toEqual([[fileId]]);
+                expect(pinned.map((project) => project.workflowCountedFiles)).toEqual([[fileId]]);
+                expect(JSON.stringify(startable)).not.toContain("workflowCountedFiles");
+                expect(JSON.stringify(gallery)).not.toContain("workflowCountedFiles");
+                expect((gallery as { page: unknown[] }).page).toHaveLength(1);
+            });
+
+            it("reads to its owner and shows the list to nobody else", async () => {
+                const projectId = await seed({ isPublic: true, publicAccessToken: "token", workflowCountedFiles: ["file"] });
+
+                const read = (await as().query(getProject as never, { projectId } as never)) as { workflowCountedFiles?: string[] };
+                const workflow = (await as().query(getWorkflow as never, { projectId } as never)) as { workflowCountedFiles?: string[] };
+                const shown = await harness.run(async (ctx: any) => await ctx.runQuery(readPublicWorkflow, { publicAccessToken: "token" }));
+
+                expect(read.workflowCountedFiles).toEqual(["file"]);
+                expect(workflow.workflowCountedFiles).toBeUndefined();
+                expect(shown).not.toHaveProperty("workflowCountedFiles");
+            });
         });
     });
 });

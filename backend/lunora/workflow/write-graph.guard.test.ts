@@ -8,15 +8,15 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { vProjectPatchFields } from "../agent/validators";
+import { vProjectCreateFields, vProjectPatchFields } from "../agent/validators";
 
 const LUNORA = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Each file that names the column: how many times, and what it does with it. A new mention, in a listed file too, is a decision. */
 const NAMES_COLUMN: Readonly<Record<string, readonly [number, string]>> = {
     "agent/projects.ts": [
-        8,
-        "a new project starts with a graph and no revs, its files counted first; a delete or an erasure empties the graph, then releases what it counted",
+        7,
+        "a new project starts with a graph and no revs, its files counted first and listed; a delete or an erasure empties the graph and the list, then releases what the list held",
     ],
     "agent/table-writes.ts": [2, "the guarded write, called by `writeGraph` and `emptyCountedGraph`"],
     "agent/validators.ts": [1, "the shape of the column's input"],
@@ -56,5 +56,11 @@ describe("who names the graph column", () => {
 
     it("is not among what `updateProject` may patch", () => {
         expect(Object.keys(vProjectPatchFields)).not.toContain("workflowContent");
+    });
+
+    it("keeps the list of counted files out of what a caller may send: it releases counts with no grant read", () => {
+        for (const fields of [vProjectCreateFields, vProjectPatchFields]) {
+            expect(Object.keys(fields)).not.toContain("workflowCountedFiles");
+        }
     });
 });

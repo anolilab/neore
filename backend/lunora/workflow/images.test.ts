@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countedWorkflowFileIds, grantWorkflowFiles, signWorkflowImages, workflowFileIds } from "./images";
+import { grantWorkflowFiles, signWorkflowImages, workflowCountChanges, workflowFileIds } from "./images";
 
 const content = (...ids: string[]) => {
     return {
@@ -69,7 +69,7 @@ describe("workflowFileIds", () => {
         expect(workflowFileIds({ nodes: "nope" })).toStrictEqual([]);
     });
 
-    it("lists a file node's file as a candidate; countedWorkflowFileIds decides whether it counts", () => {
+    it("lists a file node's file as a candidate; workflowCountChanges decides whether it counts", () => {
         expect(workflowFileIds({ nodes: [{ data: { fileId: "v", fileName: "clip.mp4", fileType: "video/mp4" } }, { data: { fileId: "a" } }] })).toStrictEqual([
             "v",
             "a",
@@ -89,53 +89,57 @@ describe("workflowFileIds", () => {
     });
 });
 
-describe("countedWorkflowFileIds", () => {
-    it("counts only existing files the owner holds a grant for, before and after", async () => {
-        const { db } = fakeDb();
+describe("workflowCountChanges", () => {
+    const changes = async (counted: string[] | undefined, next: unknown) => {
+        const { db, reads } = fakeDb();
 
-        await expect(countedWorkflowFileIds(db, "owner", content("b", "c"), content("b", "d", "c", "a"))).resolves.toStrictEqual({
-            next: ["b", "a"],
-            previous: ["b"],
-        });
+        return { ...(await workflowCountChanges(db, "owner", counted, next)), reads };
+    };
+
+    it("adds only existing files the owner holds a grant for, and releases what the list holds and the graph dropped", async () => {
+        const { added, list, released } = await changes(["b", "c"], content("b", "d", "c", "a"));
+
+        expect({ added, list, released }).toStrictEqual({ added: ["a"], list: ["b", "c", "a"], released: [] });
+
+        const dropped = await changes(["b", "c"], content("b"));
+
+        expect(dropped.released).toStrictEqual(["c"]);
+    });
+
+    it("reads a grant for the candidates only: what the list holds costs no read", async () => {
+        const { added, reads } = await changes(["b"], content("b"));
+
+        expect(added).toStrictEqual([]);
+        expect(reads).toStrictEqual([]);
     });
 
     it("counts a reference video or audio file node for its owner, once on add and once on release", async () => {
-        const { db } = fakeDb();
-
-        await expect(countedWorkflowFileIds(db, "owner", undefined, fileNodes("v", "m"))).resolves.toStrictEqual({ next: ["v", "m"], previous: [] });
-        await expect(countedWorkflowFileIds(db, "owner", fileNodes("v"), undefined)).resolves.toStrictEqual({ next: [], previous: ["v"] });
+        expect(await changes(undefined, fileNodes("v", "m"))).toMatchObject({ added: ["v", "m"], list: ["v", "m"], released: [] });
+        expect(await changes(["v"], undefined)).toMatchObject({ added: [], list: [], released: ["v"] });
     });
 
     it("releases the old file and counts the new one when a node swaps its file", async () => {
-        const { db } = fakeDb();
-
-        await expect(countedWorkflowFileIds(db, "owner", fileNodes("v"), fileNodes("m"))).resolves.toStrictEqual({ next: ["m"], previous: ["v"] });
+        expect(await changes(["v"], fileNodes("m"))).toMatchObject({ added: ["m"], list: ["m"], released: ["v"] });
     });
 
-    it("never counts a document a file node names, so a legacy workflow releases nothing it never added", async () => {
-        const { db } = fakeDb();
-
-        await expect(countedWorkflowFileIds(db, "owner", fileNodes("a"), undefined)).resolves.toStrictEqual({ next: [], previous: [] });
-        await expect(countedWorkflowFileIds(db, "owner", undefined, fileNodes("a"))).resolves.toStrictEqual({ next: [], previous: [] });
+    it("never counts a document a file node names", async () => {
+        expect(await changes(undefined, fileNodes("a"))).toMatchObject({ added: [], list: [], released: [] });
     });
 
-    it("counts a document while an image node names it, and not once it only sits in a file node", async () => {
-        const { db } = fakeDb();
-
-        await expect(countedWorkflowFileIds(db, "owner", content("a"), fileNodes("a"))).resolves.toStrictEqual({ next: [], previous: ["a"] });
+    it("keeps a file in the list while a node names it, whatever its grant, and releases it once none does", async () => {
+        expect(await changes(["c"], fileNodes("c"))).toMatchObject({ added: [], list: ["c"], released: [] });
+        expect(await changes(["c"], undefined)).toMatchObject({ added: [], list: [], released: ["c"] });
     });
 
-    it("keeps nothing alive for a foreign or missing file id, and never decrements it", async () => {
-        const { db } = fakeDb();
-
-        await expect(countedWorkflowFileIds(db, "owner", fileNodes("c", "missing"), undefined)).resolves.toStrictEqual({ next: [], previous: [] });
-        await expect(countedWorkflowFileIds(db, "owner", undefined, fileNodes("c", "missing"))).resolves.toStrictEqual({ next: [], previous: [] });
+    it("counts a file that was named before its owner held a grant once it does, and not one that is missing", async () => {
+        expect(await changes([], fileNodes("b", "missing"))).toMatchObject({ added: [], list: [] });
+        expect(await changes(undefined, content("b", "missing"))).toMatchObject({ added: ["b"], list: ["b"] });
     });
 
     it("reads nothing for content without files", async () => {
-        const { db, reads } = fakeDb();
+        const { reads, ...rest } = await changes(undefined, content());
 
-        await expect(countedWorkflowFileIds(db, "owner", undefined, content())).resolves.toStrictEqual({ next: [], previous: [] });
+        expect(rest).toStrictEqual({ added: [], list: [], released: [] });
         expect(reads).toStrictEqual([]);
     });
 });

@@ -9,7 +9,7 @@
  * becomes the copy's owner, so they are granted what the author held ({@link grantWorkflowFiles}).
  *
  * The same owner-granted files are counted in their `refcount` while a workflow
- * references them ({@link countedWorkflowFileIds}), or the unused-file sweep deletes them.
+ * references them ({@link workflowCountChanges}), or the unused-file sweep deletes them.
  * A workflow references a file by `imageFileId` (an image node, a video's captured
  * frames) or by a file node's `fileId`. A file node counts only when its file is reference
  * video or audio: that upload purpose (`lib/reference-media-upload.ts`) is newer than
@@ -17,6 +17,8 @@
  * never counted, so counting one now would release a reference that was never added.
  * A fork is granted the same set, never a document.
  */
+import { LunoraError } from "lunorash/server";
+
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { insertChatFileAccess } from "../agent/table-writes";
@@ -50,7 +52,7 @@ export const imageFileIdsOf = (content: unknown): Id<"chatFiles">[] =>
 /** The distinct stored-file ids a file node names by `fileId`. */
 export const fileNodeFileIdsOf = (content: unknown): Id<"chatFiles">[] => distinctFileIds(nodesOf(content).map((node) => node?.data?.fileId));
 
-/** Every distinct stored-file id a workflow's nodes name: the candidates {@link countedWorkflowFileIds} filters. */
+/** Every distinct stored-file id a workflow's nodes name: the candidates {@link workflowCountChanges} filters. */
 export const workflowFileIds = (content: unknown): Id<"chatFiles">[] => distinctFileIds([...imageFileIdsOf(content), ...fileNodeFileIdsOf(content)]);
 
 /** The existing chat files among `fileIds` that `ownerId` holds a grant for: two reads. */
@@ -89,24 +91,57 @@ const countedIdsOf = (content: unknown, files: GrantedFile[]): Set<string> => {
 };
 
 /**
- * The files a workflow write should count before and after it, for
- * `changeRefcount(previous, next)`: only files the owner holds a grant for (a node
- * naming someone else's file retains nothing), and a file node's file only when it is
- * reference media ({@link countedIdsOf}).
+ * The most files one workflow counts. The list is stored on the row beside the graph, so it is bounded on its own (1,000 ids are about 40 KB,
+ * next to a graph of up to 2 MB). A save that would count more is refused whole, before anything is counted: a list cut short would leave a
+ * named file uncounted, which is the one thing the list is there to prevent.
  */
-export const countedWorkflowFileIds = async (
+export const MAX_COUNTED_FILES = 1000;
+
+export const assertCountedFilesWithinLimit = (list: ReadonlyArray<unknown>): void => {
+    if (list.length > MAX_COUNTED_FILES) {
+        throw new LunoraError("BAD_REQUEST", `A workflow may hold at most ${String(MAX_COUNTED_FILES)} stored files`);
+    }
+};
+
+/**
+ * The files a save counts that the graph already named before it (a row from before the list, or a grant that arrived after the step), at
+ * most. Each count is two D1 statements, and a request has 50: a row that names dozens of files would otherwise not be saveable on its first
+ * save. What is left is counted by the saves after it. A file the save newly names is always counted in full, and one that is not counted
+ * yet is never released, so the wait only leaves a count lower than the graph needs, as it was before the list.
+ */
+export const CARRIED_FILES_PER_SAVE = 5;
+
+/**
+ * What writing `content` over `previousContent` does to the files a workflow counted, given `counted`, the list it remembers
+ * (`projects.workflowCountedFiles`; none for a row from before the column, which reads as an empty list):
+ * - `added`: named, not yet in the list, and counted now: the owner holds a grant for it, and a file node's file is reference media
+ *   ({@link countedIdsOf}). A file named before its owner held a grant is not counted then, and is here once the grant exists, at most
+ *   {@link CARRIED_FILES_PER_SAVE} of those a save.
+ * - `released`: in the list and no longer named. Nothing else is ever released, and no grant is read for it: the list says a count was added.
+ * - `list`: what the workflow counts afterwards, the list for the row. A file whose grant went away stays in it while a step names it.
+ */
+export const workflowCountChanges = async (
     db: Database,
     ownerId: string,
-    previousContent: unknown,
-    nextContent: unknown,
-): Promise<{ next: Id<"chatFiles">[]; previous: Id<"chatFiles">[] }> => {
-    const previous = workflowFileIds(previousContent);
-    const next = workflowFileIds(nextContent);
-    const files = await grantedFiles(db, ownerId, [...new Set([...previous, ...next])]);
-    const countedPrevious = countedIdsOf(previousContent, files);
-    const countedNext = countedIdsOf(nextContent, files);
+    counted: ReadonlyArray<string> | undefined,
+    content: unknown,
+    previousContent?: unknown,
+): Promise<{ added: Id<"chatFiles">[]; list: Id<"chatFiles">[]; released: Id<"chatFiles">[] }> => {
+    const held = new Set(counted);
+    const named = workflowFileIds(content);
+    const stillNamed = new Set<string>(named);
+    const namedBefore = new Set<string>(workflowFileIds(previousContent));
+    const candidates = named.filter((id) => !held.has(id));
+    const countedNow = countedIdsOf(content, await grantedFiles(db, ownerId, candidates));
+    const eligible = candidates.filter((id) => countedNow.has(id));
+    const carried = new Set(eligible.filter((id) => namedBefore.has(id)).slice(0, CARRIED_FILES_PER_SAVE));
+    const added = eligible.filter((id) => !namedBefore.has(id) || carried.has(id));
 
-    return { next: next.filter((id) => countedNext.has(id)), previous: previous.filter((id) => countedPrevious.has(id)) };
+    return {
+        added,
+        list: [...named.filter((id) => held.has(id)), ...added],
+        released: [...held].filter((id) => !stillNamed.has(id)) as Id<"chatFiles">[],
+    };
 };
 
 /**
