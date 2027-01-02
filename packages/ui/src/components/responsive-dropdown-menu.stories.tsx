@@ -101,3 +101,9 @@ export const WithCheckboxAndRadioItems: Story = {
         </DropdownMenu>
     ),
 };
+
+/** The sheet says the same of its items as the menu does. */
+export const PhoneCheckboxAndRadioItems: Story = {
+    ...WithCheckboxAndRadioItems,
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+};

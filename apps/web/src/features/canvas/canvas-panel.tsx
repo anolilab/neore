@@ -256,6 +256,8 @@ const usePhotonEditorMessages = () => {
 
 interface CanvasPanelProps {
     className?: string;
+    /** Kept mounted out of sight while another chat has the page: it must not hold the page's focus. */
+    isParked?: boolean;
 }
 
 /**
@@ -410,7 +412,7 @@ CanvasContent.displayName = "CanvasContent";
 /** On a phone, buttons a finger can hit. */
 const TOUCH_BUTTONS = "max-md:pointer-coarse:[&_button]:min-h-11 max-md:pointer-coarse:[&_button]:min-w-11";
 
-const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
+const CanvasPanel: FC<CanvasPanelProps> = memo(({ className, isParked = false }) => {
     const { t } = useLingui();
     const { data: sessionData } = useAuthSession();
     const {
@@ -436,14 +438,14 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
     const isPhone = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
     const isOpen = isCanvasOpen && Boolean(activeDocumentId);
     const isModal = isFullscreen || isPhone;
-    const keyboardInset = useKeyboardInset(isPhone && isOpen);
+    const keyboardInset = useKeyboardInset(isPhone && isOpen && !isParked);
     const [areMoreShown, setAreMoreShown] = useState(false);
 
     // Fullscreen covers the page, so it behaves as a modal: focus moves in, Tab wraps, Escape and closing hand focus back.
     const exitFullscreen = useCallback(() => setIsFullscreen(false), []);
 
     // Same condition as the early return below: the panel stays mounted while hidden, and `isFullscreen` outlives it.
-    useFocusTrap(panelRef, { active: isModal && isOpen, onEscape: isPhone ? closeCanvas : exitFullscreen });
+    useFocusTrap(panelRef, { active: isModal && isOpen && !isParked, onEscape: isPhone ? closeCanvas : exitFullscreen });
     const [showAiDiffBanner, setShowAiDiffBanner] = useState(false);
     const [codeView, setCodeView] = useState<"code" | "preview">("code");
 
@@ -832,10 +834,10 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
             aria-labelledby={isModal ? titleId : undefined}
             aria-modal={isModal ? "true" : undefined}
             className={cn("bg-surface-main border-border/50 flex h-full flex-col border-l", isModal && "fixed inset-0 z-50 border-l-0 outline-none", className)}
-            data-keyboard={keyboardInset > 0 ? "open" : undefined}
+            data-keyboard={keyboardInset && "open"}
             ref={panelRef}
             role={isModal ? "dialog" : undefined}
-            style={{ paddingBottom: keyboardInset }}
+            style={keyboardInset}
             tabIndex={isModal ? -1 : undefined}
         >
             {/* Header */}

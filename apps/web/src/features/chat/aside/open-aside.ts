@@ -11,19 +11,23 @@ export const ASIDE_TAB = "aside";
 /** The panel's question field, so the button and the shortcut can move focus into it. */
 export const ASIDE_INPUT_ID = "aside-question";
 
-/** Opens the right sidebar on the side-question tab and focuses what `selector` finds there. */
+/**
+ * Opens the right sidebar on the side-question tab and focuses what `selector` finds there. Only for the width the page has: the sidebar
+ * keeps its phone's sheet and its column apart and both are saved, so a sheet opened with the column came up over the chat once the window
+ * was narrow.
+ */
 const useOpenAsideOn = (): ((selector: string) => void) => {
     const setTab = useChatUIStore((state) => state.setActiveRightSidebarTab);
-    const { setState } = useSidebar("right");
+    const { isMobile, setState } = useSidebar("right");
 
     return useCallback(
         (selector: string) => {
             setTab(ASIDE_TAB);
-            setState({ isMobileOpen: true, isOpen: true });
+            setState(isMobile ? { isMobileOpen: true } : { isOpen: true });
             // The tab is hidden until this render lands; what is in it exists but cannot take focus before it.
             globalThis.setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 50);
         },
-        [setState, setTab],
+        [isMobile, setState, setTab],
     );
 };
 

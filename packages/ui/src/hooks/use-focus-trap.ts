@@ -13,7 +13,9 @@ const isTabbable = (element: HTMLElement): boolean => {
     return typeof element.checkVisibility === "function" ? element.checkVisibility({ visibilityProperty: true }) : true;
 };
 
-const tabbablesIn = (container: HTMLElement): HTMLElement[] => [...container.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) => isTabbable(element));
+/** What Tab stops at inside `container`. */
+export const tabbablesIn = (container: HTMLElement): HTMLElement[] =>
+    [...container.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) => isTabbable(element));
 
 /** Keeps a Tab press inside `container`: wraps at either end and pulls in focus that is not inside it. */
 const wrapTab = (event: KeyboardEvent, container: HTMLElement): void => {
@@ -53,7 +55,7 @@ interface UseFocusTrapOptions {
  * Modal focus management for a hand-rolled overlay that a dialog primitive does
  * not wrap (a full-screen viewer): focus moves onto the container when it
  * becomes active, Tab and Shift+Tab wrap inside it, and focus goes back to the
- * element that held it before when it stops being active or unmounts.
+ * element that held it before when it stops being active or unmounts, unless the person has moved it elsewhere.
  *
  * The container needs `role="dialog"`, `aria-modal="true"` and a name; the hook
  * focuses the container itself, so it carries `tabIndex={-1}`. Focus inside a
@@ -107,7 +109,10 @@ const useFocusTrap = (containerRef: RefObject<HTMLElement | null>, { active, onE
         return () => {
             document.removeEventListener("keydown", handleKeyDown);
 
-            if (opener?.isConnected && opener !== document.body) {
+            const { activeElement } = document;
+            const isLost = !activeElement || activeElement === document.body || container.contains(activeElement);
+
+            if (isLost && opener?.isConnected && opener !== document.body) {
                 opener.focus({ preventScroll: true });
             }
         };

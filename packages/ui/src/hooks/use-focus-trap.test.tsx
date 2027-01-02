@@ -17,6 +17,9 @@ const Harness = () => {
             <button onClick={() => setOpen(true)} type="button">
                 opener
             </button>
+            <button onClick={() => setOpen(false)} type="button">
+                close from outside
+            </button>
             <div aria-label="panel" ref={ref} role="dialog" tabIndex={-1}>
                 <button type="button">first</button>
                 <button disabled type="button">
@@ -94,6 +97,21 @@ describe("useFocusTrap", () => {
 
         press(first, "Escape");
         expect(document.activeElement).toBe(opener);
+    });
+
+    it("leaves the focus where the person moved it meanwhile", () => {
+        const { byName } = mount();
+        const elsewhere = document.createElement("button");
+
+        document.body.append(elsewhere);
+        byName("opener").focus();
+        act(() => byName("opener").click());
+        act(() => elsewhere.focus());
+        act(() => byName("close from outside").click());
+
+        expect(document.activeElement).toBe(elsewhere);
+
+        elsewhere.remove();
     });
 
     it("ignores Escape that something inside already handled", () => {
