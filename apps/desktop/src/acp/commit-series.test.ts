@@ -754,6 +754,25 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
         expect(filesOf(folder, "HEAD")).toStrictEqual(["M\ta.txt"]);
     });
 
+    it("plans and commits in a folder whose untracked files list to more than a megabyte", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+        await write(folder, "b.txt", "two changed\n");
+        await mkdir(path.join(folder, "build"));
+        // As an un-ignored build folder leaves them: the listing alone is over the 1 MiB that a step may print.
+        await Promise.all(Array.from({ length: 6500 }, async (_, index) => await writeFile(path.join(folder, "build", `${String(index).padStart(5, "0")}${"x".repeat(200)}`), "")));
+
+        const { states, token } = await plan(folder, ["a.txt", "b.txt"]);
+
+        expect(states).toStrictEqual(["M", "M"]);
+
+        await commit(folder, token, "feat: a", ["a.txt"]);
+        await commit(folder, token, "feat: b", ["b.txt"]);
+
+        expect(subjects(folder)).toStrictEqual(["feat: a", "feat: b"]);
+    }, 60_000);
+
     it("commits nothing when only what git staged changes before it is read", async () => {
         const folder = await makeRepo();
 

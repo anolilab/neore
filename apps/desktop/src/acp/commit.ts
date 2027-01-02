@@ -41,6 +41,11 @@ const RECORD_TIMEOUT_MS = 3000;
 const STEP_TIMEOUT_MS = 90_000;
 /** The most output read from one git step: a list of staged paths. */
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+/**
+ * The most read from the listing of every change in the folder, untracked files included: a build folder nobody ignored lists thousands, and a
+ * plan that cannot read it would end as "could not stage" with nothing staged.
+ */
+const TREE_LISTING_BYTES = 32 * 1024 * 1024;
 /** The longest pointer file of git's own (`gitdir`) that is read: one line holding a path. */
 const SMALL_FILE_BYTES = 4096;
 
@@ -479,6 +484,8 @@ type Run = (args: ReadonlyArray<string>, options?: RunOptions) => Promise<GitRes
 interface RunOptions {
     /** The index the step reads and writes, in place of the repository's own. */
     indexFile?: string;
+    /** The most output this step may print; defaults to {@link MAX_OUTPUT_BYTES}. */
+    maxOutputBytes?: number;
     untilDeadline?: boolean;
 }
 
@@ -1210,7 +1217,7 @@ const openSession = async (
         throw new Error(NOT_A_REPOSITORY);
     }
 
-    const run: Run = async (args, { indexFile, untilDeadline = false } = {}) => {
+    const run: Run = async (args, { indexFile, maxOutputBytes, untilDeadline = false } = {}) => {
         const remaining = deadline - now();
 
         if (remaining <= 0) {
@@ -1225,6 +1232,7 @@ const openSession = async (
             cwd: folder,
             env: indexFile === undefined ? env : { ...env, GIT_INDEX_FILE: indexFile },
             keepsEnd: untilDeadline,
+            ...(maxOutputBytes !== undefined && { maxOutputBytes }),
             signal: request.signal,
             timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining),
         });
@@ -1235,7 +1243,7 @@ const openSession = async (
 
 /** Every change git sees in the whole tree, or in what it tracks of it (`untracked: "no"`), which a large new folder does not make longer. */
 const readTree = async (run: Run, untracked: "all" | "no" = "all") => {
-    const status = await run(["status", "--porcelain=v1", "-z", `--untracked-files=${untracked}`, "--ignore-submodules=all"]);
+    const status = await run(["status", "--porcelain=v1", "-z", `--untracked-files=${untracked}`, "--ignore-submodules=all"], { maxOutputBytes: TREE_LISTING_BYTES });
 
     // A failed read is not "nothing changed".
     if (status.code !== 0) {
