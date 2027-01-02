@@ -10,7 +10,8 @@ Cookie and analytics consent for the web app, on c15t 3.
 - **Only the island may import `@c15t/*`.** An import from eagerly loaded code puts about 87 KiB gzip back on the first load,
   which `scripts/check-web-bundle.ts` fails.
 - What stands outside and needs consent asks through `consent-requests.ts`: the settings "Manage consent preferences"
-  button requests the dialog, and the request waits until the code has arrived.
+  button requests the dialog, and the request waits until the code has arrived and the policy is there. Without a policy (a
+  consent backend that cannot be reached) there is no dialog, and the button says so.
 - Mode:
     - `local()` (the default): the policy is resolved in the browser, with no geolocation, so every visitor counts as
       an unknown location and is asked to opt in.
@@ -18,12 +19,13 @@ Cookie and analytics consent for the web app, on c15t 3.
       (`src/lib/env.ts`) refuses the mode without it.
 - The stock components render their own styles, so `styles.css` does not import c15t's stylesheet.
 - The desktop shell's offline start precaches the island (`scripts/sw-app-shell.mjs`).
-- The global error fallback mounts a `headless` host: the app that would have loaded the code is gone, and the crash is
-  reported only once the choice is known.
+- The two pages that replace the app after a crash (the root route's error page and the global error fallback) mount a
+  `headless` host: the app that would have loaded the code is gone, and PostHog does not start without the choice.
+- A consent library that throws while rendering takes only itself down (`consent-host.tsx`), as a chunk that cannot load.
 
 ## When PostHog learns the choice
 
-- **PostHog does not start before the choice is known** (`whenMeasurementConsentSettled` in `lib/analytics/posthog-client.ts`).
+- **PostHog does not start before the choice is known** (`whenMeasurementConsentSettled` in `lib/analytics/measurement-consent.ts`).
   It keeps a consent of its own and acts on it from `init` on. Events and errors wait in memory meanwhile.
 - c15t answers "not granted" for everyone until it has read the stored choice and resolved the policy.
   `PostHogConsentSync` (`src/providers/posthog-consent-sync.tsx`) forwards none of that: forwarded, it would drop what was

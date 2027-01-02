@@ -3,6 +3,7 @@ import type { FC } from "react";
 import { useEffect, useState } from "react";
 
 import { getPostHog, setMeasurementConsent } from "@/lib/analytics/posthog-client";
+import isPolicySettled from "@/lib/consent/policy-settled";
 
 import { applyMeasurementConsent } from "./analytics-provider";
 
@@ -26,7 +27,8 @@ interface PostHogConsentSyncProps {
  * itself meanwhile, so PostHog waits for the backend only for a visitor who has not chosen, and at most `SETTLE_WAIT_MS`.
  */
 const PostHogConsentSync: FC<PostHogConsentSyncProps> = ({ isHosted }) => {
-    const { effectivePermissions, explicitChoice, policyPending, privacySignals, resolution } = useSnapshot();
+    const snapshot = useSnapshot();
+    const { effectivePermissions, explicitChoice, privacySignals } = snapshot;
     const [isWaitOver, setIsWaitOver] = useState(false);
 
     useEffect(() => {
@@ -35,7 +37,7 @@ const PostHogConsentSync: FC<PostHogConsentSyncProps> = ({ isHosted }) => {
         return () => clearTimeout(timer);
     }, []);
 
-    const isSettled = !policyPending || resolution.status === "failed";
+    const isSettled = isPolicySettled(snapshot);
     const stored = explicitChoice?.categories.measurement?.value;
     let measurement: boolean | undefined;
 

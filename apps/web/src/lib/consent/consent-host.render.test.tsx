@@ -33,9 +33,14 @@ vi.mock("@/lib/env", () => {
 const record = vi.hoisted(() => vi.fn(() => null));
 
 const markUnread = vi.hoisted(() => vi.fn());
+const passedOn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/analytics/posthog-client", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()), markMeasurementConsentUnread: markUnread };
+    return { ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()), setMeasurementConsent: passedOn };
+});
+
+vi.mock("@/lib/analytics/measurement-consent", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@/lib/analytics/measurement-consent")>()), markMeasurementConsentUnread: markUnread };
 });
 
 vi.mock("@/providers/measurement-consent-record", () => {
@@ -94,6 +99,18 @@ const settle = async (): Promise<void> => {
 };
 
 const person = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+/** An earlier visit of the app's own page, so the choice covers what the app asks about. */
+const visitAndChoose = async (answer: "Accept All" | "Reject All"): Promise<void> => {
+    const user = person();
+    const view = render(<ConsentHost load={arrives} />);
+
+    await user.click(await screen.findByRole("button", { name: answer }));
+    await waitFor(() => expect(localStorage.getItem("c15t")).not.toBeNull());
+    await settle();
+    view.unmount();
+    record.mockClear();
+};
 
 describe(ConsentHost, () => {
     beforeEach(() => {
@@ -154,15 +171,7 @@ describe(ConsentHost, () => {
     });
 
     it.each(["Accept All", "Reject All"] as const)("never shows the banner, not even for a moment, after %s", async (answer) => {
-        // The earlier page is the app's own, so the choice covers what the app asks about.
-        const user = person();
-        const view = render(<ConsentHost load={arrives} />);
-
-        await user.click(await screen.findByRole("button", { name: answer }));
-        await waitFor(() => expect(localStorage.getItem("c15t")).not.toBeNull());
-        await settle();
-        view.unmount();
-        record.mockClear();
+        await visitAndChoose(answer);
 
         const watch = watchBanner();
 
@@ -174,10 +183,14 @@ describe(ConsentHost, () => {
         watch.stop();
     });
 
-    it("only reads the choice when headless", async () => {
+    it("reads the stored choice and passes it on when headless, and shows nothing", async () => {
+        await visitAndChoose("Accept All");
+        passedOn.mockClear();
+
         render(<ConsentHost headless load={arrives} />);
         await settle();
 
+        expect(passedOn).toHaveBeenCalledExactlyOnceWith(true);
         expect(banner()).toBeNull();
         expect(record).not.toHaveBeenCalled();
     });
@@ -207,7 +220,15 @@ describe(ConsentHost, () => {
         await waitFor(() => expect(banner()).not.toBeNull());
     });
 
-    it("keeps a request from the privacy settings until the code arrives, then opens the dialog", async () => {
+    it.each([
+        ["a visitor who has not chosen", undefined],
+        ["one who accepted earlier", "Accept All"],
+        ["one who rejected earlier", "Reject All"],
+    ] as const)("keeps a request from the privacy settings until the code arrives, then opens the dialog for %s", async (_name, earlier) => {
+        if (earlier) {
+            await visitAndChoose(earlier);
+        }
+
         const user = person();
         const chunk = held();
 
@@ -225,6 +246,8 @@ describe(ConsentHost, () => {
         chunk.arrive();
 
         expect(await screen.findByRole("dialog")).toBeTruthy();
+        await settle();
+        expect(screen.getByRole("dialog")).toBeTruthy();
         expect(consentDialogRequests.store.getState().pending).toBeNull();
     });
 
@@ -268,6 +291,26 @@ describe(ConsentHost, () => {
         await settle();
 
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("keeps the page when the consent code throws while rendering, and gives the choice up as unread", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        markUnread.mockClear();
+        const Broken = (): never => {
+            throw new Error("the consent library broke");
+        };
+
+        render(
+            <>
+                <p>the page</p>
+                <ConsentHost load={async () => Broken} />
+            </>,
+        );
+
+        await waitFor(() => expect(markUnread).toHaveBeenCalledOnce());
+        expect(screen.getByText("the page")).toBeTruthy();
+        expect(useConsentCodeStatus.getState().status).toBe("failed");
     });
 
     it("asks the consent backend the build names, in that mode", async () => {

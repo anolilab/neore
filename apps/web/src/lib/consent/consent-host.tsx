@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { markMeasurementConsentUnread } from "@/lib/analytics/posthog-client";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { markMeasurementConsentUnread } from "@/lib/analytics/measurement-consent";
 import { retryChunk } from "@/lib/native/shell-chunk";
 
 import type { ConsentIslandProps } from "./consent-island";
@@ -12,6 +13,16 @@ const loadIsland = async (): Promise<ComponentType<ConsentIslandProps>> => {
 
     return Island;
 };
+
+/** No consent code on this page: who asked for the dialog is told, and PostHog starts as for a refusal. */
+const giveUp = (): void => {
+    // Not opened later out of nowhere: the person has been told, and asks again.
+    consentDialogRequests.store.getState().take();
+    useConsentCodeStatus.setState({ status: "failed" });
+    markMeasurementConsentUnread();
+};
+
+const renderNothing = (): null => null;
 
 interface ConsentHostProps extends ConsentIslandProps {
     /** The first wait between two tries of a failed load, in milliseconds. */
@@ -48,10 +59,7 @@ const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHo
             .catch((error: unknown) => {
                 // eslint-disable-next-line no-console -- the only trace of why there is no consent banner on this page
                 console.warn("[Consent] The consent code did not load:", error);
-                // Not opened later out of nowhere: the person has been told, and asks again.
-                consentDialogRequests.store.getState().take();
-                useConsentCodeStatus.setState({ status: "failed" });
-                markMeasurementConsentUnread();
+                giveUp();
             })
             .finally(() => {
                 isLoadingRef.current = false;
@@ -78,7 +86,12 @@ const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHo
         };
     }, [Island, start]);
 
-    return Island ? <Island {...islandProps} /> : null;
+    // The host also stands on the error pages, where a consent library that throws while rendering would leave nothing on screen.
+    return Island ? (
+        <ErrorBoundary fallback={renderNothing} onError={giveUp} showToast={false}>
+            <Island {...islandProps} />
+        </ErrorBoundary>
+    ) : null;
 };
 
 export default ConsentHost;

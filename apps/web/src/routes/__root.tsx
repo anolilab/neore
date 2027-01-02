@@ -16,11 +16,13 @@ import IconDefaults from "@neore/ui/components/icon-defaults";
 import ScreenSizeDebug from "@neore/ui/components/screen-size-debug";
 import { Toaster } from "@neore/ui/components/sonner";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import type { ErrorComponentProps } from "@tanstack/react-router";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import ErrorComponent from "@/components/error-component";
 import ImpersonationBannerGate from "@/features/admin/components/impersonation-banner-gate";
 import AppearanceSync from "@/features/appearance/components/appearance-sync";
 import { ACCENT_BOOT_SCRIPT } from "@/features/appearance/lib/accent-boot-script";
@@ -354,6 +356,17 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
     return children;
 };
 
+/**
+ * In place of the whole app, the consent host in `RootComponent` with it: the choice is read here then, or PostHog would wait for it for
+ * the rest of the page. Only for this route: a nested route's error page stands inside the app, beside that host.
+ */
+const RootError = ({ error }: ErrorComponentProps) => (
+    <>
+        <ConsentHost headless />
+        <ErrorComponent error={error} />
+    </>
+);
+
 const RootComponent = () => {
     const context = useRouteContext({ from: Route.id });
 
@@ -545,6 +558,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
     },
     beforeLoad: rootBeforeLoad,
     component: RootComponent,
+    errorComponent: RootError,
     head: ({ loaderData, match }) => {
         // Get PostHog data from loader.
         // The root route has no `loader`, so `loaderData` is typed `undefined`; the value actually

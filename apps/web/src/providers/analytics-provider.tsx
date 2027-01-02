@@ -4,9 +4,9 @@ import type { FC, PropsWithChildren } from "react";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { reportFirstNativeLaunch } from "@/lib/analytics/first-native-launch";
+import { getMeasurementConsent, whenMeasurementConsentSettled } from "@/lib/analytics/measurement-consent";
 import {
     discardPendingCaptures,
-    getMeasurementConsent,
     getPostHog,
     getStartedPostHog,
     loadPostHog,
@@ -17,7 +17,6 @@ import {
     setBootstrapFlags,
     setIdentityExpected,
     startPostHog,
-    whenMeasurementConsentSettled,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
 import { dropWhenTelemetryIsOff } from "@/lib/analytics/telemetry-policy";

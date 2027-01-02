@@ -7,6 +7,7 @@
 import type { PostHog, Properties } from "posthog-js";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
+import { getMeasurementConsent, recordMeasurementConsent } from "@/lib/analytics/measurement-consent";
 import { redactPromptFromProperties } from "@/lib/analytics/redact-prompt";
 import type { OrganizationTelemetry } from "@/lib/analytics/telemetry-policy";
 import { isTelemetryBlocked, setOrganizationTelemetry } from "@/lib/analytics/telemetry-policy";
@@ -126,42 +127,6 @@ const readStoredEvents = (): PendingEvent[] => {
     }
 };
 
-// The measurement consent `PostHogConsentSync` read from c15t; `undefined` until the consent code has loaded and read it.
-const consentState: { isUnreadable: boolean; measurement?: boolean; waiters: (() => void)[] } = { isUnreadable: false, waiters: [] };
-
-const releaseWaiters = (): void => {
-    const { waiters } = consentState;
-
-    consentState.waiters = [];
-
-    for (const resolve of waiters) {
-        resolve();
-    }
-};
-
-/**
- * Resolves once the visitor's choice has been read (`setMeasurementConsent`), or cannot be for now (`markMeasurementConsentUnread`):
- * until then PostHog must not start.
- */
-export const whenMeasurementConsentSettled = async (): Promise<void> => {
-    if (consentState.measurement !== undefined || consentState.isUnreadable) {
-        return;
-    }
-
-    await new Promise<void>((resolve) => {
-        consentState.waiters.push(resolve);
-    });
-};
-
-/**
- * The stored choice cannot be read on this page for now (the consent code did not load): PostHog starts as for a visitor who has not
- * agreed (`UNREAD_CHOICE_OPTIONS`). A later `setMeasurementConsent` applies the real answer.
- */
-export const markMeasurementConsentUnread = (): void => {
-    consentState.isUnreadable = true;
-    releaseWaiters();
-};
-
 /**
  * Writes the queue to sessionStorage, only once measurement consent is granted: before that what is tracked waits in
  * memory alone (`setMeasurementConsent` stores it on a grant, drops it on a refusal). Emptying it always goes through.
@@ -170,7 +135,7 @@ const storeEvents = (events: PendingEvent[]): void => {
     try {
         if (events.length === 0) {
             globalThis.sessionStorage.removeItem(PENDING_EVENTS_KEY);
-        } else if (consentState.measurement === true) {
+        } else if (getMeasurementConsent() === true) {
             globalThis.sessionStorage.setItem(PENDING_EVENTS_KEY, JSON.stringify(events));
         }
     } catch {
@@ -219,9 +184,6 @@ const dropForSignOut = (): void => {
     storeEvents(kept);
 };
 
-/** The measurement consent last applied, or `undefined` before the consent state has been read. */
-export const getMeasurementConsent = (): boolean | undefined => consentState.measurement;
-
 /**
  * `posthog.reset()`, keeping the visitor's measurement consent: posthog-js's reset clears its stored consent too, and
  * with `cookieless_mode: "on_reject"` a client back at "pending" captures nothing for the rest of the page. The
@@ -230,17 +192,16 @@ export const getMeasurementConsent = (): boolean | undefined => consentState.mea
 export const resetKeepingConsent = (posthog: Pick<PostHog, "opt_in_capturing" | "opt_out_capturing" | "reset">): void => {
     posthog.reset();
 
-    if (consentState.measurement === true) {
+    if (getMeasurementConsent() === true) {
         posthog.opt_in_capturing({ captureEventName: false });
-    } else if (consentState.measurement === false) {
+    } else if (getMeasurementConsent() === false) {
         posthog.opt_out_capturing();
     }
 };
 
 /** Records the measurement consent; a refusal also drops what was queued, so a later grant cannot send it. */
 export const setMeasurementConsent = (granted: boolean): void => {
-    consentState.measurement = granted;
-    releaseWaiters();
+    recordMeasurementConsent(granted);
 
     if (!granted) {
         pendingExceptions.length = 0;
@@ -312,7 +273,7 @@ export const captureException = (error: unknown, properties?: ExceptionPropertie
         return;
     }
 
-    if (queueState.closed || consentState.measurement === false) {
+    if (queueState.closed || getMeasurementConsent() === false) {
         return;
     }
 
@@ -348,7 +309,7 @@ const pageProperties = (): Properties => {
  * this tab (`PENDING_EVENTS_KEY`), so a prompt link's text and every fragment are redacted before it is stored.
  */
 export const queueEvent = (event: string, properties: Properties): void => {
-    if (queueState.closed || consentState.measurement === false) {
+    if (queueState.closed || getMeasurementConsent() === false) {
         return;
     }
 

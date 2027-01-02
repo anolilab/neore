@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { chooseOnEarlierPage, clearStoredChoice, LOCAL_MODE } from "@/lib/consent/consent-test-kit";
+import { answerAsConsentBackend, chooseOnEarlierPage, clearStoredChoice, LOCAL_MODE } from "@/lib/consent/consent-test-kit";
 
 import PostHogConsentSync, { SETTLE_WAIT_MS } from "./posthog-consent-sync";
 
@@ -162,45 +162,7 @@ describe("with the policy resolved in the browser", () => {
     });
 });
 
-/**
- * A consent backend's `/init`, as the library reads it (`policyResolution` of contract version 1); `revision` stands for the policy's
- * text, and a new one asks a visitor who agreed to the old one again. Anything else it is sent is accepted.
- */
-const consentBackend = (revision: string) =>
-    vi.fn(async (input: RequestInfo | URL) => {
-        if (!String(input).includes("/init")) {
-            return Response.json({});
-        }
-
-        const policy = {
-            actions: { allowed: ["accept", "customize", "reject"], equivalent: [["accept", "reject"]], required: ["accept", "reject"] },
-            copyRevision: null,
-            id: "eu",
-            model: "opt-in",
-            preselectedCategories: [],
-            privacySignals: { gpc: { denyCategories: [] } },
-            prompt: "choice",
-            proof: { storeIp: false, storeLanguage: false, storeUserAgent: false },
-            rights: ["disclosure", "preferences"],
-            scope: ["measurement"],
-            scopeMode: "strict",
-            validity: { choiceMs: 31_536_000_000, noticeMs: 31_536_000_000 },
-        };
-        const print = revision.repeat(64);
-
-        return Response.json({
-            location: { countryCode: "DE", regionCode: null },
-            policyResolution: {
-                fingerprints: { choice: print, notice: print, policy: print },
-                matchedBy: "default",
-                policy,
-                policyId: "eu",
-                status: "matched",
-                version: 1,
-            },
-            translations: { language: "en", translations: {} },
-        });
-    });
+const consentBackend = (revision: string) => vi.fn(async (input: RequestInfo | URL) => answerAsConsentBackend(input, revision));
 
 const policyStatus = () => screen.getByTestId("policy").textContent;
 
