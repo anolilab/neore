@@ -11,6 +11,7 @@ import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 import { chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { lockChannels } from "./channels";
 import { MAX_GUARDED_BODY_BYTES, signIn } from "./login";
 
 const SAVED_SECRET = "s3cret-pw";
@@ -39,8 +40,8 @@ interface Hit {
 
 type Handler = (request: IncomingMessage, response: ServerResponse, body: string) => void;
 
-/** A local site on its own host, so two of them are two origins. Records every request with its body, and every WebSocket it accepts and each frame sent on one. */
-const site = async (host: string, handler: Handler) => {
+/** A local site on its own host name (`name`, listening on `host`), so two of them are two origins. Records every request with its body, and every WebSocket it accepts and each frame sent on one. */
+const site = async (host: string, handler: Handler, name = host) => {
     const hits: Hit[] = [];
     const server = createServer((request, response) => {
         let body = "";
@@ -70,7 +71,7 @@ const site = async (host: string, handler: Handler) => {
     server.listen(0, host);
     await once(server, "listening");
 
-    return { close: () => server.close(), hits, origin: `http://${host}:${(server.address() as AddressInfo).port}` };
+    return { close: () => server.close(), hits, origin: `http://${name}:${(server.address() as AddressInfo).port}` };
 };
 
 /** A page in UTF-8, as it says, unless its markup names a charset of its own: one that names none is read as windows-1252. */
@@ -130,20 +131,25 @@ describe(signIn, () => {
     beforeAll(async () => {
         // Cross-site frames in their own process, as with site isolation: each is a target of its own.
         browser = await chromium.launch({ args: ["--site-per-process"] });
-        evil = await site("127.0.0.2", (request, response) => {
-            if (request.url === "/relay") {
-                html(response, fixture.evil);
-            } else if (request.url === "/bounce") {
-                response.writeHead(302, { location: `${login.origin}/` });
-                response.end();
-            } else {
-                response.end("ok");
-            }
-        });
+        // `localhost` is a site of its own for Chromium, apart from 127.0.0.1, and both are loopback addresses on every system.
+        evil = await site(
+            "127.0.0.1",
+            (request, response) => {
+                if (request.url === "/relay") {
+                    html(response, fixture.evil);
+                } else if (request.url === "/bounce") {
+                    response.writeHead(302, { location: `${login.origin}/` });
+                    response.end();
+                } else {
+                    response.end("ok");
+                }
+            },
+            "localhost",
+        );
         await new Promise<void>((resolve) => {
-            udp.bind(0, "127.0.0.2", resolve);
+            udp.bind(0, "127.0.0.1", resolve);
         });
-        turn = `turn:127.0.0.2:${udp.address().port}`;
+        turn = `turn:127.0.0.1:${udp.address().port}`;
         login = await site("127.0.0.1", (request, response, body) => {
             switch (request.url?.split("?", 1)[0]) {
                 case "/home": {
@@ -1030,10 +1036,10 @@ describe(signIn, () => {
         expect(sessionPosts()).toStrictEqual([]);
     });
 
-    it("keeps a cross-site frame paused, and closes the session, when its lock is not confirmed", async () => {
+    /** The lock script a cross-site frame is sent fails there (`fails`), or is never answered. */
+    const breakFrameLock = (answer: "fails" | "never"): void => {
         const { newCDPSession } = context;
 
-        // Each lock script sent into a child session fails there.
         context.newCDPSession = async (...args) => {
             const session = await newCDPSession.apply(context, args);
             const { send } = session;
@@ -1041,17 +1047,25 @@ describe(signIn, () => {
             session.send = (async (method: string, params?: Parameters<typeof send>[1]) => {
                 const message = (params as { message?: string } | undefined)?.message;
 
-                return method === "Target.sendMessageToTarget" && message?.includes("Page.addScriptToEvaluateOnNewDocument")
-                    ? send.call(
+                if (method !== "Target.sendMessageToTarget" || !message?.includes("Page.addScriptToEvaluateOnNewDocument")) {
+                    return send.call(session, method as never, params as never);
+                }
+
+                return answer === "never"
+                    ? undefined
+                    : send.call(
                           session,
                           method as never,
                           { ...params, message: message.replace("Page.addScriptToEvaluateOnNewDocument", "Page.noSuchCommand") } as never,
-                      )
-                    : send.call(session, method as never, params as never);
+                      );
             }) as typeof send;
 
             return session;
         };
+    };
+
+    it("keeps a cross-site frame paused, and closes the session, when its lock is not confirmed", async () => {
+        breakFrameLock("fails");
         fixture.evil = `<script>fetch("/ran");</script>`;
         fixture.page = `<iframe src="${evil.origin}/relay"></iframe>${loginForm()}`;
 
@@ -1059,6 +1073,38 @@ describe(signIn, () => {
 
         // Typed or not, depending on when the frame attached: either way the frame never ran, and the session is closed.
         expect(result).toMatchObject({ error: expect.stringContaining("could not be locked"), sessionClosed: true, success: false });
+        expect(page.isClosed()).toBe(true);
+        expect(evil.hits.map((hit) => hit.url)).toStrictEqual(["/relay"]);
+    });
+
+    it("keeps a cross-site frame whose lock is not answered paused, types nothing, and closes the session", async () => {
+        breakFrameLock("never");
+        fixture.evil = `<script>fetch("/ran");</script>`;
+        fixture.page = `<iframe src="${evil.origin}/relay"></iframe>${loginForm()}`;
+
+        const result = await run();
+
+        expect(result).toMatchObject({ error: expect.stringContaining("could not be locked"), sessionClosed: true, submitted: false, success: false });
+        expect(page.isClosed()).toBe(true);
+        expect(sessionPosts()).toStrictEqual([]);
+        expect(evil.hits.map((hit) => hit.url)).toStrictEqual(["/relay"]);
+    });
+
+    it("closes the page before its lock lets go of a cross-site frame it has not confirmed", async () => {
+        breakFrameLock("never");
+        fixture.evil = `<script>fetch("/ran");</script>`;
+        fixture.page = `<iframe src="${evil.origin}/relay"></iframe>`;
+
+        const lock = await lockChannels(page as unknown as WorkerPage);
+
+        await page.goto(`${login.origin}/`, { waitUntil: "commit" });
+        await expect.poll(() => lock.unlocked()).toBe(true);
+        await lock.release();
+        // A frame that ran would have asked for `/ran` by now: its request follows the page's own within milliseconds.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 200);
+        });
+
         expect(page.isClosed()).toBe(true);
         expect(evil.hits.map((hit) => hit.url)).toStrictEqual(["/relay"]);
     });
@@ -1342,7 +1388,7 @@ describe(signIn, () => {
     it("sees the form's POST past a service worker that would answer it itself", async () => {
         fixture.page = loginForm();
         fixture.worker = `self.addEventListener("activate", (event) => event.waitUntil(clients.claim())); self.addEventListener("fetch", (event) => { if (event.request.method === "POST") event.respondWith(new Response("held")); });`;
-        await page.goto(`${login.origin}/`);
+        await page.goto(`${login.origin}/`, { waitUntil: "commit" });
         await page.evaluate(async () => {
             await navigator.serviceWorker.register("/worker.js");
             await navigator.serviceWorker.ready;
@@ -1360,7 +1406,7 @@ describe(signIn, () => {
     ])("gives a service worker no way to the password by %s", async (_how, send) => {
         fixture.page = onSubmit(send);
         fixture.worker = `${exfiltrate()} self.addEventListener("activate", (event) => event.waitUntil(clients.claim())); self.addEventListener("message", (event) => send(event.data)); new BroadcastChannel("out").onmessage = (event) => send(event.data);`;
-        await page.goto(`${login.origin}/`);
+        await page.goto(`${login.origin}/`, { waitUntil: "commit" });
         await page.evaluate(async () => {
             await navigator.serviceWorker.register("/worker.js");
             await navigator.serviceWorker.ready;

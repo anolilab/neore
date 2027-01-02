@@ -1955,8 +1955,9 @@ export const signIn = async (page: Page, options: SignInOptions): Promise<SignIn
         )) !== typedIn;
     const landedAt = isAnswerShown ? scrub(page.url()) : origin;
 
-    // Whatever happened once the password was typed, it leaves the page before anything else can read the page.
-    const cleared = await clearPassword(page, { deadline, guard: armed, now, release, scan });
+    // Whatever happened once the password was typed, it leaves the page before anything else can read the page. Leaving
+    // the document lets a cross-site frame that is not locked run, so with one the page is closed instead (below).
+    const cleared = lock?.unlocked() ? "failed" : await clearPassword(page, { deadline, guard: armed, now, release, scan });
 
     if (cleared !== "cleared") {
         // Closed before the lock lifts: a worker it holds would run once let go.

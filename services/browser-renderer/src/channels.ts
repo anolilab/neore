@@ -182,8 +182,9 @@ export interface ChannelLock {
     speculates: () => Promise<boolean>;
 
     /**
-     * Whether a cross-site frame's lock was not confirmed: the frame is left paused, and the page must not be handed on,
-     * since letting go of the lock lets the frame run.
+     * Whether a cross-site frame's lock is not confirmed (failed, or still waiting for its answer): the frame is left
+     * paused, and the page must not be handed on. Leaving the frame's document (a navigation, a send that is answered)
+     * and letting go of the lock both let a paused frame run: the page is closed first, which does not.
      */
     unlocked: () => boolean;
 }
@@ -212,6 +213,8 @@ export const lockChannels = async (page: Page): Promise<ChannelLock> => {
     let isRouted = false;
     let id = 0;
     let isUnlocked = false;
+    /** The cross-site frames whose lock commands have not all been answered yet. */
+    let pending = 0;
     /** The commands sent into a child session, by id, waiting for its answer: whether it was carried out. */
     const answers = new Map<number, (isDone: boolean) => void>();
     const sessions: CDPSession[] = [];
@@ -229,6 +232,11 @@ export const lockChannels = async (page: Page): Promise<ChannelLock> => {
     const onRoute = async (route: Route): Promise<void> => (decide ? decide(route) : route.fallback());
 
     const release = async (): Promise<void> => {
+        // Detaching lets a paused frame run: with one not confirmed, the page goes first.
+        if (isUnlocked || pending > 0) {
+            await page.close().catch(() => undefined);
+        }
+
         listener = null;
         decide = null;
 
@@ -300,6 +308,7 @@ export const lockChannels = async (page: Page): Promise<ChannelLock> => {
 
         if (targetInfo.type === "iframe") {
             // Let run only once every lock command is confirmed: one that failed leaves the frame paused, never unlocked.
+            pending += 1;
             lockDocuments(post)
                 .then((isLocked) => {
                     if (isLocked) {
@@ -307,11 +316,16 @@ export const lockChannels = async (page: Page): Promise<ChannelLock> => {
                     } else {
                         isUnlocked = true;
                         refuse("unlocked_frame");
+                        // Leaving its document (a navigation) and detaching both let a paused frame run; closing its page does not.
+                        page.close().catch(() => undefined);
                     }
 
                     return isLocked;
                 })
-                .catch(() => undefined);
+                .catch(() => undefined)
+                .finally(() => {
+                    pending -= 1;
+                });
         } else if (isNested && waitingForDebugger) {
             refuse(targetInfo.type);
         }
@@ -452,6 +466,6 @@ export const lockChannels = async (page: Page): Promise<ChannelLock> => {
 
             return false;
         },
-        unlocked: () => isUnlocked,
+        unlocked: () => isUnlocked || pending > 0,
     };
 };
