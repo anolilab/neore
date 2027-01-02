@@ -495,16 +495,31 @@ fn a_tool_command_inherits_no_descriptor_its_agent_was_started_with() {
 
         (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1]))
     };
+    // A high number too: the agent asks which descriptors are open, and does not count up to a limit.
+    // SAFETY: duplicates a descriptor this test owns; the copy is owned from here on.
+    let high = unsafe {
+        let mut limit: libc::rlimit = std::mem::zeroed();
+
+        assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit), 0);
+        limit.rlim_cur = limit.rlim_max.min(8192);
+        assert_eq!(libc::setrlimit(libc::RLIMIT_NOFILE, &limit), 0);
+
+        OwnedFd::from_raw_fd(libc::fcntl(ends[0], libc::F_DUPFD, 5000))
+    };
     let (read_number, write_number) = (ends[0], ends[1]);
+    let high_number = std::os::fd::AsRawFd::as_raw_fd(&high);
+
+    assert!(high_number >= 5000, "the high descriptor is open");
+
     let (_run, printed, _mock) = run_bash(
         &dir,
         &format!(
-            "for n in {read_number} {write_number}; do test -p /dev/fd/$n && echo pipe-fd-$n; done; echo checked"
+            "for n in {read_number} {write_number} {high_number}; do test -p /dev/fd/$n && echo pipe-fd-$n; done; echo checked"
         ),
         KEY,
     );
 
-    drop((read, write));
+    drop((read, write, high));
 
     assert!(printed.contains("checked"), "the command ran: {printed}");
     assert!(

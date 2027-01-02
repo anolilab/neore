@@ -107,24 +107,35 @@ fn protection_failures<E: std::fmt::Display>(
 /// its own and the standard library makes it close-on-exec.
 #[cfg(unix)]
 fn keep_inherited_descriptors_to_itself() {
-    // A parent passes on a handful; the cap keeps the loop short where the limit is a million.
-    const MOST: libc::c_long = 4096;
-
-    // SAFETY: plain system calls on descriptor numbers; a number that is not open fails with EBADF and is skipped.
-    unsafe {
-        // Below zero where there is no limit: the cap then, or nothing would be marked.
-        let open_max = match libc::sysconf(libc::_SC_OPEN_MAX) {
-            limit if limit < 0 => MOST,
-            limit => limit.clamp(3, MOST),
-        };
-
-        for fd in 3..open_max as libc::c_int {
+    for fd in open_descriptors().into_iter().filter(|fd| *fd > 2) {
+        // SAFETY: plain system calls on a descriptor number; one that is not open fails with EBADF and is skipped.
+        unsafe {
             let flags = libc::fcntl(fd, libc::F_GETFD);
 
             if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
                 libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
             }
         }
+    }
+}
+
+/// The numbers of the open descriptors as the system lists them, so a high one is not missed. Where it lists none (no `/proc`
+/// mounted), every number a parent is likely to have used.
+#[cfg(unix)]
+fn open_descriptors() -> Vec<libc::c_int> {
+    let listed: Vec<libc::c_int> = std::fs::read_dir("/dev/fd")
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if listed.is_empty() {
+        (0..4096).collect()
+    } else {
+        listed
     }
 }
 
