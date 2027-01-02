@@ -50044,12 +50044,12 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "Z tym czatem nie jest połączony żaden otwarty {requestNoun}, na który można czekać."
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "Ten czat zawiera wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Wybierz na tym komputerze innego agenta."
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "Ten czat może zawierać wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Wybierz na tym komputerze innego agenta."
 
 #: src/features/chat/host/switch-refusal.ts
-msgid "This chat holds a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "Ten czat zawiera wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Użyj innego agenta albo zacznij nowy czat z Codexem."
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "Ten czat może zawierać wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Użyj innego agenta albo zacznij nowy czat z Codexem."
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts

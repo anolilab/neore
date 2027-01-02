@@ -13,7 +13,7 @@ import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
-import type { TurnOrigin } from "./origin";
+import { lacksSearchOff, type TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
 import { beginsNoWork, goesOnWithUntypedWork, UNTYPED_WORK } from "./untyped-work";
 
@@ -99,6 +99,13 @@ export const queueHostTurn = async (
     // so it is asked of every such text, whoever sends it and whatever their client says of it.
     const leavesUntypedWork = !hasOrigin && beginsNoWork(text, args.marks ?? {}) && (await goesOnWithUntypedWork(ctx, { parentMessageId, session, threadId }));
     const isHeldToAsking = args.sentAgainFrom !== undefined || (isContinue && leavesUntypedWork);
+    // Going on with a run's work or a key's is held back from Codex as the run itself is (`origin.ts#isCodexHeldBack`).
+    const device = isHeldToAsking ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }) : null;
+
+    if (device !== null && lacksSearchOff(device, session.agentKey, session.agentLabel)) {
+        return { error: "outdated" };
+    }
+
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;

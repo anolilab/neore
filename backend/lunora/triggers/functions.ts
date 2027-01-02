@@ -67,6 +67,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { readApiKeyIdentity } from "../public-api/identity";
 import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, dailyLimitEndsAt } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
@@ -617,7 +618,14 @@ const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigge
  */
 export const insertTrigger = async (
     context: MutationCtx,
-    { agentOrigin, armed, now, organizationId, userId }: { agentOrigin?: AgentOrigin; armed?: boolean; now: number; organizationId?: string; userId: string },
+    {
+        agentOrigin,
+        armed,
+        byKey,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: AgentOrigin; armed?: boolean; byKey?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
     plugin?: TriggerPluginLink,
     // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands it to a
@@ -728,6 +736,7 @@ export const insertTrigger = async (
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         ...(agentOrigin?.fromComputer && { fromComputer: true as const }),
+        ...(byKey === true && { byKey }),
     });
 
     // `db.insert` returns the branded id STRING, not a row and not an array. The
@@ -771,6 +780,10 @@ export const writeTriggerRoute = internalMutation
         return null;
     });
 
+/** Whether an API key makes this request (`triggers.byKey`). */
+const isAskedByKey = async (ctx: Pick<MutationCtx, "auth"> & { user: { userId: string } }): Promise<boolean> =>
+    readApiKeyIdentity(await ctx.auth.getIdentity(), ctx.user.userId) !== null;
+
 /** Create a new trigger */
 export const createTrigger = authMutation
     .use(rateLimit("triggers/create"))
@@ -797,7 +810,7 @@ export const createTrigger = authMutation
 
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
-            { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
+            { byKey: await isAskedByKey(context), now: context.now, organizationId: context.user.activeOrganization?.id, userId },
             { ...args, type: triggerType },
         );
 
@@ -932,6 +945,7 @@ export const updateTrigger = authMutation
         }
 
         const patch: {
+            byKey?: true;
             cronExpression?: string;
             description?: string;
             inputTemplate?: string;
@@ -941,7 +955,7 @@ export const updateTrigger = authMutation
             systemPrompt?: string;
             timezone?: string;
             updatedAt: number;
-        } = { updatedAt: context.now };
+        } = { updatedAt: context.now, ...((await isAskedByKey(context)) && { byKey: true as const }) };
 
         if (args.name !== undefined) patch.name = args.name;
 

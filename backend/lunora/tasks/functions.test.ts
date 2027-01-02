@@ -183,6 +183,14 @@ describe("who a task's words are", () => {
         await expect(row()).resolves.toMatchObject({ byKey: false });
     });
 
+    it("are a key's once a key edited the task", async () => {
+        const { taskId } = await createAs({ sessionId: await signIn() });
+
+        await as(USER).mutation(updateTask as never, { ...definition(), taskId } as never);
+
+        await expect(row()).resolves.toMatchObject({ byKey: true });
+    });
+
     it("are nobody's to say where the sign-in is not the person's own, at the start or later", async () => {
         const grantSessionId = await signIn();
 

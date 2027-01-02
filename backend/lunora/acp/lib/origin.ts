@@ -180,8 +180,11 @@ export const namesCommand = (text: string, agentKey: string): boolean => beginsW
  * (`codexSearchOff` in its signed manifest) gets such a run. Asked where a run is placed and again at every hand-out of its calls.
  */
 export const isCodexHeldBack = (device: Pick<Doc<"devices">, "acpOffers" | "codexSearchOff">, { agentKey, folderId }: AgentPlace): boolean =>
-    device.codexSearchOff !== true &&
-    isCodex(agentKey, device.acpOffers?.find((offer) => offer.agentKey === agentKey && offer.folderId === folderId)?.agentLabel);
+    lacksSearchOff(device, agentKey, device.acpOffers?.find((offer) => offer.agentKey === agentKey && offer.folderId === folderId)?.agentLabel);
+
+/** The same for an agent known by its names, such as a session's. What the person goes on with after such a run goes to no such app either. */
+export const lacksSearchOff = (device: Pick<Doc<"devices">, "codexSearchOff">, ...names: (string | undefined)[]): boolean =>
+    device.codexSearchOff !== true && isCodex(...names);
 
 /** Why Codex takes nothing an API key sent, and what to do instead. The computer words it for itself (`origin-prompts.ts`). */
 export const NO_KEYS_FOR_CODEX =

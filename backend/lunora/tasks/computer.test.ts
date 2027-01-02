@@ -46,7 +46,7 @@ const tasks = await import("./functions");
 const { insertTask } = tasks;
 const { OWN_SIGN_IN_ONLY } = await import("./worker");
 const { refuseComputerRound, startComputerRound } = await import("./computer-start");
-const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
+const { HOST_START_CODES, OUTDATED_NOTICE, startCodeOf } = await import("../acp/lib/start");
 const { setEverythingPaused } = await import("../chat/pause-scope");
 const { collectTasksForExport } = await import("./gdpr");
 const { checkDueTasks, claimRound, completeRound } = await import("./internal");
@@ -1321,5 +1321,34 @@ describe("a run of Codex, which reads files without asking", () => {
         await patch("deviceCalls", call!._id as string, { claimedAt: Date.now() - MINUTE, status: "pending" });
         await withCodex();
         await expect(claimed("c2")).resolves.toMatchObject({ error: "unattended_outdated", status: "failed" });
+    });
+
+    it("is not gone on with on such an app either, also by a message that waits for the computer already", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+
+        await withCodex({ codexSearchOff: true });
+
+        const taskId = await create(ofCodex());
+
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+
+        const [round] = await rows("taskRuns", { taskId });
+        const threadId = round!.threadId as string;
+
+        await ends({ streamId: round!.computer.streamId, threadId }, {});
+        await clear("deviceCalls");
+        await withCodex();
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "outdated" });
+        await expect(callsOf("acp_send")).resolves.toHaveLength(0);
+
+        await withCodex({ codexSearchOff: true });
+        await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+        await withCodex();
+
+        const [call] = await callsOf("acp_send");
+
+        await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId: "c1", deviceId: state.deviceId } as never);
+        await expect(rows("deviceCalls", { _id: call!._id })).resolves.toMatchObject([{ error: OUTDATED_NOTICE, status: "failed" }]);
     });
 });

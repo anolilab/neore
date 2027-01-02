@@ -47,7 +47,7 @@ import { RESTORE_NOTICE } from "./lib/restore-notice";
 import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
-import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
+import { awaitingReattach, owedHandoffOf } from "./lib/pending-handoff";
 import { goesOnWithKeysPrompt, handsOverKeysPrompt } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
@@ -425,8 +425,15 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The first prompt after a switch carries what the agent is taking over (harness-switch.md, S3); the saved
     // message is the user's own words alone. A prompt too long for the call with it is refused, never cut.
     // The handoff is earlier conversation, sent ahead of the prompt: it is cleaned the same way.
-    const pendingHandoff = await pendingHandoffOf(ctx, thread);
-    const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
+    const owed = await owedHandoffOf(ctx, thread);
+    const handoff = owed === undefined ? undefined : stripHiddenText(owed.text).text;
+    // Turns with a key's prompt among them go to no Codex, and a computer that knows one under another name is told (`keyWords`).
+    const handsOverKeys = owed?.hasTurns === true && (await handsOverKeysPrompt(ctx, thread));
+
+    if (handsOverKeys && isCodex(session.agentKey, session.agentLabel)) {
+        return { outcome: "key_codex_refused" as const };
+    }
+
     // Files were put back from a checkpoint since the agent's last turn: ONE fixed notice rides this prompt, joined after any handoff. Together they count
     // against the call's input cap, which refuses the send (`too_large`), never cuts either. It is cleared when the agent opens this turn (`ingest.ts`).
     const restoreNotice = session.restoreNoticePending === true ? RESTORE_NOTICE : undefined;
@@ -450,7 +457,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             impersonated: args.impersonated,
             isUnwatched: args.isUnwatched,
             // Signed for the computer, which may know the agent as Codex where its name here does not.
-            keyWords: repeatsKeys || (args.origin === undefined && handoff !== undefined && (await handsOverKeysPrompt(ctx, thread))),
+            keyWords: repeatsKeys || (args.origin === undefined && handsOverKeys),
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},

@@ -21,7 +21,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { handsOverKeysPrompt } from "./lib/codex-keys";
 import { releaseForkHoldReservation, renewForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 import { activeMove } from "./lib/move-marker";
-import { pendingHandoffOf } from "./lib/pending-handoff";
+import { isCodex } from "./lib/origin";
+import { owedHandoffOf } from "./lib/pending-handoff";
 import { sessionOfThread } from "./lib/sessions";
 import { hasUndecidedFork } from "./lib/undecided-fork";
 
@@ -57,15 +58,22 @@ const pendingHandoffFor = async (
         return undefined;
     }
 
-    const handoff = await pendingHandoffOf(ctx, thread);
-    const text = handoff === undefined ? "" : stripHiddenText(handoff).text;
+    const owed = await owedHandoffOf(ctx, thread);
+    const text = owed === undefined ? "" : stripHiddenText(owed.text).text;
 
     if (text === "") {
         return undefined;
     }
 
     // As a prompt sent from the app says it (`keyWords`, `send.ts`): the computer gives Codex none of a key's words.
-    return { text, ...((await handsOverKeysPrompt(ctx, thread)) && { keyWords: true as const }) };
+    const handsOverKeys = owed?.hasTurns === true && (await handsOverKeysPrompt(ctx, thread));
+
+    // A prompt typed there goes to Codex without them, since the answer has no way to refuse it.
+    if (handsOverKeys && isCodex(session.agentKey, session.agentLabel)) {
+        return undefined;
+    }
+
+    return { text, ...(handsOverKeys && { keyWords: true as const }) };
 };
 
 /**

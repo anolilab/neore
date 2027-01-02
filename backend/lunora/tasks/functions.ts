@@ -1051,6 +1051,7 @@ export const updateTask = authMutation
 
         requireCurrentRevision("task", args.revision, await taskRevision(task));
 
+        const editedBy = await byKeyOf(ctx);
         const tasks = await loadUserTasks(ctx, userId);
         // The task keeps the organization it was created under, so an edit from another space cannot move its skill scope or
         // its cap. A skill is authorized against that organization only while the editor is still a member, as a run checks it.
@@ -1103,8 +1104,9 @@ export const updateTask = authMutation
             recurring: definition.recurring,
             runDestination: definition.runDestination,
             runStreak: undefined,
-            // An edit from a sign-in that is not the person's own: the task's words are no longer surely theirs.
-            ...(task.byKey === false && (await byKeyOf(ctx)) !== false && { byKey: undefined }),
+            // A key's edit makes the words a key's. After one from another sign-in that is not the person's own, they are no longer surely theirs.
+            ...(editedBy === true && { byKey: true }),
+            ...(editedBy === undefined && task.byKey === false && { byKey: undefined }),
             // Saving starts a paused schedule again (`nextRunAt` above), so what kept it from starting is counted and told afresh.
             schedulePaused: undefined,
             scope: definition.scope,

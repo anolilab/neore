@@ -123,11 +123,12 @@ export const goesOnWithUntypedWork = async (
     let fromUntypedChat: Promise<boolean> | undefined;
     // Read once at most: the source can be as large as the chat itself.
     const isFromUntypedChat = async (): Promise<boolean> => {
-        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId);
+        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId, { isKeysAlone });
 
         return await fromUntypedChat;
     };
-    const isHandedUntypedWork = async (): Promise<boolean> => isMarked || (await isFromUntypedChat());
+    // The session's mark is of anything nobody typed, so it says nothing where only a key's work is asked for.
+    const isHandedUntypedWork = async (): Promise<boolean> => (isMarked && !isKeysAlone) || (await isFromUntypedChat());
     const judgeFrom = async (
         start: Row | null,
         read: typeof walkPath,
@@ -168,7 +169,14 @@ export const goesOnWithUntypedWork = async (
     }
 
     const { holds, isCut, isWhole, opensChat, since } = await memoryOf(ctx, session);
-    const wasBefore = async (): Promise<boolean> => isCut || (opensChat ? await isFromUntypedChat() : isMarked && !isWhole);
+    // What was in the agent's session before this chat is judged by the mark, or for a key's work by the chat it came from.
+    const wasBefore = async (): Promise<boolean> => {
+        if (isCut || opensChat) {
+            return isCut || (await isFromUntypedChat());
+        }
+
+        return !isWhole && (isKeysAlone ? await isFromUntypedChat() : isMarked);
+    };
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {

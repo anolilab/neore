@@ -447,7 +447,10 @@ export const isKeyPrompt = (message: MessageLike | undefined): boolean => {
         return origin.kind === "api_key";
     }
 
-    return messageCarriesOutsideAgentText(message) || taskAuthorOf(message) === "key" || notTypedMarksOfMessage(message).draft === "collaborator";
+    // A copy's rows are a guest's text with no note, and a collaborator's; the mark alone is also on what a person put back into the box (`restore-to-input-item.tsx`).
+    const isCopied = notTypedMarksOfMessage(message).draft === "collaborator" && guestNoteIdOfMessage(message) === true;
+
+    return messageCarriesOutsideAgentText(message) || taskAuthorOf(message) === "key" || isCopied;
 };
 
 type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; taskBy?: TaskAuthor } }; text: string; type: "text" };

@@ -6380,6 +6380,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // An API key made or edited it: its runs' prompts count as a key's words (`chat/lib/attached-text.ts#TaskAuthor`). Never unset.
+        byKey: v.optional(v.literal(true)),
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
         // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only

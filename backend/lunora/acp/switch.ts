@@ -220,7 +220,7 @@ const handoffFor = async (
     if (target.kind === "host" && isNewToCodex(target.offer, options.session) && (await holdsKeyPrompt(ctx, thread._id, source))) {
         return refuse(
             AGENT_SWITCH_KEY_CODEX,
-            `This chat holds a message an API key sent, so it cannot go to Codex. ${NO_KEYS_FOR_CODEX} Or start a new chat with Codex.`,
+            `This chat may hold a message an API key sent, so it cannot go to Codex. ${NO_KEYS_FOR_CODEX} Or start a new chat with Codex.`,
         );
     }
 

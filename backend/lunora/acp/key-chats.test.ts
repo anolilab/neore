@@ -1243,9 +1243,6 @@ describe("whether the agent ever had a key's prompt", () => {
     });
 });
 
-/** The person's message went, or waits for the session it opened. */
-const TAKEN = /^(?:sent|session_starting)$/u;
-
 describe("Codex and what an API key sent", () => {
     const NAMED = { agentKey: "mine", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
 
@@ -1346,6 +1343,8 @@ describe("Codex and what an API key sent", () => {
     });
 
     it("lets the person go on with what a run began, as before", async () => {
+        await report({ acpOffers: [...OFFERS, CODEX, NAMED, GEMINI], codexSearchOff: true });
+
         const threadId = await keyChat();
         const { _id, message } = await messageOf(threadId, "user");
         const [part] = message.content as Row[];
@@ -1380,10 +1379,10 @@ describe("Codex and what an API key sent", () => {
         await expect(newestSession(threadId)).resolves.toMatchObject({ agentKey: "codex" });
     });
 
-    it("goes on in a chat of its own from before, for the person's words, when its session is opened again", async () => {
+    it("hands a new session of a chat from before none of the key's words", async () => {
         const threadId = await keyChat({ status: "ended", stoppedBy: "app_stopped" });
 
-        await expect(typed(threadId)).resolves.toMatchObject({ outcome: expect.stringMatching(TAKEN) });
-        await expect(rows("acpSessions")).resolves.toHaveLength(2);
+        await expect(typed(threadId)).resolves.toMatchObject({ outcome: "key_codex_refused" });
+        await expect(callsOf("acp_send")).resolves.toHaveLength(0);
     });
 });

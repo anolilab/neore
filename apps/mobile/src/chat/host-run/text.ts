@@ -110,7 +110,7 @@ const de: HostRunText = {
     finished: "Der Agent ist fertig.",
     fork_pending: "Eine Abzweigung dieses Chats wird noch geöffnet. Versuche es gleich noch einmal.",
     heldSend: "Der Agent wird gestartet. Deine Nachricht geht raus, sobald er bereit ist.",
-    key_codex_refused: "Damit ginge es mit einer Nachricht weiter, die ein API-Schlüssel gesendet hat, und Codex nimmt keine an: Es liest Dateien auf dem Computer ohne Rückfrage. Schreiben Sie in eigenen Worten, was zu tun ist, oder wechseln Sie zu einem anderen Agenten.",
+    key_codex_refused: "Damit ginge es mit einer Nachricht weiter, die ein API-Schlüssel gesendet hat, und Codex nimmt keine an: Es liest Dateien auf dem Computer ohne Rückfrage. Schreib in eigenen Worten, was zu tun ist, oder wechsle zu einem anderen Agenten.",
     lastSeen: "Zuletzt gesehen: {when}",
     left_organization: "Du gehörst nicht mehr zur Organisation dieses Chats, daher kann sein Agent nicht laufen.",
     loading: "Lädt den Verlauf",

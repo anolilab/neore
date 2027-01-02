@@ -47762,6 +47762,13 @@
           "unique": false,
           "ref": "bots"
         },
+        "byKey": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "checksFirst": {
           "kind": "boolean",
           "nullable": false,

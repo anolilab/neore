@@ -45,6 +45,7 @@ const { appWrittenTextPart, outsideAgentTextPart } = await import("../chat/lib/a
 const { patchRow } = await import("../lib/patch");
 const { dropBranchLinks, settleForkFallback } = await import("./lib/fork-fallback");
 const { checkForkHold } = await import("./fork-hold");
+const { userTextContent } = await import("../lib/not-typed-text");
 
 const CONTINUE = { own: true, text: "Continue where you left off." };
 const KEY_PROMPT = [outsideAgentTextPart("Fix the build")];
@@ -552,6 +553,37 @@ describe("Codex and a cloud chat a key wrote to", () => {
         await expect(switchTo(threadId, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
     });
 
+    it.each<[string, (threadId: string) => Promise<void>]>([
+        ["whose session is marked as one nobody typed in", async (threadId) => await patchNewest(threadId, { originPrompted: true })],
+        [
+            "that was imported",
+            async (threadId) => {
+                const [link] = await rows("threadRelationships", { threadId });
+
+                await patch("threads", link!.parentThreadId as string, { createdBy: "import:file" });
+            },
+        ],
+    ])("goes on with Continue in a chat no key wrote in %s", async (_how, arrange) => {
+        await report({ acpOffers: [...OFFERS, CODEX], codexSearchOff: true });
+
+        const onCodex = await switchTo(await cloudChat("Look around"), agent(CODEX));
+
+        await settle();
+        await arrange(onCodex);
+
+        await expect(typed(onCodex, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+
+        const calls = await callsOf("acp_send");
+
+        expect(envelopeOf(calls.at(-1)!).input).not.toHaveProperty("keyWords");
+    });
+
+    it("is moved to Codex from a chat the person put a teammate's message back into and sent", async () => {
+        const restored = await cloudChat(userTextContent("Fix the build", { draft: "collaborator" }));
+
+        await expect(switchTo(restored, agent(CODEX))).resolves.toBeDefined();
+    });
+
     it("is not held for a chat of the person's own, moved to Codex", async () => {
         const onClaude = await moved(await cloudChat("Look around"));
 
@@ -603,6 +635,14 @@ describe("Codex registered under a name that does not say so", () => {
         await expect(saidOfKeys(threadId, CONTINUE)).resolves.toBe(true);
     });
 
+    it("hears nothing of it where only the session is marked, as after a run", async () => {
+        const threadId = await handedOver("Look around");
+
+        await expect(saidOfKeys(threadId)).resolves.toBeUndefined();
+        await patchNewest(threadId, { originPrompted: true });
+        await expect(saidOfKeys(threadId, CONTINUE)).resolves.toBeUndefined();
+    });
+
     it("hears nothing of it in a chat of the person's own", async () => {
         const threadId = await handedOver("Look around");
 
@@ -629,5 +669,23 @@ describe("Codex registered under a name that does not say so", () => {
 
         await expect(held(KEY_PROMPT)).resolves.toMatchObject({ keyWords: true });
         await expect(held("Look around")).resolves.not.toHaveProperty("keyWords");
+    });
+
+    it("hands a session the backend knows as Codex none of them, typed there or sent from the app", async () => {
+        const onClaude = await moved(await cloudChat(KEY_PROMPT));
+
+        await patchNewest(onClaude, { status: "idle" });
+
+        const threadId = await switchTo(onClaude, agent(HELPER));
+
+        await settle();
+        await patchNewest(threadId, { agentKey: "codex", agentLabel: "Codex" });
+
+        const { hostSessionId } = await newestSession(threadId);
+        const answer = (await internally(checkForkHold, { deviceId: state.deviceId, sessionId: hostSessionId })) as Row;
+
+        expect(answer).not.toHaveProperty("pendingHandoff");
+        await expect(typed(threadId)).resolves.toMatchObject({ outcome: "key_codex_refused" });
+        await expect(callsOf("acp_send")).resolves.toHaveLength(0);
     });
 });
