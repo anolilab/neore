@@ -543,6 +543,7 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     billingErasures: "erased billing references; written by the deletion step and read by the webhook, system only",
     botOwners:
         "bot creator record, global: written by `createBot`, erased with its owner; read by the memory list (`listUserMemories` through `memory/bot-owner.ts`), which returns only whether a bot is someone else's and whether it was deleted, never the owner id",
+    contractDeclarations: "cancellations and withdrawals sent from the public forms; written and read by system code only (`billing/declarations.ts`)",
     browserActions: "no owner column; read only after the parent browser session's owner check",
     changelogCache: "public changelog cache",
     chatFileMetadata:

@@ -3733,6 +3733,11 @@ msgstr "此聊天正在运行提交、还原或克隆。请在其结束后重试
 msgid "A commit, a restore or a clone was running on this chat."
 msgstr "此聊天中有提交、还原或克隆正在进行。"
 
+#. placeholder {0}: sent.email
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "A confirmation is on its way to {0}."
+msgstr "确认邮件正在发送至 {0}。"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A connector needs you to sign in again"
 msgstr "某个连接器需要你重新登录"
@@ -7579,6 +7584,10 @@ msgstr "至少 {minLength} 个字符"
 msgid "At most 30 days. The run goes on by itself afterwards."
 msgstr "最多 30 天。之后运行会自动继续。"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "At the earliest possible time"
+msgstr "尽可能早"
+
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "At this pace, empty by {at}"
 msgstr "按此速度用完：{at}"
@@ -8953,6 +8962,10 @@ msgstr "操作人：已删除的账户"
 msgid "By another member"
 msgstr "操作人：另一位成员"
 
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "By continuing you accept the <0>terms</0>. The <1>privacy policy</1> says how we use your data."
+msgstr "继续即表示你接受<0>条款</0>。<1>隐私政策</1>说明了我们如何使用你的数据。"
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
 msgstr "按天，最新的在前。"
@@ -9300,9 +9313,27 @@ msgstr "加拿大"
 msgid "Cancel"
 msgstr "取消"
 
+#: src/features/billing/contract-end/contract-end-head.ts
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Cancel a contract"
+msgstr "取消合同"
+
+#: src/features/billing/contract-end/contract-end-head.ts
+msgid "Cancel a paid Neore plan online, without signing in."
+msgstr "无需登录，在线取消 Neore 付费方案。"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Cancel and remove what was heard"
 msgstr "取消并移除已听到的内容"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel at the next possible time"
+msgstr "在下一个可行时间取消"
+
+#: src/features/billing/components/contract-notice.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Cancel contracts here"
+msgstr "在此取消合同"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #~ msgid "Cancel deep work"
@@ -9312,6 +9343,10 @@ msgstr "取消并移除已听到的内容"
 msgid "Cancel export"
 msgstr "取消导出"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel for an important reason"
+msgstr "因重大原因取消"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Cancel import"
@@ -9320,6 +9355,10 @@ msgstr "取消导入"
 #: src/features/auth/components/organization/invitation-cell.tsx
 msgid "Cancel invitation"
 msgstr "取消邀请"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Cancel now"
+msgstr "立即取消"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
@@ -11690,8 +11729,8 @@ msgid "Compacting the conversation..."
 msgstr "正在压缩对话..."
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "Company"
-msgstr "公司"
+#~ msgid "Company"
+#~ msgstr "公司"
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Company directory connected"
@@ -12093,6 +12132,10 @@ msgstr "请确认密码"
 msgid "Confirm removal of {0}"
 msgstr "确认移除 {0}"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Confirm withdrawal"
+msgstr "确认撤回"
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
 msgstr "确认你的密码"
@@ -12460,8 +12503,8 @@ msgid "console.mistral.ai → API keys. Encrypted at rest and never shown again.
 msgstr "console.mistral.ai → API 密钥。加密存储，不会再次显示。"
 
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "Contact our Data Protection Officer for questions about your data rights"
-msgstr "如对你的数据权利有疑问，请联系我们的数据保护官"
+#~ msgid "Contact our Data Protection Officer for questions about your data rights"
+#~ msgstr "如对你的数据权利有疑问，请联系我们的数据保护官"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Contact sales"
@@ -12653,6 +12696,11 @@ msgstr "稍后继续"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "正在不使用 {name} 的情况下继续"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Contract"
+msgstr "合同"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -14855,9 +14903,13 @@ msgstr "数据导出失败"
 msgid "Data grid"
 msgstr "数据表格"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Data processing"
+msgstr "数据处理"
+
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "Data protection officer"
-msgstr "数据保护官"
+#~ msgid "Data protection officer"
+#~ msgstr "数据保护官"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "data source"
@@ -14964,6 +15016,10 @@ msgstr "决定于 {decidedOn}"
 #: src/features/projects/components/team-note-entry.tsx
 msgid "Decision"
 msgstr "决策"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Declaration"
+msgstr "声明"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
@@ -17539,6 +17595,8 @@ msgstr "电子邮件"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
 msgid "Email"
 msgstr "邮箱"
 
@@ -17614,7 +17672,7 @@ msgid "Email when a task finishes"
 msgstr "任务完成时发送邮件"
 
 #: src/features/settings/components/privacy/data-access.tsx
-#: src/features/settings/components/privacy/dpo-contact.tsx
+#: src/features/settings/components/privacy/privacy-contact.tsx
 msgid "Email:"
 msgstr "邮箱："
 
@@ -17754,6 +17812,10 @@ msgstr "尾帧"
 #: src/features/marketing/data/models-data.ts
 msgid "End frame support for precise control"
 msgstr "支持尾帧，精确控制"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "End of the contract (optional)"
+msgstr "合同结束日期（可选）"
 
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "End the snooze"
@@ -18145,6 +18207,7 @@ msgstr "输入你的位置"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-name-card.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
 msgid "Enter your name"
 msgstr "输入你的名字"
 
@@ -21194,6 +21257,14 @@ msgstr "用于通话或录屏：遮盖此屏幕上的姓名、电子邮件地址
 msgid "For a deleted account"
 msgstr "对象：已删除的账户"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "For a paid Neore plan bought in the last 14 days. You do not need to sign in or give a reason."
+msgstr "适用于最近 14 天内购买的 Neore 付费方案。无需登录，也无需说明原因。"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "For a paid Neore plan. You do not need to sign in."
+msgstr "适用于 Neore 付费方案。无需登录。"
+
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "For a while"
 msgstr "一段时间"
@@ -21213,6 +21284,10 @@ msgstr "如需包括对话和消息在内的详细信息，请使用数据导出
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 msgstr "对于你发送的每条消息，聊天会决定由谁回答。经路由或被提及的一轮最多有三位发言者。"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "For example Pro, or Team with the name of the organization. An order number helps."
+msgstr "例如 Pro，或 Team 加上组织名称。提供订单号会更方便。"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
@@ -21241,6 +21316,10 @@ msgstr "适合需要控制谁能进入的组织"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "For production applications."
 #~ msgstr "适用于生产应用。"
+
+#: src/features/settings/components/privacy/privacy-contact.tsx
+msgid "For questions about your data, your rights or this page"
+msgstr "如对你的数据、权利或本页面有疑问"
 
 #: src/components/settings/session-freshness-dialog.tsx
 msgid "For security reasons, please confirm your password to continue with this action."
@@ -24690,6 +24769,7 @@ msgstr "聊天 ID 无效"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
+#: src/features/billing/contract-end/contract-end-form.tsx
 msgid "Invalid email address"
 msgstr "邮箱地址无效"
 
@@ -25660,6 +25740,10 @@ msgctxt "fact about a model"
 msgid "Kind"
 msgstr "类型"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Kind of cancellation"
+msgstr "取消类型"
+
 #: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
@@ -26315,6 +26399,10 @@ msgstr "向左"
 msgid "Left"
 msgstr "左"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Left empty, it ends as early as possible."
+msgstr "留空则尽早结束。"
+
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "留空表示今天。"
@@ -26352,6 +26440,7 @@ msgid "legal"
 msgstr "法律"
 
 #: src/features/auth/components/auth/gate-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
 msgid "Legal"
 msgstr "法律信息"
 
@@ -30010,6 +30099,8 @@ msgstr "名称"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
@@ -35008,6 +35099,10 @@ msgstr "页面"
 msgid "Pages shared with you"
 msgstr "与你共享的页面"
 
+#: src/features/billing/components/contract-notice.tsx
+msgid "Paid plans are sold by Creem, which shows the total price with tax before you order. The <0>terms</0> and the <1>right of withdrawal</1> apply."
+msgstr "付费方案由 Creem 销售，下单前会显示含税总价。适用<0>条款</0>和<1>撤回权</1>。"
+
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Paint over the areas you want to edit. White regions will be regenerated, dark regions will be preserved."
 msgstr "涂抹你想编辑的区域。白色区域将重新生成，深色区域将保留。"
@@ -36631,6 +36726,10 @@ msgstr "隐私"
 msgid "Privacy & data"
 msgstr "隐私与数据"
 
+#: src/features/settings/components/privacy/privacy-contact.tsx
+msgid "Privacy contact"
+msgstr "隐私联系方式"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Privacy policy"
@@ -38042,6 +38141,11 @@ msgstr "逼真的景深与光照"
 msgid "realistic motion"
 msgstr "逼真运动"
 
+#: src/features/billing/contract-end/contract-end-form.tsx
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Reason"
+msgstr "原因"
+
 #: src/features/admin/components/ban-user-dialog.tsx
 msgid "Reason (optional)"
 msgstr "原因（可选）"
@@ -38133,6 +38237,10 @@ msgstr "生成前先对提示词进行推理"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Rebase and merge"
 msgstr "变基并合并"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Received on"
+msgstr "收到时间"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Recent"
@@ -38286,6 +38394,7 @@ msgstr "重做"
 msgid "Redo (Ctrl+Shift+Z)"
 msgstr "重做（Ctrl+Shift+Z）"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Reference"
 msgstr "参考"
@@ -39996,6 +40105,10 @@ msgstr "向右"
 msgid "Right"
 msgstr "右"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Right of withdrawal"
+msgstr "撤回权"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "right to left"
 msgstr "从右到左"
@@ -40589,6 +40702,10 @@ msgstr "保存并继续"
 msgid "Save anyway"
 msgstr "仍然保存"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "Save as a file"
+msgstr "保存为文件"
+
 #: src/features/chat/thread/message-entry.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
@@ -40861,6 +40978,10 @@ msgstr "用平常的话说出来。你批准后，Claude Code 或 Codex 会在�
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
 msgstr "说出要做什么、什么时候做。Neore 用你选的模型完成，再由第二个模型检查结果。"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Say which plan it is about"
+msgstr "请说明是哪个方案"
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
@@ -45698,6 +45819,10 @@ msgstr "子代理"
 msgid "Sub-agents of this task may run only as the skills you pick. The agent above is not affected."
 msgstr "此任务的子代理只能以你选择的技能运行。上方的代理不受影响。"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Sub-processors"
+msgstr "子处理方"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
 msgstr "副标题"
@@ -46739,6 +46864,11 @@ msgstr "已启用临时模式（{0}）"
 msgid "terms"
 msgstr "条款"
 
+#: src/features/auth/components/auth/gate-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Terms"
+msgstr "条款"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -47297,6 +47427,10 @@ msgstr "地址必须以 https:// 开头。"
 #: src/components/not-found.tsx
 msgid "The address may be old, or have a typo in it."
 msgstr "地址可能已过期，或存在拼写错误。"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "The address you ordered with. The confirmation goes there."
+msgstr "你下单时使用的邮箱。确认邮件会发送到那里。"
 
 #. placeholder {0}: changed.name
 #. placeholder {1}: nameOfValue(changed, answered.valueId)
@@ -50534,6 +50668,7 @@ msgid "This chat is not in an organization you belong to."
 msgstr "此聊天不属于你所在的组织。"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "This chat is still being worked on. Try again in a moment."
 msgstr ""
@@ -50919,6 +51054,10 @@ msgstr "此对话很长。{name} 尚未看过它，因此其下一次回复将�
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "This conversation is not available"
 msgstr "此对话不可用"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "This could not be sent. Try again, or write to <0>{FALLBACK_EMAIL}</0>: that counts just the same."
+msgstr "发送失败。请重试，或写信至 <0>{FALLBACK_EMAIL}</0>，效力相同。"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 msgid "This CSV file appears to be empty or invalid."
@@ -52111,6 +52250,10 @@ msgstr "要为 {agentLabel} 选择模型，请更新那台电脑上的 Neore 应
 #: src/features/tasks/components/task-status.tsx
 msgid "To do"
 msgstr "待办"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "To end on"
+msgstr "希望结束日期"
 
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
@@ -53461,6 +53604,7 @@ msgstr "下划线"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
@@ -53468,7 +53612,6 @@ msgstr "下划线"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
-#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "撤销"
 
@@ -55593,6 +55736,14 @@ msgstr "未能及时确认你的会话。运行尚未开始；请重试。"
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
 msgstr "我们未能及时确认你的会话。你的消息仍在输入框中，请重新发送。"
 
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "We have received your cancellation"
+msgstr "我们已收到你的取消申请"
+
+#: src/features/billing/contract-end/contract-end-page.tsx
+msgid "We have received your withdrawal"
+msgstr "我们已收到你的撤回声明"
+
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "We launch the new billing page in January."
 msgstr "我们将在一月推出新的账单页面。"
@@ -56520,9 +56671,24 @@ msgstr "启用后，它会在文本开始包含该短语时触发，而不是每
 msgid "Withdraw"
 msgstr "撤回"
 
+#: src/features/billing/components/contract-notice.tsx
+#: src/features/billing/contract-end/contract-end-head.ts
+#: src/features/billing/contract-end/contract-end-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Withdraw from a contract"
+msgstr "撤回合同"
+
+#: src/features/billing/contract-end/contract-end-head.ts
+msgid "Withdraw from the purchase of a paid Neore plan online, without signing in."
+msgstr "无需登录，在线撤回 Neore 付费方案的购买。"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Withdraw this suggestion?"
 msgstr "要撤回这条建议吗？"
+
+#: src/features/billing/contract-end/contract-end-form.tsx
+msgid "Withdrawal"
+msgstr "撤回"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -57180,8 +57346,8 @@ msgid "You can comment on this page but not edit it."
 msgstr "你可以评论此页面，但不能编辑。"
 
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
-msgstr "如对你的个人数据、GDPR 权利或隐私有任何疑问，可以联系我们的数据保护官。"
+#~ msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
+#~ msgstr "如对你的个人数据、GDPR 权利或隐私有任何疑问，可以联系我们的数据保护官。"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You can continue"

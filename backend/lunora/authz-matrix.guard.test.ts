@@ -80,6 +80,8 @@ const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
         "searchThreadTitles",
     ],
     "auth/functions.ts": ["getAIUserPreferences", "getCurrentUser", "getSessionUserQuery", "getUserSettings", "hasPassword"],
+    // Cancelling and withdrawing work without an account, by law (`billing/declarations.ts`).
+    "billing/declarations.ts": ["declareContractEnd"],
     "changelog/functions.ts": ["getChangelogs"],
     "chat/functions.ts": ["getAnonymousMessageLimit", "getMessageRateLimit", "getThread", "validateThreadExists"],
     "chat/guest-links.ts": ["getGuestView", "postGuestMessage"],

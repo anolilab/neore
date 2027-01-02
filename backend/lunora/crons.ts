@@ -291,6 +291,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.sharing_history.retention.sweepExpiredSharingEvents,
         schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
     },
+    // Cancellations and withdrawals past their six years (`billing/declarations.ts`).
+    {
+        name: "sweepExpiredDeclarations",
+        ref: internal.billing.declarations.sweepExpiredDeclarations,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 30 },
+    },
     // Audit-log rows past their 12 months (`organization-security/audit-gdpr.ts`); a daily pass in pages.
     {
         name: "sweepExpiredAuditEvents",

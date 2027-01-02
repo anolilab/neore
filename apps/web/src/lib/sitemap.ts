@@ -4,6 +4,8 @@ interface SitemapEntry {
     changefreq: "monthly" | "weekly" | "yearly";
     /** Written in one language only, so it has one address. */
     oneLanguage?: true;
+    /** The languages it is written in, when not all of the app's: the legal pages. */
+    only?: ReadonlyArray<string>;
     path: string;
     priority: string;
 }
@@ -25,8 +27,11 @@ const PUBLIC_ROUTES: SitemapEntry[] = [
     { changefreq: "monthly", path: "/use-cases/memory", priority: "0.6" },
     { changefreq: "monthly", path: "/download", priority: "0.6" },
     { changefreq: "monthly", path: "/tutorials", priority: "0.6" },
-    { changefreq: "yearly", oneLanguage: true, path: "/impressum", priority: "0.2" },
-    { changefreq: "yearly", oneLanguage: true, path: "/datenschutz", priority: "0.2" },
+    { changefreq: "yearly", path: "/kuendigen", priority: "0.2" },
+    { changefreq: "yearly", path: "/widerrufen", priority: "0.2" },
+    ...["/agb", "/auftragsverarbeitung", "/datenschutz", "/impressum", "/unterauftragnehmer", "/widerruf"].map((path): SitemapEntry => {
+        return { changefreq: "yearly", only: ["de", "en"], path, priority: "0.2" };
+    }),
 ];
 
 /** `docs` are addresses (`/docs/memory`), `models` the last part of theirs (`gpt-5-nano`). */
@@ -43,20 +48,20 @@ export const buildSitemap = (baseUrl: string, { docs, models }: { docs: string[]
     ];
 
     const urls = entries
-        .flatMap(({ changefreq, oneLanguage, path, priority }) => {
+        .flatMap(({ changefreq, oneLanguage, only, path, priority }) => {
             const facts = `<lastmod>${today}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>`;
 
             if (oneLanguage) {
                 return [`  <url>\n    <loc>${baseUrl}${path}</loc>\n    ${facts}\n  </url>`];
             }
 
+            const written = only ?? Object.keys(locales);
             const alternates = languageAlternates(baseUrl, path)
+                .filter(({ hrefLang }) => hrefLang === "x-default" || written.includes(hrefLang))
                 .map(({ href, hrefLang }) => `    <xhtml:link rel="alternate" hreflang="${hrefLang}" href="${href}"/>`)
                 .join("\n");
 
-            return Object.keys(locales).map(
-                (locale) => `  <url>\n    <loc>${localizedUrl(baseUrl, path, locale)}</loc>\n${alternates}\n    ${facts}\n  </url>`,
-            );
+            return written.map((locale) => `  <url>\n    <loc>${localizedUrl(baseUrl, path, locale)}</loc>\n${alternates}\n    ${facts}\n  </url>`);
         })
         .join("\n");
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
@@ -257,6 +257,8 @@ export interface AuthCardProperties {
     view?: AuthView;
 }
 
+const NOTICE_LINK = "focus-visible:ring-ring rounded-xs underline underline-offset-4 outline-none focus-visible:ring-2";
+
 // Views that offer "sign up" as the alternative action in the footer.
 const SIGN_IN_LIKE_VIEWS = new Set(["EMAIL_OTP", "MAGIC_LINK", "SIGN_IN"]);
 
@@ -480,6 +482,23 @@ const AuthCard: FC<AuthCardProperties> = ({
                         </div>
                     ) : (
                         !shouldPrioritizeSocial && socialSection
+                    )}
+
+                    {/* On the sign-in views too: a provider, a link or a code can create the account there. */}
+                    {(isSignInLike || view === "SIGN_UP") && (
+                        <p className="text-muted-foreground text-sm text-pretty">
+                            <Trans>
+                                By continuing you accept the{" "}
+                                <Link className={NOTICE_LINK} to="/agb">
+                                    terms
+                                </Link>
+                                . The{" "}
+                                <Link className={NOTICE_LINK} to="/datenschutz">
+                                    privacy policy
+                                </Link>{" "}
+                                says how we use your data.
+                            </Trans>
+                        </p>
                     )}
                 </div>
             )}

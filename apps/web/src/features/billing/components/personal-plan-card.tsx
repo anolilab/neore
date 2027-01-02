@@ -9,6 +9,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import useBillingOptions from "../hooks/use-billing-options";
 import useCheckout from "../hooks/use-checkout";
+import ContractNotice from "./contract-notice";
 
 /** The caller's own plan: Pro is bought per user, independent of any organization. */
 const PersonalPlanCard = () => {
@@ -69,6 +70,7 @@ const PersonalPlanCard = () => {
                 }
                 title={t`Current plan:`}
             />
+            <ContractNotice />
         </SettingsCard>
     );
 };

@@ -251,6 +251,8 @@ const ACCOUNT_KEPT: Record<string, string> = {
     cleanupConfigs: "admin settings",
     cleanupLogs: "admin run counts",
     connectorDefinitions: "the catalogue of connector kinds",
+    contractDeclarations:
+        "a cancellation or withdrawal a person sent, kept as a received business letter for six calendar years (`billing/declarations.ts#sweepExpiredDeclarations`); it names no account",
     cronRuns: "the cron's own slot record",
     embeddings_128: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_256: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
@@ -451,6 +453,7 @@ describe("a route to an account's shard goes with the account", () => {
 
 /** Not in the data export on purpose: no person's data, a credential or secret, or live state that expires in minutes. */
 const NOT_EXPORTED: Record<string, string> = {
+    contractDeclarations: "a cancellation or withdrawal from the public form: it names no account, and its confirmation mail gave the sender the whole of it",
     billingErasures: "the marker that a billing reference was erased",
     changelogCache: "a cache of the public changelog",
     cleanupConfigs: "admin settings",

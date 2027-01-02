@@ -34,7 +34,9 @@ export interface LoadTimingInput {
  */
 export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "admin",
+    "agb",
     "api",
+    "auftragsverarbeitung",
     "auth",
     "chat",
     "chatgpt-alternative",
@@ -52,6 +54,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "guest",
     "impressum",
     "invite",
+    "kuendigen",
     "models",
     "oauth",
     "offline-shell",
@@ -65,9 +68,12 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "tasks",
     "thread",
     "tutorials",
+    "unterauftragnehmer",
     "usage",
     "use-cases",
     "vault",
+    "widerruf",
+    "widerrufen",
     "workflow",
 ]);
 

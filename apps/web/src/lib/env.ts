@@ -11,7 +11,6 @@ const env = createEnv({
         VITE_C15T_MODE: z.enum(["offline", "c15t"]).optional(),
         // GDPR Configuration
         VITE_DPO_EMAIL: z.email().optional(),
-        VITE_DPO_NAME: z.string().min(1).optional(),
         /** LLM Gateway URL — required for all chat and embedding requests */
         VITE_LLM_GATEWAY_URL: z.url(),
         /** Lunora worker origin — serves both `/_lunora/rpc` and `/api/auth/*`. */

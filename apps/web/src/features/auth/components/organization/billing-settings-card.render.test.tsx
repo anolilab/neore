@@ -66,6 +66,9 @@ vi.mock("@/features/billing/hooks/use-billing-options", () => {
     };
 });
 
+vi.mock("@/features/billing/components/contract-notice", () => {
+    return { default: () => null };
+});
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {

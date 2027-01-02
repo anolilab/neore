@@ -2,6 +2,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import type { FC } from "react";
 
+import ContractNotice from "@/features/billing/components/contract-notice";
+
 import AccountButton from "../components/account-button";
 import PublicPage, { TEXT_LINK } from "../components/public-page";
 import Questions from "../components/questions";
@@ -113,6 +115,7 @@ const PricingPage: FC = () => {
                 <p className="text-muted-foreground mt-6 text-pretty">
                     {t`Each task run also counts as a message. A run that is checked and tried again counts again.`}
                 </p>
+                <ContractNotice className="mt-3 text-base" />
                 <p className="mt-6 text-lg text-pretty">
                     <Trans>
                         A larger company, your own servers or an SLA?{" "}
