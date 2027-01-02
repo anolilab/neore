@@ -36,14 +36,49 @@ export const COMPUTER_RESTORE_PHRASES = [
 
 type ComputerRestorePhrase = (typeof COMPUTER_RESTORE_PHRASES)[number];
 
-/** Whether a restore call's signed input names one block of a diff (`checkpoints.ts#undoHostBlock`) and not a folder's files. */
-export const namesBlock = (input: string): boolean => {
-    try {
-        return typeof (JSON.parse(input) as { block?: unknown }).block === "string";
-    } catch {
-        return false;
+/** What a restore call asks for, as the page asked it; the keys it is signed with are {@link restoreKeysOf}. */
+export type RestoreAsk =
+    | { kind: "apply"; planToken: string; selected: ReadonlyArray<number> }
+    | { id: string; kind: "block"; redo: boolean }
+    | { kind: "plan" };
+
+/** What a stored restore call asks for: all the backend reads back of an apply is that it is one. */
+export type RestoreCall = { kind: "apply" } | { id: string; kind: "block"; redo: boolean } | { kind: "plan" };
+
+/** The keys of a restore call's signed input that say what it asks for. They are the wire the computer reads, and older computers know them. */
+export const restoreKeysOf = (ask: RestoreAsk): Record<string, unknown> => {
+    switch (ask.kind) {
+        case "apply": {
+            return { dryRun: false, planToken: ask.planToken, selected: ask.selected };
+        }
+        case "block": {
+            return { block: ask.id, dryRun: false, ...(ask.redo && { redo: true }) };
+        }
+        default: {
+            return { dryRun: true };
+        }
     }
 };
+
+/** What a stored call's signed input asks for, in one reading. Input that cannot be read asks for none: it keeps nothing and marks nothing. */
+export const restoreModeOf = (input: Record<string, unknown> | string): RestoreCall | undefined => {
+    let keys: Record<string, unknown>;
+
+    try {
+        keys = typeof input === "string" ? (JSON.parse(input) as Record<string, unknown>) : input;
+    } catch {
+        return undefined;
+    }
+
+    if (keys.dryRun === true) {
+        return { kind: "plan" };
+    }
+
+    return typeof keys.block === "string" ? { id: keys.block, kind: "block", redo: keys.redo === true } : { kind: "apply" };
+};
+
+/** Whether a restore call's signed input names one block of a diff (`checkpoints.ts#undoHostBlock`) and not a folder's files. */
+export const namesBlock = (input: string): boolean => restoreModeOf(input)?.kind === "block";
 
 /** A plan token is a SHA-256 in lower-case hex (`TOKEN_LEN` of the core). */
 const TOKEN = /^[0-9a-f]{64}$/u;
@@ -177,10 +212,4 @@ export const isAnswer = (document: RestoreDocument | undefined): document is Res
 export const restoredFiles = (phrase: string): boolean => phrase === "restored" || phrase === "partly_restored";
 
 /** Whether a call's signed input asked for a dry run. Input that cannot be read is no dry run, so it keeps nothing. */
-export const isDryRun = (input: string): boolean => {
-    try {
-        return (JSON.parse(input) as { dryRun?: unknown }).dryRun === true;
-    } catch {
-        return false;
-    }
-};
+export const isDryRun = (input: string): boolean => restoreModeOf(input)?.kind === "plan";

@@ -60,19 +60,36 @@ export interface RestoreRequest {
     selected: number[];
 }
 
+/** What the call asks for, read once from the wire's optional keys: a block wins over a dry run, and an apply with no token has none to match. */
+type RestoreMode = { kind: "apply"; planToken: string; selected: number[] } | { id: string; kind: "block"; redo: boolean } | { kind: "plan" };
+
+const modeOf = (request: RestoreRequest): RestoreMode => {
+    if (request.block !== undefined) {
+        return { id: request.block, kind: "block", redo: request.redo === true };
+    }
+
+    return request.dryRun ? { kind: "plan" } : { kind: "apply", planToken: request.planToken ?? "", selected: request.selected };
+};
+
 /**
  * Carries out one restore call and answers with its document (`answerOf`). Whatever goes wrong inside is answered with one fixed word, never the
  * error's own text: git's output and a file error carry paths and tree ids, and neither is signed, stored in a receipt or sent.
  */
 export const runRestore = async (checkpoints: Pick<Checkpoints, "apply" | "block" | "plan">, root: CheckpointRoot, request: RestoreRequest): Promise<string> => {
     const carriedOut = async (): Promise<ApplyOutcome | PlanResult> => {
-        if (request.block !== undefined) {
-            return await checkpoints.block(root, request.checkpointId, request.block, request.redo === true);
-        }
+        const mode = modeOf(request);
 
-        return request.dryRun
-            ? await checkpoints.plan(root, request.checkpointId)
-            : await checkpoints.apply(root, request.checkpointId, request.planToken ?? "", request.selected);
+        switch (mode.kind) {
+            case "block": {
+                return await checkpoints.block(root, request.checkpointId, mode.id, mode.redo);
+            }
+            case "plan": {
+                return await checkpoints.plan(root, request.checkpointId);
+            }
+            default: {
+                return await checkpoints.apply(root, request.checkpointId, mode.planToken, mode.selected);
+            }
+        }
     };
 
     try {
