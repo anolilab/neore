@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde_json::{json, Value};
 
+use super::format::Approval;
 use super::{digest, edit, line_count, notes, number_arg, refuse_in_plan_mode, text_arg, Toolkit};
 use crate::actions::{self, Action};
 use crate::agent::tools::Ctx;
@@ -319,7 +320,7 @@ impl Toolkit {
 
         // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
         let formatted = self.format_after(cancel, &path, content, |formatter| {
-            ctx.approved.as_deref() == Some(formatter.digest().as_str())
+            Approval::of(ctx.approved.as_deref(), formatter)
         });
         let changed = formatted
             .as_ref()
@@ -397,7 +398,7 @@ impl Toolkit {
 
         // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
         let formatted = self.format_after(cancel, &path, &edited.text, |formatter| {
-            ctx.approved.as_deref() == Some(formatter.digest().as_str())
+            Approval::of(ctx.approved.as_deref(), formatter)
         });
         let changed = formatted
             .as_ref()

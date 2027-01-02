@@ -3,14 +3,19 @@
 //! model sees next is the formatted text. Off unless the starter names the arm; design and reasoning: `docs/agents/device-core.md`,
 //! "The `s12` arm".
 //!
+//! **Only formatters that are a program file of the project itself**: the project's own `node_modules/.bin/oxfmt` or `prettier`, where
+//! its config is. Rust and Go are left out on purpose: `rustfmt` and `gofmt` are found by name on a `PATH`, and what `rustfmt` then
+//! runs is decided by rustup (the person's toolchain, or a `rust-toolchain` of the project that may name a path) and by an edition
+//! read from a manifest; none of that is a program file that a question can show and a digest can cover.
+//!
 //! **The agent writes the file, not the formatter.** Every formatter here reads the file on standard input and prints the result;
 //! the agent replaces the file itself, through the write `edit_file` uses, held to the text it had just written. That is not a
 //! confinement of the program: it is the project's own code, run in the sandbox of `bash` (no network, writes only in the approved
 //! folders), and within them it can change any file, as a command of `bash` can. The prompt says so.
 //!
 //! **Nothing runs silently.** The call that writes already asks every time. With the arm on, the request also carries the exact
-//! command line ([`Formatter::describe`]) and its digest, which covers the command, the folder and the bytes of the program file
-//! (not the code the program loads), and the run formats only when the plan made again has that digest.
+//! command line ([`Formatter::describe`]) and its digest, which covers the command, the folder and the whole program file (not the
+//! code the program loads), and the run formats only when the plan made again has that digest.
 //! The command goes through the same planner and runner as `bash`, with the person's network tier and "Require sandbox" setting
 //! replaced by "no network, and a sandbox".
 //!
@@ -18,6 +23,7 @@
 
 #![cfg_attr(not(unix), allow(dead_code))]
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -27,9 +33,10 @@ use serde_json::{json, Value};
 use super::{digest, hunks, Toolkit};
 use crate::actions::{self, Action, RunAs, ShellSettings};
 use crate::agent::secrets::{closed_to_search, looks_secret};
-use crate::agent::tools::{Ctx, Preview, Shown};
-use crate::fs::{self, Contents};
+use crate::agent::tools::{Ctx, Preview, Shown, PREVIEW_DROPPED};
+use crate::fs;
 use crate::sandbox::NetworkTier;
+use sha2::{Digest, Sha256};
 
 /// How long one formatter may run.
 pub(super) const TIMEOUT_SECS: u64 = 10;
@@ -42,9 +49,6 @@ const DIFF_LINES: usize = 60;
 /// The most files of one patch that are formatted.
 pub(super) const MAX_PATCH_FILES: usize = 5;
 
-/// The editions `rustfmt` takes, and the only ones read from a manifest.
-const EDITIONS: [&str; 4] = ["2015", "2018", "2021", "2024"];
-const RUST_MARKERS: [&str; 3] = ["Cargo.toml", "rustfmt.toml", ".rustfmt.toml"];
 const OXFMT_MARKERS: [&str; 8] = [
     "oxfmt.config.ts",
     "oxfmt.config.mts",
@@ -74,6 +78,8 @@ const PRETTIER_MARKERS: [&str; 17] = [
     "prettier.config.ts",
     "prettier.config.mts",
 ];
+/// What a tool reads its ignore rules from in the folder it is run in, and nowhere else: one nearer the file than that folder is not read.
+const IGNORE_FILES: [&str; 2] = [".prettierignore", ".gitignore"];
 const SCRIPT_EXTENSIONS: [&str; 11] = [
     "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "json", "jsonc", "css",
 ];
@@ -83,44 +89,50 @@ const SCRIPT_EXTENSIONS: [&str; 11] = [
 pub(super) struct Formatter {
     /// What it is called to the model and the person.
     pub tool: &'static str,
-    /// The program: a name the command's own `PATH` finds (`rustfmt`, `gofmt`) or the real path of the project's tool.
+    /// The real path of the project's program file.
     program: String,
     args: Vec<String>,
-    /// The command's working folder: the file's own, or for the script family the folder the project formats from (where its
-    /// config and ignore file are), so that the ignore rules apply.
+    /// The command's working folder: the folder the project formats from (where its config and ignore file are), so that the ignore
+    /// rules apply.
     dir: PathBuf,
-    /// The file's name in that folder, or its path from it.
+    /// The file's path from that folder.
     file: String,
-    /// What the program file held when the formatter was planned (its SHA-256, or its size when it is large); empty for a name the
-    /// command's `PATH` finds.
+    /// The SHA-256 of the whole program file when the formatter was planned.
     stamp: String,
 }
 
-/// The most of a program file that is read to stamp it.
-const STAMP_BYTES: u64 = 4 * 1024 * 1024;
+/// The largest program file that is stamped; a larger one is no formatter.
+const STAMP_LIMIT: u64 = 64 * 1024 * 1024;
 
-/// The fingerprint of the program file of a formatter: a tool swapped between the question and the run is another command.
-fn program_stamp(program: &str) -> String {
+/// The SHA-256 of the whole program file of a formatter, read as a stream: a tool swapped between the question and the run is another
+/// command. `None` for a file that cannot be read or is over [`STAMP_LIMIT`]: no formatter is planned then.
+fn program_stamp(program: &Path) -> Option<String> {
+    program_stamp_within(program, STAMP_LIMIT)
+}
+
+/// [`program_stamp`] for a file of at most `limit` bytes.
+fn program_stamp_within(program: &Path, limit: u64) -> Option<String> {
     use std::io::Read;
 
-    let path = Path::new(program);
+    let mut file = std::fs::File::open(program).ok()?;
+    let mut hash = Sha256::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    let mut read = 0u64;
 
-    if !path.is_absolute() {
-        return String::new();
-    }
+    loop {
+        let n = file.read(&mut chunk).ok()?;
 
-    let Ok(file) = std::fs::File::open(path) else {
-        return "unreadable".into();
-    };
-    let mut bytes = Vec::new();
+        if n == 0 {
+            return Some(hex(&hash.finalize()));
+        }
 
-    match file.take(STAMP_BYTES + 1).read_to_end(&mut bytes) {
-        Ok(_) if bytes.len() as u64 <= STAMP_BYTES => hex(&digest(&bytes)),
-        Ok(_) => format!(
-            "size {}",
-            std::fs::metadata(path).map_or(0, |meta| meta.len())
-        ),
-        Err(_) => "unreadable".into(),
+        read += n as u64;
+
+        if read > limit {
+            return None;
+        }
+
+        hash.update(&chunk[..n]);
     }
 }
 
@@ -153,7 +165,8 @@ impl Formatter {
     /// What the person is shown and says yes to: the whole command and where it runs.
     pub(super) fn describe(&self) -> String {
         format!(
-            "Then formats this file with {tool}: runs `{command}` in {dir}. This is the project's own program, not a fixed command of Neore's. It is asked to read this file and print the result, but it is code that runs on this computer, and it can read and change any file in the approved folders, as a shell command can (on Linux, and wherever there is no sandbox, git hooks and start-up files are not kept from it either). It runs in the sandbox with no network for at most {TIMEOUT_SECS} s. What it prints replaces this file only if the file is still what was just written. Your yes covers this command and the program file as it is now, not the code that program loads.",
+            "Then formats this file with {tool}: runs `{command}` in {dir}. This is a program file of the project ({program}), not a fixed command of Neore's. It is asked to read this file and print the result, but it is code that runs on this computer, and it can read and change any file in the approved folders, as a shell command can (on Linux, and wherever there is no sandbox, git hooks and start-up files are not kept from it either). It runs in the sandbox with no network for at most {TIMEOUT_SECS} s. What it prints replaces this file only if the file is still what was just written. Your yes covers this command and the whole program file as it is now, not the code that program loads.",
+            program = self.program,
             tool = self.tool,
             command = self.command().unwrap_or_default(),
             dir = self.dir.display()
@@ -191,90 +204,6 @@ fn chain<'a>(dir: &'a Path, root: &'a Path) -> impl Iterator<Item = &'a Path> {
         .take_while(move |folder| folder.starts_with(root))
 }
 
-/// What a manifest says of its edition.
-#[derive(Debug, PartialEq, Eq)]
-enum Named {
-    /// A known edition, written as a string (a comment after it is no part of it).
-    Edition(&'static str),
-    /// The package takes it from its workspace (`edition.workspace = true`, `edition = { workspace = true }`).
-    Inherited,
-    /// An `edition` that is not a string of a known edition.
-    Unreadable,
-    /// No `edition` at all.
-    Silent,
-}
-
-fn edition_named(manifest: &str) -> Named {
-    for line in manifest.lines() {
-        let Some(rest) = line.trim().strip_prefix("edition") else {
-            continue;
-        };
-        let rest = rest.trim_start();
-
-        if rest.starts_with('.') {
-            return Named::Inherited;
-        }
-
-        let Some(value) = rest.strip_prefix('=').map(str::trim) else {
-            // A key that only begins with the word (`edition-note`), not this one.
-            continue;
-        };
-
-        return match value
-            .strip_prefix('"')
-            .and_then(|text| text.split('"').next())
-        {
-            Some(text) => EDITIONS
-                .iter()
-                .find(|edition| **edition == text)
-                .map_or(Named::Unreadable, |edition| Named::Edition(edition)),
-            None if value.starts_with('{') && value.contains("workspace") => Named::Inherited,
-            None => Named::Unreadable,
-        };
-    }
-
-    Named::Silent
-}
-
-/// The edition of the nearest manifest that names one. A manifest that takes it from its workspace, or names none, leaves it to the
-/// one above; one whose edition cannot be read is where the search ends, with none (a parent's edition is not the crate's).
-fn edition(roots: &[PathBuf], dir: &Path, root: &Path) -> Option<&'static str> {
-    for folder in chain(dir, root) {
-        let Some(manifest) = regular(folder, "Cargo.toml") else {
-            continue;
-        };
-        let Ok(Contents::Text { text, .. }) = fs::read_text(roots, &manifest) else {
-            return None;
-        };
-
-        match edition_named(&text) {
-            Named::Edition(edition) => return Some(edition),
-            Named::Unreadable => return None,
-            Named::Inherited | Named::Silent => {}
-        }
-    }
-
-    None
-}
-
-/// Whether a `rust-toolchain` file of the project names a `path`: rustup then runs the toolchain that lies there, which may be a
-/// program of the project's own that no question showed. One that cannot be read counts as naming one.
-fn toolchain_is_a_path(roots: &[PathBuf], dir: &Path, root: &Path) -> bool {
-    chain(dir, root).any(|folder| {
-        ["rust-toolchain.toml", "rust-toolchain"]
-            .into_iter()
-            .filter_map(|name| regular(folder, name))
-            .any(|file| match fs::read_text(roots, &file) {
-                Ok(Contents::Text { text, .. }) => text.lines().any(|line| {
-                    line.trim_start()
-                        .strip_prefix("path")
-                        .is_some_and(|rest| rest.trim_start().starts_with('='))
-                }),
-                _ => true,
-            })
-    })
-}
-
 /// The project's own `tool` (`node_modules/.bin/<tool>` in the file's folder or above it), by its real path, which must lie in the
 /// approved folder: a link out of it is no tool of this project.
 fn project_tool(dir: &Path, root: &Path, tool: &str) -> Option<PathBuf> {
@@ -286,9 +215,28 @@ fn project_tool(dir: &Path, root: &Path, tool: &str) -> Option<PathBuf> {
     })
 }
 
+/// Whether the `PATH` the command gets (the agent's own, kept by the cleared environment) names only folders that are absolute and
+/// outside the approved ones. The project's tool is a script that finds `node` or `sh` on it: a relative entry (an empty one is the
+/// working folder) or one inside the project would let the project's own file stand in for them, and no question shows that. No
+/// formatter is planned with such a `PATH`.
+fn path_is_plain(path: Option<&OsStr>, roots: &[PathBuf]) -> bool {
+    path.is_none_or(|path| {
+        std::env::split_paths(path).all(|entry| {
+            let real = std::fs::canonicalize(&entry).unwrap_or_else(|_| entry.clone());
+
+            entry.is_absolute() && !roots.iter().any(|root| real.starts_with(root))
+        })
+    })
+}
+
 /// The formatter the table names for `path`, or `None`: the arm does not decide that, the file does. `path` is a real path of a
 /// file the write tools judged (inside an approved folder); it is judged again here, so a path outside them is never formatted.
 pub(super) fn find(roots: &[PathBuf], path: &Path) -> Option<Formatter> {
+    find_with(roots, path, std::env::var_os("PATH").as_deref())
+}
+
+/// [`find`] with the `PATH` the command will have.
+fn find_with(roots: &[PathBuf], path: &Path, search_path: Option<&OsStr>) -> Option<Formatter> {
     if !cfg!(unix) {
         return None;
     }
@@ -304,8 +252,8 @@ pub(super) fn find(roots: &[PathBuf], path: &Path) -> Option<Formatter> {
     }
 
     let root = roots.iter().find(|root| path.starts_with(root))?;
-    let dir = path.parent()?.to_path_buf();
-    let file = path.file_name()?.to_str()?.to_owned();
+    let dir = path.parent()?;
+    let file = path.file_name()?.to_str()?;
     let below = path.strip_prefix(root).ok()?;
 
     // The secret-name rules: a name the files view or `looks_secret` lists, at any level.
@@ -313,71 +261,59 @@ pub(super) fn find(roots: &[PathBuf], path: &Path) -> Option<Formatter> {
         return None;
     }
 
-    let extension = Path::new(&file).extension()?.to_str()?.to_ascii_lowercase();
-    let has = |names: &[&str]| {
-        chain(&dir, root).any(|folder| names.iter().any(|name| regular(folder, name).is_some()))
-    };
-    let formatter = |tool, program: String, args: Vec<String>, dir: &Path, file: &str| Formatter {
-        stamp: program_stamp(&program),
-        tool,
-        program,
-        args,
-        dir: dir.to_path_buf(),
-        file: file.to_owned(),
-    };
+    let extension = Path::new(file).extension()?.to_str()?.to_ascii_lowercase();
 
-    match extension.as_str() {
-        "rs" if has(&RUST_MARKERS) => {
-            let edition = edition(roots, &dir, root)?;
-
-            if toolchain_is_a_path(roots, &dir, root) {
-                return None;
-            }
-
-            Some(formatter(
-                "rustfmt",
-                "rustfmt".into(),
-                ["--edition", edition, "--emit", "stdout"]
-                    .map(str::to_owned)
-                    .into(),
-                &dir,
-                &file,
-            ))
-        }
-        "go" if has(&["go.mod"]) => {
-            Some(formatter("gofmt", "gofmt".into(), Vec::new(), &dir, &file))
-        }
-        extension if SCRIPT_EXTENSIONS.contains(&extension) => [
-            ("oxfmt", &OXFMT_MARKERS[..]),
-            ("prettier", &PRETTIER_MARKERS[..]),
-        ]
-        .into_iter()
-        .filter(|(_, markers)| has(markers))
-        .find_map(|(tool, markers)| {
-            let program = project_tool(&dir, root, tool)?;
-            // Run from the folder the project formats from (the highest with the config or an ignore file), with the file's path
-            // from there: the tool reads its ignore file from the working folder, and a bare name from the file's own folder
-            // would format a file the project's ignore file leaves alone.
-            let anchor = chain(&dir, root)
-                .filter(|folder| {
-                    markers
-                        .iter()
-                        .chain(&[".prettierignore"])
-                        .any(|name| regular(folder, name).is_some())
-                })
-                .last()?;
-            let relative = path.strip_prefix(anchor).ok()?.to_str()?;
-
-            Some(formatter(
-                tool,
-                program.to_string_lossy().into_owned(),
-                vec![format!("--stdin-filepath={relative}")],
-                anchor,
-                relative,
-            ))
-        }),
-        _ => None,
+    if !SCRIPT_EXTENSIONS.contains(&extension.as_str()) || !path_is_plain(search_path, roots) {
+        return None;
     }
+
+    [
+        ("oxfmt", &OXFMT_MARKERS[..]),
+        ("prettier", &PRETTIER_MARKERS[..]),
+    ]
+    .into_iter()
+    .filter(|(_, markers)| {
+        chain(dir, root).any(|folder| markers.iter().any(|name| regular(folder, name).is_some()))
+    })
+    .find_map(|(tool, markers)| {
+        let program = project_tool(dir, root, tool)?;
+        // Run from the folder the project formats from (the highest with the config or an ignore file), with the file's path from
+        // there: the tool reads its ignore file from the working folder, and a bare name from the file's own folder would format a
+        // file the project's ignore file leaves alone.
+        let anchor = chain(dir, root)
+            .filter(|folder| {
+                markers
+                    .iter()
+                    .chain(&IGNORE_FILES)
+                    .any(|name| regular(folder, name).is_some())
+            })
+            .last()?;
+
+        // An ignore file nearer the file than that folder is not read by the tool either, so what it leaves out cannot be judged
+        // here: no formatter for a file below one. (Not judged by its patterns: a name that exists, a link included, is enough.)
+        let nearer = chain(dir, root)
+            .take_while(|folder| *folder != anchor)
+            .any(|folder| {
+                IGNORE_FILES
+                    .iter()
+                    .any(|name| std::fs::symlink_metadata(folder.join(name)).is_ok())
+            });
+
+        if nearer {
+            return None;
+        }
+
+        let relative = path.strip_prefix(anchor).ok()?.to_str()?;
+
+        Some(Formatter {
+            tool,
+            stamp: program_stamp(&program)?,
+            program: program.to_string_lossy().into_owned(),
+            args: vec![format!("--stdin-filepath={relative}")],
+            dir: anchor.to_path_buf(),
+            file: relative.to_owned(),
+        })
+    })
 }
 
 /// How a text ends its lines.
@@ -420,6 +356,28 @@ fn restore(printed: &str, eol: Eol, bom: bool) -> String {
 
 fn lines(text: &str) -> usize {
     text.split_inclusive('\n').count()
+}
+
+/// Whether the person was shown the formatter that is about to run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Approval {
+    /// Its command and program file, as they are now, are what they said yes to.
+    Shown,
+    /// The request was asked bare because it was too large to show the command with (`PREVIEW_DROPPED`).
+    TooLarge,
+    /// Nothing was shown, or something else.
+    NotShown,
+}
+
+impl Approval {
+    /// What `Ctx::approved` of a call that writes one file says of `formatter`.
+    pub(super) fn of(approved: Option<&str>, formatter: &Formatter) -> Approval {
+        match approved {
+            Some(digest) if digest == formatter.digest() => Approval::Shown,
+            Some(PREVIEW_DROPPED) => Approval::TooLarge,
+            _ => Approval::NotShown,
+        }
+    }
 }
 
 /// What `format_after` says happened.
@@ -522,13 +480,19 @@ impl Toolkit {
         let tools: Vec<&'static str> = if patch {
             let cwd = self.working(ctx).ok()?;
             let mut tools = Vec::new();
+            let mut counted = 0;
 
+            // Only the first files that have a formatter are formatted, and only those are named.
             for raw in super::patch::raw_paths(input)? {
                 let path = self.write_target(&cwd, raw).ok()?;
 
                 if let Some(formatter) = self.formatter_for(&path) {
-                    if !tools.contains(&formatter.tool) {
-                        tools.push(formatter.tool);
+                    if counted < MAX_PATCH_FILES {
+                        counted += 1;
+
+                        if !tools.contains(&formatter.tool) {
+                            tools.push(formatter.tool);
+                        }
                     }
                 }
             }
@@ -574,7 +538,7 @@ impl Toolkit {
         cancel: &AtomicBool,
         path: &Path,
         written: &str,
-        approved: impl Fn(&Formatter) -> bool,
+        approved: impl Fn(&Formatter) -> Approval,
     ) -> Option<Formatted> {
         self.format_after_in(cancel, path, written, approved, TIMEOUT_SECS)
     }
@@ -585,7 +549,7 @@ impl Toolkit {
         cancel: &AtomicBool,
         path: &Path,
         written: &str,
-        approved: impl Fn(&Formatter) -> bool,
+        approved: impl Fn(&Formatter) -> Approval,
         seconds: u64,
     ) -> Option<Formatted> {
         let formatter = self.formatter_for(path)?;
@@ -597,8 +561,12 @@ impl Toolkit {
 
         let kept = |reason: &str| Some(Formatted::kept(written, reason));
 
-        if !approved(&formatter) {
-            return kept("it is not the formatter the person was shown");
+        match approved(&formatter) {
+            Approval::Shown => {}
+            Approval::TooLarge => return kept(
+                "the request was too large to show the command with it, so nothing was said yes to",
+            ),
+            Approval::NotShown => return kept("it is not the formatter the person was shown"),
         }
 
         let Some(eol) = eol_of(written) else {
@@ -804,10 +772,12 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_formatter_that_runs_too_long_is_ended_and_the_text_stays_as_written() {
+    fn a_formatter_that_runs_too_long_is_ended_with_what_it_started_and_the_text_stays_as_written()
+    {
+        // The program starts a child that would outlive the test by half a minute and says which it is.
         let Some((dir, kit, file)) = project(
             "format-timeout",
-            "#!/bin/sh\nsleep 30\n",
+            "#!/bin/sh\nsleep 30 &\necho $! > sleep.pid\nwait\n",
             "const foo = 1;\n",
         ) else {
             return;
@@ -818,7 +788,7 @@ mod tests {
                 &AtomicBool::new(false),
                 &file,
                 "const foo = 1;\n",
-                |_| true,
+                |_| Approval::Shown,
                 1,
             )
             .unwrap();
@@ -833,6 +803,32 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(dir.join("a.ts")).unwrap(),
             "const foo = 1;\n"
+        );
+
+        // The child is gone too (the process group was ended), not left to run its 30 s.
+        let child: i32 = std::fs::read_to_string(dir.join("sleep.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let gone = |pid: i32| {
+            // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
+            let asked = unsafe { libc::kill(pid, 0) };
+
+            asked != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+        };
+
+        for _ in 0..50 {
+            if gone(child) {
+                break;
+            }
+
+            std::thread::sleep(Duration::from_millis(100));
+        }
+
+        assert!(
+            gone(child),
+            "the child {child} of the formatter is still running"
         );
         kit.shutdown();
     }
@@ -852,7 +848,7 @@ mod tests {
                 &AtomicBool::new(false),
                 &file,
                 "const foo = 1;\n",
-                |_| true,
+                |_| Approval::Shown,
                 5,
             )
             .unwrap();
@@ -875,7 +871,7 @@ mod tests {
                 &AtomicBool::new(true),
                 &file,
                 "const foo = 1;\n",
-                |_| true,
+                |_| Approval::Shown,
                 5,
             )
             .unwrap();
@@ -897,7 +893,13 @@ mod tests {
             return;
         };
         let done = kit
-            .format_after_in(&AtomicBool::new(false), &file, written, |_| true, 5)
+            .format_after_in(
+                &AtomicBool::new(false),
+                &file,
+                written,
+                |_| Approval::Shown,
+                5,
+            )
             .unwrap();
 
         assert_eq!(
@@ -909,131 +911,6 @@ mod tests {
             "someone else wrote this\n"
         );
         kit.shutdown();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_rust_file_needs_a_manifest_or_a_config_and_an_edition() {
-        let dir = root("format-find-rust");
-        let file = put(&dir, "src/lib.rs", "fn a(){}\n");
-        let roots = [dir.clone()];
-
-        assert_eq!(find(&roots, &file), None, "no manifest, no config");
-
-        put(&dir, "rustfmt.toml", "max_width = 80\n");
-        assert_eq!(find(&roots, &file), None, "no edition anywhere");
-
-        put(
-            &dir,
-            "Cargo.toml",
-            "[workspace.package]\nedition = \"2021\"\n",
-        );
-
-        let found = find(&roots, &file).unwrap();
-
-        assert_eq!(found.tool, "rustfmt");
-        assert_eq!(
-            found.command().unwrap(),
-            "'rustfmt' '--edition' '2021' '--emit' 'stdout' < 'lib.rs' 2>/dev/null"
-        );
-        assert_eq!(found.dir, dir.join("src"));
-
-        // A nearer manifest answers for its own crate; one that names no known edition names none.
-        put(&dir, "src/Cargo.toml", "edition = \"2018\"\n");
-        assert!(find(&roots, &file)
-            .unwrap()
-            .command()
-            .unwrap()
-            .contains("'2018'"));
-        // One whose edition cannot be read ends the search: a parent's edition is not this crate's.
-        put(&dir, "src/Cargo.toml", "edition = \"1999\"\n");
-        assert_eq!(find(&roots, &file), None);
-    }
-
-    #[test]
-    fn an_edition_is_read_as_cargo_reads_it() {
-        use Named::*;
-
-        for (text, expected) in [
-            ("edition = \"2021\"\n", Edition("2021")),
-            ("edition = \"2021\" # pinned\n", Edition("2021")),
-            ("  edition=\"2018\"\n", Edition("2018")),
-            (
-                "[package]\nname = \"x\"\nedition.workspace = true\n",
-                Inherited,
-            ),
-            ("edition = { workspace = true }\n", Inherited),
-            ("edition = 2021\n", Unreadable),
-            ("edition = \"2030\"\n", Unreadable),
-            ("edition = \"\"\n", Unreadable),
-            ("edition-note = \"2021\"\nname = \"x\"\n", Silent),
-            ("[workspace]\nmembers = []\n", Silent),
-        ] {
-            assert_eq!(edition_named(text), expected, "{text:?}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_crate_that_inherits_its_edition_takes_the_workspaces_and_one_it_cannot_read_takes_none() {
-        let dir = root("format-edition-search");
-        let roots = [dir.clone()];
-        let file = put(&dir, "crates/a/src/lib.rs", "fn a(){}\n");
-
-        put(
-            &dir,
-            "Cargo.toml",
-            "[workspace.package]\nedition = \"2018\" # ws\n",
-        );
-        put(
-            &dir,
-            "crates/a/Cargo.toml",
-            "[package]\nedition.workspace = true\n",
-        );
-        assert!(find(&roots, &file)
-            .unwrap()
-            .command()
-            .unwrap()
-            .contains("'2018'"));
-
-        put(&dir, "crates/a/Cargo.toml", "[package]\nedition = 2021\n");
-        assert_eq!(find(&roots, &file), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_toolchain_that_is_a_path_is_never_run_because_it_may_be_a_program_of_the_project() {
-        let dir = root("format-toolchain");
-        let roots = [dir.clone()];
-        let file = put(&dir, "src/lib.rs", "fn a(){}\n");
-
-        put(&dir, "Cargo.toml", "edition = \"2021\"\n");
-        assert!(find(&roots, &file).is_some());
-
-        put(
-            &dir,
-            "rust-toolchain.toml",
-            "[toolchain]\nchannel = \"stable\"\n",
-        );
-        assert!(
-            find(&roots, &file).is_some(),
-            "a channel is the person's own toolchain"
-        );
-
-        put(
-            &dir,
-            "rust-toolchain.toml",
-            "[toolchain]\npath = \"./tools/rust\"\n",
-        );
-        assert_eq!(find(&roots, &file), None);
-
-        std::fs::remove_file(dir.join("rust-toolchain.toml")).unwrap();
-        put(&dir, "src/rust-toolchain", "path=\"x\"\n");
-        assert_eq!(
-            find(&roots, &file),
-            None,
-            "a file of the old name, in a folder below the root"
-        );
     }
 
     #[cfg(unix)]
@@ -1067,15 +944,6 @@ mod tests {
         std::fs::remove_file(dir.join(".prettierrc")).unwrap();
         put(&dir, ".prettierignore", "apps/desktop/\n");
         assert_eq!(find(&roots, &file).unwrap().dir, dir);
-
-        // Go and Rust keep the file's own folder.
-        put(&dir, "go.mod", "module x\n");
-        assert_eq!(
-            find(&roots, &put(&dir, "apps/web/m.go", "package m\n"))
-                .unwrap()
-                .dir,
-            dir.join("apps/web")
-        );
     }
 
     #[cfg(unix)]
@@ -1112,17 +980,20 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_go_file_needs_a_module_and_the_script_family_needs_the_projects_own_tool_and_config() {
+    fn the_script_family_needs_the_projects_own_tool_and_config_and_rust_and_go_are_never_formatted(
+    ) {
         let dir = root("format-find-others");
         let roots = [dir.clone()];
-        let go = put(&dir, "a/main.go", "package main\n");
         let ts = put(&dir, "web/src/a.ts", "const a = 1\n");
 
-        assert_eq!(find(&roots, &go), None);
+        // Rust and Go are left out, however well the project is set up for them.
+        put(&dir, "Cargo.toml", "[package]\nedition = \"2021\"\n");
+        put(&dir, "rustfmt.toml", "max_width = 80\n");
         put(&dir, "go.mod", "module x\n");
+        assert_eq!(find(&roots, &put(&dir, "src/lib.rs", "fn a(){}\n")), None);
         assert_eq!(
-            find(&roots, &go).unwrap().command().unwrap(),
-            "'gofmt' < 'main.go' 2>/dev/null"
+            find(&roots, &put(&dir, "a/main.go", "package main\n")),
+            None
         );
 
         // A config with no tool, and a tool with no config, are neither a formatter.
@@ -1188,11 +1059,131 @@ mod tests {
         assert_eq!(find(&roots, &dir.join("..").join("a.ts")), None);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn no_formatter_is_planned_with_a_path_that_a_file_of_the_project_could_stand_in_on() {
+        let dir = root("format-search-path");
+        let roots = [dir.clone()];
+        let file = put(&dir, "a.ts", "const a = 1\n");
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::os::unix::fs::symlink(dir.join("bin"), dir.join("link-to-bin")).unwrap();
+
+        let path = |entries: &[&str]| std::env::join_paths(entries).unwrap();
+        let elsewhere = root("format-search-path-elsewhere");
+        let outside = elsewhere.to_string_lossy().into_owned();
+        let inside = dir.join("bin").to_string_lossy().into_owned();
+        let link = dir.join("link-to-bin").to_string_lossy().into_owned();
+
+        assert!(find_with(&roots, &file, Some(&path(&["/usr/bin", &outside]))).is_some());
+        assert!(
+            find_with(&roots, &file, None).is_some(),
+            "no PATH at all runs nothing, so nothing is lost"
+        );
+        assert!(
+            find_with(
+                &roots,
+                &file,
+                Some(&path(&["/usr/bin", "node_modules/.bin"]))
+            )
+            .is_none(),
+            "a relative entry"
+        );
+        assert!(
+            find_with(
+                &roots,
+                &file,
+                Some(&std::ffi::OsString::from("/usr/bin::/bin"))
+            )
+            .is_none(),
+            "an empty entry is the working folder"
+        );
+        assert!(
+            find_with(&roots, &file, Some(&path(&[&inside, "/usr/bin"]))).is_none(),
+            "a folder of the project"
+        );
+        assert!(
+            find_with(&roots, &file, Some(&path(&[&link]))).is_none(),
+            "a link into the project"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_ignore_file_nearer_the_file_than_the_folder_the_tool_runs_in_means_no_formatter() {
+        let dir = root("format-nearer-ignore");
+        let roots = [dir.clone()];
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+        put(&dir, "pkg/.prettierignore", "gen/\n");
+        put(&dir, "other/.gitignore", "gen/\n");
+
+        for (name, formatted) in [
+            ("a.ts", true),
+            ("pkg/gen/a.ts", false),
+            ("pkg/a.ts", false),
+            ("other/gen/a.ts", false),
+            ("plain/src/a.ts", true),
+        ] {
+            assert_eq!(
+                find(&roots, &put(&dir, name, "const a = 1\n")).is_some(),
+                formatted,
+                "{name}"
+            );
+        }
+
+        // A link named like an ignore file is one too: what it leads to is not judged.
+        std::os::unix::fs::symlink("/nonexistent", dir.join("plain/.prettierignore")).unwrap();
+        assert!(find(&roots, &dir.join("plain/src/a.ts")).is_none());
+        assert!(find(&roots, &dir.join("plain/a.ts")).is_none());
+
+        // An ignore file in the folder the tool runs in is the tool's to read.
+        put(&dir, ".prettierignore", "apps/\n");
+        assert!(find(&roots, &dir.join("a.ts")).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_file_that_cannot_be_read_or_is_too_large_to_stamp_is_not_stamped_and_no_formatter()
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = root("format-stamp-limits");
+        let roots = [dir.clone()];
+        let file = put(&dir, "a.ts", "const a = 1\n");
+        let tool = put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+
+        put(&dir, ".prettierrc", "{}\n");
+        assert!(find(&roots, &file).is_some());
+
+        // Not readable.
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(find(&roots, &file).is_none());
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        // Read in full, as a stream, up to the limit, and not beyond it (the limit is a small one here: the real one is 64 MiB).
+        std::fs::write(&tool, vec![b'a'; 200_000]).unwrap();
+        assert!(program_stamp_within(&tool, 200_000).is_some());
+        assert!(program_stamp_within(&tool, 199_999).is_none());
+
+        let whole = program_stamp_within(&tool, 200_000).unwrap();
+        let mut bytes = std::fs::read(&tool).unwrap();
+
+        // A change at the very end is another stamp, as one at the start is.
+        *bytes.last_mut().unwrap() = b'b';
+        std::fs::write(&tool, &bytes).unwrap();
+        assert_ne!(program_stamp_within(&tool, 200_000).unwrap(), whole);
+        assert_eq!(STAMP_LIMIT, 64 * 1024 * 1024);
+    }
+
     #[test]
     fn a_name_is_quoted_so_that_nothing_in_it_is_a_command() {
         let formatter = Formatter {
-            tool: "gofmt",
-            program: "gofmt".into(),
+            tool: "prettier",
+            program: "/project/node_modules/.bin/prettier".into(),
             args: vec![],
             dir: PathBuf::from("/x"),
             file: "a'; touch pwned; $(id) `id` \"b\".go".into(),
@@ -1201,7 +1192,7 @@ mod tests {
 
         assert_eq!(
             formatter.command().unwrap(),
-            "'gofmt' < 'a'\\''; touch pwned; $(id) `id` \"b\".go' 2>/dev/null"
+            "'/project/node_modules/.bin/prettier' < 'a'\\''; touch pwned; $(id) `id` \"b\".go' 2>/dev/null"
         );
         assert_eq!(quote("a\nb"), None);
         assert_eq!(quote("a\0b"), None);
@@ -1232,8 +1223,8 @@ mod tests {
     #[test]
     fn what_the_person_says_yes_to_is_the_command_and_the_folder() {
         let formatter = |file: &str| Formatter {
-            tool: "gofmt",
-            program: "gofmt".into(),
+            tool: "prettier",
+            program: "/project/node_modules/.bin/prettier".into(),
             args: vec![],
             dir: PathBuf::from("/x"),
             file: file.into(),
@@ -1250,6 +1241,8 @@ mod tests {
             }
             .digest()
         );
-        assert!(formatter("a.go").describe().contains("'gofmt' < 'a.go'"));
+        assert!(formatter("a.go")
+            .describe()
+            .contains("'/project/node_modules/.bin/prettier' < 'a.go'"));
     }
 }

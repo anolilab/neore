@@ -3,6 +3,7 @@
 use super::*;
 
 use crate::acp_permission::{ALLOW_ONCE, REJECT_ONCE};
+use crate::agent::tools::PREVIEW_DROPPED;
 
 /// The most details a request may carry for the person to be shown all of them. The permission window keeps 16 KiB of what the
 /// desktop sends (`acp_permission.rs`, `MAX_DETAILS`), less a margin for how the two sides spell JSON; the desktop sends the
@@ -351,7 +352,36 @@ impl Agent {
         asks: bool,
     ) -> Result<Begun, End> {
         let mut ctx = self.ctx(turn);
-        let title = tool.title_in(&ctx, input);
+        let mut title = tool.title_in(&ctx, input);
+        // What the request will show and the title the card carries are settled before the card is sent, so the two say the same.
+        // Judged on the files as they are now.
+        let mut shown = None;
+        let mut refusal = None;
+
+        if asks {
+            match tool.preview(&ctx, input) {
+                Ok(preview) => shown = preview,
+                // A call that cannot be made is answered with the reasons, not asked about.
+                Err(reason) => refusal = Some(reason),
+            }
+
+            if refusal.is_none()
+                && shown.is_some()
+                && details_len(&self.request_call(id, &title, tool.kind(), input, shown.as_ref()))
+                    > DETAILS_SHOWN_BYTES
+            {
+                if tool.preview_is_extra() {
+                    // A preview that only names a command (arm `s12`) is not worth refusing a call for that was asked about whole
+                    // without it: the call is asked bare, with the title it always had. Nothing was said yes to, and the tool is
+                    // told why, so that it does not say the person was shown something else.
+                    shown = None;
+                    title = tool.title(input);
+                    ctx.approved = Some(PREVIEW_DROPPED.to_owned());
+                } else {
+                    refusal = Some("this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)".to_owned());
+                }
+            }
+        }
 
         self.tool_call(
             turn,
@@ -362,35 +392,21 @@ impl Agent {
             Some(input),
         );
 
-        if asks {
+        if let Some(reason) = refusal {
             // A call that is refused, or that the person declines, never ran: what was read differently is not said of it.
-            let mut preview = match tool.preview(&ctx, input) {
-                Ok(preview) => preview,
-                // A call that cannot be made is answered with the reasons, not asked about.
-                Err(reason) => {
-                    turn.repairs.remove(id);
+            turn.repairs.remove(id);
 
-                    return Ok(Begun::Answer(self.refuse_unasked(turn, id, &reason)));
-                }
-            };
-            let mut request = self.request_call(id, &title, tool.kind(), input, preview.as_ref());
+            return Ok(Begun::Answer(self.refuse_unasked(turn, id, &reason)));
+        }
 
-            if preview.is_some() && details_len(&request) > DETAILS_SHOWN_BYTES {
-                // A preview that only names a command (arm `s12`) is not worth refusing a call for that was asked about whole without it:
-                // the call is asked bare, with the title it always had, and nothing is formatted (no yes was given to a command).
-                if tool.preview_is_extra() {
-                    preview = None;
-                    request = self.request_call(id, &tool.title(input), tool.kind(), input, None);
-                } else {
-                    turn.repairs.remove(id);
-
-                    return Ok(Begun::Answer(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)")));
-                }
-            }
+        if asks {
+            let request = self.request_call(id, &title, tool.kind(), input, shown.as_ref());
 
             match self.ask(turn, request)? {
                 // What was said yes to: the plan the person was shown.
-                Outcome::Allow => ctx.approved = preview.map(|preview| preview.digest),
+                Outcome::Allow => {
+                    ctx.approved = shown.map(|preview| preview.digest).or(ctx.approved);
+                }
                 Outcome::Reject | Outcome::Cancelled => {
                     turn.repairs.remove(id);
                     self.tool_update(turn, id, ToolStatus::Failed, Some("declined"));

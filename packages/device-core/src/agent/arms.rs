@@ -37,10 +37,10 @@ pub struct Arms {
     /// its result and before the next request (`neore/steer`, `acp/steer.rs`). Adds no tool; `equip` turns it into
     /// `Config::steering`. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s11: bool,
-    /// A formatter after an edit: once `write_file`, `edit_file` or `apply_patch` has written a file, the project's own formatter
-    /// (`rustfmt`, `gofmt`, the project's `oxfmt` or `prettier`, each only where its config is) is run on that one file, in the
-    /// same sandbox as `bash` with no network, and only if the person was shown the command (`toolkit/format.rs`). Adds no tool;
-    /// nothing runs on Windows. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
+    /// A formatter after an edit: once `write_file`, `edit_file` or `apply_patch` has written a file, the project's own `oxfmt` or
+    /// `prettier` (a program file in its `node_modules/.bin`, each only where its config is; not Rust or Go) is run on that one file,
+    /// in the same sandbox as `bash` with no network, and only if the person was shown the command (`toolkit/format.rs`). Adds no
+    /// tool; nothing runs on Windows. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s12: bool,
 }
 

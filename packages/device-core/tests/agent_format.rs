@@ -888,3 +888,111 @@ fn the_tool_runs_from_the_projects_folder_with_the_files_path() {
         "--stdin-filepath=apps/desktop/src/a.ts"
     );
 }
+
+/// The person's setting that lets a shell run with no sandbox is not the formatter's: where no sandbox can be had, no formatter is
+/// planned at all (no preview, no word in the title, no barrier), so that no command is promised where none would run.
+#[test]
+fn no_formatter_is_planned_where_no_sandbox_can_be_had_whatever_the_person_allowed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for allow in [false, true] {
+        let dir = folder("format-no-sandbox");
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", SWAP);
+        std::fs::set_permissions(
+            dir.join("node_modules/.bin/prettier"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+
+        let policy = AgentPolicy::parse(
+            &json!({ "roots": [&*dir], "dataDir": null, "shell": { "allowUnsandboxed": allow } })
+                .to_string(),
+        )
+        .unwrap();
+        let mut resolved = policy.resolve().unwrap();
+
+        resolved.confinement.pretend_no_sandbox = true;
+
+        let kit = Toolkit::with_arms(
+            Ok(resolved),
+            Scrubber::default(),
+            Arms {
+                s12: true,
+                ..Arms::default()
+            },
+        );
+        let input = json!({ "path": "a.ts", "content": "const foo = 1;\n" });
+        let write = tool(&kit, "write_file");
+
+        assert!(
+            write.preview(&ctx(&dir), &input).unwrap().is_none(),
+            "{allow}"
+        );
+        assert_eq!(write.title_in(&ctx(&dir), &input), "Write a.ts", "{allow}");
+        assert!(
+            matches!(write.footprint(&ctx(&dir), &input), Footprint::Write(_)),
+            "{allow}"
+        );
+
+        let said = ok(call_as_approved(&kit, &dir, "write_file", input));
+
+        assert!(
+            said.starts_with("wrote ") && !said.contains('\n'),
+            "{allow}: {said}"
+        );
+        assert!(!ran(&dir, ""), "{allow}");
+    }
+}
+
+/// A patch names the formatters of the files that are formatted, the first five that have one, and says of a later one that it is not.
+#[test]
+fn the_title_of_a_patch_names_only_the_formatters_of_the_files_that_are_formatted() {
+    if !sandboxed() {
+        return;
+    }
+
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, kit) = project("format-patch-title", SWAP);
+
+    // A folder of its own with another tool and config: its files would be formatted by `oxfmt`.
+    put(&dir, "web/.oxfmtrc.json", "{}\n");
+    put(
+        &dir,
+        "web/node_modules/.bin/oxfmt",
+        "#!/bin/sh\ntouch oxfmt.marker\ncat\n",
+    );
+    std::fs::set_permissions(
+        dir.join("web/node_modules/.bin/oxfmt"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+
+    let mut changes: Vec<Value> = (0..5)
+        .map(|n| json!({ "path": format!("src/n{n}.ts"), "content": "const foo = 1;\n" }))
+        .collect();
+
+    changes.push(json!({ "path": "web/a.ts", "content": "const foo = 1;\n" }));
+
+    let input = json!({ "changes": changes });
+    let patch = tool(&kit, "apply_patch");
+
+    assert!(
+        patch
+            .title_in(&ctx(&dir), &input)
+            .ends_with("(then formatted by prettier)"),
+        "{}",
+        patch.title_in(&ctx(&dir), &input)
+    );
+
+    let said = ok(call_as_approved(&kit, &dir, "apply_patch", input));
+
+    assert!(said.contains("a patch formats at most 5 files"), "{said}");
+    assert!(!dir.join("web/oxfmt.marker").exists() && !dir.join("oxfmt.marker").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("web/a.ts")).unwrap(),
+        "const foo = 1;\n"
+    );
+}

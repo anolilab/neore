@@ -26,6 +26,10 @@ pub struct Ctx {
     pub result_cap: Option<usize>,
 }
 
+/// What `Ctx::approved` holds for a call whose preview was left out because the request was too large to show with it (a tool whose
+/// preview is only an addition, [`Tool::preview_is_extra`]): it is no digest of anything that was shown.
+pub const PREVIEW_DROPPED: &str = "preview dropped: the request was too large";
+
 /// What a permission request shows besides the call's input: the files a call names and what changes in each. Built from
 /// the files as they are when the question is asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

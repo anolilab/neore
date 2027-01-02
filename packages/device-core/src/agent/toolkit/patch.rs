@@ -409,7 +409,11 @@ impl Toolkit {
                     formatted_files += 1;
 
                     self.format_after(cancel, &file.change.path, &file.change.after, |now| {
-                        approved && now.digest() == planned.digest()
+                        if approved && now.digest() == planned.digest() {
+                            super::format::Approval::Shown
+                        } else {
+                            super::format::Approval::NotShown
+                        }
                     })
                 }
                 None => None,

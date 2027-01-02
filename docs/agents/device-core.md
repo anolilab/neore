@@ -1205,6 +1205,13 @@ Off unless `NEORE_AGENT_ARMS` names `s12`; it adds no tool (`toolkit/format.rs`)
 has written a file, the project's own formatter is run on that one file, so the text the model wrote matches the style the
 project's hooks would enforce, and what the model sees next is the formatted result.
 
+**Only a program file of the project.** The formatters are the project's own `node_modules/.bin/oxfmt` and
+`node_modules/.bin/prettier`, and nothing that is found by a name. **Rust and Go are deliberately not included** (a possible later
+change): `rustfmt` and `gofmt` are found by name on a `PATH`; what `rustfmt` then runs is decided by rustup (the person's toolchain,
+or a `rust-toolchain` file of the project, which may name a `path` in more than one spelling) and by an edition that has to be read
+from a manifest (`edition = "2021" # comment`, `edition.workspace = true`, a manifest above the approved folder). None of that is a
+program file that a question can show and a digest can cover, and the first version of this arm had to handle each of them.
+
 **The table** (`format.rs`; an extension with no row here is never formatted). Every row is a formatter that reads the file on
 standard input and prints the result on standard output, never one that rewrites the file itself, so the file is replaced by the
 agent, through the same write as `edit_file`. **That is not a confinement of the program:** it is the project's own code, run in
@@ -1214,32 +1221,41 @@ prompt says so. Each row was run inside the agent's own sandbox on macOS (standa
 
 | Extension | Formatter | Found by | Command |
 | --- | --- | --- | --- |
-| `.rs` | `rustfmt` | a `Cargo.toml`, `rustfmt.toml` or `.rustfmt.toml` in the file's folder or above it, inside the approved folder, **and** an edition: the nearest `Cargo.toml` that names one as a string (2015, 2018, 2021 or 2024; a trailing comment is no part of it). A manifest that takes it from its workspace (`edition.workspace = true`) or names none leaves it to the one above; one whose edition cannot be read ends the search with none. Without an edition rustfmt parses as 2015 and fails on `async`. **Never** where a `rust-toolchain` or `rust-toolchain.toml` of the project names a `path` (rustup would run a toolchain that lies there, which may be a program of the project's own that no question showed) | `rustfmt --edition NNNN --emit stdout < file` (the file's folder is the working folder) |
-| `.go` | `gofmt` | a `go.mod` above the file | `gofmt < file` |
-| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder | `<real path of the tool> --stdin-filepath=<path> < <path>`, run **from the highest folder (inside the approved one) that holds the tool's config or a `.prettierignore`**, with the file's path from there: the tool reads its ignore file from the working folder, and a bare name run from the file's own folder formats a file the project's ignore file leaves alone |
+| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder, and the file must be readable and at most 64 MiB (it is hashed in full, as a stream) | `<real path of the tool> --stdin-filepath=<path> < <path>`, run **from the highest folder (inside the approved one) that holds the tool's config, a `.prettierignore` or a `.gitignore`**, with the file's path from there |
+
+**Ignore files.** The tool reads its ignore file (`.prettierignore`, and `.gitignore`) from the folder it is run in, and from no other.
+It is run from the highest folder with a config or an ignore file, so that the project's own root ignore rules apply. An ignore file
+that lies **nearer the file than that folder** (a `pkg/.prettierignore` with `gen/`, a nested `.gitignore`; a link named like one
+counts too) is not read by the tool, so what it leaves out cannot be told: **no formatter is planned for a file below one.** Its
+patterns are not judged (a plain skip; `src/gitignore.rs` could check them later).
+
+**The `PATH`.** The project's tool is a script that finds `node` or `sh` on the `PATH` the command gets (the agent's own, kept by the
+cleared environment). **No formatter is planned if that `PATH` has a relative entry (an empty one is the working folder) or one
+inside an approved folder (a link into it counts)**: a file of the project could then stand in for `node`, and no question shows
+that. The alternative, to resolve and stamp the program the script starts, was not taken.
 
 Left out, because the invocation cannot be verified here: the `package.json` `prettier` key, `pnpm exec` and `npx` (a package
-manager may fetch a program), any other language, and a formatter found only on the person's `PATH` for the JavaScript family.
-`rustfmt` and `gofmt` are found by name on the command's own `PATH` (rustup's `rustfmt` is a proxy that picks a toolchain, by the person's own setting or the project's `rust-toolchain`); in the sandbox a program under the person's home that the
-profile does not allow fails, and that is reported as a failure, never worked around.
+manager may fetch a program), any other language, and a formatter found only on the person's `PATH`.
 
 **Permission flow.** No command runs silently. A write, an edit and a patch already ask every time (a request never offers
 "Always allow"). With the arm on and a formatter planned for the file, the request also carries a `Preview` that names the
 formatter and the exact command line, its limits and the file, and the request's title says "then formatted by `<tool>`".
 The digest of the plan is what the person said yes to (`Ctx::approved`): the tool, the working folder, the command line and a
-fingerprint of the program file (its SHA-256; its size when it is over 4 MiB). The run formats only if the plan made again at that
+fingerprint of the whole program file (its SHA-256, read as a stream; a file that cannot be read, or is over 64 MiB, is no formatter). The run formats only if the plan made again at that
 moment has that digest, so a config that appeared, a tool that was swapped and a program file that changed between the question
 and the run mean "not formatted", said in one line. **What the program loads is not covered** (its plugins, the modules it imports,
 a helper it runs): the prompt says "your yes covers this command and the program file as it is now, not the code that program
 loads". The request's text says plainly that this is the project's own code that can read and change any file in the approved
-folders, and not a fixed command of Neore's. `apply_patch`'s digest also covers the formatter of every file. A request that carries a preview has
+folders, and not a fixed command of Neore's. `apply_patch`'s digest also covers the formatter of every file. The title of a patch names the formatters of the files that are formatted, the first five that have one, as the run does. A request that carries a preview has
 `content` and `locations` besides the fields of a plain change, so the reader of fixed rules (`request_rules/reader.rs#neore`),
 which knows only the bare shape, reads it as "ask": no run nobody is there for can allow a formatter. A call with a formatter
 planned is a barrier for the calls of one reply that run together (`Footprint::Exclusive`), as a command is. **A formatter is
 planned only where it can be run** (`plan_run` at selection: a sandbox that can be planned and one that blocks the network), so
 no command is promised where none would run. A write or an edit that was asked about whole without a formatter and is over the
-size the person is shown (15 KiB) only because of the formatter's text is asked **bare**, with the title it always had, and is
-not formatted (nothing was said yes to); `apply_patch`, which is always shown, is refused for its size as before.
+size the person is shown (15 KiB) only because of the formatter's text is asked **bare**, with the title it always had (the
+pending card too: the preview and the title are settled before the card is sent), and is not formatted (nothing was said yes to;
+`Ctx::approved` holds `PREVIEW_DROPPED`, and the model is told `not formatted: the request was too large to show the command with
+it`, not that it was another formatter); `apply_patch`, which is always shown, is refused for its size as before.
 
 **The run.** The command goes through `actions::plan_builtin_with("shell_run")` and `actions::run_as`, the way `bash` does, with
 what the person's settings say replaced: the network is `Off` whatever tier they chose, and a run with no sandbox, or with

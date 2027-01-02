@@ -245,66 +245,122 @@ fn a_request_that_names_a_formatter_is_not_one_the_fixed_rules_read() {
     }
 }
 
-/// A write that is asked about whole without a formatter is not refused for being too large to show because a formatter's command
-/// would be shown with it: it is asked bare, and nothing is formatted. A patch, which is always shown, is refused as before.
+/// A write or an edit that is asked about whole without a formatter is not refused for being too large to show because a
+/// formatter's command would be shown with it: it is asked bare, under the title it always had (the pending card too), nothing is
+/// formatted, and the model is told that it was the size. A patch, which is always shown, is refused as before.
 #[test]
-fn a_large_write_is_asked_bare_when_only_the_formatters_command_makes_it_too_large() {
+fn a_large_write_or_edit_is_asked_bare_when_only_the_formatters_command_makes_it_too_large() {
     use device_core::agent::Arms;
     use device_core::agent_policy::AgentPolicy;
+    use std::os::unix::fs::PermissionsExt;
 
-    let dir = folder("agent-permission-format-large");
+    for (tool_name, title) in [("write_file", "Write big.ts"), ("edit_file", "Edit big.ts")] {
+        let dir = folder("agent-permission-format-large");
 
-    put(&dir, ".prettierrc", "{}\n");
-    put(
-        &dir,
-        "node_modules/.bin/prettier",
-        "#!/bin/sh\ntouch ran.marker\ncat\n",
-    );
+        put(&dir, ".prettierrc", "{}\n");
+        put(
+            &dir,
+            "node_modules/.bin/prettier",
+            "#!/bin/sh\ntouch ran.marker\ncat\n",
+        );
+        // Executable, so that a formatter that was run could not fail to start and make this test pass for the wrong reason.
+        std::fs::set_permissions(
+            dir.join("node_modules/.bin/prettier"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        put(&dir, "big.ts", "const a = 1;\n");
 
-    let kit = device_core::agent::Toolkit::with_arms(
-        AgentPolicy::parse(&json!({ "roots": [&*dir], "dataDir": null }).to_string())
-            .unwrap()
-            .resolve(),
-        Scrubber::default(),
-        Arms {
-            s12: true,
-            s4a: true,
-            ..Arms::default()
-        },
-    );
-    // Under the 15 KiB the person is shown, and over it once the command is shown with it.
-    let content = "a".repeat(14_800) + "\n";
-    let input = json!({ "path": "big.ts", "content": content });
-    let mock = Mock::start(vec![
-        a_tool("t1", "write_file", &input.to_string(), "tool_use"),
-        a_text("finished", "end_turn"),
-    ]);
-    let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
-    let session = client.open_in(&dir.to_string_lossy());
-    let prompt = client.prompt(&session, "go");
-    let request = client.permission_request();
-    let call = &request["params"]["toolCall"];
+        let kit = device_core::agent::Toolkit::with_arms(
+            AgentPolicy::parse(&json!({ "roots": [&*dir], "dataDir": null }).to_string())
+                .unwrap()
+                .resolve(),
+            Scrubber::default(),
+            Arms {
+                s12: true,
+                s4a: true,
+                ..Arms::default()
+            },
+        );
+        // Under the 15 KiB the person is shown, and over it once the command is shown with it.
+        let body = "a".repeat(14_800);
+        let (input, expected) = if tool_name == "write_file" {
+            // A file that exists is replaced only after it was read whole, so this one is new.
+            std::fs::remove_file(dir.join("big.ts")).unwrap();
 
-    assert!(
-        call.get("content").is_none() && call.get("locations").is_none(),
-        "{call}"
-    );
-    assert_eq!(call["title"], "Write big.ts");
-    assert_eq!(
-        read(Agent::Neore, &request["params"]),
-        Some(Asked::Change("big.ts".into()))
-    );
+            (
+                json!({ "path": "big.ts", "content": body.clone() + "\n" }),
+                body.clone() + "\n",
+            )
+        } else {
+            (
+                json!({ "path": "big.ts", "old_string": "1", "new_string": body.clone() }),
+                format!("const a = {body};\n"),
+            )
+        };
+        let mock = Mock::start(vec![
+            a_tool("t1", tool_name, &input.to_string(), "tool_use"),
+            a_text("finished", "end_turn"),
+        ]);
+        let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+        let session = client.open_in(&dir.to_string_lossy());
+        let prompt = client.prompt(&session, "go");
+        let request = client.permission_request();
+        let call = &request["params"]["toolCall"];
 
-    client.write(json!({
-        "id": request["id"],
-        "result": { "outcome": { "outcome": "selected", "optionId": "allow" } },
-    }));
-    client.response(prompt);
+        assert!(
+            call.get("content").is_none() && call.get("locations").is_none(),
+            "{tool_name}: the request carries a preview (its keys: {:?})",
+            call.as_object()
+                .map(|object| object.keys().collect::<Vec<_>>())
+        );
+        assert_eq!(call["title"], title);
+        assert_eq!(
+            read(Agent::Neore, &request["params"]),
+            Some(Asked::Change("big.ts".into()))
+        );
 
-    assert_eq!(
-        std::fs::read_to_string(dir.join("big.ts")).unwrap(),
-        content,
-        "written as it was, not formatted"
-    );
-    assert!(!dir.join("ran.marker").exists(), "no command was run");
+        // The card that was already on the screen says the same: nothing about a formatter that will not run.
+        let card = client
+            .updates()
+            .into_iter()
+            .find(|update| update["sessionUpdate"] == "tool_call" && update["toolCallId"] == "t1")
+            .unwrap();
+
+        assert_eq!(card["title"], title, "{card}");
+
+        client.write(json!({
+            "id": request["id"],
+            "result": { "outcome": { "outcome": "selected", "optionId": "allow" } },
+        }));
+        client.response(prompt);
+
+        assert_eq!(
+            std::fs::read_to_string(dir.join("big.ts")).unwrap(),
+            expected,
+            "{tool_name}: written as it was, not formatted"
+        );
+        assert!(
+            !dir.join("ran.marker").exists(),
+            "{tool_name}: a command was run"
+        );
+
+        let result = client
+            .updates()
+            .into_iter()
+            .filter(|update| {
+                update["sessionUpdate"] == "tool_call_update" && update["toolCallId"] == "t1"
+            })
+            .map(|update| update.to_string())
+            .collect::<String>();
+
+        assert!(
+            result.contains("not formatted: the request was too large to show the command with it"),
+            "{tool_name}: {result}"
+        );
+        assert!(
+            !result.contains("not the formatter the person was shown"),
+            "{result}"
+        );
+    }
 }
