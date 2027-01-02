@@ -25411,10 +25411,6 @@ msgstr "Manter os segredos fora da mensagem"
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr "Manter termos sensíveis fora de imagem, vídeo, música e fala"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Keep Settings open on this tab until the upload finishes. Closing it cancels the upload."
-msgstr "Mantenha as configurações abertas nesta aba até o envio terminar. Fechá-la cancela o envio."
-
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
 msgstr "Mantenha os arquivos sem categoria ou exclua-os junto com a coleção. Chats e projetos que usam a coleção deixam de pesquisá-la."
@@ -44683,6 +44679,10 @@ msgstr "Modo sem estado"
 msgid "Status"
 msgstr "Status"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+msgstr "Fique nesta página das configurações até o envio terminar. Fechar as configurações ou abrir outra página cancela o envio."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "Orientar — a resposta atual lê isto no próximo passo"
@@ -51577,8 +51577,8 @@ msgstr "Isso vai excluir permanentemente o prompt \"{0}\". Essa ação não pode
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Copies in your vault are kept."
-msgstr "Isso removerá permanentemente estes {0} arquivos da sua base de conhecimento, incluindo o conteúdo indexado. As cópias no seu cofre são mantidas."
+msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+msgstr "Isso removerá permanentemente estes {0} arquivos da sua base de conhecimento, incluindo o conteúdo indexado. Os arquivos que você adicionou do seu cofre continuam lá; os outros são excluídos."
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

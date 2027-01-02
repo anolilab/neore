@@ -25411,10 +25411,6 @@ msgstr "Nie umieszczaj sekretów w wiadomości"
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr "Nie przekazuj wrażliwych terminów do obrazów, wideo, muzyki i mowy"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Keep Settings open on this tab until the upload finishes. Closing it cancels the upload."
-msgstr "Nie zamykaj ustawień i nie opuszczaj tej karty, dopóki przesyłanie się nie zakończy. Jej zamknięcie anuluje przesyłanie."
-
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
 msgstr "Zachowaj pliki jako bez kategorii lub usuń je razem z kolekcją. Czaty i projekty korzystające z kolekcji przestaną ją przeszukiwać."
@@ -44683,6 +44679,10 @@ msgstr "Tryb bezstanowy"
 msgid "Status"
 msgstr "Status"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+msgstr "Nie opuszczaj tej strony ustawień, dopóki przesyłanie się nie zakończy. Zamknięcie ustawień lub otwarcie innej strony je anuluje."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "Pokieruj — bieżąca odpowiedź odczyta to w następnym kroku"
@@ -51577,8 +51577,8 @@ msgstr "Prompt „{0}” zostanie trwale usunięty. Tej operacji nie można cofn
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Copies in your vault are kept."
-msgstr "Spowoduje to trwałe usunięcie tych plików ({0}) z bazy wiedzy wraz z ich zindeksowaną treścią. Kopie w twoim sejfie zostaną zachowane."
+msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+msgstr "Spowoduje to trwałe usunięcie tych plików ({0}) z bazy wiedzy wraz z ich zindeksowaną treścią. Pliki dodane z twojego sejfu w nim pozostaną; pozostałe pliki zostaną usunięte."
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

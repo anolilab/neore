@@ -33,7 +33,7 @@ const KnowledgeUploadProgress: FC<{ uploads: LargeKnowledgeUpload[] }> = ({ uplo
                     </li>
                 ))}
             </ul>
-            <p className="text-muted-foreground text-xs">{t`Keep Settings open on this tab until the upload finishes. Closing it cancels the upload.`}</p>
+            <p className="text-muted-foreground text-xs">{t`Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it.`}</p>
         </div>
     );
 };

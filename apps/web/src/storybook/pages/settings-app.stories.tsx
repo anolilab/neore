@@ -189,7 +189,9 @@ export const KnowledgeUploading: Story = {
 
         await expect(await dialog.findByRole("progressbar", { name: "Uploading Service manual.pdf" })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Cancel upload of Service manual.pdf" })).toBeEnabled();
-        await expect(dialog.getByText("Keep Settings open on this tab until the upload finishes. Closing it cancels the upload.")).toBeVisible();
+        await expect(
+            dialog.getByText("Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."),
+        ).toBeVisible();
     },
 };
 

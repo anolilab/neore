@@ -473,7 +473,7 @@ const KnowledgeBaseSettings: FC = () => {
                             <AlertDialogHeader>
                                 <AlertDialogTitle>{t`Remove ${visibleFiles.length} knowledge base files?`}</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    {t`This will permanently remove these ${visibleFiles.length} files from your knowledge base, including their indexed content. Copies in your vault are kept.`}
+                                    {t`This will permanently remove these ${visibleFiles.length} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted.`}
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>

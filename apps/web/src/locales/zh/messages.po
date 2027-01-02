@@ -25411,10 +25411,6 @@ msgstr "不要让密钥进入消息"
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr "不将敏感词用于图片、视频、音乐和语音"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Keep Settings open on this tab until the upload finishes. Closing it cancels the upload."
-msgstr "上传完成前，请让设置停留在此标签页。关闭它会取消上传。"
-
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
 msgstr "将文件保留为未分类，或与集合一起删除。使用该集合的聊天和项目将不再搜索它。"
@@ -44683,6 +44679,10 @@ msgstr "无状态模式"
 msgid "Status"
 msgstr "状态"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+msgstr "上传完成前，请停留在设置的此页面。关闭设置或打开其他页面会取消上传。"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "引导——当前回复会在下一步读取此内容"
@@ -51577,8 +51577,8 @@ msgstr "这将永久删除提示词“{0}”。此操作无法撤销。"
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Copies in your vault are kept."
-msgstr "这将从你的知识库中永久移除这 {0} 个文件及其已索引的内容。你文件库中的副本会保留。"
+msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+msgstr "这将从你的知识库中永久移除这 {0} 个文件及其已索引的内容。你从文件库添加的文件仍保留在那里；其他文件会被删除。"
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

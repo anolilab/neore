@@ -140,7 +140,7 @@ const MEGABYTE = 1024 * 1024;
 const STOP_OR_RETRY = /^(?:Stop reading |Try again: )manual\.pdf$/u;
 const ANY_READING = /Reading/u;
 const SMALL_LIMIT = /max 5MB$/u;
-const LEAVING_CANCELS = "Keep Settings open on this tab until the upload finishes. Closing it cancels the upload.";
+const LEAVING_CANCELS = "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it.";
 
 const Providers = ({ children }: { children: ReactNode }) => {
     const [client] = useState(() => new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } }));

@@ -25411,10 +25411,6 @@ msgstr "シークレットをメッセージに入れない"
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr "機密用語を画像・動画・音楽・音声に含めない"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Keep Settings open on this tab until the upload finishes. Closing it cancels the upload."
-msgstr "アップロードが終わるまで、設定をこのタブのまま開いておいてください。閉じるとアップロードはキャンセルされます。"
-
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
 msgstr "ファイルを未分類として残すか、コレクションと一緒に削除します。このコレクションを使っているチャットやプロジェクトは検索しなくなります。"
@@ -44683,6 +44679,10 @@ msgstr "ステートレスモード"
 msgid "Status"
 msgstr "ステータス"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+msgstr "アップロードが終わるまで、設定のこのページを開いたままにしてください。設定を閉じるか別のページを開くとキャンセルされます。"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "ステアリング: 現在の返信は次のステップでこれを読み取ります"
@@ -51577,8 +51577,8 @@ msgstr "プロンプト「{0}」が完全に削除されます。この操作は
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Copies in your vault are kept."
-msgstr "これら {0} 件のファイルとインデックス済みの内容がナレッジベースから完全に削除されます。ボールト内のコピーは残ります。"
+msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+msgstr "これら {0} 件のファイルとインデックス済みの内容がナレッジベースから完全に削除されます。ボールトから追加したファイルはボールトに残り、それ以外のファイルは削除されます。"
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
