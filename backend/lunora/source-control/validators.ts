@@ -243,8 +243,19 @@ export const vFindingView = v.object({
     title: v.string(),
 });
 
-/** A host thread the person dismissed here. */
-export const vThreadDismissal = v.object({ at: v.number(), note: v.string(), reason: vDismissReason, threadId: v.string() });
+const vThreadDismissalFields = { at: v.number(), note: v.string(), reason: vDismissReason, threadId: v.string() };
+
+/**
+ * A host thread the person dismissed here. `reply` is there until the reply is known to be posted (`thread-reply.ts`): who claimed it, until
+ * when nobody else may post it, and the text that was sent, to look for it in the thread.
+ */
+export const vThreadDismissal = v.object({
+    ...vThreadDismissalFields,
+    reply: v.optional(v.object({ claim: v.string(), text: v.string(), until: v.number() })),
+});
+
+/** The same for the page and the export: only whether the reply is known to be posted. */
+export const vThreadDismissalView = v.object({ ...vThreadDismissalFields, isReplyUnsure: v.optional(v.literal(true)) });
 
 const vReadingFields = {
     at: v.number(),
@@ -267,6 +278,8 @@ export const vReading = v.object({ ...vReadingFields, hashes: v.optional(v.array
 
 /** Which part of a dismissal of a host thread failed: the reply, or the resolve after it. */
 export const vWriteFailedAt = v.union(
+    // `busy`: the same reply is being posted by another request. `unclear`: an earlier one may be posted, and the thread does not tell.
+    v.object({ stage: v.literal("reply"), status: v.union(v.literal("busy"), v.literal("unclear")) }),
     v.object({
         stage: v.union(v.literal("reply"), v.literal("resolve")),
         status: v.union(

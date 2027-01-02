@@ -237,6 +237,9 @@ const FindingItem = ({
                             )}
                         </div>
                     )}
+                    {row.isReplyUnsure === true && failure === null && !dismissPending && (
+                        <p className="text-sm">{t`Your reason was sent, and ${hostLabel} did not say whether it is posted. Dismiss it again to find out: it is not posted twice.`}</p>
+                    )}
                     {failure !== null && !holdsReason && (
                         <p className="text-destructive text-sm" role="alert">
                             {failure.text}
@@ -249,6 +252,7 @@ const FindingItem = ({
                     {dismissing && (
                         <DismissForm
                             hostLabel={hostLabel}
+                            isInReview={isAdded}
                             kind={row.kind === "finding" ? "finding" : "thread"}
                             onCancel={cancelDismiss}
                             onSubmit={onDismiss}

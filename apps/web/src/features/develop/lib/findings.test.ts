@@ -315,6 +315,14 @@ describe("what the host lets the person do", () => {
         expect(canOpenAgain(posted as never, { replies: true, resolve: false })).toBe(false);
         expect(canOpenAgain(posted as never, both)).toBe(true);
     });
+
+    it("leaves a thread open, to be dismissed again, while nobody knows whether the reply to it was posted", () => {
+        const recorded = { at: 1, isReplyUnsure: true as const, note: "", reason: "later" as const, threadId: "t" };
+        const [row] = run({ store: store([], { threads: [recorded] }), threads: [thread("t")] }).open;
+
+        expect(row).toMatchObject({ isReplyUnsure: true, standing: { kind: "open" } });
+        expect(canDismiss(row as never, both)).toBe(true);
+    });
 });
 
 describe("stateOfPaged", () => {

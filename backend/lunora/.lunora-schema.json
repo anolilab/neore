@@ -35075,6 +35075,32 @@
                   }
                 ]
               },
+              "reply": {
+                "kind": "object",
+                "nullable": false,
+                "optional": true,
+                "unique": false,
+                "fields": {
+                  "claim": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  },
+                  "text": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  },
+                  "until": {
+                    "kind": "number",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              },
               "threadId": {
                 "kind": "string",
                 "nullable": false,
