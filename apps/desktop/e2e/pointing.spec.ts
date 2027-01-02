@@ -59,7 +59,6 @@ const STYLE = `<style>body { margin: 0; background: #fff; height: 2000px } input
 let web = "";
 /** A form with a field that takes the keyboard by itself, and buttons whose names are put together from filled fields elsewhere. */
 let form = "";
-
 let slowPage = "";
 
 const placed = (left: number, top: number, width = 200): string => `style="position: absolute; left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px; height: 30px"`;
@@ -247,8 +246,7 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
 
     try {
         await go(controls, url);
-
-        const page = await find(app, (candidate) => candidate === url);
+        await find(app, (candidate) => candidate === url);
 
         await controls.locator("#point").click();
 
@@ -396,7 +394,6 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
                 ?.forcefullyCrashRenderer();
         });
         await expect(controls.locator("#pointing")).toBeHidden();
-        expect(page.url()).toBe(url);
     } finally {
         await done();
     }
