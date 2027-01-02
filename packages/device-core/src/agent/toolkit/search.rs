@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use regex::{Regex, RegexBuilder};
 use serde_json::{json, Value};
 
 use super::confined::{read_text, shown_path, Skip, Target};
@@ -38,6 +39,19 @@ const TIME: Duration = Duration::from_secs(5);
 /// The most of a `.gitignore` read.
 const GITIGNORE_BYTES: u64 = 256 * 1024;
 const MAX_QUERY_CHARS: usize = 500;
+/// What a model's regular expression may cost. Matching is linear in the line either way (no backtracking), but the cost of a
+/// byte grows with the size of the program, and one call on one line cannot be interrupted. In processor time, on a line of
+/// non-ASCII text where a Unicode word boundary takes the library off its fast engine, the worst program that compiles costs
+/// 36 us a byte at 128 KiB and 72 at 256 (`(?i)(?:(?:\b|\B)?a?){N}q` on `é`), so the compiled program, the lazy DFA's cache and
+/// the longest line a pattern is matched against are bounded, and the clock is read every `BYTES_PER_CHECK` bytes matched: one
+/// call runs at most about 12 KiB past a check, 0.44 s at 128 KiB (0.88 s at 256). Only about two Unicode `\w` fit in 128 KiB.
+const REGEX_SIZE_LIMIT: usize = 128 * 1024;
+const REGEX_DFA_LIMIT: usize = 2 * 1024 * 1024;
+const REGEX_NEST_LIMIT: u32 = 50;
+const REGEX_LINE_BYTES: usize = 8 * 1024;
+/// Inside a file, a cancel and the time limit are looked at every this many lines, or this many bytes matched, whichever comes first.
+const LINES_PER_CHECK: usize = 256;
+const BYTES_PER_CHECK: usize = 4 * 1024;
 
 /// What a walk left out, by reason: counts only, never a name.
 #[derive(Default)]
@@ -47,6 +61,7 @@ struct Left {
     unreadable: usize,
     hard_linked: usize,
     binary_or_large: usize,
+    long_lines: usize,
     ignored: usize,
 }
 
@@ -328,6 +343,10 @@ impl<'a> Walk<'a> {
             (s.links, "links"),
             (s.hard_linked, "files with more than one name"),
             (s.binary_or_large, "binary files or files over 1 MiB"),
+            (
+                s.long_lines,
+                "lines too long for a pattern (search for them as plain text)",
+            ),
             (s.unreadable, "unreadable"),
             (s.ignored, "listed by a .gitignore"),
         ] {
@@ -417,6 +436,8 @@ impl Limit {
 struct Reply {
     text: String,
     lines: usize,
+    /// How many files have a line in it.
+    files: usize,
     most: usize,
     ended_by: Option<Limit>,
 }
@@ -426,6 +447,7 @@ impl Reply {
         Reply {
             text: String::new(),
             lines: 0,
+            files: 0,
             most,
             ended_by: None,
         }
@@ -522,6 +544,130 @@ fn most_results(input: &Value) -> usize {
         .clamp(1, MAX_HITS)
 }
 
+/// What `search` looks for in one line.
+enum Matcher {
+    /// Plain text, taken as it is; case is folded by lower-casing the line when asked (the query already is).
+    Text { wanted: String, fold: bool },
+    /// A regular expression of the `regex` crate: linear time, no look-around or backreferences.
+    Pattern(Regex),
+}
+
+impl Matcher {
+    fn new(query: &str, fold: bool, regex: bool) -> Result<Matcher, String> {
+        if regex {
+            return Ok(Matcher::Pattern(compile(query, fold)?));
+        }
+
+        if query.contains(['\n', '\r']) {
+            return Err("matching is per line: search for one line of text, not a text with a line break (search for its first or its longest line)".into());
+        }
+
+        Ok(Matcher::Text {
+            wanted: if fold {
+                query.to_lowercase()
+            } else {
+                query.to_owned()
+            },
+            fold,
+        })
+    }
+
+    fn is_pattern(&self) -> bool {
+        matches!(self, Matcher::Pattern(_))
+    }
+
+    /// The index, in characters of `line`, where its first match starts (in a lower-cased line, when text is folded).
+    fn first(&self, line: &str) -> Option<usize> {
+        match self {
+            Matcher::Text { wanted, fold } => {
+                let lowered = fold.then(|| line.to_lowercase());
+                let haystack = lowered.as_deref().unwrap_or(line);
+                let byte = haystack.find(wanted.as_str())?;
+
+                Some(haystack[..byte].chars().count())
+            }
+            Matcher::Pattern(pattern) => pattern
+                .find(line)
+                .map(|found| line[..found.start()].chars().count()),
+        }
+    }
+}
+
+/// Whether a pattern spells a line break: a literal one, or `\n` or `\r` anywhere but inside a negated class, where it only says
+/// what a character must not be. An odd number of negations around it counts as negated.
+fn spells_line_break(query: &str) -> bool {
+    let mut chars = query.chars();
+    // One entry for each class that is open: whether it is negated.
+    let mut classes: Vec<bool> = Vec::new();
+    // Just after `[` or `[^`, where a `]` is a member and not the end.
+    let mut first = false;
+
+    while let Some(c) = chars.next() {
+        match c {
+            '\n' | '\r' => return true,
+            '\\' => {
+                let negated = classes.iter().filter(|negated| **negated).count() % 2 == 1;
+
+                if matches!(chars.next(), Some('n' | 'r')) && !negated {
+                    return true;
+                }
+            }
+            '[' => {
+                let negated = chars.as_str().starts_with('^');
+
+                if negated {
+                    chars.next();
+                }
+
+                classes.push(negated);
+
+                first = true;
+
+                continue;
+            }
+            ']' if !first => {
+                classes.pop();
+            }
+            _ => {}
+        }
+
+        first = false;
+    }
+
+    false
+}
+
+/// A model's regular expression, or why it cannot be used, in one short line. A line break in it is refused rather than left to
+/// match nothing: a line is what lies between two `\n`, and a `\r` at its end is dropped.
+fn compile(query: &str, fold: bool) -> Result<Regex, String> {
+    if spells_line_break(query) {
+        return Err("matching is per line: a regular expression cannot match a line break (no \\n or \\r outside [^...]); match one line of the text".into());
+    }
+
+    RegexBuilder::new(query)
+        .case_insensitive(fold)
+        .size_limit(REGEX_SIZE_LIMIT)
+        .dfa_size_limit(REGEX_DFA_LIMIT)
+        .nest_limit(REGEX_NEST_LIMIT)
+        .build()
+        .map_err(|error| match error {
+            regex::Error::Syntax(text) => {
+                // The library's message draws the pattern under the error; only its last line says what is wrong.
+                let reason = text
+                    .lines()
+                    .rev()
+                    .find_map(|line| line.trim().strip_prefix("error: "))
+                    .unwrap_or("it is not valid");
+
+                format!("invalid regular expression: {reason:.200} (Rust regex syntax: no look-around, no backreferences)")
+            }
+            _ => format!(
+                "the regular expression is too large (over {} KiB compiled): each Unicode \\w is large and about two fit, so write [A-Za-z0-9_]+ or (?-u:\\w)+ (ASCII only) for most of them, or use a smaller counted repeat",
+                REGEX_SIZE_LIMIT / 1024
+            ),
+        })
+}
+
 /// The name, the description and the schema of `search` (or of `find_files`, when `find`), made from the constants the tools
 /// are bound by, so the words and the limits cannot drift apart.
 pub(super) fn spec(find: bool) -> (&'static str, &'static str, Value) {
@@ -534,8 +680,10 @@ pub(super) fn spec(find: bool) -> (&'static str, &'static str, Value) {
             GITIGNORE_BYTES / 1024
         );
 
+        let long = REGEX_LINE_BYTES / 1024;
+
         [
-            format!("Finds text in the files of a folder: pattern is plain text on one line (not a regular expression), matched case-sensitively unless ignore_case is true. Gives path:line: text for each match, each line cut to {MATCH_LINE_CHARS} characters around the match. path is a folder or a file (default: the working folder); glob limits it to file names (for example \"*.rs\" or \"src/**/*.{{ts,tsx}}\"). {shared}"),
+            format!("Finds text in the files of a folder: pattern is plain text on one line, or, with regex true, a regular expression matched per line (Rust syntax, for example \"foo|bar\" or \"\\bname\\b\"; no look-around, backreferences or line breaks; a line over {long} KiB is left out and counted, search it as plain text), matched case-sensitively unless ignore_case is true. Gives path:line: text for each match, each line cut to {MATCH_LINE_CHARS} characters around the match. path is a folder or a file (default: the working folder); glob limits it to file names (for example \"*.rs\" or \"src/**/*.{{ts,tsx}}\"). {shared}"),
             format!("Finds files by name below a folder (the working folder when no path is given). pattern is a glob when it holds * ? or {{ (for example \"*.test.ts\" or \"src/**/mod.rs\"; one level of {{a,b}}), else a part of the path matched without regard to case; a name with [ is read both ways. Gives paths that read_file takes. {shared}"),
         ]
     });
@@ -549,6 +697,7 @@ pub(super) fn spec(find: bool) -> (&'static str, &'static str, Value) {
     if !find {
         properties["glob"] = json!({ "type": "string" });
         properties["ignore_case"] = json!({ "type": "boolean" });
+        properties["regex"] = json!({ "type": "boolean" });
     }
 
     (
@@ -563,7 +712,12 @@ pub(super) fn title(find: bool, input: &Value) -> String {
     let pattern = input.get("pattern").and_then(Value::as_str).unwrap_or("");
     let path = input.get("path").and_then(Value::as_str).unwrap_or("");
     let shown: String = pattern.chars().take(60).collect();
-    let verb = if find { "Find files" } else { "Search" };
+    let regex = input.get("regex").and_then(Value::as_bool).unwrap_or(false);
+    let verb = match (find, regex) {
+        (true, _) => "Find files",
+        (false, false) => "Search",
+        (false, true) => "Search (regex)",
+    };
 
     format!(
         "{verb} {shown:?}{}",
@@ -592,14 +746,15 @@ impl Toolkit {
         let active = self.active()?;
         let query = pattern_of(input)?;
 
-        if query.contains(['\n', '\r']) {
-            return Err("matching is per line: search for one line of text, not a text with a line break (search for its first or its longest line)".into());
-        }
-
         let fold = input
             .get("ignore_case")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let matcher = Matcher::new(
+            query,
+            fold,
+            input.get("regex").and_then(Value::as_bool).unwrap_or(false),
+        )?;
         let most = most_results(input);
         let Target {
             cwd,
@@ -624,14 +779,9 @@ impl Toolkit {
             walk.walk(&start, 0, &mut files, usize::MAX);
         }
 
-        let wanted = if fold {
-            query.to_lowercase()
-        } else {
-            query.to_owned()
-        };
-        let (mut reply, mut matching_files, mut searched) = (Reply::new(most), 0, 0);
+        let (mut reply, mut searched) = (Reply::new(most), 0);
 
-        'files: for path in files {
+        for path in files {
             if walk.out_of_time() {
                 break;
             }
@@ -642,42 +792,25 @@ impl Toolkit {
 
             searched += 1;
 
-            let mut matched = false;
-
-            for (number, line) in text.split('\n').enumerate() {
-                let line = line.trim_end_matches('\r');
-                let lowered = fold.then(|| line.to_lowercase());
-                let haystack = lowered.as_deref().unwrap_or(line);
-                let Some(byte) = haystack.find(&wanted) else {
-                    continue;
-                };
-                // Held keys are removed before the line is cut, so none can straddle the cut. A lower-cased line can differ in
-                // length from the original, and removing a key changes it: the index only has to stay within the line.
-                let clean = self.scrubber.scrub(line);
-                let trimmed = clean.trim_start();
-                let at = haystack[..byte].chars().count();
-                let at = at.saturating_sub(clean.chars().count() - trimmed.chars().count());
-                let shown = format!(
-                    "{}:{}: {}",
-                    shown_path(&cwd, &path),
-                    number + 1,
-                    excerpt(trimmed, at)
-                );
-
-                if !reply.push(&shown) {
-                    break 'files;
-                }
-
-                if !std::mem::replace(&mut matched, true) {
-                    matching_files += 1;
-                }
+            if !self.scan_file(&matcher, &mut walk, &cwd, &path, &text, &mut reply) {
+                break;
             }
         }
 
-        let header = if reply.lines == 0 {
+        if walk.left.long_lines > 0 {
+            walk.note(format!(
+                "{} line(s) over {} KiB were not matched",
+                walk.left.long_lines,
+                REGEX_LINE_BYTES / 1024
+            ));
+        }
+
+        let header = if reply.lines == 0 && walk.left.long_lines > 0 {
+            "no matches in the lines that were searched".to_owned()
+        } else if reply.lines == 0 {
             "no matches".to_owned()
         } else {
-            format!("{} match(es) in {matching_files} file(s)", reply.lines)
+            format!("{} match(es) in {} file(s)", reply.lines, reply.files)
         };
         let ended = reply.ended_by.as_ref().map(Limit::words);
 
@@ -686,6 +819,83 @@ impl Toolkit {
             &reply.text,
             &walk.notes(searched, "searched", ended.as_deref()),
         ))
+    }
+
+    /// Adds the matching lines of one file's `text` to `reply`. False when the search must end: the reply is full, or a
+    /// cancel or the time limit came while the lines were read.
+    fn scan_file(
+        &self,
+        matcher: &Matcher,
+        walk: &mut Walk<'_>,
+        cwd: &Path,
+        path: &Path,
+        text: &str,
+        reply: &mut Reply,
+    ) -> bool {
+        // A pattern is matched against what the model may see: a held key is removed from the whole text first, so a match
+        // shows the key's characters to no one (the marker that replaces it can be matched; plain text is matched as it
+        // always was). A key with line breaks in it leaves as many, so the lines below keep their numbers.
+        let scrubbed = (matcher.is_pattern() && self.scrubber.reach() > 0)
+            .then(|| self.scrubber.scrub_keeping_lines(text));
+        let text = scrubbed.as_deref().unwrap_or(text);
+        // A file that ends in a line break has no empty line after it, and an empty file has no line at all.
+        if matcher.is_pattern() && text.is_empty() {
+            return true;
+        }
+
+        let text = if matcher.is_pattern() {
+            text.strip_suffix('\n').unwrap_or(text)
+        } else {
+            text
+        };
+
+        let mut matched = false;
+        let (mut lines_since, mut bytes_since) = (0, 0);
+
+        for (number, line) in text.split('\n').enumerate() {
+            if lines_since >= LINES_PER_CHECK || bytes_since >= BYTES_PER_CHECK {
+                if walk.out_of_time() {
+                    return false;
+                }
+
+                (lines_since, bytes_since) = (0, 0);
+            }
+
+            if matcher.is_pattern() && line.len() > REGEX_LINE_BYTES {
+                walk.left.long_lines += 1;
+
+                continue;
+            }
+
+            lines_since += 1;
+            bytes_since += line.len();
+
+            let line = line.trim_end_matches('\r');
+            let Some(at) = matcher.first(line) else {
+                continue;
+            };
+            // Held keys are removed before the line is cut, so none can straddle the cut. A lower-cased line can differ in
+            // length from the original, and removing a key changes it: the index only has to stay within the line.
+            let clean = self.scrubber.scrub(line);
+            let trimmed = clean.trim_start();
+            let at = at.saturating_sub(clean.chars().count() - trimmed.chars().count());
+            let shown = format!(
+                "{}:{}: {}",
+                shown_path(cwd, path),
+                number + 1,
+                excerpt(trimmed, at)
+            );
+
+            if !reply.push(&shown) {
+                return false;
+            }
+
+            if !std::mem::replace(&mut matched, true) {
+                reply.files += 1;
+            }
+        }
+
+        true
     }
 
     pub(super) fn find_files(
@@ -762,11 +972,296 @@ mod tests {
                 "{description}"
             );
             assert_eq!(schema["properties"].get("glob").is_some(), !find);
+            assert_eq!(schema["properties"].get("regex").is_some(), !find);
+            assert_eq!(description.contains("regex"), !find, "{description}");
         }
 
         assert!(spec(false)
             .1
             .contains(&format!("{MATCH_LINE_CHARS} characters")));
+    }
+
+    #[test]
+    fn a_regular_expression_compiles_within_its_limits_and_its_errors_are_one_line() {
+        for fine in [
+            r"\bname\b",
+            "foo|bar",
+            r"^\s*fn\s+\w+",
+            r"(a|b){1,20}",
+            "(?i)é+",
+        ] {
+            assert!(compile(fine, false).is_ok(), "{fine}");
+        }
+
+        for (bad, says) in [
+            ("(a", "unclosed group"),
+            (r"\p{Greek}", "not found"),
+            (r"(\w{1,200}){1,200}", "too large"),
+            (r"a\nb", "per line"),
+        ] {
+            let error = compile(bad, false).unwrap_err();
+
+            assert!(
+                error.contains(says) && !error.contains('\n'),
+                "{bad}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_text_matcher_finds_where_the_line_was_searched_and_the_pattern_where_the_line_is() {
+        let text = Matcher::new("ÉCOLE", true, false).unwrap();
+        let pattern = Matcher::new("é+cole", false, true).unwrap();
+
+        // Characters, not bytes, and in the lower-cased line for folded text.
+        assert_eq!(text.first("la école"), Some(3));
+        assert_eq!(pattern.first("la école"), Some(3));
+        assert_eq!(text.first("la ecole"), None);
+        assert!(Matcher::new("a\nb", false, false).is_err());
+    }
+
+    fn kit(held: &[&str]) -> std::sync::Arc<Toolkit> {
+        let root = std::env::temp_dir();
+        let policy = crate::agent_policy::AgentPolicy::parse(
+            &json!({ "roots": [root], "dataDir": null }).to_string(),
+        )
+        .unwrap();
+
+        Toolkit::new(
+            policy.resolve(),
+            crate::agent::Scrubber::new(held.iter().map(|value| (*value).to_owned())),
+        )
+    }
+
+    #[test]
+    fn a_cancel_is_seen_between_the_lines_of_one_file() {
+        let (roots, root) = (Vec::new(), PathBuf::from("/w"));
+        let text = "hit\n".repeat(1000);
+
+        for (cancelled, lines) in [(false, 1000), (true, LINES_PER_CHECK)] {
+            let cancel = AtomicBool::new(cancelled);
+            let mut walk = Walk::new(&roots, &root, &cancel, Want::All);
+            let mut reply = Reply::new(2000);
+            let matcher = Matcher::new("hit", false, true).unwrap();
+            let more = kit(&[]).scan_file(
+                &matcher,
+                &mut walk,
+                &root,
+                Path::new("/w/a.txt"),
+                &text,
+                &mut reply,
+            );
+
+            // Uncancelled, every line is read; cancelled, the scan stops at the first check, after 256 lines.
+            assert_eq!(reply.lines, lines, "cancelled: {cancelled}");
+            assert_eq!(more, !cancelled);
+            assert_eq!(walk.reasons.is_empty(), !cancelled);
+        }
+    }
+
+    /// The lines a scan of `text` adds to a reply, with the walk it used.
+    fn scanned(text: &str, pattern: &str, cancelled: bool) -> (String, usize) {
+        scanned_as(text, pattern, cancelled, true)
+    }
+
+    fn scanned_as(text: &str, pattern: &str, cancelled: bool, regex: bool) -> (String, usize) {
+        let (roots, root) = (Vec::new(), PathBuf::from("/w"));
+        let cancel = AtomicBool::new(cancelled);
+        let mut walk = Walk::new(&roots, &root, &cancel, Want::All);
+        let mut reply = Reply::new(5000);
+
+        kit(&[]).scan_file(
+            &Matcher::new(pattern, false, regex).unwrap(),
+            &mut walk,
+            &root,
+            Path::new("/w/a.txt"),
+            text,
+            &mut reply,
+        );
+
+        (reply.text, walk.left.long_lines)
+    }
+
+    #[test]
+    fn a_cancel_is_seen_after_a_few_long_lines_and_not_only_after_many_lines() {
+        // 60 lines of 5,000 bytes: the bytes matched, not the number of lines, end the scan, after one of them.
+        let text = format!("{}\n", "a".repeat(5000)).repeat(60);
+
+        assert_eq!(scanned(&text, "a", true).0.lines().count(), 1);
+        assert_eq!(scanned(&text, "a", false).0.lines().count(), 60);
+    }
+
+    #[test]
+    fn a_cancel_is_seen_in_a_plain_search_between_lines_and_after_so_many_bytes() {
+        let short = "hit\n".repeat(1000);
+
+        assert_eq!(
+            scanned_as(&short, "hit", false, false).0.lines().count(),
+            1000
+        );
+        assert_eq!(
+            scanned_as(&short, "hit", true, false).0.lines().count(),
+            LINES_PER_CHECK
+        );
+
+        // 2,048-byte lines: the second one brings the bytes matched to 4,096, so the scan ends before the third.
+        let wide = format!("hit{}\n", "x".repeat(2045)).repeat(60);
+
+        assert_eq!(scanned_as(&wide, "hit", true, false).0.lines().count(), 2);
+        assert_eq!(scanned_as(&wide, "hit", true, true).0.lines().count(), 2);
+    }
+
+    #[test]
+    fn the_limits_on_a_pattern_are_those_measured() {
+        // Two Unicode `\w` compile and three do not: this is what 128 KiB is, and 64 or 256 KiB would change one of them.
+        assert!(compile(r"\b\w+\b\s*=\s*\w+", false).is_ok());
+
+        let error = compile(r"\w+\.\w+\.\w+", false).unwrap_err();
+
+        assert!(
+            error.contains("too large") && error.contains("[A-Za-z0-9_]+"),
+            "{error}"
+        );
+        assert!(!error.contains('\n'));
+
+        // What the error suggests compiles, for the patterns it is given for.
+        for fine in [
+            r"[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+",
+            r"(?-u:\w)+\.(?-u:\w)+\.(?-u:\w)+",
+            r"fn\s+(?-u:\w)+\((?-u:\w)+:\s*(?-u:\w)+\)",
+        ] {
+            assert!(compile(fine, false).is_ok(), "{fine}");
+        }
+    }
+
+    #[test]
+    fn a_held_key_with_line_breaks_in_it_leaves_the_line_numbers_below_it_as_they_were() {
+        let held = "sk-test-line-one\nsk-test-line-two";
+        let text = format!("first\n{held}\nneedle\n");
+        let kit = kit(&[held]);
+        let (roots, root, cancel) = (Vec::new(), PathBuf::from("/w"), AtomicBool::new(false));
+
+        for regex in [false, true] {
+            let mut walk = Walk::new(&roots, &root, &cancel, Want::All);
+            let mut reply = Reply::new(10);
+
+            kit.scan_file(
+                &Matcher::new("needle", false, regex).unwrap(),
+                &mut walk,
+                &root,
+                Path::new("/w/a.txt"),
+                &text,
+                &mut reply,
+            );
+
+            assert_eq!(reply.text, "a.txt:4: needle", "regex: {regex}");
+        }
+    }
+
+    #[test]
+    fn a_line_too_long_for_a_pattern_is_left_out_and_counted_and_only_for_a_pattern() {
+        let long = "abc dé ".repeat(REGEX_LINE_BYTES / 6);
+        let text = format!(
+            "short q\n{long} q\nat the limit {} q\nlast q\n",
+            "x".repeat(REGEX_LINE_BYTES - 15)
+        );
+
+        let (shown, left) = scanned(&text, r"\bq", false);
+
+        assert_eq!(left, 1, "{shown}");
+        assert_eq!(
+            shown
+                .lines()
+                .map(|line| line.split_once(": ").unwrap().0)
+                .collect::<Vec<_>>(),
+            ["a.txt:1", "a.txt:3", "a.txt:4"]
+        );
+        assert!(
+            Matcher::new("q", false, false)
+                .unwrap()
+                .first(&long)
+                .is_none()
+                && Matcher::new(" q", false, false)
+                    .unwrap()
+                    .first(&format!("{long} q"))
+                    .is_some()
+        );
+    }
+
+    #[test]
+    fn a_file_has_no_line_after_its_last_line_break_and_an_empty_file_has_none_for_a_pattern() {
+        assert_eq!(scanned("one\ntwo\n", r"^\s*$", false).0, "");
+        assert_eq!(scanned("", r"^\s*$", false).0, "");
+        assert_eq!(scanned("one\n\ntwo", r"^\s*$", false).0, "a.txt:2: ");
+        assert_eq!(scanned("\n", r"^$", false).0, "a.txt:1: ");
+        assert_eq!(scanned("one\r\ntwo\r\n", r"two$", false).0, "a.txt:2: two");
+    }
+
+    #[test]
+    fn a_line_break_is_refused_in_a_pattern_unless_a_negated_class_only_says_a_character_is_not_one(
+    ) {
+        for refused in [
+            r"a\nb",
+            r"a\rb",
+            "a\nb",
+            "[\\n]",
+            r"[\r\n]",
+            r"[^a]\n",
+            r"a[^\n]\n",
+            r"\\\n",
+            r"\[\n\]",
+        ] {
+            assert!(spells_line_break(refused), "{refused}");
+        }
+
+        for allowed in [
+            r#"[^"\n]*"#,
+            r"[^\r\n]+",
+            r"[^\n]",
+            r"[^]\n]+",
+            r"[^[\n]]",
+            r"a\\nb",
+            r"[a-z]+\d",
+        ] {
+            assert!(!spells_line_break(allowed), "{allowed}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_is_matched_on_text_without_a_held_key_and_plain_text_as_it_always_was() {
+        let held = format!("sk-test-held-key-{}", "0123456789");
+        let (roots, root, cancel) = (Vec::new(), PathBuf::from("/w"), AtomicBool::new(false));
+        let text = format!("TOKEN={held}\nplain line\n");
+        let kit = kit(&[held.as_str()]);
+        let scan = |pattern: &str, regex: bool| {
+            let mut walk = Walk::new(&roots, &root, &cancel, Want::All);
+            let mut reply = Reply::new(10);
+
+            kit.scan_file(
+                &Matcher::new(pattern, false, regex).unwrap(),
+                &mut walk,
+                &root,
+                Path::new("/w/a.txt"),
+                &text,
+                &mut reply,
+            );
+
+            reply.text
+        };
+
+        // What only the key spells is not there for a pattern, so it cannot be found a character at a time.
+        for pattern in [
+            r"held-key-\d+",
+            r"sk-test-held-key-01234[5-9]",
+            r"^TOKEN=sk-",
+        ] {
+            assert_eq!(scan(pattern, true), "", "{pattern}");
+        }
+
+        assert!(scan(r"^TOKEN=\[secret removed\]$", true).contains("TOKEN=[secret removed]"));
+        assert!(scan(r"plain\s+line", true).contains("plain line"));
+        // Plain text is matched on the line as it is (its shown text is scrubbed), as before this argument.
+        assert!(scan("sk-test-held-key-01234", false).contains("TOKEN=[secret removed]"));
     }
 
     #[test]

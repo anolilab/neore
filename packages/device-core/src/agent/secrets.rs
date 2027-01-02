@@ -159,6 +159,20 @@ impl Scrubber {
         })
     }
 
+    /// [`Scrubber::scrub`] for a text whose lines are counted afterwards: a held value with line breaks in it is replaced by the
+    /// marker followed by as many line breaks, so the lines below it keep their numbers.
+    pub(in crate::agent) fn scrub_keeping_lines(&self, text: &str) -> String {
+        self.0.iter().fold(text.to_owned(), |text, secret| {
+            if text.contains(secret.as_str()) {
+                let marker = format!("{REMOVED}{}", "\n".repeat(secret.matches('\n').count()));
+
+                text.replace(secret.as_str(), &marker)
+            } else {
+                text
+            }
+        })
+    }
+
     /// The length in bytes of the longest value held (0 when there is none): how much output beyond a cut decides whether a
     /// secret straddles it.
     pub(in crate::agent) fn reach(&self) -> usize {

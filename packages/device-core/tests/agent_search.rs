@@ -936,3 +936,524 @@ fn a_nul_anywhere_in_a_file_makes_it_binary_and_it_is_counted() {
         "{reply}"
     );
 }
+
+// --- `regex`: a regular expression matched per line ----------------------------------------------------------------
+
+fn regex(kit: &Arc<Toolkit>, root: &Path, pattern: &str) -> String {
+    search(kit, root, json!({ "pattern": pattern, "regex": true }))
+}
+
+#[test]
+fn a_regular_expression_matches_anchors_alternatives_word_boundaries_and_classes_per_line() {
+    let dir = folder("search-regex");
+    let kit = armed(&dir);
+
+    write(
+        &dir,
+        "a.rs",
+        "fn name() {}\nlet rename = 1;\nconst FOO: u8 = 1;\nconst BAR: u8 = 2;\nlet x = 42;\n   indented\n",
+    );
+
+    // Alternation.
+    assert_eq!(hits(&regex(&kit, &dir, "FOO|BAR")), ["a.rs:3", "a.rs:4"]);
+    // A word boundary: `rename` holds `name`, and is not the word.
+    assert_eq!(hits(&regex(&kit, &dir, r"\bname\b")), ["a.rs:1"]);
+    assert_eq!(
+        hits(&search(&kit, &dir, json!({ "pattern": "name" }))),
+        ["a.rs:1", "a.rs:2"]
+    );
+    // Anchors are the line's own: `^` is the start of each line, `$` its end, and leading blanks are part of it.
+    assert_eq!(hits(&regex(&kit, &dir, r"^fn ")), ["a.rs:1"]);
+    assert_eq!(hits(&regex(&kit, &dir, r"=\s*4\d;$")), ["a.rs:5"]);
+    assert_eq!(hits(&regex(&kit, &dir, r"^\s+indented$")), ["a.rs:6"]);
+    // Classes and counted repeats.
+    assert_eq!(hits(&regex(&kit, &dir, r"\d{2}")), ["a.rs:5"]);
+    assert_eq!(
+        hits(&regex(&kit, &dir, r"[A-Z]{3}: u8")),
+        ["a.rs:3", "a.rs:4"]
+    );
+    // What a plain search takes as text is an expression only with `regex`.
+    assert!(search(&kit, &dir, json!({ "pattern": "FOO|BAR" })).starts_with("no matches"));
+    assert!(
+        search(&kit, &dir, json!({ "pattern": "FOO|BAR", "regex": false }))
+            .starts_with("no matches")
+    );
+}
+
+#[test]
+fn a_regular_expression_is_case_sensitive_unless_ignore_case_is_true_and_finds_unicode_case() {
+    let dir = folder("search-regex-case");
+    let kit = armed(&dir);
+
+    write(&dir, "a.txt", "Needle\nNEEDLE\nneedle\nGRÜSSE\nstraße\n");
+
+    assert_eq!(hits(&regex(&kit, &dir, "needle")), ["a.txt:3"]);
+    assert_eq!(
+        hits(&search(
+            &kit,
+            &dir,
+            json!({ "pattern": "needle", "regex": true, "ignore_case": true })
+        )),
+        ["a.txt:1", "a.txt:2", "a.txt:3"]
+    );
+    assert_eq!(
+        hits(&search(
+            &kit,
+            &dir,
+            json!({ "pattern": "grüsse", "regex": true, "ignore_case": true })
+        )),
+        ["a.txt:4"]
+    );
+    // An inline flag works as it does in the library.
+    assert_eq!(hits(&regex(&kit, &dir, "(?i)NEEDLE")).len(), 3);
+}
+
+#[test]
+fn an_invalid_regular_expression_is_refused_with_one_short_line_that_names_the_problem() {
+    let dir = folder("search-regex-invalid");
+    let kit = armed(&dir);
+
+    write(&dir, "a.txt", "text\n");
+
+    for (pattern, says) in [
+        ("(unclosed", "unclosed group"),
+        ("[a-", "unclosed character class"),
+        ("a{2,1}", "repetition"),
+        (r"(?=look)ahead", "look-around"),
+        (r"(a)\1", "backreference"),
+        ("*x", "repetition operator missing expression"),
+    ] {
+        let error = refused(run(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": pattern, "regex": true }),
+        ));
+
+        assert!(
+            error.starts_with("invalid regular expression: ") && error.contains(says),
+            "{pattern}: {error}"
+        );
+        assert!(
+            !error.contains('\n') && error.chars().count() < 300,
+            "{pattern}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_pattern_that_compiles_too_large_is_refused_as_too_large_and_a_long_one_as_too_long() {
+    let dir = folder("search-regex-large");
+    let kit = armed(&dir);
+
+    write(&dir, "a.txt", "text\n");
+
+    // A counted repeat of a class that holds a Unicode word is a program of many thousand states.
+    let error = refused(run(
+        &kit,
+        &dir,
+        "search",
+        json!({ "pattern": r"(\w{1,200}){1,200}", "regex": true }),
+    ));
+
+    assert!(error.contains("too large"), "{error}");
+    assert!(!error.contains('\n'), "{error}");
+
+    let error = refused(run(
+        &kit,
+        &dir,
+        "search",
+        json!({ "pattern": "a".repeat(501), "regex": true }),
+    ));
+
+    assert!(error.contains("at most 500 characters"), "{error}");
+}
+
+#[test]
+fn a_pattern_that_backtracks_in_other_engines_finishes_at_once_on_a_long_line() {
+    let dir = folder("search-regex-catastrophic");
+    let kit = armed(&dir);
+
+    // `(a+)+$` takes exponential time in an engine that backtracks, on a line of a's that ends in something else.
+    write(&dir, "long.txt", &format!("{}b\nend\n", "a".repeat(8_000)));
+
+    for pattern in ["(a+)+$", "(a|aa)+$", "(a*)*b$", "^(a+)+c"] {
+        let started = Instant::now();
+        let reply = regex(&kit, &dir, pattern);
+
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{pattern} took {:?}",
+            started.elapsed()
+        );
+        assert!(reply.contains("file(s) searched"), "{reply}");
+    }
+
+    // And the answer is right: the first finds the line it cannot match at its end, and not the second line.
+    assert_eq!(hits(&regex(&kit, &dir, "(a+)+b$")), ["long.txt:1"]);
+}
+
+#[test]
+fn a_long_line_of_unicode_text_cannot_make_a_pattern_run_past_the_time_limit() {
+    let dir = folder("search-regex-long-unicode");
+    let kit = armed(&dir);
+
+    // One line of about 1 MiB: text with a non-ASCII letter takes a Unicode word boundary off the library's fast engine, and
+    // these patterns then took seconds to minutes on it (`\b.{0,500}\bq`: 8.8 s).
+    write(
+        &dir,
+        "wide.txt",
+        &format!("{}\nx q here\n", "abc dé ".repeat(130_000)),
+    );
+
+    for pattern in [
+        r"\b.{1,100}\bq",
+        r"(?:[a-zé ]?\b?){100}q",
+        r"(?:\b[a-zé ]?){200}q",
+    ] {
+        let started = Instant::now();
+        let reply = regex(&kit, &dir, pattern);
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{pattern} took {:?}",
+            started.elapsed()
+        );
+        // The line is left out, counted and said, and the lines below it are searched.
+        assert_eq!(hits(&reply), ["wide.txt:2"], "{pattern}: {reply}");
+        assert!(
+            reply.contains("1 lines too long for a pattern (search for them as plain text)"),
+            "{pattern}: {reply}"
+        );
+    }
+
+    // The larger ones of these are refused, as too large, and at once.
+    for pattern in [r"\b.{0,500}\bq", r"(?:[a-zé ]?\b?){900}q"] {
+        let started = Instant::now();
+        let error = refused(run(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": pattern, "regex": true }),
+        ));
+
+        assert!(error.contains("too large"), "{pattern}: {error}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    // A plain search reaches the same line.
+    assert_eq!(
+        hits(&search(&kit, &dir, json!({ "pattern": "dé abc" }))),
+        ["wide.txt:1"]
+    );
+}
+
+#[test]
+fn a_match_in_a_line_over_the_width_is_shown_around_the_match_and_cut_as_a_plain_one_is() {
+    let dir = folder("search-regex-width");
+    let kit = armed(&dir);
+    let line = format!("{}needle42{}", "x".repeat(300), "y".repeat(300));
+
+    write(&dir, "wide.txt", &format!("{line}\n"));
+
+    let shown = |input: Value| {
+        let reply = search(&kit, &dir, input);
+
+        reply
+            .lines()
+            .find(|line| line.starts_with("wide.txt:1: "))
+            .unwrap()
+            .split_once(": ")
+            .unwrap()
+            .1
+            .to_owned()
+    };
+    let plain = shown(json!({ "pattern": "needle42" }));
+    let pattern = shown(json!({ "pattern": r"needle\d+", "regex": true }));
+
+    assert!(pattern.contains("needle42"), "{pattern}");
+    // Cut the same way: 200 characters around the match, with an ellipsis on each side.
+    assert_eq!(pattern, plain);
+    assert_eq!(pattern.chars().count(), 202);
+
+    // A match in a multi-byte line starts at the right character, not the right byte.
+    write(
+        &dir,
+        "wide-utf8.txt",
+        &format!("{}needle\n", "é".repeat(400)),
+    );
+
+    let reply = regex(&kit, &dir, "needle");
+    let text = reply
+        .lines()
+        .find(|line| line.starts_with("wide-utf8.txt:1: "))
+        .unwrap();
+
+    assert!(text.contains("needle"), "{text}");
+}
+
+#[test]
+fn the_reply_of_a_regular_expression_is_bounded_in_results_and_bytes_as_a_plain_one_is() {
+    let dir = folder("search-regex-bounds");
+    let kit = armed(&dir);
+
+    write(&dir, "many.txt", &"hit 1\n".repeat(500));
+
+    let reply = regex(&kit, &dir, r"hit \d");
+
+    assert_eq!(hits(&reply).len(), 50, "{reply}");
+    assert!(
+        reply.contains("the limit of 50 results was reached"),
+        "{reply}"
+    );
+
+    let wide = format!("{}\n", "long hit 1 ".repeat(30));
+
+    write(&dir, "wide.txt", &wide.repeat(200));
+
+    let reply = search(
+        &kit,
+        &dir,
+        json!({ "pattern": "long hit", "regex": true, "path": "wide.txt", "max_results": 200 }),
+    );
+
+    assert!(reply.len() < 20 * 1024, "{}", reply.len());
+    assert!(reply.contains("size limit (16 KiB)"), "{reply}");
+}
+
+#[test]
+fn a_regular_expression_with_a_line_break_is_refused_as_a_plain_one_is() {
+    let dir = folder("search-regex-newline");
+    let kit = armed(&dir);
+
+    write(&dir, "a.txt", "one\ntwo\n");
+
+    for pattern in ["one\ntwo", "one\r\ntwo", r"one\ntwo", r"one\r", "one\n"] {
+        let error = refused(run(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": pattern, "regex": true }),
+        ));
+
+        assert!(error.contains("matching is per line"), "{pattern}: {error}");
+    }
+
+    // An escaped backslash before an `n` is a backslash and a letter.
+    write(&dir, "b.txt", "a\\nb\n");
+
+    assert_eq!(hits(&regex(&kit, &dir, r"a\\nb")), ["b.txt:1"]);
+}
+
+#[test]
+fn a_regular_expression_reads_only_what_a_plain_search_reads() {
+    let dir = folder("search-regex-confined");
+    let kit = armed_with(&dir, Scrubber::new([HELD_KEY.to_owned()]));
+    let other = folder("search-regex-confined-outside");
+
+    write(&dir, "ok.txt", "TOKEN=ok\n");
+    write(&dir, ".env", "TOKEN=hunter2\n");
+    write(&dir, "id_rsa", "TOKEN=hunter2\n");
+    write(&dir, ".git/config", "TOKEN=hunter2\n");
+    write(&dir, ".gitignore", "ignored/\n*.log\n");
+    write(&dir, "ignored/a.txt", "TOKEN=ignored\n");
+    write(&dir, "a.log", "TOKEN=ignored\n");
+    write(&other, "o.txt", "TOKEN=outside\n");
+    write(&dir, "key.txt", &format!("TOKEN={HELD_KEY}\n"));
+    std::os::unix::fs::symlink(&other, dir.join("linked-dir")).unwrap();
+    std::os::unix::fs::symlink(other.join("o.txt"), dir.join("linked-file.txt")).unwrap();
+
+    let reply = regex(&kit, &dir, r"^TOKEN=\S+");
+
+    assert_eq!(hits(&reply), ["key.txt:1", "ok.txt:1"], "{reply}");
+    assert!(!reply.contains("hunter2"), "{reply}");
+    assert!(
+        !reply.contains("outside") && !reply.contains("ignored"),
+        "{reply}"
+    );
+    assert!(!reply.contains("sk-test"), "{reply}");
+    assert!(reply.contains("names that look like secrets"), "{reply}");
+    assert!(reply.contains("links"), "{reply}");
+    assert!(reply.contains("listed by a .gitignore"), "{reply}");
+
+    // A pattern is matched on the text the model may see: no part of a held key can be found, a character at a time or not.
+    for pattern in [
+        r"held-key-\d+",
+        r"sk-test-held-key-01234[5-9]",
+        r"^TOKEN=sk-",
+    ] {
+        assert!(
+            regex(&kit, &dir, pattern).starts_with("no matches"),
+            "{pattern}"
+        );
+    }
+
+    // A start path that is a secret or outside is refused whatever the pattern.
+    for path in [
+        ".env",
+        ".git",
+        "../search-regex-confined-outside",
+        "linked-file.txt",
+    ] {
+        refused(run(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": "TOKEN", "regex": true, "path": path }),
+        ));
+    }
+}
+
+#[test]
+fn without_regex_a_pattern_is_plain_text_exactly_as_before() {
+    let dir = folder("search-regex-default");
+    let kit = armed(&dir);
+
+    write(
+        &dir,
+        "a.txt",
+        "a.c\nabc\nfoo|bar\nfoo\n(x)\n\\bw\\b\nNeedle\n",
+    );
+
+    // Characters an expression gives a meaning are only characters.
+    for (pattern, line) in [
+        ("a.c", "a.txt:1"),
+        ("foo|bar", "a.txt:3"),
+        ("(x)", "a.txt:5"),
+        (r"\bw\b", "a.txt:6"),
+    ] {
+        assert_eq!(
+            hits(&search(&kit, &dir, json!({ "pattern": pattern }))),
+            [line]
+        );
+        assert_eq!(
+            hits(&search(
+                &kit,
+                &dir,
+                json!({ "pattern": pattern, "regex": false })
+            )),
+            [line]
+        );
+    }
+
+    // An expression that is not valid is plain text, and is found where it stands.
+    assert_eq!(
+        hits(&search(&kit, &dir, json!({ "pattern": "(x" }))),
+        ["a.txt:5"]
+    );
+    // Case folding is the lower-casing of both sides, as it was.
+    assert_eq!(
+        hits(&search(
+            &kit,
+            &dir,
+            json!({ "pattern": "NEEDLE", "ignore_case": true })
+        )),
+        ["a.txt:7"]
+    );
+    // An argument that is not a boolean is not `true`.
+    assert_eq!(
+        hits(&search(
+            &kit,
+            &dir,
+            json!({ "pattern": "foo|bar", "regex": "true" })
+        )),
+        ["a.txt:3"]
+    );
+}
+
+#[test]
+fn a_file_has_no_line_after_its_last_line_break_and_a_negated_class_may_hold_one() {
+    let dir = folder("search-regex-lines");
+    let kit = armed(&dir);
+
+    write(&dir, "s.txt", "one\ntwo\n");
+    write(&dir, "empty.txt", "");
+    write(&dir, "gap.txt", "one\n\ntwo\n");
+    write(&dir, "q.txt", "say \"hi\" and \"bye\"\nnone\n");
+
+    // No phantom line after the last line break, and none in an empty file; a real empty line is found.
+    assert_eq!(hits(&regex(&kit, &dir, r"^\s*$")), ["gap.txt:2"]);
+
+    // A line break inside a negated class is allowed; one outside it is refused.
+    assert_eq!(hits(&regex(&kit, &dir, r#""[^"\n]*""#)), ["q.txt:1"],);
+    assert_eq!(hits(&regex(&kit, &dir, r"^[^\r\n]+$")).len(), 6);
+
+    for pattern in [r"one\ntwo", r"[\n]", r"[^a]\n"] {
+        let error = refused(run(
+            &kit,
+            &dir,
+            "search",
+            json!({ "pattern": pattern, "regex": true }),
+        ));
+
+        assert!(error.contains("matching is per line"), "{pattern}: {error}");
+    }
+}
+
+#[test]
+fn a_file_of_only_long_lines_does_not_say_plainly_that_nothing_matched() {
+    let dir = folder("search-regex-all-long");
+    let kit = armed(&dir);
+
+    write(
+        &dir,
+        "min.js",
+        &format!("{}needle();\n", "x".repeat(16_000)),
+    );
+
+    let reply = regex(&kit, &dir, r"needle\(");
+
+    assert!(
+        reply.starts_with("no matches in the lines that were searched"),
+        "{reply}"
+    );
+    assert!(reply.contains("1 lines too long for a pattern"), "{reply}");
+    assert!(
+        reply.contains("the result is incomplete: 1 line(s) over 8 KiB were not matched"),
+        "{reply}"
+    );
+
+    // Plain text reaches it, and a search that found something still says what it left out.
+    assert_eq!(
+        hits(&search(&kit, &dir, json!({ "pattern": "needle(" }))),
+        ["min.js:1"]
+    );
+
+    write(&dir, "b.txt", "needle(\n");
+
+    let reply = regex(&kit, &dir, r"needle\(");
+
+    assert_eq!(hits(&reply), ["b.txt:1"], "{reply}");
+    assert!(reply.contains("the result is incomplete"), "{reply}");
+}
+
+#[test]
+fn a_line_is_matched_up_to_8_kib_and_left_out_above_it() {
+    let dir = folder("search-regex-line-cap");
+    let kit = armed(&dir);
+    let line = |bytes: usize| format!("{} q\n", "x".repeat(bytes - 2));
+
+    // Written as numbers, so that a change of the limit is a change of this test.
+    write(&dir, "edge.txt", &format!("{}{}", line(8192), line(8193)));
+
+    let reply = regex(&kit, &dir, r"\bq");
+
+    assert_eq!(hits(&reply), ["edge.txt:1"], "{reply}");
+    assert!(reply.contains("1 lines too long for a pattern"), "{reply}");
+}
+
+#[test]
+fn a_held_key_with_line_breaks_keeps_the_numbers_of_the_lines_below_it_for_a_pattern() {
+    let held = "sk-test-line-one\nsk-test-line-two";
+    let dir = folder("search-regex-key-lines");
+    let kit = armed_with(&dir, Scrubber::new([held.to_owned()]));
+
+    write(&dir, "fix.ts", &format!("first\n{held}\nneedle\n"));
+
+    assert_eq!(hits(&regex(&kit, &dir, "needle")), ["fix.ts:4"]);
+    assert_eq!(
+        hits(&search(&kit, &dir, json!({ "pattern": "needle" }))),
+        ["fix.ts:4"]
+    );
+    assert!(regex(&kit, &dir, "line-two").starts_with("no matches"));
+}

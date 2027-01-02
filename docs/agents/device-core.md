@@ -701,7 +701,8 @@ path that is below the approved folder and closed is refused. A matched line is 
 **Bounds**, all stated in the reply when they ended it, every one that applied (a skipped deep folder does not hide that the count
 limit was also reached): matches or paths (50 by default, 200 at most), 16 KiB of reply (the byte limit is worded apart from the
 count limit), 20,000 entries (a folder cut by it lists in the volume's own order, so the reply says the listing is incomplete),
-24 folder levels (one folder is passed over, its siblings are not), 5 seconds and the cancel flag (also inside rule matching). A
+24 folder levels (one folder is passed over, its siblings are not), 5 seconds and the cancel flag (also inside rule matching, and
+inside a file, every 256 lines or 4 KiB matched). A
 file over 1 MiB, or with a NUL anywhere in it, is counted as binary.
 
 **`.gitignore`** is read through the confined open (a link is not followed; text that is not UTF-8 is read lossily; a file over 256 KiB
@@ -711,6 +712,62 @@ nested files and the files of the folders above the start); `.git/info/exclude` 
 hit. A model's glob (`find_files`'s pattern, `search`'s `glob`) is read by the same matcher with `{a,b}` (one level), a leading `./`
 dropped and a name with `[` also matched literally; what cannot be read (nested or unclosed braces, an empty alternative, a trailing
 `/`, a leading `!`) is an error, not an empty answer.
+
+**Regular expressions** (`search`'s `regex`, a boolean, false unless `true`; `Matcher` and `scan_file` in `toolkit/search.rs`). Off, the
+pattern is plain text. On, it is a pattern of the `regex` crate (the only matching library; no `ignore`, `walkdir` or `grep-*`)
+matched per line on the text `confined::read_text` returned, so the walk, the secret-looking names, the links, the `.gitignore`
+subset, the 20,000 entries, the 5 s limit, the 200-character line cut and the 16 KiB reply are those of a plain search. A pattern is
+matched on the file's text with every held key already removed, so a match shows the key's own characters to no one, and it cannot
+be guessed a character at a time (the marker that replaces a key, `[secret removed]`, can be matched, so it can be seen where a key
+stood). Plain text is still matched on the line as it is and shown scrubbed, so a model can test a guess at a key one substring at
+a time (open: scrubbing first would close that, and changes what a plain search finds).
+
+The crate matches in time linear in the line (no backtracking: `(a+)+$` on a line of a's is as cheap as any pattern), but the cost
+of a byte grows with the size of the program, and one call on one line cannot be interrupted. In processor time, on non-ASCII text,
+where a Unicode word boundary takes the library off its fast engine, the worst program that still compiles costs, a byte, 36 us at a
+program limit of 128 KiB and 72 at 256 (`(?i)(?:(?:\b|\B)?a?){N}q` with the largest N, on `é`; `(?:[a-zé ]?\b?){N}q`: 22 and 42). Before any
+cap, on a line of 1 MiB, `\b.{1,200}\bq` took 2.3 s and `\b.{0,500}\bq` 8.8 s (6.9 s and 25 s at a load of 100), a pattern near the old
+limit 93 s, and a cancel after 1 s returned after 13 s. So, for a pattern: the compiled program is at most 128 KiB (`size_limit`; the
+lazy DFA's cache 2 MiB, nesting 50, 500 characters); a **line over 8 KiB is not matched**, counted and said in the reply, which
+leaves a minified file to a plain search; and a cancel and the time limit are read every 4 KiB matched or 256 lines, whichever is
+first, for a plain search too. One call therefore runs at most about 12 KiB past a check: 0.44 s at 128 KiB (0.88 s at 256, which
+is why the limit is not 256). Measured (`tests/agent_tool_latency.rs`, the second ignored test: 15 patterns that compile near the
+limits, on letters, words, mixed text, non-ASCII text and `é` alone, at a load average of 20, on the machine above): one line of 8 KiB
+took at most 288 ms of processor time (1.7 s wall); a file of 128 such lines (1 MiB) up to 3.1 s of processor time and stopped at
+the time limit, 5.02 to 5.9 s wall; a line of 1 MiB is left out in under 4 ms. The text of a file is its bytes read lossily (an
+invalid byte becomes three), so it can be up to 3 MiB; the limits above do not depend on its size. **Compiling** a pattern is before
+the clock and cannot be cancelled; the 500 characters bound it: the slowest found, 29 copies of `[\x01-\x{10FFFF}]` with `ignore_case`
+(about 10 ms each), takes 0.29 s.
+
+**Program size.** Only about two Unicode `\w` fit in 128 KiB: of 19 ordinary patterns tried, `\w+@\w+\.\w+`, `\w{3,30}` and
+`\b[A-Za-z_]\w{2,30}\b` are refused, and so are `\w+\.\w+\.\w+`, `\w+::\w+::\w+`, `fn\s+\w+\(\w+:\s*\w+\)` and
+`[\w-]+\.[\w-]+\.[\w-]+`; 64 KiB would lose `\bclass\s+\w+(\s+extends\s+\w+)?` as well. The refusal says so and what to write
+instead: `[A-Za-z0-9_]+` or `(?-u:\w)+` (ASCII only), both of which compile for those patterns (a unit test pins it, and pins the
+limit between two `\w` and three). A pattern that does not compile is refused with one line naming the problem (the library's last
+line, not its drawing; look-around and backreferences say that they are not supported).
+
+**Lines and the reply.** A line break in a pattern is refused with the reason plain search gives: a line is what lies between two
+`\n`, and a `\r` at its end is dropped; a literal one, `\n` or `\r` is refused, except inside a negated class (`[^"\n]*`,
+`[^\r\n]+`), where it only says what a character is not. A line break spelled `\x0A` or `\u{A}` is not refused, and matches nothing. A
+file has no line after its last line break, and an empty file none, so `^\s*$` does not match there. A held key with line breaks in
+it is removed with as many line breaks left, so the lines below it keep their numbers. When lines were left out as too long the
+reply says so and is incomplete: a search that found nothing in the others starts "no matches in the lines that were searched", and
+the closing note names the count. `ignore_case` sets the crate's case-insensitive flag (Unicode case folding; plain text is still
+folded by lower-casing both sides).
+
+The crate is built with `std`, `perf`, `unicode-case` and `unicode-perl` only (`\b`, `\w`, `\d`, `\s` and case folding work; a
+Unicode property class such as `\p{Greek}` is refused as not found), and only by the feature `agent`, so the addon never links
+it. Measured 2027-01-02 on the same machine as above, release host binary, `--no-default-features --features agent`: 7,580,896 bytes
+before; **9,051,168 with this set (+1,470,272, +19.4%)**; 8,850,160 without `perf-dfa` and the rest of `perf` but with literal
+search and inlining; 8,520,320 (+939,424) with no `perf` at all; 9,299,552 with the crate's default features. Four more crates
+(`regex`, `regex-automata`, `regex-syntax`, `aho-corasick`), 275 s of user CPU for a clean build against 246 s (+29 s, +12%). `perf`
+stays on because without it the same patterns were 20 to 900 times slower on a line of 1 MiB (`zzqx` 55 ms against 2 ms, `(a+)+$`
+180 ms against 6 ms, `[a-z]{1,100}q` 6.9 s against 7.7 ms), which is more than the 5 s limit allows a tree of files. This is
+not a speed gain for `search`: its cost is in opening and reading files (see "How long the file tools take"), and a pattern is
+matched no faster than plain text is. Other targets: `cargo check --lib --target x86_64-pc-windows-gnu` passes with the
+feature; the musl and MSVC targets (x86_64 and aarch64) cannot be checked on a Mac without a cross C compiler, since `aws-lc-sys` (the
+TLS library, before this change too) fails to build, so the crate alone, with these features, was checked on those four and
+passes; the builds in CI are the real test for them.
 
 **No ignore library.** One was measured (2026-12-22, macOS, release host binary, `--no-default-features --features agent`): 6,117,040
 to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of user CPU for a clean build, licences fine, no keyring or
