@@ -1199,6 +1199,65 @@ success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reporte
 - **The person's switch** (decision 5 of the steering plan: a local, off-by-default setting may turn this arm on, and no other arm has one): `Settings::agent_steering` (`store.rs`), changed only by `settings_update` from the local window (`agentSteering`; turning it on names the `expectPairingEpoch` the window read, like `acp_remote_sign_in`) and switched off by a pairing or an unpair (`revoke_account_consents`). `first_party_launch` (`acp.rs`) removes any `NEORE_AGENT_ARMS` from the environment and, with the switch on, sets it to `s11` (`agent_policy::{ARMS_VARIABLE, STEERING_ARM}`, pinned to `Arms::VARIABLE` by a test). Only a start of Neore's own agent on this computer: another agent, a probe's other arms and a server are untouched, and an eval that sets `NEORE_AGENT_ARMS` itself sets it after the plan, as before. The switch changes nothing for a session that is already running. With the switch on and a computer at protocol 15, the web's "Add to this turn" is offered for a running turn of such a session (the desktop's report says `followUp: steer`); a message typed in this app's own window, on the phone or in any other client still waits for the turn to end.
 - **Left out on purpose**: withdrawing a steer, hooks that steer, images, the cloud loop, teammate steering.
 
+## The `s12` arm (a formatter after an edit)
+
+Off unless `NEORE_AGENT_ARMS` names `s12`; it adds no tool (`toolkit/format.rs`). After `write_file`, `edit_file` or `apply_patch`
+has written a file, the project's own formatter is run on that one file, so the text the model wrote matches the style the
+project's hooks would enforce, and what the model sees next is the formatted result.
+
+**The table** (`format.rs`; an extension with no row here is never formatted). Every row is a formatter that reads the file on
+standard input and prints the result on standard output, never one that rewrites the file itself, so the file is replaced by the
+agent, through the same write as `edit_file`, and by no program of the project's. Each was run inside the agent's own sandbox on
+macOS (standard input in, `2>/dev/null`).
+
+| Extension | Formatter | Found by | Command (the file's folder is the working folder) |
+| --- | --- | --- | --- |
+| `.rs` | `rustfmt` | a `Cargo.toml`, `rustfmt.toml` or `.rustfmt.toml` in the file's folder or above it, inside the approved folder, **and** an `edition = "NNNN"` line (2015, 2018, 2021 or 2024) in the nearest `Cargo.toml` that has one; without it rustfmt parses as 2015 and fails on `async` | `rustfmt --edition NNNN --emit stdout < file` |
+| `.go` | `gofmt` | a `go.mod` above the file | `gofmt < file` |
+| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder | `<real path of the tool> --stdin-filepath=<file name> < file` |
+
+Left out, because the invocation cannot be verified here: the `package.json` `prettier` key, `pnpm exec` and `npx` (a package
+manager may fetch a program), any other language, and a formatter found only on the person's `PATH` for the JavaScript family.
+`rustfmt` and `gofmt` are found by name on the command's own `PATH`; in the sandbox a program under the person's home that the
+profile does not allow fails, and that is reported as a failure, never worked around.
+
+**Permission flow.** No command runs silently. A write, an edit and a patch already ask every time (a request never offers
+"Always allow"). With the arm on and a formatter planned for the file, the request also carries a `Preview` that names the
+formatter and the exact command line, its limits and the file, and the request's title says "then formatted by `<tool>`".
+The digest of the plan (path, program, arguments) is what the person said yes to (`Ctx::approved`); the run formats only if the
+plan made again at that moment has that digest (a config file or a tool that appeared or changed in between means "not
+formatted", said in one line). `apply_patch`'s digest also covers the formatter of every file. A request that carries a preview has
+`content` and `locations` besides the fields of a plain change, so the reader of fixed rules (`request_rules/reader.rs#neore`),
+which knows only the bare shape, reads it as "ask": no run nobody is there for can allow a formatter. A call with a formatter
+planned is a barrier for the calls of one reply that run together (`Footprint::Exclusive`), as a command is.
+
+**The run.** The command goes through `actions::plan_builtin_with("shell_run")` and `actions::run_as`, the way `bash` does, with
+what the person's settings say replaced: the network is `Off` whatever tier they chose, and a run with no sandbox, or with
+`network_gap`, is not made (never `allow_unsandboxed`). Timeout 10 s, output capped (2 MiB; a cut output is a failure), the
+run belongs to the session's shell group, so a cancel ends it, and the environment is the agent's cleared one. The path in the
+command is quoted strictly (single quotes; a name with a control character is never formatted). Standard error is discarded
+(`2>/dev/null`), since the outcome's text mixes it with the output.
+
+**What is written back.** The formatter's text replaces the file only through `fs::write_with`, held to the fingerprint of the
+text the tool had just written (`hold_to`), with the tool's own write rules: a file that changed in between is left as it is
+(said in one line). Line endings and a byte order mark are restored: a file that is all LF or all CRLF keeps it (a file with
+both is not formatted), a BOM is kept or left out as it was. Nothing is formatted when the name matches the secret-name rules
+(`looks_secret`, the files view's list), when the text is not valid UTF-8, or when it is over 1 MiB. A formatter that exits
+non-zero, prints nothing for a non-empty file, prints text that is not UTF-8, is cut at the output cap or runs out of time leaves the
+text as written, and the result says so in one line (`not formatted: <reason>`).
+
+**What the model sees.** One line, `formatted with <tool>: N lines changed`, and the diff of the formatter's change
+(`hunks::unified`, at most 60 lines), or `not formatted: <reason>`. A formatter that changes more than half of the lines (changed
+lines over the larger of the two line counts) is applied and the line says so (`rewrote N% of the lines`), not hidden. A file the
+formatter changed is **not** recorded as read whole (the model never wrote that text): `write_file` over it needs a new
+`read_file`, while `edit_file` works on what is there. The notes of arm `s2` are made from the formatted text.
+
+**Platforms.** The step is compiled for Unix only (`cfg(unix)`): the command is a POSIX shell line with a redirection, and the
+Windows confinement has its own tiers and shell. On Windows the arm is accepted and does nothing: no preview, no command. macOS:
+`sandbox-exec` denies the network and every write outside the approved folders and the run's temp folder; a program under the
+home is allowed where the profile lists it. Linux: Landlock and the seccomp filter; on a CPU the filter does not cover, the
+policy carries `network_gap` and the formatter is not run. Only macOS was run for this change.
+
 ## A standalone start of the first-party agent
 
 - **A standalone start of the first-party agent** (`device-core/src/agent/launch_policy.rs`, `trusted_config.rs`, `config_dir.rs`; the rules are in `packages/device-core/src/agent/AGENTS.md`). Why it is shaped this way: the policy is what bounds the agent, so every input that can widen it must be one the person alone controls. The order of trust is the launch's flags, then the user-level config file; a file in the project folder is never an input (a project could otherwise grant itself folders or "allow unsandboxed"), and a relative `XDG_*`/`APPDATA` is ignored because it would resolve against the launch directory, which may be the project (the paired host's vault used to accept a relative `APPDATA` or `HOME`; it now shares this one rule and ignores them too, so a relative value can no longer put its record in the launch directory). The file is opened once and judged on that handle (a regular file first, so a pipe cannot block the open; then the owner, then group/other write, and on macOS an extended entry that lets anyone else write, since the mode can say 0600 beside one; on Windows the access list), then read from the same handle up to the size limit, so nothing can swap it between a check and the read. A link to a good file is followed, since dotfile managers link configs, and it is the target that is judged. **A model that can write inside a root can replace the file that sets its own roots**, so a root may not hold the config file by any path it is reached by: the file with its folder resolved, each link on the way, and the place the last link leads to even when nothing is there yet (a dangling link). A root is also refused when it holds the home folder (or a parent), is a whole drive, or holds or lies inside `~/.neore`, the agent's own folder (`agent_sessions::agent_data_dir`, `%LOCALAPPDATA%\Neore\agent` on Windows: the policy's `dataDir`, made 0700 with its existing mode tightened, and where `bash` keeps cut output, which sandboxed commands must not reach). Folders are compared by identity (device and inode; on Windows volume serial and file index) as well as by path, because a second name for one folder survives canonicalisation: `/System/Volumes/Data/...` on macOS, a share name on Windows. `AgentPolicy::resolve` still compares by path: it is also the desktop's path, which this slice does not change. With no root the start fails: the launch directory is never a fallback (that is the CLI's own choice, which passes `--root`). `session/new` is checked against the roots by real path because a launcher that is not the desktop may name any folder; a start with `--policy` is unchanged and its tools still refuse a folder outside the policy when they run. The permission timeout is 300 s: long enough for a person reading a call at a terminal, short enough that a client that never learned `session/request_permission` cannot hold a turn forever; a late answer finds no waiting call and runs nothing. The start's line about shell commands comes from `sandbox::policy_for_call`, the decision the tools themselves make: where a sandbox exists `--allow-unsandboxed` changes nothing and the commands run in it; where none exists the flag is the only way to a shell, and then nothing is confined and the network is not blocked. Hardening diagnostics wait until the start is known to be real, so `--help` and a refusal print nothing else (on Windows hardening always has something to say).
