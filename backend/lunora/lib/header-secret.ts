@@ -18,7 +18,7 @@ export interface HeaderPart {
 
 const SPACES = /\s+/u;
 const ONLY_PADDING = /^=*$/u;
-const FIELD_NAME = /^[\w-]+$/u;
+const FIELD_NAME = /^[\w.-]+$/u;
 /** Fields that say something about the caller and hold no secret (`Token="…", Client="cli", Version="1"`). */
 const SETTING = /^(?:account|algorithm|email|lang|locale|org|project|realm|region|tenant|theme|type|user(?:name)?|workspace)$/iu;
 /** When it ends and who made it, as in an Azure signature, and a mark that somebody is signed in. */
@@ -75,7 +75,7 @@ const partsOfLogin = (login: string): HeaderPart[] => {
     const colon = login.indexOf(":");
 
     if (colon === -1) {
-        return [{ isSecret: true, text: login }];
+        return [{ isSecret: true, text: login.trim() }];
     }
 
     const password = login.slice(colon + 1).trim();
@@ -83,8 +83,8 @@ const partsOfLogin = (login: string): HeaderPart[] => {
     const isKeyFirst = NO_PASSWORD.test(password);
 
     return [
-        { isSecret: true, text: login },
-        { isSecret: isKeyFirst, text: login.slice(0, colon) },
+        { isSecret: true, text: login.trim() },
+        { isSecret: isKeyFirst, text: login.slice(0, colon).trim() },
         { isSecret: !isKeyFirst, text: password },
     ];
 };
