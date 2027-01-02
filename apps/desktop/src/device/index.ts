@@ -1310,8 +1310,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin, turnId }) => {
-                requireAcp().send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, keyWords, origin: origin && originPromptOf(sessionId, origin), turnId });
+            send: (sessionId, text, sent) => {
+                requireAcp().send(sessionId, text, { ...sent, origin: sent.origin && originPromptOf(sessionId, sent.origin) });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });

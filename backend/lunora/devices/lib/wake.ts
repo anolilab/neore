@@ -17,8 +17,8 @@ import { enqueueJobAfterCommit } from "../../lib/job-queue";
 import { JOB_LEASE_MS } from "../../lib/job-once";
 import { patchRow } from "../../lib/patch";
 import { notify } from "../../notifications/notify";
-import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
-import { chargeRound, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../../tasks/account";
+import { wakeLeaseHeld } from "../../agent/wake-lease";
+import { chargeRefundableRound, refundRoundKeys } from "../../tasks/account";
 import { isDeviceEligibleThread } from "../internal";
 import { MAX_WAKE_OUTPUT_BYTES } from "./constants";
 import { runningCommandsEnd } from "./jobs";
@@ -163,18 +163,15 @@ export const takeCommandEnd = async (ctx: MutationCtx, device: Doc<"devices">, e
 
     const isOwnersAlone = isDeviceEligibleThread(thread, userId, await threadIsShared(ctx, thread));
     const payer = !isBusy && isOwnersAlone ? await wakePayer(ctx, thread, userId) : undefined;
-    const charged = payer === undefined ? [] : roundQuotaKeys(payer);
-    // The windows before and after the charge: a refund is paid only into one both name (`refundRoundKeys`).
-    const endsBefore = await roundWindowEnds(ctx, userId, charged);
+    const charged = payer === undefined ? undefined : await chargeRefundableRound(ctx, userId, payer);
 
-    if (payer === undefined || !(await chargeRound(ctx, userId, payer))) {
+    if (charged === undefined) {
         await ctx.db.patch("deviceCalls", call._id, { jobWake: false });
         await tellCommandEnded(ctx, call);
 
         return true;
     }
 
-    const endsAfter = await roundWindowEnds(ctx, userId, charged);
     const claim = ctx.now + COMMAND_WAKE_LEASE_MS;
 
     await patchRow(ctx.db, "deviceCalls", call, {
@@ -186,7 +183,7 @@ export const takeCommandEnd = async (ctx: MutationCtx, device: Doc<"devices">, e
             ...(ended.reason !== undefined && { reason: ended.reason }),
         },
         wakeLeaseUntil: claim,
-        wakeRefund: { keys: charged, windowEnds: endsBefore.map((end, index) => Math.min(end, endsAfter[index] ?? end)) },
+        wakeRefund: charged,
     });
 
     await enqueueJobAfterCommit(

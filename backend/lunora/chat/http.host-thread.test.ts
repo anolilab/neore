@@ -48,7 +48,7 @@ const httpContext = () => {
             const name = (ref as { __lunoraRef?: string }).__lunoraRef;
 
             // No pull request watch is waking any chat here.
-            if (name === "source_control_pr_watch_wake_lease:wakeLeaseHeldFor") {
+            if (name === "agent_wake_lease:wakeLeaseHeldFor") {
                 return false;
             }
 

@@ -1,7 +1,7 @@
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
+import { refuseWhileWaking } from "./wake-lease";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -287,7 +287,7 @@ export const insertThreadAccess = async (
     },
 ): Promise<{ accessId: Id<"threadAccess">; revision: number }> => {
     await refuseGrantOnLockedThread(ctx, args.threadId);
-    // A pull request watch is writing to this chat: no new reader until it is done (`source-control/pr-watch-wake-lease.ts`).
+    // A wake (a pull request watch's or a background command's) is writing to this chat: no new reader until it is done (`agent/wake-lease.ts`).
     await refuseWhileWaking(ctx, args.ownerId, args.threadId);
     await refuseGrantToMergedGuest(ctx, args.userId);
     await refuseGrantOnMergingOwner(ctx, args.ownerId);

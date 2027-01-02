@@ -954,6 +954,16 @@ const continuedRefusalNow = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceC
     return session && lacksSearchOff(device, session.agentKey, session.agentLabel) ? OUTDATED_NOTICE : undefined;
 };
 
+/**
+ * Why a call is not handed to `device` now, in the order the rules apply: the account's guidance, the origin behind the call, work nobody typed that
+ * is Codex's, and a blocked kind. One chain for a first hand-out and for a retry, so a new rule cannot reach only one of them.
+ */
+const handOutRefusal = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> =>
+    (await guidanceRefusal(ctx, call, device)) ??
+    (await originRefusalNow(ctx, call, device)) ??
+    (await continuedRefusalNow(ctx, call, device)) ??
+    blockRefusalNow(call, device);
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -1012,11 +1022,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal =
-                (await guidanceRefusal(ctx, call, holder)) ??
-                (await originRefusalNow(ctx, call, holder)) ??
-                (await continuedRefusalNow(ctx, call, holder)) ??
-                blockRefusalNow(call, holder);
+            const retryRefusal = await handOutRefusal(ctx, call, holder);
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -1054,11 +1060,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal =
-            (await guidanceRefusal(ctx, call, device)) ??
-            (await originRefusalNow(ctx, call, device)) ??
-            (await continuedRefusalNow(ctx, call, device)) ??
-            blockRefusalNow(call, device);
+        const refusal = await handOutRefusal(ctx, call, device);
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);

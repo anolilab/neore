@@ -1549,7 +1549,8 @@ export const schema = defineSchema({
         // When a command that wakes its chat ended, set when its report had to wait for the chat to be free.
         jobEndedAt: v.optional(v.number()),
         // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
-        // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
+        // `jobExpiresAt` becomes 0 once the computer says it no longer runs. While the report of a command that ended waits for a busy chat
+        // (`jobEndedAt` is set), it is instead how long that waiting wake stays shown, and the command counts as ended.
         jobExpiresAt: v.optional(v.number()),
         jobId: v.optional(v.string()),
         // When somebody asked to stop it, whether or not the computer has heard of it.
@@ -4479,7 +4480,7 @@ export const schema = defineSchema({
         // Search by a bare pull request number (`pr-threads.ts#threadsLinkedToReference`), whatever the repository.
         .index("by_user_and_number", ["userId", "number"])
         .index("by_user_and_threadId", ["userId", "threadId"])
-        // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
+        // The links of a thread that hold a wake lease (`agent/wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
         .index("by_user_and_watchActive", ["userId", "watchActive"])

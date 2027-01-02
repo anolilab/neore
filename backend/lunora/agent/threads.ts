@@ -68,7 +68,7 @@ import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { leaseLapsed } from "../plugins/held-install";
 import { deleteIssueLinksOfThread } from "../source-control/issue-links";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
-import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
+import { refuseWhileWaking, wakeLeaseHeld } from "./wake-lease";
 import { recordSharingEvent } from "../sharing-history/record";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { deleteDraftsOfThread } from "../drafts/store";
@@ -843,7 +843,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         const host = await context.db.get("threads", args.threadId);
 
-        // A pull request watch is waking this chat: the delete waits, as it does for a suggestion (`source-control/pr-watch-wake-lease.ts`).
+        // A wake (a pull request watch's or a background command's) is waking this chat: the delete waits, as it does for a suggestion (`agent/wake-lease.ts`).
         if (host?.userId !== undefined && (await wakeLeaseHeld(context, host.userId, args.threadId, context.now))) {
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
@@ -1169,7 +1169,7 @@ export const updateThreadVisibility = internalMutation
             throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
         }
 
-        // A pull request watch is writing to this chat: it is not made public until it is done (`source-control/pr-watch-wake-lease.ts`).
+        // A wake (a pull request watch's or a background command's) is writing to this chat: it is not made public until it is done (`agent/wake-lease.ts`).
         if ((args.isPublic === true || args.publicAccessToken !== undefined) && thread.userId !== undefined) {
             await refuseWhileWaking(ctx, thread.userId, args.threadId);
         }
@@ -1230,7 +1230,7 @@ export const softDeleteThread = internalMutation
 
         assert(oldThread, `Thread ${args.threadId} not found`);
 
-        // A pull request watch is waking this chat: the trash waits, as it does for a suggestion (`source-control/pr-watch-wake-lease.ts`).
+        // A wake (a pull request watch's or a background command's) is waking this chat: the trash waits, as it does for a suggestion (`agent/wake-lease.ts`).
         if (oldThread.userId !== undefined && (await wakeLeaseHeld(ctx, oldThread.userId, args.threadId, ctx.now))) {
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }

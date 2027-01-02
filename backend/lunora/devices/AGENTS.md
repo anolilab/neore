@@ -18,9 +18,10 @@
 - **A command that wakes its chat** (`shell_run` `wake`; `wake.ts`, `lib/wake.ts`): `shellWake` is signed only for `impersonated === false`, a computer whose `shell_run` takes `wake`
   and a chat `wakePayer` says a turn could run in (asked again at the end); ≤ 2 a chat (`jobWake`). The computer's signed `job_end` report claims and charges ONE headless reply with
   `tools: "none"`, so nothing chains. The output waits on the call (`wakeEnd`), never in a job's arguments (request logs keep those). The prompt is marked `commandOutput`: `computeTaint`
-  counts it, and the chat draws it as a row with no edit (`chat-ui` `utils/command-report.ts`). `wakeLeaseUntil` holds the chat (`wakeLeaseHeld` asks it). Whatever stops the command
+  counts it, and the chat draws it as a row with no edit (`chat-ui` `utils/command-report.ts`). `wakeLeaseUntil` holds the chat (`agent/wake-lease.ts#wakeLeaseHeld` asks it, and the pull request watch's lease too). Whatever stops the command
   clears `jobWake`; a deleted or trashed chat calls `stopWakeJobs`. No wake while a goal is at work; a reply, a waiting request or a goal (`isChatBusy`) is asked at the report and again
-  before the model. A report that cannot come is told by `expireCommandWake`; one a slept computer sends after it is dropped. Public links and snapshots drop the report. Deploy the backend before a desktop that reports.
+  before the model, and so is `wakePayer` (a pause or a cap set since the claim). `serversToKeep` confirms a waking command until its report can no longer come (`wakeReportDeadlineMs`),
+  not for its own limit: the computer's timers stop in sleep, and it enforces the limit itself. A report that cannot come is told by `expireCommandWake`; one a slept computer sends after it is dropped. Public links and snapshots drop the report. Deploy the backend before a desktop that reports.
 - **A background command that waits for the person** (`waitForPerson`, `person-wait.ts`): `threads.inputNeededUntil` holds the time the
   chat's last job ends by, never a flag, so a computer that vanishes leaves no chat asking for good. Set only while a job runs, by the
   owner's own turn; one `input_needed` alert per wait. Every write goes through `setInputNeeded`; `lib/jobs.ts` clears it with the last job

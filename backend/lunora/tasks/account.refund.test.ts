@@ -4,8 +4,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const { refunded } = vi.hoisted(() => {
-    return { refunded: [] as string[] };
+const { charged, refunded, resets } = vi.hoisted(() => {
+    return { charged: [] as string[], refunded: [] as string[], resets: { queue: [] as number[] } };
 });
 
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
@@ -14,7 +14,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         createRatelimit: (key: string) => {
             return {
                 getRemaining: async () => {
-                    return { remaining: 5, reset: key.startsWith("chat/") ? 5000 : 7000 };
+                    return { remaining: 5, reset: resets.queue.shift() ?? (key.startsWith("chat/") ? 5000 : 7000) };
+                },
+                limit: async () => {
+                    charged.push(key);
+
+                    return { ok: true };
                 },
                 refund: async () => {
                     refunded.push(key);
@@ -24,7 +29,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-const { refundRoundKeys, roundWindowEnds } = await import("./account");
+const { chargeRefundableRound, refundRoundKeys, roundWindowEnds } = await import("./account");
 
 const KEYS = ["chat/dailyText:free", "tasks/dailyRuns:free"];
 const CTX = { db: {} } as never;
@@ -56,5 +61,27 @@ describe("refundRoundKeys", () => {
 describe("roundWindowEnds", () => {
     it("reads the end of each limit's current window, in the order of the keys", async () => {
         expect(await roundWindowEnds(CTX, "u", KEYS)).toEqual([5000, 7000]);
+    });
+});
+
+describe("chargeRefundableRound", () => {
+    const ACCOUNT = { isAdmin: false, isAnonymous: false, isClosed: false, tier: "free" } as const;
+
+    it("names the keys it charged and the window each was in, reading it before the charge as well as after", async () => {
+        charged.length = 0;
+        // Each key is read for the allowance between the two window reads; a rollover after the charge shows in the second read only.
+        resets.queue = [1000, 2000, 5000, 7000, 9000, 9500];
+
+        const result = await chargeRefundableRound({ db: {} } as never, "u", ACCOUNT);
+
+        expect(charged).toEqual(KEYS);
+        expect(result).toEqual({ keys: KEYS, windowEnds: [1000, 2000] });
+    });
+
+    it("charges nothing for an admin, who has no limits", async () => {
+        charged.length = 0;
+
+        await expect(chargeRefundableRound({ db: {} } as never, "u", { ...ACCOUNT, isAdmin: true })).resolves.toEqual({ keys: [], windowEnds: [] });
+        expect(charged).toEqual([]);
     });
 });

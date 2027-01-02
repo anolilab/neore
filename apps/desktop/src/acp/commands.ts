@@ -37,6 +37,7 @@ import type { HandoffRequest } from "./handoff/types";
 import type { OriginCall, OriginRefusal } from "./origin-prompts";
 import type { HostAnswer } from "./question";
 import type { RetireRequest } from "./retire";
+import type { SendFlags } from "./session";
 import type { StartModel } from "./start-model";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
@@ -137,7 +138,7 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
+      | (SendFlags & { kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string })
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;

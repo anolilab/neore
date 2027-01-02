@@ -61,6 +61,21 @@ describe(buildChatTranscript, () => {
     });
 });
 
+describe("a command's report in a transcript", () => {
+    it("is not written as something the person said", () => {
+        const report = {
+            parts: [{ providerMetadata: { neore: { commandOutput: true } }, text: "[Background command ended] …", type: "text" }],
+            role: "user",
+            text: "[Background command ended] …",
+        };
+        const transcript = buildChatTranscript("Build", [{ role: "user", text: "Run the tests" }, report, { role: "assistant", text: "They passed." }]);
+
+        expect(transcript).not.toContain("Background command ended");
+        expect(transcript).toContain("User: Run the tests");
+        expect(transcript).toContain("Assistant: They passed.");
+    });
+});
+
 describe(chatReferenceFileName, () => {
     it("makes a safe .txt name from the title", () => {
         expect(chatReferenceFileName("Plan: Q4 / budget?")).toBe("chat-Plan-Q4-budget.txt");

@@ -1,4 +1,5 @@
 import type { Id } from "@neore/backend/dataModel";
+import type { PartLike } from "@neore/chat-ui/utils/command-report";
 
 /** The server returns at most 20 messages a page; five pages reach the last 100, which `buildChatTranscript` then trims to fit. */
 const PAGE_SIZE = 20;
@@ -6,6 +7,7 @@ const MAX_PAGES = 5;
 
 interface ReadMessage {
     order: number;
+    parts?: ReadonlyArray<PartLike>;
     role: string;
     stepOrder: number;
     text: string;

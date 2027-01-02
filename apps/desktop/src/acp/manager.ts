@@ -55,7 +55,7 @@ import type { QuestionGate } from "./question";
 import type { QuietRun } from "./quiet-runs";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
-import type { SendResult, SessionCheckpoints, SessionOptions } from "./session";
+import type { SendFlags, SendResult, SessionCheckpoints, SessionOptions } from "./session";
 import { AgentSession, NO_ORIGIN } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
@@ -886,7 +886,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: SendFlags & { origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);

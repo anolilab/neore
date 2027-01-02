@@ -20,7 +20,7 @@ import { readPolicyState } from "../../auth/lib/organization-policy";
 import { inBatches } from "../../lib/id-batches";
 import { logger } from "../../lib/logger";
 import { systemDb } from "../../lib/rls/scope";
-import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
+import { wakeLeaseHeld } from "../../agent/wake-lease";
 import { activeGoalsOf, hasLiveStream } from "../goals/rows";
 import {
     RETENTION_OFF,

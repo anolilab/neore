@@ -10,7 +10,7 @@ import { _deletePageForThreadId, softDeleteThread } from "../agent/threads";
 import { enableThreadLock } from "../agent/thread-lock";
 import { insertThread } from "../agent/table-writes";
 import schema from "../schema";
-import { wakeLeaseHeld } from "./pr-watch-wake-lease";
+import { wakeLeaseHeld } from "../agent/wake-lease";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {

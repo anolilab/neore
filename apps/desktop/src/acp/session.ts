@@ -213,22 +213,45 @@ interface SteerOptions {
     report?: { callId: string };
 }
 
-/** A prompt as {@link AgentSession.send} takes it, and as it waits behind a running turn. */
-interface QueuedPrompt {
+/**
+ * What the backend's signed call says of a prompt, and the agent is told beside it. One type for every layer the prompt passes (the command, the hold
+ * for a session that is still opening, the manager, the queue), so a flag added here reaches each of them: {@link sendFlagsOf} names every one.
+ */
+export interface SendFlags {
     /** It holds text the person did not write, beside what `origin` and `handoff` say (`as-written.ts`). */
     asWritten?: boolean;
-    /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
-    beforeRun?: () => Promise<void>;
     /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
     context?: string;
-    /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
-    handoff?: string;
     /** The person goes on with work nobody typed, as the backend knows it: the agent gets it only in a mode in which it asks (`origin-guard.ts`). */
     holdToAsking?: boolean;
     /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
     keepStanding?: boolean;
     /** The prompt brings words an API key wrote, as the backend signs it: Codex does not get it (`origin-guard.ts`). */
     keyWords?: boolean;
+}
+
+/** Every flag of {@link SendFlags}: the compiler refuses a flag that is not named here. */
+const SEND_FLAG_NAMES: { [Name in keyof SendFlags]-?: true } = { asWritten: true, context: true, holdToAsking: true, keepStanding: true, keyWords: true };
+
+/** The flags of `from` that are set, and nothing else it carries. */
+export const sendFlagsOf = (from: SendFlags): SendFlags => {
+    const flags: Record<string, unknown> = {};
+
+    for (const name of Object.keys(SEND_FLAG_NAMES) as (keyof SendFlags)[]) {
+        if (from[name] !== undefined) {
+            flags[name] = from[name];
+        }
+    }
+
+    return flags;
+};
+
+/** A prompt as {@link AgentSession.send} takes it, and as it waits behind a running turn. */
+interface QueuedPrompt extends SendFlags {
+    /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
+    beforeRun?: () => Promise<void>;
+    /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
+    handoff?: string;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -243,7 +266,7 @@ interface QueuedPrompt {
 }
 
 /** What {@link AgentSession.send} is told beside the prompt. */
-type SendOptions = Omit<QueuedPrompt, "prompt">;
+export type SendOptions = Omit<QueuedPrompt, "prompt">;
 
 /** No API key sent the prompt, and there is nothing else to say of it. */
 export const NO_ORIGIN: SendOptions = { origin: undefined };

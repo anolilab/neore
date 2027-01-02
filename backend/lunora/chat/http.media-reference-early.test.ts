@@ -81,7 +81,7 @@ const httpContext = () => {
         runQuery: async (ref: never, args: never) => {
             const name = (ref as { __lunoraRef?: string }).__lunoraRef;
 
-            if (name === "source_control_pr_watch_wake_lease:wakeLeaseHeldFor") {
+            if (name === "agent_wake_lease:wakeLeaseHeldFor") {
                 return false;
             }
 

@@ -1337,13 +1337,13 @@ const runChatStartOnShard = async (
         return workerThreadResponse();
     }
 
-    // A pull request watch is waking this chat (`source-control/pr-watch-wake-lease.ts`): the reply waits, refused before anything is written,
+    // A wake (a pull request watch's or a background command's) is waking this chat (`agent/wake-lease.ts`): the reply waits, refused before anything is written,
     // so no half of a reply is saved. Asked only of a caller the access gate let in (a stranger gets the answer any inaccessible thread gets,
     // and learns nothing of a wake), and with the same held-lease check the lock and the delete use.
     if (
         validThreadId &&
         access?.outcome === "ok" &&
-        (await context.runQuery(internal.source_control.pr_watch_wake_lease.wakeLeaseHeldFor, { threadId: validThreadId as Id<"threads"> })) === true
+        (await context.runQuery(internal.agent.wake_lease.wakeLeaseHeldFor, { threadId: validThreadId as Id<"threads"> })) === true
     ) {
         return Response.json({ code: "PR_WATCH_WAKING", error: "This chat is being woken. Try again in a moment." }, { status: 409 });
     }
@@ -2456,9 +2456,9 @@ const editMessageAttached = async (
         }
 
         // The chat's claim is taken with its access check, so the chat's lock waits for the edit's save (`beginThreadAttach`).
-        // An edit starts a new reply, so it waits like a send while a pull request watch is waking this chat: refused before anything is
-        // written (`source-control/pr-watch-wake-lease.ts`), the same thread-keyed check.
-        if ((await context.runQuery(internal.source_control.pr_watch_wake_lease.wakeLeaseHeldFor, { threadId: threadId as Id<"threads"> })) === true) {
+        // An edit starts a new reply, so it waits like a send while a wake (a pull request watch's or a background command's) is waking this chat: refused before anything is
+        // written (`agent/wake-lease.ts`), the same thread-keyed check.
+        if ((await context.runQuery(internal.agent.wake_lease.wakeLeaseHeldFor, { threadId: threadId as Id<"threads"> })) === true) {
             return Response.json({ code: "PR_WATCH_WAKING", error: "This chat is being woken. Try again in a moment." }, { status: 409 });
         }
 

@@ -90,7 +90,7 @@ registerModule(registry, "agent_threads", await import("../agent/threads"));
 registerModule(registry, "auth_functions", await import("../auth/functions"));
 registerModule(registry, "chat_context_reset", await import("../chat/context-reset"));
 registerModule(registry, "chat_daily_charge", await import("../chat/daily-charge"));
-registerModule(registry, "source_control_pr_watch_wake_lease", await import("../source-control/pr-watch-wake-lease"));
+registerModule(registry, "agent_wake_lease", await import("../agent/wake-lease"));
 registerModule(registry, "chat_functions", await import("../chat/functions"));
 registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
 registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));

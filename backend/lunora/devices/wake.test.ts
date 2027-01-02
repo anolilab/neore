@@ -55,6 +55,7 @@ const functions = await import("./functions");
 const internals = await import("./internal");
 const wake = await import("./wake");
 const { signDevicePayload } = await import("./lib/signing");
+const { wakeReportDeadlineMs } = await import("./lib/jobs");
 const { computeTaint } = await import("./lib/taint");
 const { appWrittenPrompt, carriesOthersAppText } = await import("../chat/lib/attached-text");
 const { softDeleteThread } = await import("../agent/threads");
@@ -392,7 +393,7 @@ describe("who may arrange a woken turn", () => {
         expect(row.jobWake).toBe(false);
     });
 
-    it("keeps a waking command going for as long as it asked, and no longer", async () => {
+    it("keeps a waking command going until its report can no longer come", async () => {
         const { callId } = await createCall({ command: "make", wake: true, wakeMinutes: 100 });
 
         await answer(callId!, { job: { id: "job-1a-1", running: true } });
@@ -404,11 +405,27 @@ describe("who may arrange a woken turn", () => {
             )) as { kept: string[] };
 
         const start = Date.now();
+        const deadline = wakeReportDeadlineMs(JSON.stringify({ command: "make", wake: true, wakeMinutes: 100 }));
 
         vi.useFakeTimers({ now: start + 99 * 60_000, toFake: ["Date"] });
         await expect(keep()).resolves.toStrictEqual({ kept: ["job-1a-1"] });
-        vi.setSystemTime(start + 101 * 60_000);
+        vi.setSystemTime(start + deadline + 60_000);
         await expect(keep()).resolves.toStrictEqual({ kept: [] });
+    });
+
+    it("keeps a waking command after the computer slept through part of its limit", async () => {
+        // The computer's own timers stop in its sleep, so its 30 minutes are not over though the wall clock says so.
+        const { callId } = await createCall({ command: "make", wake: true });
+
+        await answer(callId!, { job: { id: "job-1a-2", running: true } });
+
+        vi.useFakeTimers({ now: Date.now() + 45 * 60_000, toFake: ["Date"] });
+        await expect(
+            signedIn(harness, ownerId).mutation(
+                functions.checkDeviceServers as never,
+                { deviceId: device.deviceId, servers: [{ id: "job-1a-2", threadId }] } as never,
+            ),
+        ).resolves.toStrictEqual({ kept: ["job-1a-2"] });
     });
 });
 
@@ -664,6 +681,49 @@ describe("the woken turn", () => {
         const row = await readCall(callId);
 
         expect(headless).not.toHaveBeenCalled();
+        expect(row.wakeRefund).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+    });
+
+    it("is not begun when the chat can take no turn nobody typed any more since the claim", async () => {
+        const callId = await waking();
+
+        await report(callId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { statelessMode: true }));
+        await harness.action(async (ctx: any) => await ctx.runAction(wake.runCommandWake, enqueued[0]!));
+
+        const row = await readCall(callId);
+
+        expect(headless).not.toHaveBeenCalled();
+        expect(row.wakeLeaseUntil).toBeUndefined();
+        expect(row.wakeRefund).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+    });
+
+    it("is not begun once the person paused everything since the claim", async () => {
+        const callId = await waking();
+
+        await report(callId);
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: ownerId }));
+        await harness.action(async (ctx: any) => await ctx.runAction(wake.runCommandWake, enqueued[0]!));
+
+        const row = await readCall(callId);
+
+        expect(headless).not.toHaveBeenCalled();
+        expect(row.wakeRefund).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+    });
+
+    it("does not ask the model when the chat can take no such turn any more by then", async () => {
+        headless.mockImplementation(async (_ctx: unknown, options: { onModelRequest: () => Promise<void> }) => {
+            await run(async (ctx) => await ctx.db.patch("threads", threadId, { statelessMode: true }));
+            await options.onModelRequest();
+        });
+
+        const callId = await wakeOnce();
+        const row = await readCall(callId);
+
+        expect(row.wakeLeaseUntil).toBeUndefined();
         expect(row.wakeRefund).toBeUndefined();
         await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
     });

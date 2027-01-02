@@ -26,8 +26,6 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             charges: 0,
             closed: false,
             during: undefined as (() => Promise<void>) | undefined,
-            endsAfter: [9000, 9000] as number[],
-            endsBefore: [9000, 9000] as number[],
             enqueueFails: false,
             fail: false,
             failBeforeModel: false,
@@ -40,7 +38,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             refundedKeys: [] as string[][],
             refunds: 0,
             tier: "premium" as "free" | "premium",
-            windowReads: 0,
+            windowEnds: [9000, 9000] as number[],
         },
         registry: new Map<string, unknown>(),
         runs: [] as Record<string, any>[],
@@ -64,22 +62,27 @@ vi.mock("../lib/job-queue", () => {
 });
 
 vi.mock("../tasks/account", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../tasks/account")>();
+
     return {
-        ...(await importOriginal<typeof import("../tasks/account")>()),
-        chargeRound: async () => {
+        ...original,
+        // The real one reads the limiter; here the probe says how many rounds were charged, whether one is left and which windows were read.
+        chargeRefundableRound: async (_ctx: unknown, _userId: string, account: Parameters<typeof original.roundQuotaKeys>[0]) => {
             probe.charges += 1;
 
-            return probe.allowRound;
+            if (!probe.allowRound) {
+                return undefined;
+            }
+
+            return {
+                keys: original.roundQuotaKeys(account),
+                windowEnds: probe.windowEnds,
+            };
         },
         loadTaskAccount: async () => (probe.gone ? null : { isAdmin: false, isAnonymous: probe.anonymous, isClosed: probe.closed, tier: probe.tier }),
         refundRoundKeys: async (_ctx: unknown, _userId: string, keys: string[]) => {
             probe.refunds += 1;
             probe.refundedKeys.push(keys);
-        },
-        roundWindowEnds: async () => {
-            probe.windowReads += 1;
-
-            return probe.windowReads % 2 === 1 ? probe.endsBefore : probe.endsAfter;
         },
     };
 });
@@ -174,9 +177,7 @@ beforeEach(() => {
     probe.beforeStart = undefined;
     probe.onSave = undefined;
     probe.generated = 0;
-    probe.windowReads = 0;
-    probe.endsBefore = [Date.now() + 3_600_000, Date.now() + 3_600_000];
-    probe.endsAfter = probe.endsBefore;
+    probe.windowEnds = [Date.now() + 3_600_000, Date.now() + 3_600_000];
     probe.tier = "premium";
     probe.fail = false;
     probe.failWith = undefined;
@@ -955,6 +956,24 @@ describe("a chat that stops being the owner's alone", () => {
         expect(row.watch.wakes).toBeUndefined();
         expect(row.watchWakeFailure).toMatchObject({ attempts: 0, kind: "shared", retryAt: 0 });
     });
+
+    it("runs no turn for a job when the person paused everything after the claim, releasing the lease and keeping the reasons", async () => {
+        const { linkId } = await seed();
+
+        await start(linkId);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
+        });
+        await runJob(enqueued[0]!);
+
+        const row = await rowOf(linkId);
+
+        expect(runs).toHaveLength(0);
+        expect(probe.charges).toBe(0);
+        expect(row.watchWakeLeaseUntil).toBe(0);
+        expect(row.watchPending).toEqual(["checks"]);
+        expect(row.watch.wakes).toBeUndefined();
+    });
 });
 
 describe("at most one model call per occurrence", () => {
@@ -1552,20 +1571,17 @@ describe("a turn fenced to its lease", () => {
 });
 
 describe("the window a charge is recorded against", () => {
-    it("is the earlier of the reads before and after the charge, so a rollover in between does not credit the new window", async () => {
+    it("is the one the charge names, kept on the obligation for the refund", async () => {
         const { linkId } = await seed();
 
         await start(linkId);
-        // The window rolled over between the charge and the later read: the later read names the new day's window.
-        probe.endsBefore = [Date.now() + 1000, Date.now() + 1000];
-        probe.endsAfter = [Date.now() + 86_400_000, Date.now() + 86_400_000];
-        probe.windowReads = 0;
+        probe.windowEnds = [Date.now() + 1000, Date.now() + 86_400_000];
         await runJob(enqueued[0]!);
 
         // (the job completed: inspect the obligation the begin step wrote)
         const row = await rowOf(linkId);
 
-        expect(row.watchWakeRefund.windowEnds).toEqual(probe.endsBefore);
+        expect(row.watchWakeRefund.windowEnds).toEqual(probe.windowEnds);
     });
 });
 

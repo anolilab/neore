@@ -7,10 +7,11 @@ import { type ByteMeter, getThreadRow, pathPageBefore, walkPath } from "../../ag
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
-import { isKeyPrompt, promptOriginOf } from "../../chat/lib/attached-text";
+import type { promptOriginOf } from "../../chat/lib/attached-text";
 import { isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { comesFromUntypedChat } from "./source-chat";
 import { isNeverSent, isUnreceivedOriginPrompt, isUnreceivedPrompt } from "./unreceived-prompt";
+import { ANY_UNTYPED, type WorkPolicy } from "./work-policy";
 
 type Row = Doc<"messages">;
 type Session = Doc<"acpSessions">;
@@ -39,9 +40,9 @@ export const beginsNoWork = (text: string, marks: NotTypedMarks): boolean => isC
 /**
  * Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. `isSentToAgent`: the row is in this agent's own
  * session. What a command or a hook's prompt brought along reached that agent alone, and says nothing of the chat's path, which shows such work itself.
- * `isKeysAlone`: only an API key's work is asked for. What a row kept of work it brought says nothing of whose it was, so it is looked past to the prompt itself.
+ * `policy` says which work is asked for, and whether what a row kept of work it brought can be taken as its answer (`WorkPolicy`).
  */
-const judge = (row: Row, { isKeysAlone = false, isSentToAgent = false }: { isKeysAlone?: boolean; isSentToAgent?: boolean } = {}): boolean | undefined => {
+const judge = (row: Row, policy: WorkPolicy, { isSentToAgent = false }: { isSentToAgent?: boolean } = {}): boolean | undefined => {
     const message = row.message as (Message & { role?: string }) | undefined;
 
     if (message?.role !== "user") {
@@ -50,12 +51,12 @@ const judge = (row: Row, { isKeysAlone = false, isSentToAgent = false }: { isKey
 
     // One that no agent got is no work of any. One the person sent again counts all the same: a handoff takes it along (`isUnreceivedOriginPrompt`), and it is what they
     // asked for last. So does one that an agent may have got.
-    if (promptOriginOf(message) !== undefined || (isKeysAlone && isKeyPrompt(message))) {
+    if (policy.isJudged(message)) {
         if (isNeverSent(row) && isUnreceivedOriginPrompt(row)) {
             return undefined;
         }
 
-        return !isKeysAlone || isKeyPrompt(message);
+        return policy.isAsked(message);
     }
 
     if (isNeverSent(row)) {
@@ -64,7 +65,7 @@ const judge = (row: Row, { isKeysAlone = false, isSentToAgent = false }: { isKey
 
     const text = extractText(message) ?? "";
 
-    if (!isKeysAlone && leftUntypedWork(row) && (isSentToAgent || isContinuePrompt(text))) {
+    if (policy.trustsMarks && leftUntypedWork(row) && (isSentToAgent || isContinuePrompt(text))) {
         return true;
     }
 
@@ -113,27 +114,27 @@ const memoryOf = async (
  * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does, and above the chat's first row the chat it was made from
  * ({@link comesFromUntypedChat}). An agent is handed work with the first prompt after a switch: one that begins none is judged by the path then, and says so itself
  * from there on ({@link UNTYPED_WORK}).
- * With `isKeysAlone` the work is asked for only where an API key began it: Codex goes on with none of that (`codex-keys.ts`).
+ * With `KEYS_ONLY` as the `policy` the work is asked for only where an API key began it: Codex goes on with none of that (`codex-keys.ts`).
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
-    { isKeysAlone, parentMessageId, session, threadId }: { isKeysAlone?: boolean; parentMessageId?: string; session: Session; threadId: Id<"threads"> },
+    { parentMessageId, policy = ANY_UNTYPED, session, threadId }: { parentMessageId?: string; policy?: WorkPolicy; session: Session; threadId: Id<"threads"> },
 ): Promise<boolean> => {
     const isMarked = session.originPrompted === true;
     let fromUntypedChat: Promise<boolean> | undefined;
     // Read once at most: the source can be as large as the chat itself.
     const isFromUntypedChat = async (): Promise<boolean> => {
-        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId, { isKeysAlone });
+        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId, policy);
 
         return await fromUntypedChat;
     };
     // The session's mark is of anything nobody typed, so it says nothing where only a key's work is asked for.
-    const isHandedUntypedWork = async (): Promise<boolean> => (isMarked && !isKeysAlone) || (await isFromUntypedChat());
+    const isHandedUntypedWork = async (): Promise<boolean> => (isMarked && policy.trustsMarks) || (await isFromUntypedChat());
     const judgeFrom = async (
         start: Row | null,
         read: typeof walkPath,
         {
-            answerOf = (row) => (isContextResetRow(row) ? false : judge(row, { isKeysAlone })),
+            answerOf = (row) => (isContextResetRow(row) ? false : judge(row, policy)),
             atTop = isHandedUntypedWork,
         }: {
             /** Undefined: the row does not say. Null: nothing above it counts, as at the top. */
@@ -175,7 +176,7 @@ export const goesOnWithUntypedWork = async (
             return isCut || (await isFromUntypedChat());
         }
 
-        return !isWhole && (isKeysAlone ? await isFromUntypedChat() : isMarked);
+        return !isWhole && (policy.trustsMarks ? isMarked : await isFromUntypedChat());
     };
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
@@ -186,7 +187,7 @@ export const goesOnWithUntypedWork = async (
                 return null;
             }
 
-            return holds(row) ? judge(row, { isKeysAlone, isSentToAgent: true }) : undefined;
+            return holds(row) ? judge(row, policy, { isSentToAgent: true }) : undefined;
         },
         atTop: wasBefore,
     });
