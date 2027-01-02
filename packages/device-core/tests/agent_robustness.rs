@@ -821,3 +821,48 @@ fn an_empty_tool_result_is_sent_as_an_empty_string() {
     assert_eq!(result["tool_call_id"], "c1");
     assert_eq!(result["content"], "", "{result}");
 }
+
+#[test]
+fn a_host_that_wants_nine_character_ids_is_sent_them_and_the_result_still_names_its_call() {
+    // The ids of the call and of its result in the second request, for a provider given a host profile or none.
+    let ids_sent = |profile: Option<&str>| {
+        let mock = Mock::start(vec![
+            openai_call("echo", Some("tool_calls")),
+            openai_text("ok", Some("stop")),
+        ]);
+        let mut provider = OpenAi::new(&mock.url, None, limits()).unwrap();
+
+        if let Some(name) = profile {
+            provider = provider.with_profile(name).unwrap();
+        }
+
+        let mut config = Config::new(vec![Arc::new(provider)]);
+
+        config.backoff = Duration::from_millis(5);
+        with_tool(&mut config, "echo", false);
+
+        let mut client = Client::start(config);
+        let session = client.open();
+        let id = client.prompt(&session, "go");
+
+        assert_eq!(stop_reason(&client.response(id)), "end_turn");
+
+        let second = mock.posts()[1]["messages"].clone();
+        let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+
+        (
+            text(&second[2]["tool_calls"][0]["id"]),
+            text(&second[3]["tool_call_id"]),
+        )
+    };
+
+    let (call, result) = ids_sent(Some("mistral"));
+
+    assert_eq!(call, result);
+    assert!(
+        call.len() == 9 && call.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "{call}"
+    );
+    // With no profile, and a host the table does not name, the id goes back as the model sent it.
+    assert_eq!(ids_sent(None), ("c1".to_owned(), "c1".to_owned()));
+}
