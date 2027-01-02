@@ -156,7 +156,8 @@ impl Toolkit {
 
     /// Removes the scratch folders that agents which ended without cleaning up (a crash, a kill) left behind, by age. Called
     /// once by every real start (`agent::main`), never by building a toolkit; a test that starts the binary gives it a
-    /// `HOME` of its own (`tests/common/acp_binary.rs`).
+    /// home folder of its own (`tests/common/acp_binary.rs`): `HOME`, and on Windows, where the folder is in `%LOCALAPPDATA%`,
+    /// `USERPROFILE` and `LOCALAPPDATA`.
     pub fn sweep_stale_scratch() {
         if let Ok(base) = scratch_base() {
             spill::sweep_stale(&base, std::time::SystemTime::now(), spill::STALE_AFTER);

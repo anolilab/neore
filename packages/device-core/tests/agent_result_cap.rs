@@ -796,6 +796,99 @@ fn a_key_cut_by_the_capture_limit_of_a_shell_is_not_half_in_the_answer_or_the_fi
         !text.contains("sk-ant") && !saved.contains("sk-ant"),
         "half a key is in the output"
     );
-    assert!(saved.ends_with('a'), "the filler is all there");
+    // Exactly the filler: the ten bytes of the key that the limit left are what goes.
+    assert_eq!(saved.len(), 8 * 1024 * 1024 - 10);
+    assert!(saved.bytes().all(|byte| byte == b'a'));
+    kit.shutdown();
+}
+
+/// A key that starts and ends with the same character, cut off exactly at its end: the last byte is also what could be the start
+/// of the key, so trimming that alone would leave the key short of its last character, which no scrub matches.
+#[test]
+fn a_whole_key_at_the_capture_limit_that_ends_as_it_begins_does_not_leave_all_but_its_last_character(
+) {
+    if !shell_here() {
+        return;
+    }
+
+    const SYMMETRIC: &str = "qsecret-value-0123456789q";
+
+    let dir = folder("cap-capture-symmetric");
+    let kit = armed(&dir, Scrubber::new([SYMMETRIC.to_owned()]));
+    // The key ends at the limit exactly, and the command goes on to print more.
+    let command = format!(
+        "head -c {} /dev/zero | tr '\\0' a; printf '%s' '{SYMMETRIC}'; echo more-after-the-limit",
+        8 * 1024 * 1024 - SYMMETRIC.len()
+    );
+    let text = ok(run(
+        &kit,
+        &capped(&dir, None),
+        "bash",
+        json!({ "command": command }),
+    ));
+    let saved = std::fs::read_to_string(kept_path(&text)).unwrap();
+
+    assert!(
+        text.contains("cut at 8 MiB"),
+        "{}",
+        &text[text.len() - 200..]
+    );
+    assert!(
+        !text.contains("secret-value") && !saved.contains("secret-value"),
+        "all of the key but its last character is in the output"
+    );
+    assert_eq!(saved.len(), 8 * 1024 * 1024 - SYMMETRIC.len());
+    assert!(saved.bytes().all(|byte| byte == b'a'));
+    kit.shutdown();
+}
+
+/// The first MiB of a longer file ends inside a key: what is shown of the file does not hold half of it.
+#[test]
+fn a_key_at_the_end_of_the_first_mib_of_a_file_is_not_half_in_what_read_file_or_outline_shows() {
+    let dir = folder("cap-first-mib");
+    let kit = armed_with_search(&dir, Scrubber::new([SECRET.to_owned()]));
+    // Whole lines of 100 bytes, then a heading of 66 bytes, then the key: ten bytes of it are inside the first MiB.
+    let lines: String = "y".repeat(99) + "\n";
+    let body = lines.repeat(10_485);
+    let file = |start: &str| format!("{body}{start}{}{SECRET}\nmore\n", "h".repeat(64));
+
+    assert_eq!(
+        file("# ").find(SECRET),
+        Some(1024 * 1024 - 10),
+        "the key starts ten bytes before the limit"
+    );
+    std::fs::write(dir.join("big.md"), file("# ")).unwrap();
+
+    let read = ok(run(
+        &kit,
+        &capped(&dir, None),
+        "read_file",
+        json!({ "path": "big.md", "offset": 10_480, "limit": 20 }),
+    ));
+
+    assert!(
+        read.contains("10486\t# hhhh"),
+        "the last line is there: {read}"
+    );
+    assert!(
+        !read.contains("sk-ant"),
+        "half a key is in the last line: {read}"
+    );
+
+    let outline = ok(run(
+        &kit,
+        &capped(&dir, None),
+        "outline",
+        json!({ "path": "big.md" }),
+    ));
+
+    assert!(
+        outline.contains("# hhhh") && outline.contains("only the first 1 MiB"),
+        "{outline}"
+    );
+    assert!(
+        !outline.contains("sk-ant"),
+        "half a key is in the outline: {outline}"
+    );
     kit.shutdown();
 }

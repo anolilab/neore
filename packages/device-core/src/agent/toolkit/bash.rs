@@ -115,18 +115,11 @@ impl Toolkit {
         }
 
         // Output cut at the capture limit may end inside a held key, which no scrub can see: what could be the start of one goes.
-        let mut output = output;
-
-        if outcome.truncated {
-            let mut end = output.len() - self.scrubber.trailing_start(output.as_bytes());
-
-            while !output.is_char_boundary(end) {
-                end -= 1;
-            }
-
-            output.truncate(end);
-        }
-
+        let output = if outcome.truncated {
+            self.scrubber.without_cut_value(&output).to_owned()
+        } else {
+            output
+        };
         let output = self.scrubber.scrub(&output);
         let mut text = note;
 

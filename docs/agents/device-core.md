@@ -948,9 +948,14 @@ cap's floor, so they never spill; in practice it is a long `read_file`, a `list`
 or a long error text that does; the tests give the call a cap of their own size.
 Not covered: a connected MCP tool's result, which `connected.rs` cuts at 64 KiB without a file.
 
-*The file.* Written by `keep_whole` from text the scrubber has already cleaned (a key in the left-out middle, across the cut, across the cut of a
-long line of a read, or across the end of a shell's captured output is not in the file or the answer), into `<prefix>-<n>.txt.part` (mode 0600, in a 0700 folder, in chunks with the cancel flag read before each) and
-renamed at the end: a cancel or a failed write removes the part, so the model is never pointed at a partial file, and only a whole
+*The file.* Written by `keep_whole` from text the scrubber has already cleaned: a key in the left-out middle or across the cut is not
+in the file or the answer, and nor is half a key at a cut that was made before the scrub, which no scrub can see. Those are the
+2,000-character cut of a long line of `read_file`, which is scrubbed first; the first MiB of a longer file shown by `read_file` or
+`outline`, and the capture limit of a shell command (8 MiB), where what could be the start of a held key at the end goes, and a whole
+key that the cut went into with it (`Scrubber::without_cut_value`: `trailing_start`, then `safe_end`). One case is not covered: the
+note a filtering proxy adds to the output of a command that failed (`refused_note`) is put after the cut, so a half key just before
+it stays (only with the "common dependencies only" network tier, a non-zero exit and a cut inside a key). It goes into
+`<prefix>-<n>.txt.part` (mode 0600, in a 0700 folder, in chunks with the cancel flag read before each) and renamed at the end: a cancel or a failed write removes the part, so the model is never pointed at a partial file, and only a whole
 file counts toward the bound. Who may read it is unchanged: `read_file` alone, through `read_contents` (a path whose real path is in
 the agent's own folder; another agent's folder beside it, a link that leads out and a `..` are refused), never `search`,
 `find_files`, `outline`, `list`, `write_file` or `edit_file`.
