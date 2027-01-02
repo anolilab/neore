@@ -59,7 +59,7 @@ A web browser docked in the main window. Off until the person switches it on in 
     - Done, Escape, the point button or shortcut and the hand-over are the person's ends (`stop({ isChosen })`). After any other, the controls
       get the keyboard on their "keys are held" line and the page's keys stay cancelled (`PageDriver.holdKeys`). The hold goes with the screen: only
       a press in the page or the person's doing in the panel (`panel.byPerson`, address row, reload) releases it, never a changed tab as such.
-      A new way for the person to move goes through `byPerson`. Pointed at or held, a tab opens no window of its own.
+      A new way for the person to move goes through `byPerson`. Pointed at or held, a tab opens no window of its own. A pointed-at or held tab that closes itself gives the keyboard to the controls, unless the person had moved it to the chat from one of our views before (`KeyboardTrail`, `picker-view.ts`): a page that closes while it has the keyboard passes it to the site first, and that is not the person moving on. The views of the panel are in `panel-window.ts`, the rest of the composition in `index.ts`.
     - The picker stays at zoom 1 (`placeOf`; `pointing/picker-view.ts`). A picture is taken with `everyField` on every try, covered before it
       is cut; no note is kept without its picture. A pairing, an unpair, a cleared profile and the panel switched off drop the notes.
     - Words are an allow-list (`spot.ts`), bounded, never a value or an address; no name or text of what is, holds or names a field, and no

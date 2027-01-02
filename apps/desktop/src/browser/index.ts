@@ -15,12 +15,11 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from "electron";
-import { app, dialog, ipcMain, nativeImage, session, View, webContents as allContents, WebContentsView } from "electron";
+import { app, dialog, ipcMain, nativeImage, session, webContents as allContents } from "electron";
 
 import { showNative } from "../ask-native.js";
 import { markAsDownloaded } from "../copy-file.js";
 import { guarded } from "../guarded.js";
-import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
 import type { AgentTab, BrowserQuestion } from "./agent/agent-browser.js";
@@ -35,14 +34,14 @@ import { CookieImporter, readImportRequest } from "./import/import-cookies.js";
 import { clearCookieCopies, readCookies } from "./import/read-cookies.js";
 import { readSafeStorage } from "./import/safe-storage.js";
 import { cookieSources } from "./import/sources.js";
-import { isCommand, isPointKey } from "./keys.js";
-import type { Box, Size } from "./layout.js";
+import type { Box } from "./layout.js";
 import type { PageView } from "./page-view.js";
 import { openPage } from "./page-view.js";
-import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
+import type { MainPanelWindow } from "./panel-window.js";
+import { CONTROLS_PARTITION, createPanelWindow, PAGE, PICKER_PAGE, WINDOW_DIR } from "./panel-window.js";
 import type { PageNoteBatch } from "./pointing/notes.js";
-import { claimKeyboard, handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
+import { readPickerPlace, takeKeyboardBack } from "./pointing/picker-view.js";
 import type { PointTarget } from "./pointing/pointing.js";
 import { Pointing } from "./pointing/pointing.js";
 import { labelOf } from "./pointing/spot.js";
@@ -62,13 +61,6 @@ import { siteAccess } from "./site-access.js";
 import type { ControlsView, PointingView } from "./window/api.js";
 import type { PickerState } from "./window/picker-api.js";
 
-const WINDOW_DIR = path.join(__dirname, "browser-window");
-const PAGE = path.join(WINDOW_DIR, "browser.html");
-const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
-const PICKER_PAGE = path.join(WINDOW_DIR, "picker.html");
-const PICKER_PRELOAD = path.join(WINDOW_DIR, "picker-preload.cjs");
-/** In memory (no `persist:` prefix), and its own: the controls load nothing but their own files. */
-const CONTROLS_PARTITION = "browser-controls";
 const SWEEP_MS = 60_000;
 const PRUNE_MS = 24 * 60 * 60_000;
 const MAX_FIND = 500;
@@ -134,244 +126,6 @@ export interface BrowserOptions {
     onPageNotes: () => void;
     openExternally: (url: URL) => void;
 }
-
-/** A view of one of our own local pages: sandboxed, in the controls' session, which loads its own files alone, and it goes nowhere. */
-const localView = (preload: string): WebContentsView => {
-    const view = new WebContentsView({
-        webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            partition: CONTROLS_PARTITION,
-            preload,
-            sandbox: true,
-            spellcheck: false,
-            webSecurity: true,
-            webviewTag: false,
-        },
-    });
-    const { webContents } = view;
-
-    webContents.setWindowOpenHandler(() => {
-        return { action: "deny" };
-    });
-    webContents.on("will-navigate", (event) => event.preventDefault());
-    webContents.on("will-redirect", (event) => event.preventDefault());
-    webContents.on("will-attach-webview", (event) => event.preventDefault());
-
-    return view;
-};
-
-interface PanelKeys {
-    onCloseTab: () => void;
-    /** The picker's page ended: nothing takes the mouse and the keys in its place. */
-    onPickerGone: () => void;
-    onPointKey: () => void;
-}
-
-type MainPanelWindow = PanelWindow & {
-    closePicker: (isChosen: boolean) => void;
-    controls: WebContentsView;
-    openPicker: () => void;
-    /** The picker's page and its size, while it is there. */
-    picker: () => { contents: WebContents; size: Size } | undefined;
-};
-
-/** The panel's views in one main window. The site keeps the whole window's surface, so it is told a narrower viewport instead. */
-const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPointKey }: PanelKeys): MainPanelWindow => {
-    const controls = localView(PRELOAD);
-    let picker: WebContentsView | undefined;
-    let pageBox: Box | undefined;
-    let shown: PageView | undefined;
-    const beneath = new Set<PageView>();
-    /** Lies between a tab with no page yet and the agents' pages under it, which would otherwise show through. */
-    const cover = new View();
-
-    cover.setBackgroundColor("#808080");
-
-    const { webContents } = controls;
-
-    webContents.on("before-input-event", (event, input) => {
-        if (input.type === "keyDown" && isPointKey(input)) {
-            event.preventDefault();
-            onPointKey();
-
-            return;
-        }
-
-        const key = input.type === "keyDown" && isCommand(input) ? input.key.toLowerCase() : "";
-
-        if (key === "w") {
-            // Taken before the app menu, whose Close would hide the whole window.
-            event.preventDefault();
-            onCloseTab();
-        } else if (key === "f") {
-            event.preventDefault();
-            webContents.send(BROWSER_EVENT.find);
-        }
-    });
-    reportLoadFailure(webContents.loadFile(PAGE), "the browser panel");
-
-    const replace = (page: PageView | undefined): void => {
-        if (shown === page) {
-            return;
-        }
-
-        if (shown !== undefined) {
-            win.contentView.removeChildView(shown.view);
-        }
-
-        shown = page;
-
-        if (page !== undefined) {
-            win.contentView.addChildView(page.view);
-        }
-    };
-
-    /** The pages agents work in, under everything else. */
-    const setBeneath = (pages: PageView[]): void => {
-        for (const page of beneath) {
-            if (pages.includes(page)) {
-                continue;
-            }
-
-            beneath.delete(page);
-
-            // The one that has just come on screen is already where it belongs.
-            if (page !== shown) {
-                win.contentView.removeChildView(page.view);
-            }
-        }
-
-        for (const page of pages) {
-            if (beneath.has(page)) {
-                continue;
-            }
-
-            beneath.add(page);
-            win.contentView.addChildView(page.view, 0);
-        }
-    };
-
-    /** Tells the site how much room it has; undefined gives it the whole window. A site whose process is gone cannot be told: asking crashes the app. */
-    const setSiteRoom = (viewSize: Size | undefined): void => {
-        const site = win.webContents;
-
-        if (site.isDestroyed() || site.isCrashed()) {
-            return;
-        }
-
-        if (viewSize === undefined) {
-            site.disableDeviceEmulation();
-        } else {
-            site.enableDeviceEmulation({
-                deviceScaleFactor: 0,
-                scale: 1,
-                screenPosition: "desktop",
-                screenSize: { height: 0, width: 0 },
-                viewPosition: { x: 0, y: 0 },
-                viewSize,
-            });
-        }
-    };
-
-    /** Over the page and everything else in its place, also after the page was put on again. */
-    const raisePicker = (): void => {
-        if (picker === undefined || pageBox === undefined) {
-            return;
-        }
-
-        if (win.contentView.children.at(-1) !== picker) {
-            win.contentView.addChildView(picker);
-        }
-
-        picker.setBounds(pageBox);
-    };
-    const closePicker = (isChosen: boolean): void => {
-        const view = picker;
-
-        picker = undefined;
-
-        if (view === undefined) {
-            return;
-        }
-
-        handBackKeyboard(win, view.webContents, webContents, isChosen);
-
-        if (!win.isDestroyed()) {
-            win.contentView.removeChildView(view);
-        }
-
-        view.webContents.close();
-    };
-    const openPicker = (): void => {
-        closePicker(true);
-
-        const view = localView(PICKER_PRELOAD);
-
-        picker = view;
-        view.setBackgroundColor("#00000000");
-        wirePicker(view.webContents, win, {
-            onCloseTab,
-            onGone: () => {
-                if (picker === view) {
-                    onPickerGone();
-                }
-            },
-            onPointKey,
-        });
-        reportLoadFailure(view.webContents.loadFile(PICKER_PAGE), "the picker");
-        raisePicker();
-    };
-
-    return {
-        claimKeyboard: () => claimKeyboard(win, webContents),
-        closePicker,
-        controls,
-        focusAddress: () => {
-            webContents.focus();
-            webContents.send(BROWSER_EVENT.focusAddress);
-        },
-        focusFind: () => {
-            webContents.focus();
-            webContents.send(BROWSER_EVENT.find);
-        },
-        hide: () => {
-            replace(undefined);
-            setBeneath([]);
-            win.contentView.removeChildView(cover);
-            win.contentView.removeChildView(controls);
-            setSiteRoom(undefined);
-            win.webContents.focus();
-        },
-        openPicker,
-        picker: () => (picker === undefined || pageBox === undefined ? undefined : { contents: picker.webContents, size: pageBox }),
-        show: (layout, page, agentPages) => {
-            if (!win.contentView.children.includes(controls)) {
-                win.contentView.addChildView(cover);
-                win.contentView.addChildView(controls);
-            }
-
-            cover.setBounds(layout.page);
-            setBeneath(agentPages);
-
-            for (const agentPage of agentPages) {
-                agentPage.view.setBounds(layout.page);
-            }
-
-            controls.setBounds(layout.controls);
-            replace(page);
-            page?.view.setBounds(layout.page);
-            pageBox = layout.page;
-            raisePicker();
-            setSiteRoom(layout.site);
-        },
-        size: () => {
-            const [width = 0, height = 0] = win.getContentSize();
-
-            return { height, width };
-        },
-    };
-};
 
 export const createBrowser = (options: BrowserOptions): Browser => {
     const settings = createSettingsStore(path.join(app.getPath("userData"), "browser.json"));
@@ -543,8 +297,6 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         onOutline: (outline) => tellPicker(PICKER_EVENT.outline, outline),
         picker: { close: (isChosen) => current?.panel.closePicker(isChosen), open: () => current?.panel.openPicker() },
     });
-    /** The page that is pointed at, to tell another one put in its place from it. */
-    let pointed: PageView | undefined;
     const watched = new WeakSet<PageView>();
 
     /** A page that loads, or is gone to from the address row, takes the keyboard: it goes back to our view, with what is half written there. */
@@ -552,7 +304,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         takeKeyboardBack(() => {
             const picker = current?.panel.picker();
 
-            return picker !== undefined && current !== undefined && pointed === page && pointing.tab !== undefined
+            return picker !== undefined && current !== undefined && pointing.isOnPage(page)
                 ? { picker: picker.contents, window: current.win }
                 : undefined;
         });
@@ -611,7 +363,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
         const target = pointTarget();
 
-        if (target?.tabId !== pointing.tab || target.page !== pointed) {
+        if (target?.tabId !== pointing.tab || !pointing.isOnPage(target.page)) {
             pointing.stop();
         }
     };
@@ -625,13 +377,11 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
         const { page, tabId } = target;
 
-        pointed = page;
-
         if (!watched.has(page)) {
             watched.add(page);
             page.contents.on("focus", () => keepKeyboard(page));
             page.contents.on("did-navigate", () => {
-                if (pointed === page && pointing.tab !== undefined) {
+                if (pointing.isOnPage(page)) {
                     pointing.navigated();
                 }
             });
@@ -704,8 +454,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             // Before the tabs close, which would keep what was being recorded.
             const recordingsGone = clearRecordings();
 
-            panel.closeAll();
-            pointing.release();
+            pointing.shutDown(() => panel.closeAll(), { isKeepingNotes: true });
 
             await allDone([
                 recordingsGone,
@@ -775,10 +524,14 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             const controls = current?.panel.controls.webContents;
 
             clearInterval(sweeper);
-            pointing.stop();
-            current = undefined;
-            panel.closeAll();
-            pointing.release();
+            pointing.shutDown(
+                () => {
+                    // After the picker is closed through it.
+                    current = undefined;
+                    panel.closeAll();
+                },
+                { isKeepingNotes: true },
+            );
 
             if (controls !== undefined && !controls.isDestroyed()) {
                 controls.close();
@@ -798,19 +551,40 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         return attach();
     };
 
-    const handle = <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
-        ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-            if (!isOwnFrame(event, current?.panel.controls.webContents, pageUrl)) {
-                throw new Error("browser: not the panel's controls");
-            }
+    /**
+     * What every channel of the panel admits, in one place: the page that sent it is one of our own and the only one for this channel (`isOwnFrame`),
+     * and no profile is being signed out, apart from what `isExempt` names. A new admission rule goes here and reaches both sets of channels.
+     */
+    const registrar = ({
+        contents,
+        isExempt = () => false,
+        refusal,
+        url,
+    }: {
+        contents: () => WebContents | undefined;
+        isExempt?: (channel: string) => boolean;
+        refusal: string;
+        url: string;
+    }) => <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
+            ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+                if (!isOwnFrame(event, contents(), url)) {
+                    throw new Error(refusal);
+                }
 
-            if (channel !== BROWSER_CHANNEL.view && signOut.isOwed()) {
-                throw new Error("browser: the profiles are being signed out");
-            }
+                if (!isExempt(channel) && signOut.isOwed()) {
+                    throw new Error("browser: the profiles are being signed out");
+                }
 
-            return handler(...args);
-        });
-    };
+                return handler(...args);
+            });
+        };
+    const handle = registrar({
+        contents: () => current?.panel.controls.webContents,
+        // The controls read the view while a sign-out runs, to show that it does.
+        isExempt: (channel) => channel === BROWSER_CHANNEL.view,
+        refusal: "browser: not the panel's controls",
+        url: pageUrl,
+    });
     const tabId = (value: unknown): string => {
         if (typeof value !== "string") {
             throw new TypeError("browser: a tab id must be text");
@@ -876,20 +650,8 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     });
 
-    /** As `handle`, for the picker: nobody but it, and the controls are refused here. */
-    const handlePicker = <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
-        ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-            if (!isOwnFrame(event, current?.panel.picker()?.contents, pickerUrl)) {
-                throw new Error("browser: not the picker");
-            }
-
-            if (signOut.isOwed()) {
-                throw new Error("browser: the profiles are being signed out");
-            }
-
-            return handler(...args);
-        });
-    };
+    /** For the picker: nobody but it, and the controls are refused here. */
+    const handlePicker = registrar({ contents: () => current?.panel.picker()?.contents, refusal: "browser: not the picker", url: pickerUrl });
     const placeOf = (value: unknown): Box | undefined => {
         const picker = current?.panel.picker();
 
@@ -1071,9 +833,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             settings.update({ enabled });
 
             if (!enabled) {
-                pointing.clear();
-                panel.closeAll();
-                pointing.release();
+                pointing.shutDown(() => panel.closeAll());
             }
 
             options.log(`[browser] the panel was switched ${enabled ? "on" : "off"}`);

@@ -6,6 +6,14 @@
  * behind. So what must not be in the way is looked for over several drawn frames, not once.
  */
 
+import { FIELDS, PLAIN_INPUTS } from "./covers.js";
+
+/** The fields of a document as a selector: the list that covers pictures (`covers.ts`), so the words of a place and its picture cannot disagree. */
+const FIELD_SELECTOR = [...FIELDS].map((kind) => (kind === "input" ? `input:not(${[...PLAIN_INPUTS].map((type) => `[type=${type}]`).join(", ")})` : kind)).join(", ");
+
+/** Whether the page shows dots in place of what a node holds. */
+const DOTTED = `const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));`;
+
 // eslint-disable-next-line no-secrets/no-secrets -- a script, not a credential
 const HELPERS = `
     const isFrame = (node) => ["embed", "fencedframe", "frame", "iframe", "object"].includes(node?.localName);
@@ -55,7 +63,7 @@ export const CHOOSE_OPTION = `function (wanted) {
 }`;
 
 /** Whether the page shows dots in place of what the field holds. The browser hides that from the accessibility tree for a password field only. */
-export const HAS_DOTS = `function () { return !["", "none"].includes(getComputedStyle(this).getPropertyValue("-webkit-text-security")); }`;
+export const HAS_DOTS = `function () {${DOTTED} return isDotted(this); }`;
 
 /** Waits until the page was drawn again, twice: once for what is under way, once with what just changed. */
 export const DRAWN = `async function () {${HELPERS}
@@ -152,7 +160,14 @@ export const MEASURE = `(() => {
  * `isNamedFromOutside`: it or something in it takes words for its name from elsewhere in the page (a filled field, say).
  */
 export const DESCRIBE = String.raw`function (x, y, width, height) {
-    const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
+    // A form answers to the names of its fields, also here: form.children is a field named "children". These read the node itself.
+    const parentNodeOf = Object.getOwnPropertyDescriptor(Node.prototype, "parentNode").get;
+    const parentElementOf = Object.getOwnPropertyDescriptor(Node.prototype, "parentElement").get;
+    const parentOf = (node) => parentElementOf.call(node) ?? Node.prototype.getRootNode.call(node).host ?? null;
+    const childrenOf = (node) => {
+        const owner = node instanceof Element ? Element : node instanceof Document ? Document : DocumentFragment;
+        return Object.getOwnPropertyDescriptor(owner.prototype, "children").get.call(node);
+    };
     let element = this;
     if (width !== undefined) {
         const own = this.getBoundingClientRect();
@@ -161,8 +176,8 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
         const holds = (box) => box.left <= left + 1 && box.top <= top + 1 && box.right >= left + width - 1 && box.bottom >= top + height - 1;
         while (!holds(element.getBoundingClientRect()) && parentOf(element)) { element = parentOf(element); }
     }
-    const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));
-    const isField = (node) => node.matches("input:not([type=button], [type=hidden], [type=image], [type=reset], [type=submit]), select, textarea") || node.isContentEditable === true;
+    ${DOTTED}
+    const isField = (node) => node.matches("${FIELD_SELECTOR}") || node.isContentEditable === true;
     // The element, those around it, and those that name it.
     const labels = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => element.getRootNode().getElementById?.(id)).filter(Boolean);
     let isPrivate = element.ownerDocument.designMode === "on" || labels.some((label) => isField(label) || label.querySelector("input, select, textarea, [contenteditable]"));
@@ -184,7 +199,7 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
                 const other = node.getRootNode().getElementById?.(id);
                 return other && !isInside(other);
             }));
-        }) || [...(node.labels ?? [])].some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
+        }) || (node.labels instanceof NodeList ? [...node.labels] : []).some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
     const holdsField = (node) => isField(node) || node.querySelector("input, select, textarea, [contenteditable]");
     let isNamedFromOutside = false;
     const open = [element, ...labels];
@@ -195,12 +210,13 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
         // What is put into a slot is named here and stands elsewhere.
         const slotted = node.localName === "slot" ? node.assignedElements({ flatten: true }) : [];
         isNamedFromOutside ||= slotted.some(holdsField) || (isInside(node) && borrows(node));
-        open.push(...node.children, ...slotted, ...(node.shadowRoot?.children ?? []));
+        open.push(...childrenOf(node), ...slotted, ...(node.shadowRoot ? childrenOf(node.shadowRoot) : []));
     }
     const steps = [];
     for (let node = element; node && steps.length < 6; node = parentOf(node)) {
         const id = node.getAttribute("id");
-        const same = [...(node.parentNode?.children ?? [])].filter((other) => other.localName === node.localName);
+        const parent = parentNodeOf.call(node);
+        const same = (parent ? [...childrenOf(parent)] : []).filter((other) => other.localName === node.localName);
         const first = (node.getAttribute("class") ?? "").trim().split(/\s+/)[0];
         const place = same.length > 1 ? ":nth-of-type(" + (same.indexOf(node) + 1) + ")" : "";
         steps.unshift(node.localName + (id ? "#" + id : (first ? "." + first : "") + place));

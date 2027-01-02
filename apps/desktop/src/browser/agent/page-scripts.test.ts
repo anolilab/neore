@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { DESCRIBE } from "./page-scripts";
+import { DESCRIBE, HAS_DOTS } from "./page-scripts";
 
 interface Described {
     facts: { isNamedFromOutside: boolean; isPrivate: boolean };
@@ -51,5 +51,18 @@ describe("the name of a place that was pointed at", () => {
 
         page(`<label for="send">PIN <input value="1234"></label><button id="send">x</button>`);
         expect(factsOf(at("button")).isNamedFromOutside).toBe(true);
+    });
+});
+
+describe("what counts as a field", () => {
+    it("is the list the pictures are covered by", () => {
+        expect(DESCRIBE).toContain('node.matches("input:not([type=button], [type=hidden], [type=image], [type=reset], [type=submit]), select, textarea")');
+    });
+
+    it("holds the dots test once for both scripts", () => {
+        const test = 'const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));';
+
+        expect(DESCRIBE).toContain(test);
+        expect(HAS_DOTS).toContain(test);
     });
 });

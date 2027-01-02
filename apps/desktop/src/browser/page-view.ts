@@ -125,7 +125,7 @@ const watch = (contents: WebContents, { events, family, profile, questions }: Ta
         questions,
         tell: (text) => {
             notes.error = text;
-            events().onChange();
+            changed();
         },
     });
     const state = (): PageState => {
@@ -254,8 +254,12 @@ const watch = (contents: WebContents, { events, family, profile, questions }: Ta
         changed();
     });
     contents.on("destroyed", () => {
-        questions.withdraw();
-        events().onClosed();
+        try {
+            questions.withdraw();
+        } finally {
+            // Whatever withdrawing did: the tab must go.
+            events().onClosed();
+        }
     });
     contents.on("before-input-event", (event, input) => {
         const plain = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
@@ -433,7 +437,12 @@ const pagePreferences = (profile: string, downloads: DownloadIo): WebPreferences
 const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo, family: TabFamily = new TabFamily()): PageView => {
     const contents = view.webContents;
     let events: PageEvents = SILENT;
-    const questions = new Questions(() => events.onChange());
+    // Not for contents that are gone: the panel reads the state of every tab on a change, and a destroyed page cannot give it.
+    const questions = new Questions(() => {
+        if (!contents.isDestroyed()) {
+            events.onChange();
+        }
+    });
     const { announce, notes, state } = watch(contents, { events: () => events, family, profile, questions });
     const reload = (): void => {
         announce(contents.getURL());

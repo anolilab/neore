@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { build } from "esbuild";
 
@@ -79,6 +79,8 @@ let web = "";
 /** A form with a field that takes the keyboard by itself, and buttons whose names are put together from filled fields elsewhere. */
 let form = "";
 let slowPage = "";
+/** A booking form with a field named like one of the form's own properties: a form answers to the names of its fields. */
+let travel = "";
 
 const placed = (left: number, top: number, width = 200): string => `style="position: absolute; left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px; height: 30px"`;
 
@@ -112,6 +114,10 @@ test.beforeAll(async () => {
                 addEventListener(type, () => seen.push(type), true);
             }
         </script>`));
+    travel = await serve(
+        0,
+        () => `<title>Trip</title><form style="margin: 0"><p ${placed(20, 20)}>Travellers</p><input type="number" name="children" ${placed(20, 80, 100)}><input name="parentNode" ${placed(20, 120, 100)}><input name="parentElement" ${placed(20, 160, 100)}><input name="labels" ${placed(20, 200, 100)}></form>`,
+    );
     // A page that takes a while, for an agent's call that is still under way.
     slowPage = `${await serve(0, () => "<title>Slow</title>", 3000)}/`;
 
@@ -399,9 +405,7 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
                 contents?.sendInputEvent({ button: "left", clickCount: 2, type, x: 60, y: 100 });
             }
         }, url);
-        await new Promise((resolve) => {
-            setTimeout(resolve, 700);
-        });
+        await pause(700);
         await expect(inPage(app, url, "window.seen")).resolves.toEqual([]);
         await pressInTab(app, url);
         await expect(inPage(app, url, "window.seen")).resolves.toContain("mousedown");
@@ -411,12 +415,7 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
         await controls.locator("#point").click();
         await expect(controls.locator("#pointing")).toBeVisible();
         await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
-        await app.evaluate(({ webContents }) => {
-            webContents
-                .getAllWebContents()
-                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
-                ?.forcefullyCrashRenderer();
-        });
+        await crashPicker(app);
         await expect(controls.locator("#pointing")).toBeHidden();
     } finally {
         await done();
@@ -425,6 +424,28 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
 
 const controlsHaveKeyboard = (app: ElectronApplication): Promise<boolean> =>
     app.evaluate(({ webContents }) => webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/browser-window/browser.html"))?.isFocused() === true);
+
+/** Our view's process ends, which is an end nobody chose. */
+const crashPicker = (app: ElectronApplication): Promise<void> =>
+    app.evaluate(({ webContents }) => {
+        webContents
+            .getAllWebContents()
+            .find((candidate) => candidate.getURL().endsWith("/picker.html"))
+            ?.forcefullyCrashRenderer();
+    });
+
+/** The opener opens `child` in a tab of its own, and it is loaded. */
+const openPopup = async (app: ElectronApplication, tabs: Locator, opener: string, child: string): Promise<void> => {
+    await inPage(app, opener, `window.child = window.open(${JSON.stringify(child)}); 1`);
+    await expect(tabs).toHaveCount(2);
+    await expect.poll(() => inPage(app, child, "document.readyState")).toBe("complete");
+};
+
+/** The point button, and our view has the keyboard. */
+const pointAtPage = async (app: ElectronApplication, controls: Page): Promise<void> => {
+    await controls.locator("#point").click();
+    await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
+};
 
 const pause = (ms: number): Promise<void> =>
     new Promise((resolve) => {
@@ -456,12 +477,7 @@ test("a page gets no window of its own while pointed at, and no key after an end
     /** Our view's process ends, which is an end nobody chose. */
     const loseThePicker = async (): Promise<void> => {
         await pointAt();
-        await app.evaluate(({ webContents }) => {
-            webContents
-                .getAllWebContents()
-                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
-                ?.forcefullyCrashRenderer();
-        });
+        await crashPicker(app);
         await expect(controls.locator("#pointing")).toBeHidden();
     };
     /** The keyboard is the controls', on the line that says the keys are held: Enter would press a button or go to what is in the address row. */
@@ -591,24 +607,11 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
         await typeInTab(app, url);
         await expect(inPage(app, url, typed), how).resolves.toEqual(reaches ? ["x", true] : ["", false]);
     };
-    /** The opener on a tab, and a second one that it opened in front of it and may close. */
-    const openChild = async (): Promise<void> => {
-        await inPage(app, opener, `window.child = window.open(${JSON.stringify(child)}); 1`);
-        await expect(tabs).toHaveCount(2);
-        await expect.poll(() => inPage(app, child, "document.readyState")).toBe("complete");
-    };
-    const pointAt = async (): Promise<void> => {
-        await controls.locator("#point").click();
-        await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
-    };
+    const openChild = (): Promise<void> => openPopup(app, tabs, opener, child);
+    const pointAt = (): Promise<void> => pointAtPage(app, controls);
     /** Our view's process ends: pointing ends, which nobody chose, and the keys of the page on screen are held. */
     const losePicker = async (): Promise<void> => {
-        await app.evaluate(({ webContents }) => {
-            webContents
-                .getAllWebContents()
-                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
-                ?.forcefullyCrashRenderer();
-        });
+        await crashPicker(app);
         await expect(line).toBeVisible();
     };
     const clickInMenu = (): Promise<void> =>
@@ -749,6 +752,107 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
     }
 });
 
+test("a popup that closes itself while the panel asks about it is gone from the panel, and the panel goes on", async () => {
+    const { app, controls, done } = await launch();
+    const opener = `${form}/`;
+    const tabs = controls.locator("#tabs [role=tab]");
+
+    try {
+        await go(controls, opener);
+        await find(app, (candidate) => candidate === opener);
+        // A window that asks for a user name and password, and is closed by its opener while the question waits.
+        await inPage(app, opener, "window.child = window.open('/secret'); 1");
+        await expect(tabs).toHaveCount(2);
+        await expect(controls.locator("#question")).toBeVisible();
+        await inPage(app, opener, "window.child.close(); 1");
+        await expect(tabs).toHaveCount(1);
+        await expect(controls.locator("#question")).toBeHidden();
+        // The panel still answers: the tab that is left is the opener, and a page can be opened in it.
+        await go(controls, `${form}/child`);
+        await find(app, (candidate) => candidate === `${form}/child`);
+        await expect(tabs).toHaveCount(1);
+    } finally {
+        await done();
+    }
+});
+
+test("a form with a field named children can be pointed at, as the form and what is in it", async () => {
+    const { app, controls, done } = await launch();
+    const url = `${travel}/`;
+
+    try {
+        await go(controls, url);
+        await find(app, (candidate) => candidate === url);
+        await controls.locator("#point").click();
+
+        const picker = await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
+
+        await picker.waitForLoadState();
+
+        // The paragraph in the form, and the form's own field.
+        for (const [top, text] of [
+            [50, "Travellers"],
+            [90, "input"],
+        ] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one card after the other
+            await picker.mouse.click(40, top);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(picker.locator("#card-words")).toContainText(text);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await picker.locator("#cancel").click();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(picker.locator("#card")).toBeHidden();
+        }
+    } finally {
+        await done();
+    }
+});
+
+test("a pointed tab that closes itself leaves the keyboard where the person put it, and takes it from a page that closes with it", async () => {
+    const { app, controls, done } = await launch();
+    const opener = `${form}/`;
+    const child = `${form}/child`;
+    const tabs = controls.locator("#tabs [role=tab]");
+    const siteHasKeyboard = (): Promise<boolean | undefined> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isFocused());
+    const openChild = (): Promise<void> => openPopup(app, tabs, opener, child);
+    const pointAt = (): Promise<void> => pointAtPage(app, controls);
+
+    try {
+        await go(controls, opener);
+        await find(app, (candidate) => candidate === opener);
+
+        // The person moved on to the chat meanwhile: the keyboard stays there when the pointed tab closes itself.
+        await openChild();
+        await pointAt();
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()[0]?.webContents.focus();
+        });
+        await expect.poll(() => pickerHasKeyboard(app)).toBe(false);
+        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
+        await expect(tabs).toHaveCount(1);
+        await pause(500);
+        expect(await controlsHaveKeyboard(app)).toBe(false);
+        expect(await siteHasKeyboard()).toBe(true);
+        // The keys of the tab behind are held after an end nobody chose; a press in it gives them back, and a window may open again.
+        await pressInTab(app, opener);
+        await expect(controls.locator("#keys-held")).toBeHidden();
+
+        // A page that takes the keyboard and closes in the same breath is not the person moving on: the controls get it.
+        await openChild();
+        await pointAt();
+        await app.evaluate(async ({ webContents }, address) => {
+            const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
+
+            contents?.focus();
+            await contents?.executeJavaScript("window.close(); 1");
+        }, child);
+        await expect(tabs).toHaveCount(1);
+        await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
+    } finally {
+        await done();
+    }
+});
+
 test("says it waits while an agent's call runs, and that the page gets no clicks only once it does not", async () => {
     const { app, controls, done } = await launch();
     const ask = (question: object): Promise<{ ok?: { token: string } }> =>
@@ -769,9 +873,7 @@ test("says it waits while an agent's call runs, and that the page gets no clicks
         const second = await ask({ id: 3, input: { url: slowPage }, phase: "describe", tool: "browser_open" });
         const running = ask({ id: 4, phase: "run", token: second.ok?.token });
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 500);
-        });
+        await pause(500);
         await controls.locator("#point").click();
         await expect(controls.locator("#pointing-text")).toHaveText("Waiting for the agent…");
         await running;
@@ -877,9 +979,7 @@ for (const zoom of [1, 1.5]) {
             await expect(controls.locator("#pointing")).toBeHidden();
 
             // With pointing over, the page gets its mouse back, after the half second a second click needs.
-            await new Promise((resolve) => {
-                setTimeout(resolve, 700);
-            });
+            await pause(700);
             await pressInTab(app, `${web}/`);
             expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toContain("mousedown");
 

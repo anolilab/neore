@@ -14,7 +14,7 @@ import { pictureOf } from "./crop.js";
 import type { NoteResult, NoteSpot, PageNote, PageNoteBatch } from "./notes.js";
 import { NO_ANSWER, NOTE_RESULTS, PAGE_NOTE_LIMITS, RESULT_WORDS } from "./notes.js";
 import type { PageWords } from "./spot.js";
-import { labelOf, pageWords, spotWords } from "./spot.js";
+import { glanceLabel, pageWords, spotWords } from "./spot.js";
 
 /** How long the site has to say what became of a batch. */
 export const ANSWER_MS = 30_000;
@@ -36,6 +36,8 @@ export interface PointTarget {
     driver: PointDriver;
     /** The page waits for the person: a login, a dialog, a permission, a certificate. */
     isAsking: () => boolean;
+    /** The page in the tab, to tell another one put in its place from it: a tab's page is put away and opened again. */
+    page?: object;
     tabId: string;
     title: () => string;
     url: () => string;
@@ -163,6 +165,11 @@ export class Pointing {
     /** The tab that is pointed at, or about to be. */
     public get tab(): string | undefined {
         return (this.session ?? this.starting)?.target.tabId;
+    }
+
+    /** Whether it is this very page that is pointed at, or about to be. */
+    public isOnPage(page: object): boolean {
+        return (this.session ?? this.starting)?.target.page === page;
     }
 
     /** Whether the person points at the tab, or its keys are held back: it must not bring another page to the front then. */
@@ -410,14 +417,6 @@ export class Pointing {
             return;
         }
 
-        const bytes = this.notes.reduce((sum, { picture }) => sum + picture.data.length, card.picture.data.length);
-
-        if (bytes > PAGE_NOTE_LIMITS.bytes) {
-            this.say(FULL);
-
-            return;
-        }
-
         this.notes = [...this.notes, { id: card.id, note: words, page: card.page, picture: card.picture, spot: card.spot }];
         delete (this.session as Session).card;
         this.options.onChange();
@@ -503,6 +502,21 @@ export class Pointing {
         this.discard();
     }
 
+    /**
+     * The panel goes away or its tabs do: pointing ends, the tabs are closed while the page's keys are still held (a held tab that closes itself is
+     * told apart from any other), and then the hold goes too. The notes go unless they are kept for the window coming back.
+     */
+    public shutDown(closeTabs: () => void, { isKeepingNotes = false } = {}): void {
+        if (isKeepingNotes) {
+            this.stop();
+        } else {
+            this.clear();
+        }
+
+        closeTabs();
+        this.release();
+    }
+
     private hold(page: Pick<PointTarget, "driver" | "tabId">): void {
         this.held = page;
         page.driver.holdKeys(() => {
@@ -549,9 +563,8 @@ export class Pointing {
         try {
             const spot = await session.target.driver.spotAt(point);
             const glance = await session.target.driver.glance(spot);
-            const words = spotWords({ ...glance, classes: "", id: "", isPrivate: false, path: "", testId: "", text: "" }, spot.frameSite);
 
-            outline = { box: scaled(spot.box, zoom), label: labelOf(words) };
+            outline = { box: scaled(spot.box, zoom), label: glanceLabel(glance) };
         } catch {
             // Nothing there, or the page changed under it.
         }

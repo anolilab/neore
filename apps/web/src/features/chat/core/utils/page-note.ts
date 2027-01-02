@@ -5,6 +5,8 @@
  */
 import { cutText } from "@neore/ai/utils/cut-text";
 
+import { MAX_PAGE_CHARS } from "./page-budget";
+
 /** The words about the element that was pointed at: all of them the page's, cleaned and bounded by the desktop app, and checked again here. */
 export interface PageNoteSpot {
     classes: string;
@@ -42,8 +44,6 @@ export const PAGE_NOTE_SPOT_LIMITS = {
 
 export const PAGE_ADDRESS_LIMIT = 1500;
 export const PAGE_TITLE_LIMIT = 200;
-/** The backend's cap on `pageContext.text`; ten notes at every limit stay under it. */
-const TEXT_LIMIT = 32_000;
 
 const isText = (value: unknown, limit: number): value is string => typeof value === "string" && value.length <= limit;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -107,7 +107,14 @@ export const pageNoteLabel = ({ name, role, tag, text }: PageNoteSpot): string =
     const kind = ["", "generic", "none"].includes(role) ? tag : role;
     const words = name === "" ? text : name;
 
-    return words === "" ? kind : `${kind} “${cutText(words, 60)}”`;
+    if (words === "") {
+        return kind;
+    }
+
+    // As the desktop app's own label: a cut name ends in an ellipsis.
+    const shown = words.length > 60 ? `${cutText(words, 60)}…` : words;
+
+    return `${kind} “${shown}”`;
 };
 
 /** What identifies the place, on one line. Written for the model, so it is not translated. */
@@ -156,7 +163,7 @@ export const pageContextOf = (attachments: ReadonlyArray<NoteHolder> | undefined
     }
 
     // Only a draft with notes of several hand-overs has more than ten, and each is then cut to its share.
-    const share = Math.floor(TEXT_LIMIT / notes.length) - 2;
+    const share = Math.floor(MAX_PAGE_CHARS / notes.length) - 2;
     const text = notes
         .map((note) => cutText(`Picture ${String(note.number)} (${pageNoteFileName(note.number)}), on ${note.page.address}: ${pageNoteWords(note)}`, share))
         .join("\n\n");

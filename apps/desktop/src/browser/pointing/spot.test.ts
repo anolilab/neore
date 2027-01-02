@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SpotFacts } from "../agent/spots";
-import { labelOf, pageWords, SPOT_LIMITS, spotWords } from "./spot";
+import { glanceLabel, labelOf, pageWords, SPOT_LIMITS, spotWords } from "./spot";
 
 const facts: SpotFacts = {
     classes: "btn primary",
@@ -62,5 +62,11 @@ describe("the words of a place", () => {
         expect(labelOf(spotWords(facts))).toBe("button “Place order”");
         expect(labelOf(spotWords({ ...facts, name: "", role: "generic", tag: "div", text: "Total" }))).toBe("div “Total”");
         expect(labelOf(spotWords({ ...facts, isPrivate: true, role: "textbox", tag: "input" }))).toBe("textbox");
+    });
+
+    it("cleans the three words of a hover label as the note's words are", () => {
+        expect(glanceLabel({ name: "Place order", role: "button", tag: "button" })).toBe("button “Place order”");
+        expect(glanceLabel({ name: `Copy ${KEY}`, role: "generic", tag: "div" })).toBe("div");
+        expect(glanceLabel({ name: "a\u{200B}b\n".repeat(200), role: "none", tag: "p" }).length).toBeLessThan(80);
     });
 });

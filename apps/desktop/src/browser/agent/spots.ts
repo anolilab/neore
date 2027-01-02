@@ -49,6 +49,19 @@ export interface SpotAccess {
     worldOf: (place: { document: string; process: string | undefined }) => Promise<(node: number) => Promise<string>>;
 }
 
+/**
+ * The node at a point of a process's page, in the measure of what is seen of it. This one command counts from the top of the document, every
+ * other from the top of what is seen of it. One rule for an agent's click (`driver.ts`) and for a person's pointing.
+ */
+export const nodeAt = async (access: Pick<SpotAccess, "send">, { x, y }: Point, process: string | undefined): Promise<{ backendNodeId: number; frameId?: string }> => {
+    const { cssLayoutViewport: view } = (await access.send("Page.getLayoutMetrics", {}, process)) as { cssLayoutViewport: { pageX: number; pageY: number } };
+
+    return (await access.send("DOM.getNodeForLocation", { x: Math.round(x + view.pageX), y: Math.round(y + view.pageY) }, process)) as {
+        backendNodeId: number;
+        frameId?: string;
+    };
+};
+
 /** Frames of other sites are gone into this deep. */
 const MAX_FRAMES = 5;
 
@@ -158,16 +171,8 @@ export const findSpot = async (access: SpotAccess, point: Point): Promise<Spot> 
     let process: string | undefined;
 
     for (let depth = 0; ; depth += 1) {
-        // This one command counts from the top of the document, every other from the top of what is seen of it.
         // eslint-disable-next-line no-await-in-loop -- from the outside in
-        const { cssLayoutViewport: view } = (await access.send("Page.getLayoutMetrics", {}, process)) as {
-            cssLayoutViewport: { pageX: number; pageY: number };
-        };
-        // eslint-disable-next-line no-await-in-loop -- as above
-        const hit = (await access.send("DOM.getNodeForLocation", { x: Math.round(at.x + view.pageX), y: Math.round(at.y + view.pageY) }, process)) as {
-            backendNodeId: number;
-            frameId?: string;
-        };
+        const hit = await nodeAt(access, at, process);
         // eslint-disable-next-line no-await-in-loop -- as above
         const documents = await access.documentsOf(process);
         const document = documents.find(({ id }) => id === hit.frameId) ?? documents[0];

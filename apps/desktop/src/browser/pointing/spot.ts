@@ -74,9 +74,13 @@ export const pageWords = (url: string, title: string): PageWords => {
 };
 
 /** The element's kind and name in a few words, for the outline and for a screen reader. */
-export const labelOf = ({ name, role, tag, text }: SpotWords): string => {
+export const labelOf = ({ name, role, tag, text }: Pick<SpotWords, "name" | "role" | "tag" | "text">): string => {
     const kind = ["", "generic", "none"].includes(role) ? tag : role;
     const words = name === "" ? text : name;
 
     return words === "" ? kind : `${kind} “${shortened(words, 60)}”`;
 };
+
+/** The label of an outline while the pointer moves: the three words the page's accessibility tree gives, cleaned as the note's words are. */
+export const glanceLabel = ({ name, role, tag }: Pick<SpotFacts, "name" | "role" | "tag">): string =>
+    labelOf({ name: line(name, SPOT_LIMITS.name), role: line(role, SPOT_LIMITS.role), tag: line(tag, SPOT_LIMITS.tag), text: "" });
