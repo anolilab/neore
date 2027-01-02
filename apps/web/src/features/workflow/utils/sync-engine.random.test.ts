@@ -140,6 +140,13 @@ describe("two editors and a server, at random", () => {
         server.signLinks = true;
 
         const trace: string[] = [];
+        const note = (line: string): void => {
+            trace.push(line);
+
+            if (process.env.WORKFLOW_TRACE) {
+                process.stderr.write(`${line}\n`);
+            }
+        };
         const players: Player[] = [];
         const holds: (() => void)[] = [];
         let counter = 0;
@@ -150,7 +157,7 @@ describe("two editors and a server, at random", () => {
 
             if (process.env.WORKFLOW_DEBUG) {
                 for (let at = player.read; at < statuses.length; at += 1) {
-                    trace.push(
+                    note(
                         `    ${player.name} status ${statuses[at]?.phase} conflicts=[${(statuses[at]?.conflicts ?? []).map((conflict) => `${conflict.id}:${conflict.kind}`).join(",")}]`,
                     );
                 }
@@ -168,15 +175,20 @@ describe("two editors and a server, at random", () => {
             }
 
             player.read = 0;
+            // A page that opens a workflow starts its history from what it loaded: the load is not an edit.
+            player.stopHistory();
             player.editor = openEditor(server, player.store, {
                 isOnline: () => player.online,
                 lefts: player.lefts,
                 listen: false,
+                name: player.name,
+                quiet: player.history.withoutHistory,
                 onHeld: (projectId, held) => {
                     writeHeldDraft(USER, projectId, held);
                 },
                 userId: USER,
             });
+            player.stopHistory = player.history.startHistoryRecording();
         };
 
         for (const [index, modules] of [{ history: firstHistory, store: useWorkflowStore }, await freshModules()].entries()) {
@@ -197,7 +209,6 @@ describe("two editors and a server, at random", () => {
                 wires: new Map(),
             };
 
-            player.stopHistory = modules.history.startHistoryRecording();
             openAgain(player);
             server.subscribe((arrival) => {
                 player.inbox.push(arrival);
@@ -242,6 +253,9 @@ describe("two editors and a server, at random", () => {
             const wiresBefore = new Set(player.store.getState().edges.map((edge) => edge.id));
 
             void (direction === "undo" ? player.history.undoWorkflow() : player.history.redoWorkflow());
+            note(
+                `    history of ${player.name}: ${String(player.history.useHistoryStore.getState().entries.length)} entries at ${String(player.history.useHistoryStore.getState().currentIndex)}`,
+            );
 
             const after = new Map(player.store.getState().nodes.map((node) => [node.id, labelOf(player.store, node.id)] as const));
 
@@ -265,6 +279,18 @@ describe("two editors and a server, at random", () => {
             }
         };
         const reload = async (player: Player): Promise<void> => {
+            // A page waits for a slow save before it closes.
+            for (const release of holds.splice(0)) {
+                release();
+            }
+
+            await vi.advanceTimersByTimeAsync(50);
+
+            // A page does not close with a request of its own still out.
+            if (server.requests > 0) {
+                return;
+            }
+
             const result = await player.editor.engine.flush();
 
             // A page that still has something to send warns before it closes; only what is sent, or waits for a choice, is left behind.
@@ -290,25 +316,26 @@ describe("two editors and a server, at random", () => {
                 if (special !== undefined) {
                     if (special < 0.1) {
                         // Leaves the workflow and opens it again: what had not gone through is taken back, the held steps with it.
-                        trace.push(`${player.name} leaves and returns`);
+                        note(`${player.name} leaves and returns`);
                         player.editor.engine.dispose();
                         openAgain(player);
                     } else if (special < 0.18) {
                         player.online = !player.online;
-                        trace.push(`${player.name} ${player.online ? "online" : "offline"}`);
+                        note(`${player.name} ${player.online ? "online" : "offline"}`);
                         player.editor.engine.setOnline(player.online);
                     } else if (special < 0.22) {
                         server.throttle = { retryAfterMs: 1000 + Math.round(next() * 9000), times: 1 + Math.floor(next() * 3) };
                     } else if (special < 0.3 && ids.length >= 2) {
                         const [a, b] = [pick(ids)!, pick(ids)!];
 
-                        trace.push(`${player.name} groups ${a} ${b}`);
+                        note(`${player.name} groups ${a} ${b}`);
                         state.groupNodes([a, b]);
                     } else if (special < 0.36) {
                         const group = state.nodes.find((node) => node.type === "group");
 
                         if (group) {
-                            trace.push(`${player.name} ungroups ${group.id}`);
+                            note(`${player.name} ungroups ${group.id}`);
+                            looked(player, group.id);
                             state.ungroupNode(group.id);
                             said(player, group.id, null);
                         }
@@ -318,9 +345,9 @@ describe("two editors and a server, at random", () => {
                         if (group) {
                             const members = state.nodes.filter((node) => node.parentId === group.id).map((node) => node.id);
 
-                            trace.push(`${player.name} deletes group ${group.id} with ${members.join(",")}`);
+                            note(`${player.name} deletes group ${group.id} with ${members.join(",")}`);
 
-                            for (const member of members) {
+                            for (const member of [group.id, ...members]) {
                                 looked(player, member);
                             }
 
@@ -331,22 +358,22 @@ describe("two editors and a server, at random", () => {
                             }
                         }
                     } else if (special < 0.56) {
-                        trace.push(`${player.name} undoes`);
+                        note(`${player.name} undoes`);
                         navigate(player, "undo");
                     } else if (special < 0.66) {
-                        trace.push(`${player.name} redoes`);
+                        note(`${player.name} redoes`);
                         navigate(player, "redo");
                     } else if (special < 0.74) {
-                        trace.push(`${player.name} reloads the page`);
+                        note(`${player.name} reloads the page`);
                         await reload(player);
                     } else if (special < 0.84) {
-                        trace.push("the next save is slow");
+                        note("the next save is slow");
                         holds.push(server.hold());
                     } else if (special < 0.92) {
-                        trace.push("a slow save arrives");
+                        note("a slow save arrives");
                         holds.shift()?.();
                     } else {
-                        trace.push(`${player.name} resolves`);
+                        note(`${player.name} resolves`);
 
                         const conflict = pick(player.editor.statuses.at(-1)?.conflicts ?? []);
 
@@ -357,12 +384,12 @@ describe("two editors and a server, at random", () => {
                 } else if (roll < 0.3 && id !== undefined) {
                     const label = text(player);
 
-                    trace.push(`${player.name} says ${id} = ${label}`);
+                    note(`${player.name} says ${id} = ${label}`);
                     looked(player, id);
                     state.updateNode(id, { label });
                     said(player, id, label);
                 } else if (roll < 0.42 && id !== undefined) {
-                    trace.push(`${player.name} moves ${id}`);
+                    note(`${player.name} moves ${id}`);
                     state.setNodes(
                         state.nodes.map((node) =>
                             node.id === id ? { ...node, position: { x: Math.round(next() * 500), y: Math.round(next() * 500) } } : node,
@@ -372,13 +399,13 @@ describe("two editors and a server, at random", () => {
                     const label = text(player);
                     const added = state.addNode("text", { x: Math.round(next() * 500), y: 300 }, { label });
 
-                    trace.push(`${player.name} adds ${added} = ${label}`);
+                    note(`${player.name} adds ${added} = ${label}`);
                     said(player, added, label);
                 } else if (roll < 0.57 && id !== undefined) {
                     // Removing a group removes what is in it.
                     const removed = [id, ...state.nodes.filter((node) => node.parentId === id).map((node) => node.id)];
 
-                    trace.push(`${player.name} deletes ${removed.join(",")}`);
+                    note(`${player.name} deletes ${removed.join(",")}`);
 
                     for (const gone of removed) {
                         looked(player, gone);
@@ -394,7 +421,7 @@ describe("two editors and a server, at random", () => {
                     const wireId = `x${source}${target}`;
 
                     if (source !== target) {
-                        trace.push(`${player.name} wires ${source}>${target}`);
+                        note(`${player.name} wires ${source}>${target}`);
                         state.setEdges([...state.edges.filter((edge) => edge.id !== wireId), { id: wireId, source, target } as never]);
                         clock += 1;
                         player.wires.set(wireId, { present: true, seq: clock, source, target });
@@ -403,7 +430,7 @@ describe("two editors and a server, at random", () => {
                 } else if (roll < 0.68 && state.edges.length > 0) {
                     const edge = pick(state.edges)!;
 
-                    trace.push(`${player.name} unwires ${edge.id}`);
+                    note(`${player.name} unwires ${edge.id}`);
                     state.setEdges(state.edges.filter((other) => other.id !== edge.id));
                     clock += 1;
                     player.wires.set(edge.id, { present: false, seq: clock, source: edge.source, target: edge.target });
@@ -411,13 +438,13 @@ describe("two editors and a server, at random", () => {
                 } else if (roll < 0.8) {
                     const how = next() < 0.5 ? "one" : next() < 0.5 ? "all" : "newest first";
 
-                    trace.push(`${player.name} gets pushes (${how})`);
+                    note(`${player.name} gets pushes (${how})`);
                     deliver(player, how);
                 } else if (roll < 0.85) {
-                    trace.push("the next answer is lost");
+                    note("the next answer is lost");
                     server.lostAnswers += 1;
                 } else if (roll < 0.88) {
-                    trace.push("the next save fails");
+                    note("the next save fails");
                     server.failures += 1;
                 } else if (roll < 0.92) {
                     const conflict = pick(player.editor.statuses.at(-1)?.conflicts ?? []);
@@ -425,11 +452,11 @@ describe("two editors and a server, at random", () => {
                     if (conflict) {
                         const choice = next() < 0.5 ? "mine" : "theirs";
 
-                        trace.push(`${player.name} keeps ${choice} for ${conflict.id}`);
+                        note(`${player.name} keeps ${choice} for ${conflict.id}`);
                         player.editor.engine.resolve(conflict.id, choice);
                     }
                 } else {
-                    trace.push(`${player.name} flushes`);
+                    note(`${player.name} flushes`);
                     void player.editor.engine.flush();
                 }
 
@@ -437,6 +464,26 @@ describe("two editors and a server, at random", () => {
 
                 for (const other of players) {
                     seen(other);
+                }
+
+                if (process.env.WORKFLOW_TRACE) {
+                    note(
+                        `    entries A ${String(players[0]!.history.useHistoryStore.getState().entries.length)} B ${String(players[1]!.history.useHistoryStore.getState().entries.length)}`,
+                    );
+                }
+
+                if (process.env.WORKFLOW_WATCH) {
+                    const watched = process.env.WORKFLOW_WATCH;
+                    const view = (store: typeof useWorkflowStore): string => {
+                        const node = store.getState().nodes.find((item) => item.id === watched);
+
+                        return node === undefined ? "-" : `${String((node.data as { label?: unknown }).label)}^${node.parentId ?? ""}`;
+                    };
+                    const onServer = server.nodes.find((item) => item.id === watched);
+
+                    note(
+                        `    watch ${watched}: A ${view(players[0]!.store)} | B ${view(players[1]!.store)} | server ${onServer === undefined ? "-" : `${String((onServer.data as { label?: unknown }).label)}^${onServer.parentId ?? ""}@${String(onServer.rev)}`}`,
+                    );
                 }
             }
 
@@ -454,7 +501,7 @@ describe("two editors and a server, at random", () => {
                 player.editor.engine.setOnline(true);
             }
 
-            for (let round = 0; round < 30; round += 1) {
+            for (let round = 0; round < 40; round += 1) {
                 for (const player of players) {
                     deliver(player, "all");
 
@@ -466,7 +513,15 @@ describe("two editors and a server, at random", () => {
                 await vi.advanceTimersByTimeAsync(40_000);
                 await Promise.all(players.map(async (player) => await player.editor.engine.flush()));
 
-                if (players.every((player) => player.inbox.length === 0 && canvasShape(player.store).nodes.join(",") === serverShape(server).nodes.join(","))) {
+                if (
+                    players.every(
+                        (player) =>
+                            player.inbox.length === 0 &&
+                            (player.editor.statuses.at(-1)?.conflicts.length ?? 0) === 0 &&
+                            !player.store.getState().isDirty &&
+                            canvasShape(player.store).nodes.join(",") === serverShape(server).nodes.join(","),
+                    )
+                ) {
                     break;
                 }
             }
@@ -489,17 +544,40 @@ describe("two editors and a server, at random", () => {
                     const put = save.patch?.putNodes?.find((node) => node.id === id);
                     const removed = save.patch?.removeNodes?.find((node) => node.id === id);
                     const refused = save.result?.refused.find((item) => item.id === id);
+                    const moved = save.patch?.moveNodes?.find((node) => node.id === id);
 
-                    return put || removed || refused
-                        ? `  save ${String(order)} at rev ${String(save.result?.revision)}: ${put ? `put ${String((put.data as { label?: unknown }).label)} (rev ${String(put.rev)}, parent ${String(put.parentId)})` : ""}${removed ? `remove (rev ${String(removed.rev)})` : ""}${refused ? ` REFUSED ${refused.reason}` : ""}`
+                    return put || removed || refused || moved
+                        ? `  save ${String(order)} by ${save.by ?? "?"} at rev ${String(save.result?.revision)}: ${put ? `put ${String((put.data as { label?: unknown }).label)} (rev ${String(put.rev)}, parent ${String(put.parentId)})` : ""}${removed ? `remove (rev ${String(removed.rev)})` : ""}${moved ? `move to ${String(moved.position.x)},${String(moved.position.y)} parent ${String(moved.parentId)}` : ""}${refused ? ` REFUSED ${refused.reason}` : ""}`
                         : "";
                 })
                 .filter(Boolean)
                 .join("\n");
         const judge = (): void => {
+            for (const player of players) {
+                const canvas = canvasShape(player.store).nodes;
+                const theServer = serverShape(server).nodes;
+                const differing = [...canvas.filter((line) => !theServer.includes(line)), ...theServer.filter((line) => !canvas.includes(line))].map(
+                    (line) => line.split("|")[0]!,
+                );
+
+                if (differing.length > 0 || canvasShape(player.store).edges.join() !== serverShape(server).edges.join()) {
+                    expect.fail(
+                        `${player.name} and the server differ:\n  ${player.name}: ${canvas.filter((line) => !theServer.includes(line)).join(" ; ")}\n  server: ${theServer.filter((line) => !canvas.includes(line)).join(" ; ")}\n  wires ${player.name}: ${canvasShape(player.store).edges.join(" ")}\n  wires server: ${serverShape(server).edges.join(" ")}\n${[...new Set(differing)].map((id) => history(id)).join("\n")}`,
+                    );
+                }
+            }
+
             expect(canvasShape(players[0]!.store)).toEqual(serverShape(server));
             expect(canvasShape(players[1]!.store)).toEqual(serverShape(server));
-            expect(players.map((player) => player.store.getState().isDirty)).toEqual([false, false]);
+            for (const player of players) {
+                const last = player.editor.statuses.at(-1);
+
+                if (player.store.getState().isDirty) {
+                    expect.fail(
+                        `${player.name} is still unsaved: ${String(last?.phase)} attempt ${String(last?.attempt)} retryAt ${String(last?.retryAt)} conflicts [${(last?.conflicts ?? []).map((conflict) => `${conflict.id}:${conflict.kind}`).join(",")}]`,
+                    );
+                }
+            }
             expect(players.flatMap((player) => [...player.shown]).filter((id) => id === "img")).toEqual([]);
 
             const labelsOnServer = new Map(server.nodes.map((node) => [node.id, (node.data as { label?: string }).label] as const));
@@ -511,7 +589,14 @@ describe("two editors and a server, at random", () => {
                     // The other saw this edit before it changed the step: what it wrote then was written over it, knowingly.
                     const written = label !== null && others.some((other) => (other.last.get(id)?.seq ?? 0) > seq && (other.saw.get(id)?.has(label) ?? false));
 
-                    if (player.undone.has(id) || shownAnywhere(id) || written) {
+                    // The server's own limit (`mergePatch`): a new step sent a second time after another tab removed it is added back, since nothing stored
+                    // tells a second send from a new step. It is only a step this tab sent as new more than once.
+                    const sentAsNew = server.saves.filter((save) => save.patch?.putNodes?.some((node) => node.id === id && node.rev === undefined)).length > 1;
+
+                    // The other took back its own removal of the step, which puts the step there again on purpose.
+                    const takenBack = label === null && others.some((other) => other.undone.has(id) && other.last.get(id)?.label === null);
+
+                    if (player.undone.has(id) || shownAnywhere(id) || written || takenBack || (label === null && sentAsNew)) {
                         continue;
                     }
 
@@ -526,12 +611,16 @@ describe("two editors and a server, at random", () => {
                     }
                 }
 
-                for (const [id, { present, seq, source, target }] of player.wires) {
+                for (const [id, { present, source, target }] of player.wires) {
                     const wireOn = server.edges.find((edge) => edge.id === id);
-                    const later = players.some((other) => other !== player && (other.wires.get(id)?.seq ?? 0) > seq);
+                    // A wire has no revision: when both tabs add or remove the same wire, the save that lands last is what the server has.
+                    const later = players.some((other) => other !== player && (other.wires.has(id) || other.undone.has(id)));
                     const joined = labelsOnServer.has(source) && labelsOnServer.has(target);
 
-                    if (later || player.undone.has(id) || shownAnywhere(source) || shownAnywhere(target)) {
+                    // A wire goes with a step that is removed, and a step that is put back does not bring it along.
+                    const endRemoved = players.some((other) => other.last.get(source)?.label === null || other.last.get(target)?.label === null);
+
+                    if (later || endRemoved || player.undone.has(id) || shownAnywhere(source) || shownAnywhere(target)) {
                         continue;
                     }
 

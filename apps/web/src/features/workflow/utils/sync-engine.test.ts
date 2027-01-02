@@ -805,6 +805,65 @@ describe("a workflow of hundreds of steps", () => {
     });
 });
 
+describe("a refusal that names a group this tab never saw", () => {
+    it("reads the graph again, so the step has its group and the canvas shows it", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore);
+        const second = openEditor(server, await freshStore(), { listen: false });
+
+        first.store.getState().groupNodes(["a", "b"]);
+        await pause();
+
+        // The second tab has not been told about the group when it saves the step that is in it now.
+        typeInto(second.store, "a", "mine");
+        await pause(10_000);
+
+        const ids = new Set(second.store.getState().nodes.map((node) => node.id));
+
+        expect(second.store.getState().nodes.some((node) => node.type === "group")).toBe(true);
+        expect(second.store.getState().nodes.every((node) => node.parentId === undefined || ids.has(node.parentId))).toBe(true);
+        expect(second.statuses.at(-1)?.conflicts.map((conflict) => conflict.id)).toEqual(["a"]);
+    });
+});
+
+describe("a save whose answer was lost", () => {
+    const stepsOn = (server: FakeServer): string[] => server.nodes.map((node) => node.id);
+
+    it("is asked about before anything else is said: a step added and deleted again is not left on the server", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore, { listen: false });
+
+        server.lostAnswers = 1;
+
+        const added = editor.store.getState().addNode("text", { x: 0, y: 300 }, { label: "new" });
+
+        expect(await editor.engine.flush()).toMatchObject({ ok: false });
+        expect(stepsOn(server)).toContain(added);
+
+        editor.store.getState().deleteNode(added);
+
+        expect(await editor.engine.flush()).toEqual({ ok: true });
+        expect(stepsOn(server)).not.toContain(added);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("is taken for the person's own when it comes back as a push: what was typed since is not a conflict with oneself", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore, { listen: false });
+
+        server.lostAnswers = 1;
+        typeInto(editor.store, "a", "first");
+        await pause();
+        typeInto(editor.store, "a", "second");
+        editor.engine.receive(server.read());
+        await pause(10_000);
+
+        expect(editor.statuses.flatMap((status) => status.conflicts)).toEqual([]);
+        expect(labelOn(server, "a")).toBe("second");
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+});
+
 describe("a workflow that is left and opened again", () => {
     it("takes back the save that was still trying, so the old copy never arrives after newer work", async () => {
         const server = new FakeServer(graph());
@@ -898,6 +957,59 @@ describe("a workflow that is left and opened again", () => {
         await pause(40_000);
 
         expect(labelOn(server, "a")).toBe("offline");
+    });
+
+    it("keeps what it does not know of a save that is still out across several visits: a step added, left, deleted and left again is gone at the end", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore, { listen: false });
+        const release = server.hold();
+        const added = first.store.getState().addNode("text", { x: 0, y: 300 }, { label: "new" });
+
+        void first.engine.flush();
+        await pause(10);
+        first.engine.dispose();
+
+        const second = openEditor(server, useWorkflowStore, { listen: false });
+
+        second.store.getState().deleteNode(added);
+        second.engine.dispose();
+
+        const third = openEditor(server, useWorkflowStore, { listen: false });
+
+        release();
+        await pause(10_000);
+        await third.engine.flush();
+
+        expect(server.nodes.map((node) => node.id)).not.toContain(added);
+        expect(third.store.getState().isDirty).toBe(false);
+    });
+
+    it("sends the removal when the push of a save that landed late shows the step the person has deleted since", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore, { listen: false });
+        const release = server.hold();
+        const added = first.store.getState().addNode("text", { x: 0, y: 300 }, { label: "new" });
+
+        void first.engine.flush();
+        await pause(10);
+        first.engine.dispose();
+
+        const second = openEditor(server, useWorkflowStore, { listen: false });
+
+        second.store.getState().deleteNode(added);
+        await pause(10);
+        second.engine.dispose();
+
+        const third = openEditor(server, useWorkflowStore, { listen: false });
+
+        await pause(10);
+        release();
+        await pause(10);
+        third.engine.receive(server.read());
+        await pause(10_000);
+
+        expect(server.nodes.map((node) => node.id)).not.toContain(added);
+        expect(third.store.getState().isDirty).toBe(false);
     });
 
     it("keeps trying for a workflow that was left, past the old limit of six tries, and says so when it can never be saved", async () => {

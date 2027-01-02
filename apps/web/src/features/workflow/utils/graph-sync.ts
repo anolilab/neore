@@ -163,6 +163,8 @@ export const alike = (a: SavedNode, b: SavedNode): boolean => {
 
 /** A save that went out and whose answer never came back to this tab. */
 export interface Sent {
+    /** When it was sent, in milliseconds since 1970. */
+    at: number;
     baseRevision: number;
     changes: WorkflowPatch;
 }
@@ -591,6 +593,13 @@ export const reconcile = (
         changes: { edges: [...edgeUpserts.values()], nodes: [...upserts.values()], removeEdgeIds: [...removeEdgeIds], removeNodeIds: [...removedIds] },
         conflicts,
     };
+};
+
+/** Whether a step of the graph is in a group the graph does not have: a refusal names a step as it is now, and its group may be one this tab never saw. */
+export const hasDanglingParent = (graph: SyncGraph): boolean => {
+    const ids = new Set(graph.nodes.map((node) => node.id));
+
+    return graph.nodes.some((node) => node.parentId !== undefined && !ids.has(node.parentId));
 };
 
 export const isEmptyChange = (changes: Changes): boolean =>

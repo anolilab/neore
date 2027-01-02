@@ -10,7 +10,19 @@ import { getErrorCode, getRetryAfterMs, isRateLimitedError } from "@lunora/react
 
 import type { useWorkflowStore } from "../stores/workflow-store";
 import type { Base, Changes, Conflict, SavedEdge, SavedNode, Sent, SyncGraph, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
-import { acknowledge, baseOf, diffGraphs, firstChunk, isEmptyChange, isEmptyPatch, outOfGroup, reconcile, sameStep, stable } from "./graph-sync";
+import {
+    acknowledge,
+    baseOf,
+    diffGraphs,
+    firstChunk,
+    hasDanglingParent,
+    isEmptyChange,
+    isEmptyPatch,
+    outOfGroup,
+    reconcile,
+    sameStep,
+    stable,
+} from "./graph-sync";
 import type { Lefts } from "./left-save";
 import { pageLefts } from "./left-save";
 import { stripResolvedImageUrl } from "./resolved-image";
@@ -96,6 +108,8 @@ const DEFAULT_RETRY_MAX_MS = 30_000;
 const MAX_LOOPS = 200;
 const MAX_RELOADS = 3;
 const MAX_UNANSWERED = 6;
+/** How long a save with no answer is looked for: a request that is not there after this long is not coming. */
+const UNANSWERED_MS = 120_000;
 
 /** Codes of a save that no later try mends: the same request gets the same answer. */
 const FINAL_CODES: ReadonlySet<string> = new Set(["FORBIDDEN", "NOT_FOUND", "PAYLOAD_TOO_LARGE", "UNAUTHORIZED"]);
@@ -383,7 +397,7 @@ export class SyncEngine {
 
         const unsent = this.base !== undefined && !isEmptyPatch(this.unsent(this.base));
 
-        if (unsent || this.loop !== undefined || this.held.size > 0) {
+        if (unsent || this.loop !== undefined || this.held.size > 0 || this.hasUnanswered()) {
             // Kept per workflow until it gets there: opening the workflow again takes it back.
             this.lefts.keep(this.options.userId, projectId, this);
             void this.run(true);
@@ -512,9 +526,15 @@ export class SyncEngine {
             return;
         }
 
-        const saved = this.held.size === 0 && isEmptyPatch(this.unsent(base));
+        const unsent = this.unsent(base);
+        const saved = this.held.size === 0 && isEmptyPatch(unsent);
 
         this.options.store.getState().setDirty(!saved);
+
+        // What an arrival made unsent (a save of this tab it proved was there, which the canvas has since undone) is sent like any other change.
+        if (!isEmptyPatch(unsent) && this.loop === undefined && this.saveTimer === undefined) {
+            this.touch();
+        }
 
         if (saved && this.loop === undefined && this.retryTimer === undefined && this.phase !== "failed") {
             this.report("saved");
@@ -641,6 +661,11 @@ export class SyncEngine {
         let reloads = 0;
         let last: string | undefined;
 
+        // A save that may have got there without an answer: what the server has is read first, so the next patch is made against the truth.
+        if (this.hasUnanswered()) {
+            await this.reloaded();
+        }
+
         for (let round = 0; round < MAX_LOOPS && !this.abandoned; round += 1) {
             const { base } = this;
 
@@ -673,7 +698,7 @@ export class SyncEngine {
 
             let result: WorkflowPatchResult;
 
-            const sent: Sent = { baseRevision: base.revision, changes: chunk };
+            const sent: Sent = { at: this.options.now(), baseRevision: base.revision, changes: chunk };
 
             this.inFlight = sent;
 
@@ -714,6 +739,12 @@ export class SyncEngine {
 
             this.commit(acked.base, acked.changes, acked.conflicts);
 
+            // A refusal brought a step whose group this tab has never seen: the graph is read again, so the group comes with it.
+            if (this.base !== undefined && hasDanglingParent(this.base) && reloads < MAX_RELOADS) {
+                reloads += 1;
+                await this.reloaded();
+            }
+
             if (this.stashed !== undefined) {
                 const arrival = this.stashed;
 
@@ -731,6 +762,15 @@ export class SyncEngine {
         }
 
         return this.abandoned ? { ok: false, reason: "stopped" } : this.failed(new Error("The save did not finish"));
+    }
+
+    /** Whether a save of this tab may still be on its way to the server, or may have got there without anyone saying so (it is forgotten after a while). */
+    private hasUnanswered(): boolean {
+        const { now } = this.options;
+
+        this.unanswered = this.unanswered.filter((sent) => now() - sent.at < UNANSWERED_MS);
+
+        return this.unanswered.length > 0;
     }
 
     /** A save that may have reached the server without its answer reaching this tab is kept, so what comes back of it is known for the person's own. */

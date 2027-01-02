@@ -39,7 +39,13 @@ export class FakeServer {
     failures = 0;
 
     /** What each save that reached the server held, and how. */
-    readonly saves: { at: number; kind: "patch" | "whole"; patch?: WorkflowPatch; result?: WorkflowPatchResult }[] = [];
+    readonly saves: { at: number; by?: string; kind: "patch" | "whole"; patch?: WorkflowPatch; result?: WorkflowPatchResult }[] = [];
+
+    /** Who is saving, for a failure to say. */
+    by: string | undefined;
+
+    /** Requests that are out: sent and not answered yet. */
+    requests = 0;
 
     /** The view stored with the graph. */
     viewport: SavedViewport | undefined;
@@ -121,7 +127,7 @@ export class FakeServer {
             throw failure("BAD_REQUEST", "A step starts from a later revision than the save does");
         }
 
-        const entry: (typeof this.saves)[number] = { at: Date.now(), kind: "patch", patch: clone(patch) };
+        const entry: (typeof this.saves)[number] = { at: Date.now(), by: this.by, kind: "patch", patch: clone(patch) };
 
         if (this.signLinks) {
             // The server keeps a reference to the file, not its signed address.
@@ -317,14 +323,16 @@ export const openEditor = (
     options: Partial<
         Pick<
             SyncOptions,
-            "debounceMs" | "isOnline" | "lefts" | "minIntervalMs" | "onHeld" | "onLeftFailed" | "projectId" | "retryFirstMs" | "retryMaxMs" | "userId"
+            "debounceMs" | "isOnline" | "lefts" | "minIntervalMs" | "onHeld" | "onLeftFailed" | "projectId" | "quiet" | "retryFirstMs" | "retryMaxMs" | "userId"
         >
     > & {
         listen?: boolean;
+        /** Who this editor is, for a failure to say. */
+        name?: string;
     } = {},
 ): TestEditor => {
     const statuses: SyncStatus[] = [];
-    const { listen = true, ...engineOptions } = options;
+    const { listen = true, name: _name, ...engineOptions } = options;
     const engine = new SyncEngine({
         onStatus: (status) => {
             statuses.push(status);
@@ -336,9 +344,19 @@ export const openEditor = (
         transport: {
             reload: async () => await attempt(() => server.read()),
             savePatch: async (baseRevision, changes) => {
-                await server.arrive();
+                server.requests += 1;
 
-                return await attempt(() => server.savePatch(baseRevision, changes));
+                try {
+                    await server.arrive();
+
+                    return await attempt(() => {
+                        server.by = options.name;
+
+                        return server.savePatch(baseRevision, changes);
+                    });
+                } finally {
+                    server.requests -= 1;
+                }
             },
         },
         ...engineOptions,
