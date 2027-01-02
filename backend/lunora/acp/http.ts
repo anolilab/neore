@@ -24,6 +24,7 @@ import type { HttpActionCtx, Infer } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { isDeviceSignature } from "../devices/lib/signing";
+import { omit } from "../lib/collections";
 import { vCapabilityReport } from "../lib/capability-report";
 import { accountRepoKey } from "../lib/encryption";
 import { isUploadId } from "../lib/chat-upload-staging";
@@ -184,7 +185,7 @@ const withValidDuration = (raw: unknown): unknown => {
         return raw;
     }
 
-    return Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "durationMs"));
+    return omit(raw, ["durationMs"]);
 };
 
 /**

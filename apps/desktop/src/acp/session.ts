@@ -3398,7 +3398,7 @@ export class AgentSession {
         if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, ...(durationMs !== undefined && { durationMs }), originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 

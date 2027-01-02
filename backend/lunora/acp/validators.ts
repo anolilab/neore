@@ -943,7 +943,7 @@ export const vHostEvent = v.union(
         dropped: v.optional(v.boolean()),
         // How long the agent had the turn, as its computer timed it; waiting for the person included. The route drops one that is no such length
         // (`http.ts`), and an older desktop app sends none.
-        durationMs: v.optional(v.number().check((ms) => isTurnDuration(ms), { message: "Invalid turn length" })),
+        durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid turn length" })),
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
