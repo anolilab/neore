@@ -345,6 +345,20 @@ describe("pointing at a page", () => {
         expect(made.state().notes).toHaveLength(1);
     });
 
+    it("knows the very page it points at, and not another put in the tab", async () => {
+        const page = {};
+        const made = create();
+
+        await made.start({ ...target(), page });
+
+        expect(made.isOnPage(page)).toBe(true);
+        expect(made.isOnPage({})).toBe(false);
+
+        made.stop();
+
+        expect(made.isOnPage(page)).toBe(false);
+    });
+
     it("looks at one place at a time, and of those asked for meanwhile only at the newest", async () => {
         const made = await pointing();
 

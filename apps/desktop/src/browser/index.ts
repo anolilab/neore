@@ -297,8 +297,6 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         onOutline: (outline) => tellPicker(PICKER_EVENT.outline, outline),
         picker: { close: (isChosen) => current?.panel.closePicker(isChosen), open: () => current?.panel.openPicker() },
     });
-    /** The page that is pointed at, to tell another one put in its place from it. */
-    let pointed: PageView | undefined;
     const watched = new WeakSet<PageView>();
 
     /** A page that loads, or is gone to from the address row, takes the keyboard: it goes back to our view, with what is half written there. */
@@ -306,7 +304,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         takeKeyboardBack(() => {
             const picker = current?.panel.picker();
 
-            return picker !== undefined && current !== undefined && pointed === page && pointing.tab !== undefined
+            return picker !== undefined && current !== undefined && pointing.isOnPage(page)
                 ? { picker: picker.contents, window: current.win }
                 : undefined;
         });
@@ -365,7 +363,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
         const target = pointTarget();
 
-        if (target?.tabId !== pointing.tab || target.page !== pointed) {
+        if (target?.tabId !== pointing.tab || !pointing.isOnPage(target.page)) {
             pointing.stop();
         }
     };
@@ -379,13 +377,11 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
         const { page, tabId } = target;
 
-        pointed = page;
-
         if (!watched.has(page)) {
             watched.add(page);
             page.contents.on("focus", () => keepKeyboard(page));
             page.contents.on("did-navigate", () => {
-                if (pointed === page && pointing.tab !== undefined) {
+                if (pointing.isOnPage(page)) {
                     pointing.navigated();
                 }
             });

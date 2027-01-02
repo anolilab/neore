@@ -160,9 +160,10 @@ export const MEASURE = `(() => {
  * `isNamedFromOutside`: it or something in it takes words for its name from elsewhere in the page (a filled field, say).
  */
 export const DESCRIBE = String.raw`function (x, y, width, height) {
-    const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
     // A form answers to the names of its fields, also here: form.children is a field named "children". These read the node itself.
     const parentNodeOf = Object.getOwnPropertyDescriptor(Node.prototype, "parentNode").get;
+    const parentElementOf = Object.getOwnPropertyDescriptor(Node.prototype, "parentElement").get;
+    const parentOf = (node) => parentElementOf.call(node) ?? Node.prototype.getRootNode.call(node).host ?? null;
     const childrenOf = (node) => {
         const owner = node instanceof Element ? Element : node instanceof Document ? Document : DocumentFragment;
         return Object.getOwnPropertyDescriptor(owner.prototype, "children").get.call(node);
@@ -198,7 +199,7 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
                 const other = node.getRootNode().getElementById?.(id);
                 return other && !isInside(other);
             }));
-        }) || [...(node.labels ?? [])].some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
+        }) || (node.labels instanceof NodeList ? [...node.labels] : []).some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
     const holdsField = (node) => isField(node) || node.querySelector("input, select, textarea, [contenteditable]");
     let isNamedFromOutside = false;
     const open = [element, ...labels];

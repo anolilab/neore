@@ -36,6 +36,8 @@ export interface PointTarget {
     driver: PointDriver;
     /** The page waits for the person: a login, a dialog, a permission, a certificate. */
     isAsking: () => boolean;
+    /** The page in the tab, to tell another one put in its place from it: a tab's page is put away and opened again. */
+    page?: object;
     tabId: string;
     title: () => string;
     url: () => string;
@@ -163,6 +165,11 @@ export class Pointing {
     /** The tab that is pointed at, or about to be. */
     public get tab(): string | undefined {
         return (this.session ?? this.starting)?.target.tabId;
+    }
+
+    /** Whether it is this very page that is pointed at, or about to be. */
+    public isOnPage(page: object): boolean {
+        return (this.session ?? this.starting)?.target.page === page;
     }
 
     /** Whether the person points at the tab, or its keys are held back: it must not bring another page to the front then. */

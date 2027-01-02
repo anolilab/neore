@@ -116,7 +116,7 @@ test.beforeAll(async () => {
         </script>`));
     travel = await serve(
         0,
-        () => `<title>Trip</title><form style="margin: 0"><p ${placed(20, 20)}>Travellers</p><input type="number" name="children" ${placed(20, 80, 100)}><input name="parentNode" ${placed(20, 120, 100)}></form>`,
+        () => `<title>Trip</title><form style="margin: 0"><p ${placed(20, 20)}>Travellers</p><input type="number" name="children" ${placed(20, 80, 100)}><input name="parentNode" ${placed(20, 120, 100)}><input name="parentElement" ${placed(20, 160, 100)}><input name="labels" ${placed(20, 200, 100)}></form>`,
     );
     // A page that takes a while, for an agent's call that is still under way.
     slowPage = `${await serve(0, () => "<title>Slow</title>", 3000)}/`;
