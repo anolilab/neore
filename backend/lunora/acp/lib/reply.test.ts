@@ -29,9 +29,9 @@ describe("buildHostReply with changes", () => {
 
     it("keeps no check line on a turn that may miss events", () => {
         const calls = new Map([["e", { first: 0, last: 0, status: "completed", title: "Edit a.ts", toolKind: "edit" }]]);
+        const whole = { ...transcript("Done."), tallies: { calls, helpers: new Map() } };
         const built = (input: { error?: string; missedEvents?: boolean; reason: "finished" | "interrupted" }) =>
-            buildHostReply({ agentKey: "claude", changes, ...input, transcript: { ...transcript("Done."), tallies: { calls, helpers: new Map() } } })
-                ?.providerMetadata.neore;
+            buildHostReply({ agentKey: "claude", changes, ...input, transcript: whole })?.providerMetadata.neore;
 
         expect(built({ reason: "finished" })).toHaveProperty("hostCheck", { labels: [], result: "none" });
         expect(built({ reason: "interrupted" })).not.toHaveProperty("hostCheck");
