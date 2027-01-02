@@ -20,7 +20,7 @@ interface Rig {
     held: { threadId: string; turnId: string; user: string }[];
     /** Whether the backend was told of each end that the agent never got the message. */
     neverSent: (boolean | undefined)[];
-    sent: { context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
+    sent: { context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -59,12 +59,12 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, { context, holdToAsking, keepStanding, origin, turnId }) => {
+        send: (sessionId, text, { context, holdToAsking, keepStanding, keyWords, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, ...holdToAsking !== undefined && { holdToAsking }, ...keepStanding !== undefined && { keepStanding }, ...origin !== undefined && { origin }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...holdToAsking !== undefined && { holdToAsking }, ...keepStanding !== undefined && { keepStanding }, ...keyWords !== undefined && { keyWords }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -114,6 +114,20 @@ describe("Continue", () => {
         subject.early.opened("s1");
 
         expect(subject.sent).toEqual([{ ...message("u1"), holdToAsking: true, keepStanding: true }, { ...message("u2"), holdToAsking: true, keepStanding: true }]);
+    });
+});
+
+describe("a message that brings a key's words", () => {
+    it("says so to an open session, and to one that opens later", () => {
+        const subject = rig();
+
+        subject.setStatus("s1", "idle");
+        subject.early.submit({ ...message("u1"), keyWords: true }, call("c1"));
+        subject.setStatus("s1", "starting");
+        subject.early.submit({ ...message("u2"), keyWords: true }, call("c2"));
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([{ ...message("u1"), keyWords: true }, { ...message("u2"), keyWords: true }]);
     });
 });
 

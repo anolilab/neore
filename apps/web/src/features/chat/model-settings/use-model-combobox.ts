@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ThreadRow } from "@/features/chat/core/context/chat-context-types";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { switchRefusalText } from "@/features/chat/host/switch-refusal";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -33,7 +34,7 @@ interface ThreadUpdateData {
 }
 
 const useModelCombobox = ({ threadId }: UseModelComboboxProps) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const { getPendingSettings, loadThreadData, selectedModel, setPendingSettings, setSelectedModel } = useModelStore();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -159,7 +160,7 @@ const useModelCombobox = ({ threadId }: UseModelComboboxProps) => {
             }
 
             revertSwitch(id, row);
-            showError(error instanceof Error ? error : t`Could not switch the model. Please try again.`);
+            showError(switchRefusalText(error, i18n) ?? (error instanceof Error ? error : t`Could not switch the model. Please try again.`));
 
             return true;
         }

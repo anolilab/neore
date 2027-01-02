@@ -28,7 +28,7 @@ import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
 import { FORK_HOLD_DEADLINE_MS, HookRunner } from "./hooks/runner";
 import type { HooksView } from "./hooks/types";
-import type { ForkRenewal } from "./host-events";
+import type { ForkHoldReserved, ForkRenewal } from "./host-events";
 import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
@@ -64,6 +64,7 @@ import type { TerminalHost } from "./terminals";
 import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 import type { ProjectStanding } from "./untrusted-project";
 import { ProjectNotAcceptedError, unaccepted } from "./untrusted-project";
+import { webSearchOff } from "./web-search-off";
 import type { ProjectAlone, WithoutProject } from "./without-project";
 import { withoutProject } from "./without-project";
 
@@ -327,7 +328,7 @@ interface PlanOptions {
 }
 
 /** What a session has to know when it goes without the project's own settings. */
-type ProjectFields = Pick<SessionOptions, "withoutProject">;
+type ProjectFields = Pick<SessionOptions, "webSearchOff" | "withoutProject">;
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
@@ -372,6 +373,9 @@ interface OwedNote {
     note: string;
     waiting: Set<"agent" | "chat">;
 }
+
+/** Whether the prompt that takes `handoff` brings a key's words with it, as the backend's answer said of what it offered. */
+const takesKeyWords = (offered: ForkHoldReserved["pendingHandoff"], handoff: string | undefined): boolean => handoff !== undefined && offered?.keyWords === true;
 
 /** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
 const holdsFolder = (session: AgentSession): boolean => session.summary().status !== "ended" || session.holdsProcess();
@@ -882,7 +886,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);
@@ -1777,8 +1781,8 @@ export class AcpManager {
     }
 
     /**
-     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. The last wait
-     * before the process: a project's hooks and servers run as it starts, before any prompt is judged.
+     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. Either way it
+     * starts with web search off (`web-search-off.ts`). The last wait before the process: a project's hooks and servers run as it starts, before any prompt is judged.
      */
     private async planInProject(
         agentKey: string,
@@ -1796,23 +1800,25 @@ export class AcpManager {
                 await this.requireAccepted(agentKey, plan.cwd);
             }
 
-            if (without === undefined) {
-                return { plan };
-            }
+            const env = { ...plan.env, ...without?.env };
+            const searchOff = webSearchOff(env);
 
             return {
                 fields: {
-                    withoutProject: {
-                        isTakenBy: without.isTakenBy,
-                        otherwise: async () => {
-                            if (isUnwatched) {
-                                await this.requireAccepted(agentKey, plan.cwd);
-                            }
+                    ...(searchOff !== undefined && { webSearchOff: { isTakenBy: searchOff.isTakenBy } }),
+                    ...(without !== undefined && {
+                        withoutProject: {
+                            isTakenBy: without.isTakenBy,
+                            otherwise: async () => {
+                                if (isUnwatched) {
+                                    await this.requireAccepted(agentKey, plan.cwd);
+                                }
+                            },
+                            sessionMeta: without.sessionMeta,
                         },
-                        sessionMeta: without.sessionMeta,
-                    },
+                    }),
                 },
-                plan: { ...plan, env: { ...plan.env, ...without.env } },
+                plan: { ...plan, env: { ...env, ...searchOff?.env } },
             };
         } catch (error) {
             await dropPlan(plan, link);
@@ -1949,7 +1955,7 @@ export class AcpManager {
         const reservation: Reservation = {};
         let sent: HandedOver | undefined;
         // What the clear answer says the chat's agent is still owed (`ForkHoldReserved.pendingHandoff`), and what this prompt took of it.
-        let offered: string | undefined;
+        let offered: ForkHoldReserved["pendingHandoff"];
         let handoff: string | undefined;
 
         try {
@@ -1964,7 +1970,7 @@ export class AcpManager {
                 reservation.release = answer.release;
                 reservation.renew = answer.renew;
                 reservation.takenAt = answeredAt;
-                offered = answer.pendingHandoff?.text;
+                offered = answer.pendingHandoff;
             } else if (answer !== "clear") {
                 throw new ForkHeldError();
             }
@@ -2004,9 +2010,9 @@ export class AcpManager {
 
             // Taken here, with nothing awaited before the send, so two prompts cannot both take it. A prompt that does not run gives it back (`onTurn(undefined)`
             // from the queue, or the `finally` when `send` throws); the second answer of a queued prompt (`judge`) does not change what this prompt carries.
-            if (offered !== undefined && this.handoffsTaken.get(sessionId) !== offered) {
-                handoff = offered;
-                this.handoffsTaken.set(sessionId, offered);
+            if (offered !== undefined && this.handoffsTaken.get(sessionId) !== offered.text) {
+                handoff = offered.text;
+                this.handoffsTaken.set(sessionId, handoff);
             }
 
             const taken = handoff;
@@ -2088,7 +2094,7 @@ export class AcpManager {
 
             sent = {
                 recorded: recording.recorded,
-                result: this.require(sessionId).send(text, { asWritten: options.typed !== true, beforeRun: recheck, handoff, keepStanding: isContinuePrompt(text), onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
+                result: this.require(sessionId).send(text, { asWritten: options.typed !== true, beforeRun: recheck, handoff, keepStanding: isContinuePrompt(text), keyWords: takesKeyWords(offered, handoff), onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
             };
 
             return sent;

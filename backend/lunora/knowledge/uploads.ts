@@ -14,7 +14,9 @@
  * quota until the finalize turns it into the file's row or a discard removes
  * it. The row is inserted only while the reservation is there, and a discard
  * deletes the reservation in the transaction that schedules the object's
- * delete, so no row can be inserted for a deleted object.
+ * delete, so no row can be inserted for a deleted object. An upload given up on
+ * is terminated over TUS, and the route drops it at once
+ * ({@link terminateKnowledgeUpload}) instead of leaving it to the reap.
  *
  * No hash is taken: knowledge rows are not deduplicated.
  *
@@ -210,6 +212,23 @@ export const discardUnclaimedUpload = internalMutation
         await dropUpload(ctx, args.userId, args.uploadId);
 
         return null;
+    });
+
+/**
+ * A TUS `DELETE` of `userId`'s upload (`lib/upload-route.ts`): while it is still reserved, drops it as the reap does. Without a
+ * reservation (finalized, already dropped, another person's, or no `knowledge` upload at all) nothing is touched.
+ */
+export const terminateKnowledgeUpload = internalMutation
+    .input({ uploadId: v.string(), userId: v.string() })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        if (!(await reservationOf(ctx, args.userId, args.uploadId))) {
+            return false;
+        }
+
+        await dropUpload(ctx, args.userId, args.uploadId);
+
+        return true;
     });
 
 /**
