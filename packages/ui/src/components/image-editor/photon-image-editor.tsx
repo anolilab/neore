@@ -26,6 +26,7 @@
 
 import { ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, DownloadSimpleIcon, FloppyDiskIcon } from "@phosphor-icons/react";
 import { DEFAULT_PHOTON_EDITOR_MESSAGES } from "@ui/components/image-editor/photon-editor-messages";
+import useScrollTabStop from "@ui/hooks/use-scroll-tab-stop";
 import cn from "@ui/utils/cn";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -219,6 +220,8 @@ const CATEGORIES = CATEGORY_ORDER.filter((c) => OPERATIONS_BY_CATEGORY[c]?.lengt
 
 const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesOverride, onDirty, onSave, src, title }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    // The image area scrolls when the picture is larger than it, and the keys reach it when nothing in it takes the focus.
+    const imageAreaRef = useRef<HTMLDivElement>(null);
     const photonRef = useRef<Photon | null>(null);
     const originalDataUrlRef = useRef<string | null>(null);
     // Guards against undo/redo/operation races during an in-flight async
@@ -563,6 +566,8 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
         setPendingOp(null);
     }, []);
 
+    useScrollTabStop(imageAreaRef);
+
     // ---------- Render ----------
 
     return (
@@ -634,9 +639,10 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                 </div>
             )}
 
-            <div className="flex min-h-0 flex-1">
+            {/* Beside the image, and on a phone under it, where the tools have the width of the page. */}
+            <div className="flex min-h-0 flex-1 max-md:flex-col">
                 {/* Canvas */}
-                <div className="bg-muted/30 flex flex-1 items-center justify-center overflow-auto p-4">
+                <div className="bg-muted/30 flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 max-md:p-2" ref={imageAreaRef}>
                     {status === "loading" && <div className="text-muted-foreground text-sm">{messages.loadingImageEditor}</div>}
                     {status === "error" && <div className="text-destructive text-sm">{errorMessage ?? messages.loadError}</div>}
                     <canvas
@@ -648,7 +654,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                 </div>
 
                 {/* Sidebar */}
-                <div className="bg-background w-72 shrink-0 border-l">
+                <div className="bg-background w-72 shrink-0 border-l max-md:max-h-[45%] max-md:min-h-0 max-md:w-full max-md:overflow-y-auto max-md:border-t max-md:border-l-0">
                     <Tabs
                         className="flex h-full flex-col"
                         defaultValue="filter"
