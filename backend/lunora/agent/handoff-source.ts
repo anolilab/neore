@@ -12,7 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { agentKeyOf, agentSwitchOf } from "./agent-switch-logic";
 import type { AgentSwitchPart } from "./agent-switch-validators";
-import { promptOriginOf } from "../chat/lib/attached-text";
+import { isStrangersPrompt } from "../chat/lib/attached-text";
 import { FILE_TOKEN_ESTIMATE_CHARS, IMAGE_TOKEN_ESTIMATE_CHARS } from "../chat/lib/auto-continue";
 import { type ByteMeter, walkPath } from "./branch-rows";
 import { isContextResetRow } from "./context-reset-shape";
@@ -25,8 +25,10 @@ type Reader = Pick<QueryCtx, "db">;
 /** Rows read per step of a path walk. */
 const PAGE_ROWS = 100;
 
-/** Pages a search for an earlier divider reads before giving up: 3,000 rows. */
-/** The most pages of path a reply's history read walks (`fetchRecentAndSearchMessages`); other walks use the same bound. */
+/**
+ * Pages a search for an earlier divider reads before giving up: 3,000 rows. It is also the most pages of path a reply's history read walks
+ * (`fetchRecentAndSearchMessages`); other walks use the same bound.
+ */
 export const MAX_SEARCH_PAGES = 30;
 
 /**
@@ -113,7 +115,7 @@ export interface HandoffSource {
     /** The handoff of the divider a thread that took over from another begins with, when the walk read up to it: the conversation of before, in no turn of its own. */
     opening?: string;
     /**
-     * The turns, or a handoff among them, hold what an API key wrote (`promptOriginOf`), so the session that takes them over is marked as one a key wrote to
+     * The turns, or a handoff among them, hold what an API key wrote (`isStrangersPrompt`), so the session that takes them over is marked as one a key wrote to
      * (`acpSessions.originPrompted`).
      */
     originPrompted: boolean;
@@ -185,7 +187,7 @@ export const collectHandoffSource = async (
                 continue;
             }
 
-            originPrompted ||= promptOriginOf(row.message as Parameters<typeof promptOriginOf>[0]) !== undefined;
+            originPrompted ||= isStrangersPrompt(row.message as Parameters<typeof isStrangersPrompt>[0]);
 
             const role = (row.message as { role?: string } | undefined)?.role;
 

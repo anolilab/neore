@@ -223,7 +223,6 @@ describe("rootBeforeLoad", () => {
 
             vi.mocked(getSessionAuthState)
                 .mockReturnValueOnce(
-                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node >= 22.11; the configured range starts at 22.0
                     new Promise((resolve) => {
                         answerOlder = resolve;
                     }),

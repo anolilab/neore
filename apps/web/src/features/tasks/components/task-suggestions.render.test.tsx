@@ -147,7 +147,7 @@ const mountList = () => {
 };
 
 /** Whether the element holds focus: the focus is what is asserted. */
-const hasFocus = (element: HTMLElement): boolean => document.activeElement === element; // eslint-disable-line testing-library/no-node-access
+const hasFocus = (element: HTMLElement): boolean => document.activeElement === element; // eslint-disable-line testing-library/no-node-access -- the focus is what this helper reads
 
 beforeEach(() => {
     calls.accept = [];
@@ -333,7 +333,6 @@ describe("TaskSuggestions", () => {
         let release: () => void = () => undefined;
 
         // The web tsconfig's lib has no `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         calls.holdNext = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -444,7 +443,6 @@ describe("TaskSuggestions", () => {
 
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         calls.holdNext = new Promise<void>((resolve) => {
             release = resolve;
         });

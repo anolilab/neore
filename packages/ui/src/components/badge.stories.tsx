@@ -41,8 +41,7 @@ export const WithIcon: Story = {
 export const AsLink: Story = {
     args: {
         children: "Changelog",
-        // Base UI renders `children` into this element.
-        // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label
+        // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- Base UI renders `children` into this element
         render: <a href="#changelog" />,
         variant: "outline",
     },

@@ -375,7 +375,7 @@ describe("claimSecretAnswer", () => {
         await insertMessage(3, request("sec-2", "requestSecret", { label: "Files token", use: HEADER_USE }));
         await insertRun("sec-2");
 
-        await save("t".repeat(2000), { approvalId: "sec-2", expectedUrl: FILES_URL });
+        await save(SECRET.padEnd(2000, "-padded0"), { approvalId: "sec-2", expectedUrl: FILES_URL });
 
         expect(await secretRows()).toHaveLength(1);
     });
@@ -901,7 +901,7 @@ describe("the runtime's view of the servers", () => {
 
         expect(out[0]?.headers).toStrictEqual([
             { key: "X-Team", value: "a" },
-            { key: "Authorization", value: SECRET },
+            { isSecret: true, key: "Authorization", value: SECRET },
         ]);
         expect(out[1]?.headers).toBeUndefined();
     });
@@ -914,7 +914,7 @@ describe("the runtime's view of the servers", () => {
             { encryptedValue: "v1:garbage", header: "X-Bad", server: "Files", url: FILES_URL },
         ]);
 
-        expect(out[0]?.headers).toStrictEqual([{ key: "Authorization", value: SECRET }]);
+        expect(out[0]?.headers).toStrictEqual([{ isSecret: true, key: "Authorization", value: SECRET }]);
     });
 
     it("ignores a secret whose server changed URL", async () => {
@@ -1056,6 +1056,15 @@ describe("answering for an MCP server", () => {
         await insertRun("sec-2");
 
         await expect(save(SECRET, { approvalId: "sec-2" })).rejects.toThrow(ADDRESS_CHANGED);
+        expect(await secretRows()).toHaveLength(0);
+        expect(await statuses()).toStrictEqual(["pending", "pending"]);
+    });
+
+    it("refuses a header value a coding agent could read off the server's answers or guess, keeping the claim", async () => {
+        await servers({ name: "Files", url: FILES_URL });
+
+        await expect(answerHeader("4711")).rejects.toMatchObject({ data: { code: "SECRET_HEADER_WEAK", field: 0 } });
+        await expect(save("Bearer 47114712", { approvalId: "sec-2", expectedUrl: FILES_URL })).rejects.toMatchObject({ data: { code: "SECRET_HEADER_WEAK" } });
         expect(await secretRows()).toHaveLength(0);
         expect(await statuses()).toStrictEqual(["pending", "pending"]);
     });

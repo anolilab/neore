@@ -27,7 +27,7 @@ import { leaseLapsed, patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
 import { threadOwnerCustomized } from "../chat/group/shared";
 import { deleteSkillRows } from "../skills/functions";
-import { endUnsent } from "../triggers/computer";
+import { endUnsent, SWITCHED_OFF_DELIVERY } from "../triggers/computer";
 import { deleteTriggerRows } from "../triggers/functions";
 import { detachSkill, hasRatings } from "./set-aside";
 
@@ -178,16 +178,14 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         ctx,
         install._id as Id<"pluginInstalls">,
         install.generation,
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-        { generation, leaseUntil: Date.now() + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
+        { generation, leaseUntil: ctx.now + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
         STALE,
         install.status,
     );
 
     await releaseWhileMerging(ctx, userId, async () => {
         await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            patch: { leaseUntil: Date.now(), status: install.status, updatedAt: ctx.now },
+            patch: { leaseUntil: ctx.now, status: install.status, updatedAt: ctx.now },
             where: { generation },
         });
     });
@@ -225,7 +223,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         }
 
         await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false });
-        await endUnsent(ctx, trigger, "Skipped: the trigger was switched off.");
+        await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
     }
 
     return { generation, groups, installId, kept, pendingSkills, removed: 0 };
@@ -341,6 +339,12 @@ const finishTriggers = async (ctx: MutationCtx, installId: string, userId: strin
 
         if (trigger.userId !== userId || !link || (await triggerRowHash(trigger)) !== link.contentHash) {
             await ctx.db.patch("triggers", triggerId, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+            // On again since the uninstall began.
+            if (trigger.enabled) {
+                await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
+            }
+
             result.kept.push(trigger.name);
             continue;
         }

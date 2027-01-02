@@ -165,8 +165,7 @@ const RestoreBody: FC<BodyProps> = ({ messageId, onClose, onRetry, threadId }) =
                 acknowledgePlan({ callId: planned, threadId: typedThreadId });
             }
         },
-        // The cleanup reads the latest ids through the ref; it runs once, on unmount.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the cleanup runs once, on unmount, and reads the latest call ids through the ref; the query client, `crpc` and `mutate` are stable, and the dialog belongs to one message, so to one thread
         [],
     );
 

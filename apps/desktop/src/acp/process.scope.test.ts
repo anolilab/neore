@@ -230,7 +230,7 @@ describe.skipIf(scopes === undefined)("an agent in a real systemd scope", () => 
             },
             { interval: 500, timeout: 10_000 },
         );
-    }, 20_000);
+    });
 
     it.each([
         ["no bus variables", {}],

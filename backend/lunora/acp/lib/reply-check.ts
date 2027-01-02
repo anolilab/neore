@@ -23,6 +23,8 @@ export interface CheckCall {
     exitOfTitle?: boolean;
     first: number;
     last: number;
+    /** A call of one of the agent's own sub-agents, not of the turn itself. */
+    ofSubAgent?: true;
     status: string;
     title: string;
     toolKind: string;
@@ -137,7 +139,15 @@ export const noteCheckCall = (calls: CheckCalls, seq: number, event: ChunkEvent 
     // An exit was compared with the title it was reported beside.
     const kept = known?.title === event.title ? known : undefined;
 
-    calls.set(key, { ...kept, first: known?.first ?? seq, last: seq, status: event.status, title: event.title, toolKind: event.toolKind });
+    calls.set(key, {
+        ...kept,
+        first: known?.first ?? seq,
+        last: seq,
+        status: event.status,
+        title: event.title,
+        toolKind: event.toolKind,
+        ...(event.kind === "child_tool" && { ofSubAgent: true }),
+    });
 };
 
 const labelOf = ({ checks, exitIsOfChecks }: Line): string => {
@@ -177,5 +187,6 @@ export const hostCheckOf = (calls: CheckCalls | undefined): HostCheck | undefine
     const result = (["failed", "unknown", "passed"] as const).find((candidate) => runs.some((run) => run.result === candidate)) ?? "none";
     const labels = [...new Set(runs.filter((run) => run.result === result).map((run) => run.label))];
 
+    // repo-rule-disable-next-line slice-splits-surrogate-pair -- an array of labels, not text
     return { labels: labels.slice(0, MAX_LABELS), result };
 };

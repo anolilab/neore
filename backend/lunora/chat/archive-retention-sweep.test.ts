@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { measureDb } from "../../test/db-cost";
 import { beginFollowupDispatch } from "../agent/followup-suggestions";
+import { beginTitleDispatch } from "../agent/thread-title";
+import { takeRememberDispatch } from "../memory/remember-dispatch";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import schema from "../schema";
 import {
@@ -538,10 +540,17 @@ describe("a chat that must stay", () => {
     const beginSuggestion = async (threadId: string) =>
         await harness.run(async (ctx: any) => await ctx.runMutation(beginFollowupDispatch, { requestId: "reply-1", threadId }));
 
-    it("waits when a suggestion is being written for it, and goes with the next sweep", async () => {
+    // Each kind takes its claim the way its request does; the sweep asks the one question for all of them (`agent/model-requests.ts`).
+    const beginRequest = {
+        memory: async (threadId: string) => await harness.run(async (ctx: any) => await takeRememberDispatch(ctx, threadId, "prompt-1", 1)),
+        suggestion: beginSuggestion,
+        title: async (threadId: string) => await harness.run(async (ctx: any) => await ctx.runMutation(beginTitleDispatch, { requestId: "title-1", threadId })),
+    };
+
+    it.each(["suggestion", "title", "memory"] as const)("waits when a %s request is being sent for it, and goes with the next sweep", async (kind) => {
         const { job, threadId } = await scannedChat();
 
-        expect(await beginSuggestion(threadId)).toEqual(expect.any(Number));
+        expect(await beginRequest[kind](threadId)).toBeTruthy();
 
         expect(await runDelete(job)).toBe("later");
         expect(await isThere(threadId)).toBe(true);
@@ -552,11 +561,11 @@ describe("a chat that must stay", () => {
         expect(await isThere(threadId)).toBe(false);
     });
 
-    it("sends no suggestion's messages to a model once the delete has begun", async () => {
+    it.each(["suggestion", "title"] as const)("sends no %s request's messages to a model once the delete has begun", async (kind) => {
         const { job, threadId } = await scannedChat();
 
         expect(await runDelete(job)).toBe("deleted");
-        expect(await beginSuggestion(threadId)).toBeNull();
+        expect(await beginRequest[kind](threadId)).toBeNull();
     });
 
     it("is left alone while the account is being deleted, which takes it with its own steps", async () => {

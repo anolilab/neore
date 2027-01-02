@@ -170,7 +170,7 @@ export const getStreamBody = optionalAuthQuery
         const { userId: authorId, ...streamBody } = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
         // A reply being written is its author's until it is saved masked: another viewer of a shared thread sees it running, with no words.
         const viewer = ctx.user && !ctx.user.impersonatedBy ? ctx.user.userId : null;
-        const isTextVisible = await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now());
+        const isTextVisible = await liveTextVisibleTo(ctx, access.thread, authorId, viewer, ctx.now);
         const body = isTextVisible ? streamBody : { ...streamBody, reasoning: "", text: "" };
 
         // Words added to a coding agent's turn stand at places in its text: they are shown whenever the text is, also for a turn that only used tools and wrote none.
@@ -276,22 +276,6 @@ export const createStreamWithMessage = internalMutation
         return streamId;
     });
 
-/**
- * Query to detect active stream for a thread
- * Returns the streamId if there's an active stream, null otherwise
- * Used by the client to show streaming placeholder reactively.
- *
- * LIVE, so it re-runs whenever `persistentStreams` is written. Its answer
- * changes when a stream starts or ends, and when a steered message is
- * delivered (`deliveredSteerIds`) or a teammate's message is held or answered.
- * Besides those, the row is written only by steering (`chat/steering.ts`:
- * `steerRun`, `withdrawSteer`, `deliverSteers`), a few writes per run, bounded
- * by `MAX_STEERS_PER_RUN` and the withdrawals, and by `chat/teammate-steering.ts`,
- * whose `ackHeldSteer` writes every few seconds while the owner's client shows a
- * held message — each one re-runs this for every viewer. `addChunk` keeps the chunk position
- * on the chunks, not on this row: no per-token write may land here, or every
- * token re-runs this for every viewer.
- */
 /** What the chat shows of a paused run: who limited it and when it resumes. The job's own arguments stay on the row. */
 const vRunPause = v.object({
     /** The person resumes the run: it does not resume by itself at `retryAt` (`usage-limit-settings.ts`). */
@@ -312,6 +296,22 @@ const vRunPause = v.object({
     status: v.number(),
 });
 
+/**
+ * Query to detect active stream for a thread
+ * Returns the streamId if there's an active stream, null otherwise
+ * Used by the client to show streaming placeholder reactively.
+ *
+ * LIVE, so it re-runs whenever `persistentStreams` is written. Its answer
+ * changes when a stream starts or ends, and when a steered message is
+ * delivered (`deliveredSteerIds`) or a teammate's message is held or answered.
+ * Besides those, the row is written only by steering (`chat/steering.ts`:
+ * `steerRun`, `withdrawSteer`, `deliverSteers`), a few writes per run, bounded
+ * by `MAX_STEERS_PER_RUN` and the withdrawals, and by `chat/teammate-steering.ts`,
+ * whose `ackHeldSteer` writes every few seconds while the owner's client shows a
+ * held message — each one re-runs this for every viewer. `addChunk` keeps the chunk position
+ * on the chunks, not on this row: no per-token write may land here, or every
+ * token re-runs this for every viewer.
+ */
 export const getActiveStreamForThread = optionalAuthQuery
     .input({
         threadId: v.id("threads"),

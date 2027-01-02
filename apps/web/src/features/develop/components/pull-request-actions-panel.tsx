@@ -8,6 +8,7 @@ import { Switch } from "@neore/ui/components/switch";
 import { useId, useRef, useState } from "react";
 
 import type { Held } from "../lib/held-state";
+import { useMakeRoomFor } from "../lib/part-room";
 import type { Feedback } from "../lib/pull-request-action-feedback";
 import { attempt, useActionFeedback } from "../lib/pull-request-action-feedback";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -60,6 +61,22 @@ const MaintainerEdits = ({
     );
 };
 
+/** Whether the panel has anything to offer for a pull request in this state on this host: the door to it is shown only then. */
+export const hasPullRequestActions = (
+    capabilities: HostCapabilityReportInput,
+    pull: { maintainerEdits?: boolean; state: "closed" | "merged" | "open" },
+): boolean => {
+    const isOpen = pull.state === "open";
+
+    return (
+        isHostCapabilityAvailable(capabilities, "pullRequest.edit") ||
+        isHostCapabilityAvailable(capabilities, "labels.edit") ||
+        (isHostCapabilityAvailable(capabilities, "reviewers.request") && isOpen) ||
+        (isHostCapabilityAvailable(capabilities, "pullRequest.maintainerEdits") && isOpen && pull.maintainerEdits !== undefined) ||
+        (isHostCapabilityAvailable(capabilities, "pullRequest.revert") && pull.state === "merged")
+    );
+};
+
 /**
  * The writes a person can make to a pull request: edit it, change its labels and reviewers, let maintainers push to a fork's branch,
  * revert a merged one. Each is shown only where the capability report declares it, and each asks first: the forms confirm with their own button, the revert with a
@@ -103,6 +120,8 @@ const PullRequestActionsPanel = ({
     const canRevert = isHostCapabilityAvailable(host.capabilities, "pullRequest.revert") && pull.state === "merged";
 
     const busy = actions.edit.isPending || actions.labelsAndReviewers.isPending || actions.maintainerEdits.isPending || actions.revert.isPending;
+
+    useMakeRoomFor(busy || feedback !== null);
 
     // A refetch may change the state or the capabilities under a write: the panel stays while one runs or its answer shows.
     if (!canEdit && !canLabel && !canReview && !canLetIn && !canRevert && !busy && feedback === null) {

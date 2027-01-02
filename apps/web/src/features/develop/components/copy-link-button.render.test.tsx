@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +80,6 @@ class FakeClipboardItem {
 // `Promise.withResolvers` is not in this project's `lib` target.
 const deferred = () => {
     let finish: () => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
     const promise = new Promise<void>((resolve) => {
         finish = resolve;
     });
@@ -437,14 +436,9 @@ describe("useCopyLink", () => {
 
         await act(async () => {
             first.resolve();
-
-            for (let tick = 0; tick < 20; tick += 1) {
-                await Promise.resolve();
-            }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, 20);
-            });
+        });
+        await waitFor(() => {
+            expect(clipboard).toBe("line-b");
         });
         await passFrames();
 
@@ -481,10 +475,6 @@ describe("useCopyLink", () => {
             for (let tick = 0; tick < 20; tick += 1) {
                 await Promise.resolve();
             }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, 20);
-            });
         });
     };
 

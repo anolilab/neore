@@ -45,7 +45,7 @@ interface Posted {
 }
 
 /** A session on the world's folder that records its turns, and the agent behind it. */
-const openSession = async (made: World, sessionId = "s1") => {
+const openSession = async (made: World, sessionId = "s1", summaries: unknown[] = []) => {
     const posted: Posted = { events: [], states: [] };
     const observer: SessionObserver = {
         checkpoint: (_id, _turn, event) => {
@@ -59,8 +59,12 @@ const openSession = async (made: World, sessionId = "s1") => {
         text: () => {},
         thought: () => {},
         tool: () => {},
-        turnEnded: () => {
+        turnEnded: (_id, _turn, _reason, _error, extra) => {
             posted.events.push("turn_end");
+
+            if (extra?.summary !== undefined) {
+                summaries.push(extra.summary);
+            }
         },
         turnStarted: () => {
             posted.events.push("turn_start");
@@ -74,6 +78,7 @@ const openSession = async (made: World, sessionId = "s1") => {
         checkpoints: {
             afterTurn: async (turnId) => await made.checkpoints.afterTurn(made.root, turnId),
             beforeTurn: async (turn) => await made.checkpoints.beforeTurn(made.root, { ...turn, sessionId }),
+            turnFiles: async (turnId, paths, limits) => await made.checkpoints.turnFiles(made.root, turnId, paths, limits),
         },
         folder: made.folder,
         gate: refuse,
@@ -138,6 +143,34 @@ describe("three prompts in a folder whose checkpoints are on", () => {
         expect(JSON.stringify(posted.states)).not.toMatch(PATH_OR_TREE);
         expect(posted.states[0]?.id).toBe(posted.states[1]?.id);
         expect(new Set(posted.states.map((state) => state.id)).size).toBe(3);
+    });
+
+    it("sends a turn's diff from the recorded files, not from the passage the agent reported", async () => {
+        const made = world();
+        const summaries: unknown[] = [];
+        const { agent, session } = await openSession(made, "s1", summaries);
+
+        made.write("a.txt", "one\ntwo\nthree\n");
+
+        await prompt(agent, session, "one", () => {
+            made.write("a.txt", "one\n2\nthree\n");
+            agent.say({
+                method: "session/update",
+                params: {
+                    sessionId: "sess_1",
+                    update: {
+                        content: [{ newText: "2", oldText: "two", path: `${made.folder}/a.txt`, type: "diff" }],
+                        kind: "edit",
+                        sessionUpdate: "tool_call",
+                        status: "completed",
+                        toolCallId: "call-1",
+                    },
+                },
+            });
+        });
+
+        await expect.poll(() => summaries).toHaveLength(1);
+        expect(summaries[0]).toMatchObject({ patch: "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three\n" });
     });
 
     it("answers a dry run with the exact files later prompts changed, an apply with the counts, and puts the files back", async () => {

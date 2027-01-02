@@ -642,6 +642,12 @@ const KeyboardShortcutsHandler: React.FC<{
 
     return (
         <>
+            <RecordedShortcut
+                command="nextWaitingChat"
+                description="Go to the next chat that needs you"
+                onShortcut={onShortcut}
+                shortcut={shortcuts.nextWaitingChat}
+            />
             <RecordedShortcut command="nextTurn" description="Go to the next turn" onShortcut={onShortcut} shortcut={shortcuts.nextTurn} />
             <RecordedShortcut command="previousTurn" description="Go to the previous turn" onShortcut={onShortcut} shortcut={shortcuts.previousTurn} />
             <RecordedShortcut

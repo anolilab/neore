@@ -77,7 +77,7 @@ const loadState = async (ctx: Pick<MutationCtx, "db">, userId: string) => await 
  * when nothing changed. Returns when the pending run fires.
  */
 const ensureScheduled = async (ctx: MutationCtx, userId: string, timeZone: string | undefined): Promise<number | undefined> => {
-    const now = Date.now();
+    const { now } = ctx;
     const state = await loadState(ctx, userId);
     const plan = planActivityUpdate(state ?? undefined, now);
 
@@ -163,7 +163,7 @@ export const dismissDailyBriefOffer = authMutation
         const settings = await loadUserSettings(ctx, userId);
 
         if (settings?.dailyBriefOfferDismissedAt === undefined) {
-            await saveUserSettings(ctx.db, settings, userId, { dailyBriefOfferDismissedAt: Date.now() }, ctx.user.activeOrganization?.id ?? null);
+            await saveUserSettings(ctx.db, settings, userId, { dailyBriefOfferDismissedAt: ctx.now }, ctx.user.activeOrganization?.id ?? null);
             // Counted next to `notifications.set_daily_brief_enabled`, the "Turn it on" answer.
             ctx.log.event("notifications.dismiss_daily_brief_offer", {});
         }

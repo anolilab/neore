@@ -354,7 +354,7 @@ export const DevelopEmptyInbox: Story = {
     args: { levels: [SHORTCUT, { path: "develop/", route: DevelopRoute }], url: "/develop" },
     parameters: { msw: { handlers: handlers(...developFixtures({ items: [] })) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Nothing here.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("Nothing waits for you", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -440,5 +440,15 @@ export const WorkflowGallery: Story = {
     parameters: { msw: { handlers: handlers(...workflowFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findAllByText("Storyboard to clip", undefined, PAGE_WAIT)).not.toHaveLength(0);
+        // Each card is a link to the read-only page of its workflow, so it opens by mouse and by keyboard.
+        const [card] = await canvas.findAllByRole("link", { name: "Storyboard to clip" }, PAGE_WAIT);
+
+        await expect(card).toHaveAttribute("href", "/workflow/published/gallery_1");
+
+        // The link covers the whole card: a click on the description, away from the title, lands on it.
+        const [description] = await canvas.findAllByText("Draft a storyboard, render each frame and stitch them into a clip.");
+        const { height, left, top, width } = (description as HTMLElement).getBoundingClientRect();
+
+        await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(card);
     },
 };

@@ -140,7 +140,6 @@ export const STALL_MS = 30_000;
 /** Whether a chunk's bytes sit in a plain ArrayBuffer, which a Blob accepts; a shared buffer is not. The tag is read so the check holds across realms. */
 const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
 
-/** URLs being saved right now: a second click on one does not start a second transfer. */
 /** One save of a URL: its failure callbacks, its new-tab choice, and the time its header deadline falls at (`null` waits). */
 interface InFlightSave {
     deadlineAt: number | null;
@@ -150,6 +149,7 @@ interface InFlightSave {
     rearm?: () => void;
 }
 
+/** URLs being saved right now: a second click on one does not start a second transfer. */
 const savesInFlight = new Map<string, InFlightSave>();
 
 /** How `saveFromUrl` waits for the file. */

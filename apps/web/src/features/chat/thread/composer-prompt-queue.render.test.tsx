@@ -217,7 +217,7 @@ describe("composer prompt queue", () => {
         vi.stubGlobal(
             "ResizeObserver",
             // A constructor mock must be a `function`, not an arrow.
-            // eslint-disable-next-line prefer-arrow-callback
+            // eslint-disable-next-line prefer-arrow-callback -- the code under test calls it with `new`, which an arrow function cannot take
             vi.fn(function ResizeObserverStub() {
                 return { disconnect: vi.fn(), observe: vi.fn(), unobserve: vi.fn() };
             }),
@@ -662,7 +662,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -721,7 +720,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -849,7 +847,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -881,7 +878,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -927,7 +923,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve) => {
             finish = resolve;
         });
@@ -1028,8 +1023,7 @@ describe("composer prompt queue", () => {
         act(() => up.focus());
         await user.click(up);
 
-        // Focus has no Testing Library query: the active element is the only way to read where focus landed.
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- no Testing Library query exposes the focused element, so the focus is read from the document
         expect(document.activeElement).toBe(screen.getByLabelText("Move queued message 2 up"));
     });
 
@@ -1375,7 +1369,7 @@ describe("composer prompt queue", () => {
         await user.keyboard("{Escape}");
 
         // Focus placement (document.activeElement) is what this test asserts.
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- no Testing Library query exposes the focused element, so the focus is read from the document
         expect(document.activeElement).toBe(screen.getByLabelText("Edit queued message 1"));
 
         await user.click(screen.getByLabelText("Edit queued message 2"));
@@ -1383,7 +1377,7 @@ describe("composer prompt queue", () => {
         await user.type(screen.getByLabelText("Edit queued message 2"), "two, changed");
         await user.click(screen.getByRole("button", { name: "Save" }));
 
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- no Testing Library query exposes the focused element, so the focus is read from the document
         expect(document.activeElement).toBe(screen.getByLabelText("Edit queued message 2"));
     });
 
@@ -1584,7 +1578,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });
@@ -1620,7 +1613,6 @@ describe("composer prompt queue", () => {
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ outcome: "withdrawn" }>((resolve: (value: PromiseLike<{ outcome: "withdrawn" }> | { outcome: "withdrawn" }) => void) => {
             finish = resolve;
         });

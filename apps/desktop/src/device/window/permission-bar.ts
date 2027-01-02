@@ -63,9 +63,9 @@ const isPlainName = (name: string): boolean => PLAIN_ALLOWS.has(name.trim().toLo
 const isPlainId = (optionId: string): boolean => PLAIN_ALLOWS.has(optionId.toLowerCase().replaceAll(ID_JOINTS, " "));
 
 /**
- * The allow buttons of a request, one for each option: "Allow once", and after it the agent's own name for the option where that tells more. One of
- * several goes without its name only when its name and its id are both plain and no other is as plain, so no button looks like less than it allows
- * and no two look the same.
+ * The allow buttons of a request, one for each option: "Allow once" ("Start" for a plan), and after it the agent's own name for the option where that
+ * tells more. One of several goes without its name only when its name and its id are both plain and no other is as plain, so no button looks like
+ * less than it allows and no two look the same.
  */
 export const allowButtons = (options: PermissionView["options"], request: RequestLike): { label: string; optionId: string }[] => {
     const named = options.map((option) => {
@@ -73,10 +73,12 @@ export const allowButtons = (options: PermissionView["options"], request: Reques
     });
     // A blank name would leave its button looking plain as well.
     const plainNames = named.filter(({ name }) => name.trim() === "" || isPlainName(name)).length;
+    // A plan is started rather than allowed; what is sent is the same option.
+    const word = request.plan === undefined ? "Allow once" : "Start";
 
     return named.map(({ name, option }) => {
         const isPlain = options.length === 1 || (isPlainName(name) && isPlainId(option.optionId) && plainNames === 1);
 
-        return { label: isPlain && allowSays([option], request) === undefined ? "Allow once" : `Allow once: ${name}`, optionId: option.optionId };
+        return { label: isPlain && allowSays([option], request) === undefined ? word : `${word}: ${name}`, optionId: option.optionId };
     });
 };

@@ -93,6 +93,10 @@ alert over the open chat, since nothing else on the phone tells of them. A push 
   The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
   asks first. Words that are already a returned prompt of the chat are not restored.
 
+### Launch reads
+
+`index.ts` imports `src/launch/start-launch-reads.ts` FIRST, so the keychain and SQLite work on the phone's own threads while the rest of the bundle (every route, since expo-router loads them all) is evaluated; a statement in the body of `index.ts` would run only after that. `launchReads` (`phone-launch-reads.ts`) reads the stored user, and only once that names an account opens the offline copy for it (`bindOwner`: the migration, the second file, the owner). `AuthProvider`'s first mount takes the user once (`takeStoredUser`); `OfflineProvider` is unchanged, since its own `bindOwner` queues behind the early one and is the fallback when that failed. No saved chat is read or held before its account is known or before the lock opens: the list still reads its rows itself, from a database that is already open, so a chat forgotten meanwhile (locked, refused, a sign-out) can never be drawn from an earlier read. A result is handed over ONCE: a failed, missing or spent early read is the normal read, so a sign-in after a sign-out never gets an earlier account's. An early read older than `EARLY_READ_MAX_AGE_MS` (10 s) is not used: an Android push starts the process with no screen, its work may clear a revoked sign-in, and the app may be opened minutes later. That start also opens the database, with no chat read.
+
 ### Reading ahead
 
 `apps/mobile/src/offline/read-ahead.ts`, wired by `src/chat/use-thread-read-ahead.ts` into the list (`app/index.tsx`). Before this, only the chat screen saved a chat's messages, so a reply that finished elsewhere opened on an empty screen and a request. After a live read of the list has been shown and its settled group is in, the phone reads the newest page (the server caps it at 20 messages) of a few chats and saves it, so opening one paints its text from the saved copy at once and then updates as before.
@@ -196,8 +200,8 @@ change, one write after another from the store as it is by then, and never drops
 ## A CODING AGENT'S PERMISSION REQUESTS
 
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
-  computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
-  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a session loaded from a saved one (`restored`), is an `execute` call that names no
+  computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Decline and Allow
+  once ("Start" for a plan), never an "always"; decline only when it was cut, came after outside content, is of a session loaded from a saved one (`restored`), is an `execute` call that names no
   command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes, and the card says so), with one warning line, by the server's `hidesText`, that the Allow button carries as its hint. A chat Neore resumed itself (`resumed`) can be allowed: the card says that Neore does not know everything it read before, the Allow button carries it too, and the answer says so (`resumedShown`, without which the server refuses it). A plan is shown whole as plain text (`planBlocks`, marked before it is cut), and only a card that shows it sends
   `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.

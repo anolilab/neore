@@ -4,7 +4,6 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveUserSettings } from "../auth/lib/preference-writes";
@@ -20,7 +19,7 @@ import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
 import { NEORE_TOOLS_KEY } from "./lib/own-tools-key";
 import { judgeOpenSession } from "./lib/open-session";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
-import { taintOfSession } from "./lib/session-taint";
+import { isInOwnWords, newestHostTurn } from "./lib/own-words";
 
 /** A key holds a server's encoded address: up to nine characters for one of the address, and its kind. */
 const MAX_SERVER_KEY = MAX_LENGTH.url * 9 + 16;
@@ -113,28 +112,13 @@ const NONCE_SCOPE = "host-mcp-call";
 const NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 /**
- * Whether the person's own words alone began this turn of theirs, as far as is stored here. Every doubt says no: the turn is over, somebody or something else
- * sent its prompt, an admin acting as the person did, the agent's session was forked or loaded with what nobody here knows it read (`restored`, whose requests only
- * the computer's window allows), or a taint of it is on record (`taintOfSession`). A quote in an earlier prompt leaves none: whether
- * work on that can still go on, the computer knows, and then vouches for no turn.
- */
-const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }: { session: Doc<"acpSessions">; userId: string }): boolean =>
-    turn.hostOwnWords === true &&
-    turn.userId === userId &&
-    isLiveStream(turn) &&
-    turn.hostOrigin === undefined &&
-    turn.hostImpersonated !== true &&
-    session.restored !== true &&
-    taintOfSession(session).length === 0;
-
-/**
  * Lets one request of a paired computer through, or says why not: the per-device limit (keyed by the VERIFIED device, so a forged request spends
  * nobody's budget), the session and its chat (`judgeOpenSession`), the organization's cap on agents on a computer, and, for a call, its nonce, so a
  * signed call that is sent again never runs again. A session the backend does not know yet (typed on the computer: its row is made once the agent
  * has opened) may read the list of servers and tools, and call nothing.
  *
  * `ownWordsTurnId`: the turn the computer vouches for as begun by the person's own words, which it alone knows in full (a "Continue" is taken as the prompt
- * before it was). It is believed only together with what is stored here of that very turn ({@link isInOwnWords}).
+ * before it was). It is believed only together with what is stored here of that very turn (`lib/own-words.ts#isInOwnWords`).
  */
 export const admitHostMcpRequest = internalMutation
     .input({
@@ -145,7 +129,7 @@ export const admitHostMcpRequest = internalMutation
     })
     .output(
         v.union(
-            // `asksAlways`: the session holds what an API key sent, so its agent asks about every call, one that only reads included.
+            // `asksAlways`: the session holds what an API key sent, or its turn is one nobody typed, so its agent asks about every call, one that only reads included.
             // `isOwnWords`: the person's own words began the turn that runs, for certain. Without it their Auto lifts nothing of a tool that changes something.
             v.object({
                 allowed: v.array(v.string()),
@@ -153,6 +137,8 @@ export const admitHostMcpRequest = internalMutation
                 isOwnWords: v.boolean(),
                 outcome: v.literal("admitted"),
                 threadId: v.union(v.string(), v.null()),
+                // The chat's newest turn, which the call was judged by. A write that decides by it again holds it to this one.
+                turnId: v.union(v.string(), v.null()),
             }),
             v.object({ outcome: v.literal("limited") }),
             v.object({
@@ -181,6 +167,8 @@ export const admitHostMcpRequest = internalMutation
         const isNewToUs = session === null && args.nonce === undefined;
         let threadId: string | null = null;
         let isOwnWords = false;
+        let turnId: string | null = null;
+        let asksAlways = session?.originPrompted === true;
 
         if (!isNewToUs) {
             const judged = await judgeOpenSession(ctx, session, device);
@@ -198,17 +186,16 @@ export const admitHostMcpRequest = internalMutation
 
             threadId = judged.session.threadId;
 
-            // A turn an admin acting as the person began does nothing with the person's accounts, asked about or not. The chat's newest turn, ended or
-            // not: a Stop ends it here before the computer has heard of it.
-            const turn = await ctx.db.persistentStreams.findFirst({
-                orderBy: [{ _creationTime: "desc" }],
-                where: { producer: "host", threadId: judged.session.threadId },
-            });
+            // A turn an admin acting as the person began does nothing with the person's accounts, asked about or not.
+            const turn = await newestHostTurn(ctx, judged.session.threadId);
 
             if (args.nonce !== undefined && turn?.hostImpersonated === true) {
                 return { outcome: "refused" as const, reason: "not_allowed" as const };
             }
 
+            turnId = turn?.hostTurnId ?? null;
+            // A turn nobody typed says so itself, whatever its session holds. One that is over says nothing of a session that began clean after it.
+            asksAlways ||= turn !== null && isLiveStream(turn) && turn.hostOrigin !== undefined;
             isOwnWords = args.ownWordsTurnId !== undefined && turn?.hostTurnId === args.ownWordsTurnId && isInOwnWords(turn, judged);
         } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
             return { outcome: "refused" as const, reason: "unknown_session" as const };
@@ -226,9 +213,10 @@ export const admitHostMcpRequest = internalMutation
 
         return {
             allowed: settings?.codingAgentServers ?? [],
-            asksAlways: session?.originPrompted === true,
+            asksAlways,
             isOwnWords,
             outcome: "admitted" as const,
             threadId,
+            turnId,
         };
     });

@@ -17,8 +17,7 @@ const MAX_HEADER_LENGTH = 16_384;
 const MAX_RETURN_TO_LENGTH = 2048;
 // A person's own text (`/chat?prompt=…`) and a bearer invitation token never go into a mail.
 const PRIVATE_PARAMETERS = ["invite", "prompt"] as const;
-// A control character, which a path never holds.
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- A control character, which a path never holds
 const CONTROL_CHARACTER = /[\u{0}-\u{1F}\u{7F}-\u{9F}]/u;
 // better-auth refuses a path holding an encoded `/` or `\`, so a link carrying one could never be followed.
 const ENCODED_PATH_SEPARATOR = /%2f|%5c/iu;

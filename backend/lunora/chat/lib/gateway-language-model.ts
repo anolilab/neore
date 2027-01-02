@@ -240,14 +240,6 @@ const streamErrorMessage = (error: unknown): string => {
 };
 
 /**
- * An error from the gateway's model proxy. `fallbackReason` is the gateway's own
- * classification of a provider failure (`infra`, `content_policy`,
- * `context_overflow`); absent on errors the gateway did not classify.
- * `rateLimit` is the provider's rate limit as the gateway read it from the
- * provider's headers and body, so a run can pause until `retryAt`
- * (`rate-limit-pause.ts`); it is only ever taken from that field, never inferred.
- */
-/**
  * Workers AI takes no document input, so a PDF or other non-image file part fails the call. Such a part reaches the
  * model as a line naming the file instead, so the reply can say it was not read. Chat attaches a document's extracted
  * text when it has some; this covers one without (extraction pending or failed) and older rows.
@@ -316,6 +308,14 @@ const onlyReadable = (
         provider,
     );
 
+/**
+ * An error from the gateway's model proxy. `fallbackReason` is the gateway's own
+ * classification of a provider failure (`infra`, `content_policy`,
+ * `context_overflow`); absent on errors the gateway did not classify.
+ * `rateLimit` is the provider's rate limit as the gateway read it from the
+ * provider's headers and body, so a run can pause until `retryAt`
+ * (`rate-limit-pause.ts`); it is only ever taken from that field, never inferred.
+ */
 export type GatewayError = Error & { fallbackReason?: string; rateLimit?: ProviderRateLimit; statusCode?: number };
 
 // ── GatewayLanguageModel ─────────────────────────────────────────────────────

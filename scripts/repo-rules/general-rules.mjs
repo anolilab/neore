@@ -2,7 +2,9 @@
 import { calleeName, contains, chain, enclosingFunction, hasSpread, isCall, isFunction, isNumber, memberName, property, unwrap } from "./ast.mjs";
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
-const NOT_OURS = /(?:^|\/)(?:_generated|__fixtures__|dist|fixtures|node_modules|public|vendor)\/|^(?:\.agents|\.claude|plans)\/|\.gen\.|\.d\.ts$/u;
+// The compiled message catalogs of lingui (`messages.js` and `messages.ts`) start with `/*eslint-disable*/` and are written again at every extraction.
+const NOT_OURS =
+    /(?:^|\/)(?:_generated|__fixtures__|dist|fixtures|node_modules|public|vendor)\/|^(?:\.agents|\.claude|plans)\/|\.gen\.|\.d\.ts$|(?:^|\/)locales\/[^/]+\/messages\.[jt]s$/u;
 const TEST = /(?:^|\/)__tests__\/|\.(?:spec|test)\.[cm]?[jt]sx?$/u;
 
 export const isSource = (path) => CODE.test(path) && !NOT_OURS.test(path) && !TEST.test(path);

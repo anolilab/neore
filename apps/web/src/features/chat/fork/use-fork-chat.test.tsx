@@ -133,7 +133,6 @@ describe("useForkChat", () => {
 
         harness.createBranch.mockImplementationOnce(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates it
                 await new Promise<string>((resolve) => {
                     finish = resolve;
                 }),

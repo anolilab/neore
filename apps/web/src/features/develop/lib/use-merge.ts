@@ -4,6 +4,7 @@ import { partialMatchKey, useMutation, useQuery, useQueryClient } from "@tanstac
 
 import { createLunoraActionQueryOptions, useAction, useLunora } from "@/lib/lunora/crpc";
 
+import { refreshQueue } from "./refresh-queue";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, READ, useDevelopUser } from "./use-develop";
 
@@ -46,6 +47,8 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
     const setAutoMerge = useAction(api.source_control.merge_functions.setAutoMerge);
     const refresh = async (...kinds: string[]) =>
         await Promise.all(kinds.map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })));
+    // A merge or an auto-merge moves the pull request out of the lists; the host may have taken it even when the answer says otherwise.
+    const refreshAndList = async (...kinds: string[]) => await Promise.all([refresh(...kinds), refreshQueue(queryClient, userId)]);
 
     return {
         autoMerge: useMutation({
@@ -54,7 +57,7 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
             // A refused write may be the host holding it to a comparison the page has left (a retarget keeps the head): the header is read
             // again, not only the merge status, so the next confirmation names the base the host has now. A refresh under way holds
             // confirmation back until the page names it.
-            onSettled: async (outcome) => await refresh(...(outcome?.status === "rejected" ? ["pull", "merge"] : ["merge"])),
+            onSettled: async (outcome) => await refreshAndList(...(outcome?.status === "rejected" ? ["pull", "merge"] : ["merge"])),
         }),
         merge: useMutation({
             mutationFn: async (input: {
@@ -65,7 +68,7 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
                 method: MergeMethod;
             }) => await merge({ ...address, ...input }),
             // A merge the host may have taken is refreshed too: the page then shows what the host says.
-            onSettled: async () => await refresh("pull", "merge", "checks"),
+            onSettled: async () => await refreshAndList("pull", "merge", "checks"),
         }),
         rerun: useMutation({
             mutationFn: async (checkId: string) => await rerun({ ...address, checkId }),
@@ -93,7 +96,11 @@ export const useStackMergeActions = (address: PullRequestAddress) => {
     const mergeStack = useAction(api.source_control.stack_merge_functions.mergeStack);
     const readResult = useAction(api.source_control.stack_merge_functions.getStackMergeResult);
     const refresh = async (...kinds: string[]) =>
-        await Promise.all(kinds.map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })));
+        await Promise.all([
+            ...kinds.map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })),
+            // Every pull request the stack lands leaves the lists.
+            refreshQueue(queryClient, userId),
+        ]);
 
     return {
         merge: useMutation({

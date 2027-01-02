@@ -88,6 +88,8 @@ describe("the switch", () => {
             "read_failing_checks",
             ...CHANGES,
             "watch_pull_request",
+            "start_worker",
+            "request_secret",
         ]);
 
         const annotationsOf = new Map((listed.json.tools as Row[]).map((tool) => [tool.name as string, tool.annotations as unknown]));
@@ -145,7 +147,14 @@ describe("the switch", () => {
         const unsaved = await post(device, { request: "tools", server: "neore" }, "typed-here");
 
         for (const answer of [listed, unsaved]) {
-            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks", ...CHANGES, "watch_pull_request"]);
+            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual([
+                "read_pull_request",
+                "read_failing_checks",
+                ...CHANGES,
+                "watch_pull_request",
+                "start_worker",
+                "request_secret",
+            ]);
         }
 
         await expect(call(device, "read_chat", { chatId: "x" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -165,7 +174,14 @@ describe("the switch", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", ...CHANGES, "watch_pull_request"]);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual([
+            "list_chats",
+            "read_chat",
+            ...CHANGES,
+            "watch_pull_request",
+            "start_worker",
+            "request_secret",
+        ]);
 
         for (const name of ["read_pull_request", "read_failing_checks"]) {
             await expect(call(device, name, { number: 7, repository: "acme/site" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -708,7 +724,15 @@ describe("watching a pull request", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "read_pull_request", "read_failing_checks", ...CHANGES]);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual([
+            "list_chats",
+            "read_chat",
+            "read_pull_request",
+            "read_failing_checks",
+            ...CHANGES,
+            "start_worker",
+            "request_secret",
+        ]);
         await expect(call(device, "watch_pull_request", wanted, { approved: "anything" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
         expect(await watching()).toHaveLength(0);
     });

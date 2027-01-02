@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hostOffersFor, offerKey, rangeText } from "./guide";
+import { hostOffersFor, offerKey } from "./guide";
 
 const NOW = 1_000_000;
 const OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "hello" };
@@ -22,12 +22,5 @@ describe("hostOffersFor", () => {
 
     it("tells two offers apart by computer, agent and folder", () => {
         expect(offerKey({ agentKey: "a", deviceId: "d", folderId: "f" })).not.toBe(offerKey({ agentKey: "a", deviceId: "d", folderId: "g" }));
-    });
-});
-
-describe("rangeText", () => {
-    it("writes one line or a span", () => {
-        expect(rangeText({ end: 4, start: 4 })).toBe("4");
-        expect(rangeText({ end: 30, start: 12 })).toBe("12–30");
     });
 });

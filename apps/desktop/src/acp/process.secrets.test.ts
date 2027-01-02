@@ -105,6 +105,7 @@ describe("a key handed over on standard input", () => {
         try {
             expect(other.secrets).toBeUndefined();
             await new Promise<void>((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the agent receives nothing, and only a wait can show that nothing arrives
                 setTimeout(resolve, 100);
             });
             expect(scratch.log().filter((entry) => entry.received !== undefined)).toEqual([]);

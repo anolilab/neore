@@ -437,7 +437,6 @@ describe("SubAgentRolesSettings", () => {
         const user = userEvent.setup();
 
         let finishFirst: (value: null) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's TypeScript lib (es2023)
         const first = new Promise<null>((resolve) => {
             finishFirst = resolve;
         });

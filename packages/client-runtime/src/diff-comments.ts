@@ -8,6 +8,7 @@
 
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { ASKED_LINES_START, REVIEW_MESSAGE_START } from "./diff-message-marks";
 import type { PatchLineKind } from "./patch-lines";
 import { classifyPatch, isGitLine } from "./patch-lines";
 import type { DiffSide } from "./pull-request-diff";
@@ -195,7 +196,7 @@ export const describeRange = (range: Pick<DiffLineRange, "from" | "side" | "to">
     return range.side === "old" ? `${numbers} (${removed})` : numbers;
 };
 
-/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/send.ts`). */
+/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/lib/constants.ts`). */
 export const MAX_COMMENT_MESSAGE_CHARS = 30_000;
 
 /**
@@ -240,7 +241,10 @@ const fenceFor = (lines: ReadonlyArray<string>): string => {
 /** What text takes on the wire, in UTF-8 bytes of its JSON form (newlines and quotes count double), without the outer quotes. */
 const weigh = (text: string): number => encoder.encode(JSON.stringify(text)).length - 2;
 
-const quoteOf = (comment: DiffComment): string[] => (comment.range ? [comment.range.hunk, ...comment.range.quoted].filter((line) => line !== "") : []);
+/** The lines of a range under their hunk header. */
+const quotedLinesOf = ({ hunk, quoted }: DiffLineRange): string[] => [hunk, ...quoted].filter((line) => line !== "");
+
+const quoteOf = (comment: DiffComment): string[] => (comment.range ? quotedLinesOf(comment.range) : []);
 
 const place = (comment: DiffComment): string => {
     const { range } = comment;
@@ -261,8 +265,13 @@ const block = (comment: DiffComment, index: number, body: string[] | undefined, 
     return `${heading}\n${fence}diff\n${body.join("\n")}\n${fence}\n${comment.text}`;
 };
 
-/** Starts every review message: whether a message can be one is told by this before any parse. */
-export const REVIEW_MESSAGE_START = "I reviewed the changes you made and have ";
+/** Lines of a diff as a message to the agent quotes them, for a question the person writes under them. */
+export const quoteDiffLines = (path: string, range: DiffLineRange): string => {
+    const quote = quotedLinesOf(range);
+    const fence = fenceFor(quote);
+
+    return `${ASKED_LINES_START}${path}, lines ${describeRange(range, "removed")}:\n${fence}diff\n${quote.join("\n")}\n${fence}`;
+};
 
 const intro = (count: number): string =>
     `${REVIEW_MESSAGE_START}${String(count)} ${count === 1 ? "comment" : "comments"} on the diff. Please address ${count === 1 ? "it" : "each one"}.`;

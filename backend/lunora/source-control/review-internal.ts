@@ -9,6 +9,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSubmitting, withoutSent } from "./draft-logic";
+import { settlePostedComments } from "./findings-internal";
 import { draftFor } from "./review-drafts";
 import { vDraftComment, vReviewVerdict } from "./validators";
 
@@ -104,6 +105,13 @@ export const finishDraftSubmit = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // The host has these comments, whoever holds the draft now: the findings they came from stand posted.
+        await settlePostedComments(
+            ctx,
+            { number: args.number, repository: args.repository, userId: args.userId },
+            args.sent.comments.map((comment) => comment.id),
+        );
+
         const draft = await draftFor(ctx, args.userId, args.repository, args.number);
 
         if (draft === null || draft.submittingAt !== args.lease) {
@@ -141,6 +149,13 @@ export const releaseDraftSubmit = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // A host that took part of the review holds those comments: their findings stand posted, though the draft is gone or changed.
+        await settlePostedComments(
+            ctx,
+            { number: args.number, repository: args.repository, userId: args.userId },
+            (args.posted ?? []).map((comment) => comment.id),
+        );
+
         const draft = await draftFor(ctx, args.userId, args.repository, args.number);
 
         if (draft === null) {

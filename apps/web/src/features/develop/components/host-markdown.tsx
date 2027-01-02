@@ -14,7 +14,7 @@ import { isCostlyMarkdown } from "../lib/markdown-cost";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { HostTextContext, useMediaUrl } from "../lib/use-media";
 
-const PlainText = ({ text }: { text: string }) => <pre className="font-sans text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{text}</pre>;
+const PlainText = ({ text }: { text: string }) => <pre className="ph-no-capture font-sans text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{text}</pre>;
 
 /** The comment a text belongs to, or `null` for a description: a host finds an upload by the text it is in. */
 const CommentContext = createContext<string | null>(null);
@@ -97,7 +97,7 @@ const HostMarkdown = ({ commentId = null, text }: { commentId?: string | null; t
         <ErrorBoundary fallback={() => plain} showToast={false}>
             <CommentContext value={commentId}>
                 <Streamdown
-                    className="text-sm wrap-anywhere"
+                    className="ph-no-capture text-sm wrap-anywhere"
                     components={COMPONENTS}
                     mode="static"
                     plugins={BASIC_STREAMDOWN_PLUGINS}

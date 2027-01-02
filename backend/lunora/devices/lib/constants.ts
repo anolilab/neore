@@ -309,6 +309,13 @@ export const MIN_UNATTENDED_PROTOCOL = 24;
  */
 export const MIN_WEBHOOK_RUN_PROTOCOL = 25;
 
+/**
+ * The first protocol whose desktop takes a start's `asks: true`: the session opens in the mode in which its agent asks the person, or not at all. An older build drops
+ * the key and would open the agent in a mode of its own, which can decide by itself, so a start that needs it is never sent there. Unreported is NOT capable.
+ * `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_ASKING_START_PROTOCOL = 26;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

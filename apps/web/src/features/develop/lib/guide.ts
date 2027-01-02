@@ -40,7 +40,3 @@ export interface LineRange {
     side: "new" | "old";
     start: number;
 }
-
-/** One line number for a single line, a span for several. The side is the caller to say. */
-export const rangeText = (range: Pick<LineRange, "end" | "start">): string =>
-    range.start === range.end ? String(range.start) : `${String(range.start)}–${String(range.end)}`;

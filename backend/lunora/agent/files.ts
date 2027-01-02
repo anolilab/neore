@@ -7,11 +7,11 @@
 import type { InferArgs } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { claimFence, releaseClaim } from "../lib/claim-once";
-import { inBatches } from "../lib/id-batches";
+import { inBatches, rowsByIds } from "../lib/id-batches";
 import { isThreadLocked } from "../lib/thread-lock";
 import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
@@ -24,7 +24,7 @@ import { extractedPrefixFor, extractedTextKeyFor, extractedTextOwner } from "../
 import { isDocumentMimeType } from "../lib/document-limits";
 import { vExtractionReason } from "../lib/extraction-reason-validator";
 import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
-import { patchRow, withoutUndefined } from "../lib/patch";
+import { withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { isUniqueChatFileKey, isUniqueChatFileKeyFor } from "../lib/chat-file-key";
 import { deleteStoredObjects } from "./client/object-deletes";
@@ -164,7 +164,7 @@ export const grantThreadOwnerAccess = internalMutation
     .input({ fileId: v.id("chatFiles"), threadId: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        // `get` throws on a malformed id; that names no thread either.
+        // A malformed id reads as no thread, as `"workflow"` does; the catch only keeps a failed read from failing the grant.
         const thread: { userId?: string } | null = await ctx.db.get("threads", args.threadId as Id<"threads">).catch(() => null);
 
         await grantFileAccess(ctx, args.fileId, thread?.userId);
@@ -788,45 +788,95 @@ export const isUnusedFileDue = (file: RefcountedFile, now: number): boolean =>
     file.lastTouchedAt < now - UNTOUCHED_FILE_RETENTION_MS &&
     (file.unreferencedSince === undefined || file.unreferencedSince < now - UNREFERENCED_FILE_GRACE_MS);
 
-export const changeRefcount = async (context: MutationContext, previous: Id<"chatFiles">[], next: Id<"chatFiles">[]) => {
-    const previousSet = new Set(previous);
-    const nextSet = new Set(next);
+/** Times one file's count is read and written again when another writer changed it in between. */
+const REFCOUNT_ATTEMPTS = 4;
 
-    for (const fileId of previousSet) {
-        if (nextSet.has(fileId)) {
-            continue;
-        }
+/**
+ * Moves one file's count by one, written only while it is still the number that was read: `chatFiles` is `.global()`, so the read and the write are
+ * not one transaction, and a count worked out from an old read would lose what another writer did meanwhile. On a miss the file is read again.
+ * Returns whether the count moved; false means it kept changing, or the file is gone (or, for a count added, marked for deletion).
+ */
+const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"chatFiles">, by: 1 | -1): Promise<boolean> => {
+    let current: Doc<"chatFiles"> | null = file;
 
-        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
-
-        if (file && file.refcount > 0) {
-            await patchRow(context.db, "chatFiles", file, refcountChange(file, file.refcount - 1));
-        } else if (file) {
+    for (let attempt = 0; attempt < REFCOUNT_ATTEMPTS && current !== null; attempt += 1) {
+        if (by < 0 && current.refcount <= 0) {
             // A release with no matching add (a write that counted differently) must not take the count below zero,
             // nor re-stamp `unreferencedSince` on a file that is already released.
-            console.error(`File ${fileId} has no reference to release`);
-        } else {
+            console.error(`File ${file._id} has no reference to release`);
+
+            return true;
+        }
+
+        if (by > 0 && current.discardingAt !== undefined) {
+            return false;
+        }
+
+        const change = refcountChange(current, current.refcount + by);
+        // A count that is added clears `unreferencedSince`; `null` removes a column that takes none.
+        const patch = {
+            refcount: change.refcount,
+            ...(change.unreferencedSince === undefined && current.unreferencedSince !== undefined ? { unreferencedSince: null } : change),
+        };
+        let applied = false;
+
+        try {
+            // Conditional on the count read, and for an addition on no delete having marked the row: a reference that lands after the mark would name a row about to go.
+            ({ applied } = await context.db.patchIf("chatFiles", file._id, {
+                maxAttempts: 1,
+                patch: patch as never,
+                where: by > 0 ? { discardingAt: null, refcount: current.refcount } : { refcount: current.refcount },
+            }));
+        } catch (error) {
+            // A commit between the conditional patch's own read and its write ends in this error, not in `applied: false`.
+            if ((error as { kind?: unknown } | null)?.kind !== "occ") {
+                throw error;
+            }
+        }
+
+        if (applied) {
+            return true;
+        }
+
+        current = await context.db.chatFiles.findFirst({ consistency: "primary", where: { _id: file._id } });
+    }
+
+    return false;
+};
+
+/**
+ * Adds one to the count of each file in `next` that is not in `previous`, and takes one off each in `previous` that is not in `next`. Every
+ * change is conditional on the count it read and is tried again, {@link REFCOUNT_ATTEMPTS} times at most: a count that cannot be added fails
+ * the call, one that cannot be released is left too high, never too low. `onCounted` hears of each count added as soon as it is.
+ */
+export const changeRefcount = async (
+    context: Pick<MutationContext, "db">,
+    previous: Id<"chatFiles">[],
+    next: Id<"chatFiles">[],
+    options: { onCounted?: (fileId: Id<"chatFiles">) => void } = {},
+) => {
+    const released = [...new Set(previous)].filter((fileId) => !next.includes(fileId));
+    const counted = [...new Set(next)].filter((fileId) => !previous.includes(fileId));
+    const files = await rowsByIds([...released, ...counted], async (batch) => await context.db.chatFiles.findMany({ where: { _id: { in: batch } } }));
+
+    for (const fileId of released) {
+        const file = files.get(fileId);
+
+        if (file === undefined) {
             console.error(`File ${fileId} not found when decrementing refcount`);
+        } else if (!(await moveRefcount(context, file, -1))) {
+            console.error(`File ${fileId} kept changing when its count was decremented; the count stays too high`);
         }
     }
 
-    for (const fileId of nextSet) {
-        if (previousSet.has(fileId)) {
-            continue;
+    for (const fileId of counted) {
+        const file = files.get(fileId);
+
+        if (file === undefined || !(await moveRefcount(context, file, 1))) {
+            throw new LunoraError("CONFLICT", `File ${fileId} could not be counted: it is gone or its count kept changing`);
         }
 
-        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
-        // Conditional on no delete having marked the row: a reference that lands after the mark would name a row about to go.
-        const counted =
-            file === null ? null : await context.db.patchIf("chatFiles", fileId, { patch: { refcount: file.refcount + 1 }, where: { discardingAt: null } });
-
-        if (!file || !counted?.applied) {
-            throw new Error(`File ${fileId} not found when incrementing refcount`);
-        }
-
-        if (file.unreferencedSince !== undefined) {
-            await patchRow(context.db, "chatFiles", { ...file, refcount: file.refcount + 1 }, { unreferencedSince: undefined });
-        }
+        options.onCounted?.(fileId);
     }
 };
 

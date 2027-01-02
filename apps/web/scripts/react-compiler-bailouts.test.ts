@@ -24,6 +24,7 @@ const MUST_COMPILE: Record<string, string[]> = {
     "src/features/chat/thread-list/hooks/use-thread-groups.ts": ["useThreadGroups"],
     "src/features/chat/thread-list/thread-list-header.tsx": ["ThreadListHeader"],
     "src/features/chat/thread-list/thread-list.tsx": ["ThreadList"],
+    "src/features/chat/thread/host-activity.tsx": ["HostToolCalls", "HostToolCall"],
     "src/features/chat/thread/thread.tsx": ["ThreadContent"],
 };
 

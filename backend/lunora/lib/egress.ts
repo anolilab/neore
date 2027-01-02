@@ -412,10 +412,6 @@ const writeRequest = async (socket: EgressSocket, target: Target, request: Egres
     }
 };
 
-/**
- * The final status line only. Interim 1xx heads are read past and dropped. The size limit applies to the head alone, and
- * bytes after the head are never kept: a receiver's answer is not ours to keep.
- */
 /** The status of the first complete head in `text`, and the text after it. Undefined while that head is incomplete. */
 const firstHead = (text: string): { rest: string; status: number } | undefined => {
     const end = text.indexOf("\r\n\r\n");
@@ -437,6 +433,10 @@ const firstHead = (text: string): { rest: string; status: number } | undefined =
     return { rest: text.slice(end + 4), status: Number(match[1]) };
 };
 
+/**
+ * The final status line only. Interim 1xx heads are read past and dropped. The size limit applies to the head alone, and
+ * bytes after the head are never kept: a receiver's answer is not ours to keep.
+ */
 const readStatus = async (socket: EgressSocket): Promise<number> => {
     const reader = socket.readable.getReader();
     const decoder = new TextDecoder();

@@ -765,10 +765,9 @@ export const getStreamText = internalQuery
                         v.object({
                             exit: v.optional(
                                 v.object({
-                                    // Spelled out inline, however deep: codegen reads only an inline validator.
-                                    // eslint-disable-next-line unicorn/max-nested-calls
+                                    // eslint-disable-next-line unicorn/max-nested-calls -- Spelled out inline, however deep: codegen reads only an inline validator
                                     code: v.optional(v.number()),
-                                    // eslint-disable-next-line unicorn/max-nested-calls
+                                    // eslint-disable-next-line unicorn/max-nested-calls -- codegen reads only an inline validator, so it is spelled out however deep
                                     signal: v.optional(v.string().max(32)),
                                 }),
                             ),
@@ -1233,17 +1232,6 @@ const vPauseOutcome = v.object({
 });
 
 /**
- * A run whose model call was rejected with a rate limit asks to wait it out. On a yes the stream stays live with
- * `pause` set, the rejected step's empty placeholder row is removed (the resume opens its own), the expiry is moved past
- * the retry time, and the resume is queued for it. On a no the run fails as it always did, with the provider's message.
- *
- * Refused when the stream is not live (a stop got there first), when a steered message was delivered into the run (the
- * resume would put its rows under the wrong prompt), or when the caps in `planPause` say so.
- *
- * `replyRowIds` and `stepsUsed` are what THIS invocation of the run did; they are added to what the earlier ones did
- * (`pausedRun`), so the resume knows how many steps are left and the run can record one reply when it ends.
- */
-/**
  * Removes the empty placeholder a failed step-cap wrap-up left (`execute.ts`): the agent marks its row failed when its call is
  * rejected, and the reply would show that error beside its answer. Only the row the wrap-up named goes, and only while it is still
  * empty. A row of another reply or run is never named here, so it is never removed.
@@ -1261,6 +1249,17 @@ export const removeWrapUpPlaceholder = internalMutation
         return null;
     });
 
+/**
+ * A run whose model call was rejected with a rate limit asks to wait it out. On a yes the stream stays live with
+ * `pause` set, the rejected step's empty placeholder row is removed (the resume opens its own), the expiry is moved past
+ * the retry time, and the resume is queued for it. On a no the run fails as it always did, with the provider's message.
+ *
+ * Refused when the stream is not live (a stop got there first), when a steered message was delivered into the run (the
+ * resume would put its rows under the wrong prompt), or when the caps in `planPause` say so.
+ *
+ * `replyRowIds` and `stepsUsed` are what THIS invocation of the run did; they are added to what the earlier ones did
+ * (`pausedRun`), so the resume knows how many steps are left and the run can record one reply when it ends.
+ */
 export const pauseRunForRateLimit = internalMutation
     .input({
         /** The row the rejected step continues from: the last row this run saved, else the prompt. */

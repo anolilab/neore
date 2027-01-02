@@ -133,7 +133,6 @@ describe(CompareChanges, () => {
         let answer = (_chats: unknown): void => {};
 
         state.changes.mockReturnValueOnce(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
             new Promise((resolve) => {
                 answer = resolve;
             }),

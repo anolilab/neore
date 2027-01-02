@@ -582,7 +582,6 @@ describe("EventWebhookHostsCard", () => {
 
         let release = () => {};
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
         state.listGate = new Promise<void>((resolve) => {
             release = resolve;
         });

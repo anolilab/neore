@@ -42,13 +42,6 @@ const findServerConfig = async (context: HttpActionCtx, userId: string, serverNa
     await findUserMcpServer(context, userId, serverName, keep);
 
 /**
- * The mode of the thread an app is shown in, read for the caller. `denied` when the caller cannot reach that thread. A read that
- * fails is `denied` too: the proxy cannot tell the thread's mode, and the automatic defaults are not the safe guess.
- *
- * `full` is not passed on. It turns `ask` defaults into `auto`, which is the model's turn to take; an app iframe is not a turn, and
- * the proxy cannot ask anyone, so a tool that needs approval stays refused here under `full` too.
- */
-/**
  * What an app call reads from its thread: the mode it runs under, the teammate's connection levels (`connectors/access.ts`),
  * and the organization whose cap holds it.
  */
@@ -64,6 +57,13 @@ interface ThreadAppAccess {
     toolSelection: RunToolSelection | null;
 }
 
+/**
+ * The mode of the thread an app is shown in, read for the caller. `denied` when the caller cannot reach that thread. A read that
+ * fails is `denied` too: the proxy cannot tell the thread's mode, and the automatic defaults are not the safe guess.
+ *
+ * `full` is not passed on. It turns `ask` defaults into `auto`, which is the model's turn to take; an app iframe is not a turn, and
+ * the proxy cannot ask anyone, so a tool that needs approval stays refused here under `full` too.
+ */
 const threadModeFor = async (context: HttpActionCtx, userId: string, threadId: string): Promise<ThreadAppAccess | "denied"> => {
     // A shared thread's row lives on its OWNER's shard, not the caller's (the servers and credentials stay on the caller's). The
     // query re-checks the caller's grant there, so crossing only moves where the thread is read.

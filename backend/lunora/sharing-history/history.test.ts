@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * The sharing history's own rules: the kinds, who may read a row, what erasure does to the people in it, how long it is kept, and what the
  * export hands back. What each writer records is tested beside the writer (`chat/sharing.accept-invite.test.ts`, `chat/share-token.test.ts`,

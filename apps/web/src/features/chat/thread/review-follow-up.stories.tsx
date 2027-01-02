@@ -1,6 +1,7 @@
 import { api } from "@neore/backend/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps, CSSProperties, FC } from "react";
+import { useRef, useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
@@ -12,7 +13,9 @@ import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
     ADDS_TESTS,
+    agentReply,
     CHANGED_WORDS,
+    EDITED_PASSAGES,
     HANDLES_REFUNDS,
     LARGE_CHANGE,
     LONG_LINES,
@@ -31,6 +34,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers } from "@/storybook/lunora";
 import { exitAnimationEnded, transitionsEnded } from "@/storybook/play";
 
+import { useComposerPrefill } from "./composer-prefill";
 import ReviewFollowUp from "./review-follow-up";
 
 type FollowUpProps = ComponentProps<typeof ReviewFollowUp>;
@@ -69,6 +73,49 @@ const inChat: Decorator<FollowUpProps> = (Story, { args, parameters }) => {
     );
 };
 
+/** One change of 80 lines. */
+const LONG_TABLE = agentReply(
+    "Every region has its own rate now.",
+    1,
+    [
+        "--- /dev/null",
+        "+++ b/src/billing/regions.ts",
+        "@@ -0,0 +1,80 @@",
+        ...Array.from({ length: 80 }, (_, row) => `+rates.set("region-${String(row)}", 0.19);`),
+        "",
+    ].join("\n"),
+);
+
+/** Stands for the message box of the chat: takes the lines a person asks about, as the coding agent's box does. */
+const MessageBox: FC = () => {
+    const [chips, setChips] = useState<{ label: string; text: string }[]>([]);
+    const box = useRef<HTMLTextAreaElement>(null);
+
+    useComposerPrefill(THREAD_IDS.main, (text, label = "") => {
+        setChips((current) => [...current, { label, text }]);
+        box.current?.focus();
+    });
+
+    return (
+        <div className="mt-4 space-y-2 rounded-xl border p-3 text-sm">
+            {chips.map(({ label, text }) => (
+                <div key={label}>
+                    <p className="font-medium">{label}</p>
+                    <pre className="text-xs whitespace-pre-wrap">{text}</pre>
+                </div>
+            ))}
+            <textarea aria-label="Message to the coding agent" className="w-full" defaultValue="Before you go on:" ref={box} />
+        </div>
+    );
+};
+
+const withMessageBox: Decorator<FollowUpProps> = (Story) => (
+    <>
+        <Story />
+        <MessageBox />
+    </>
+);
+
 const handlers = (activeStream: { streamId: typeof STREAM_ID } | null = null) => {
     return {
         lunora: lunoraHandlers(
@@ -96,9 +143,6 @@ const openDialog = async (): Promise<HTMLElement> => {
 
     const dialog = await screen.findByRole("dialog", { name: "Changes since this review" });
 
-    // The popup is mounted at `data-starting-style` (`opacity: 0`) and leaves it on a drawn frame, so no transition runs before that and
-    // `transitionsEnded` would return at once. A frame can trail by seconds on a loaded runner (`pressable` in `play.ts` waits as long).
-    await waitFor(() => expect(dialog).not.toHaveAttribute("data-starting-style"), { timeout: 5000 });
     await transitionsEnded(dialog);
 
     return dialog;
@@ -211,7 +255,7 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
 
         // Closing the whole dialog keeps it as well, beside a comment started in another reply.
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.keyboard("{Enter}Use the helper.");
         await userEvent.click(dialog.getByRole("button", { name: "Close" }));
         await exitAnimationEnded(popup);
@@ -334,6 +378,23 @@ export const DialogSideBySide: Story = {
 
         await expect(mark.borderLeftWidth).toBe("2px");
         await expect(getComputedStyle(added).borderLeft).toBe(mark.borderLeft);
+    },
+};
+
+/** Two passages of one file, both counting from line 1: a selection stays in its own passage. */
+export const DialogEditedPassages: Story = {
+    parameters: { chat: { replies: [EDITED_PASSAGES] } satisfies ChatParameters },
+    play: async () => {
+        const popup = await openDialog();
+        const dialog = within(popup);
+        const [first, second] = dialog.getAllByRole("option", { name: /^Line 1, removed:/u });
+
+        await userEvent.click(first as HTMLElement);
+        await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
+
+        await expect(first).toHaveAttribute("aria-selected", "true");
+        await expect(second).toHaveAttribute("aria-selected", "false");
+        await expect(dialog.getByText(/excerpt 2: line numbers are not the file's/u)).toBeVisible();
     },
 };
 
@@ -479,13 +540,51 @@ export const DialogLargeDiff: Story = {
     },
 };
 
+/** Selected lines go beside what is typed in the message box: the dialog closes, and the box has the focus. */
+export const DialogAskAboutLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(dialog.getByRole("button", { name: "Ask about lines 39" }));
+        await expect(await screen.findByText("src/billing/invoice.ts:39")).toBeVisible();
+
+        const box = screen.getByRole("textbox", { name: "Message to the coding agent" });
+
+        await expect(screen.queryByRole("dialog")).toBeNull();
+        await expect(box).toHaveFocus();
+        await expect(box).toHaveValue("Before you go on:");
+    },
+};
+
+/** More lines than one question takes are refused whole, and the button says so before it is pressed. */
+export const DialogAskTooManyLines: Story = {
+    decorators: [withMessageBox],
+    parameters: { chat: { replies: [LONG_TABLE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 1, added:/u }));
+        await expect(dialog.getByRole("button", { name: "Ask about lines 1" })).toHaveAttribute("aria-disabled", "false");
+        await userEvent.keyboard("{Shift>}{End}{/Shift}");
+
+        const ask = dialog.getByRole("button", { name: "Ask about lines 1-80" });
+
+        await expect(ask).toHaveAttribute("aria-disabled", "true");
+        await expect(ask).toHaveAccessibleDescription("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
+        ask.scrollIntoView({ block: "end" });
+    },
+};
+
 /** A comment on a later reply's line waits in the draft under the diffs, ready to go to the agent as the next review. */
 export const DialogDraftedComment: Story = {
     parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
     play: async () => {
         const dialog = within(await openDialog());
 
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.click(dialog.getByRole("button", { name: "Comment on lines 39" }));
         await userEvent.type(dialog.getByRole("textbox"), "Good. Use the same helper for tax.");
         await userEvent.click(dialog.getByRole("button", { name: "Add comment" }));

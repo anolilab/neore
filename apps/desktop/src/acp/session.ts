@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { CreateElicitationResponse, McpServer } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
+import { isContinuePrompt } from "@neore/ai/utils";
 
 import type { SessionLink } from "../inference/session-link";
 import type { RawOptions } from "./agent-options";
@@ -24,6 +25,7 @@ import type { Change } from "./as-written";
 import { AsWritten } from "./as-written";
 import { modeChoiceOf } from "./asking-mode";
 import { reportFromHandshake, withCheckpointCapabilities, withOptionCapabilities } from "./capabilities";
+import type { RecordedReader } from "./changes";
 import { TurnChanges } from "./changes";
 import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
@@ -219,6 +221,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
+    /** The person goes on with work nobody typed, as the backend knows it: the agent gets it only in a mode in which it asks (`origin-guard.ts`). */
+    holdToAsking?: boolean;
     /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
     keepStanding?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
@@ -294,10 +298,12 @@ const startupReadOf = (update: Record<string, unknown>, scrub: (text: string) =>
     return undefined;
 };
 
-/** What a session needs of the file checkpoints of its root: a state before the prompt reaches the agent and one when the turn ended. Neither throws. */
+/** What a session needs of the file checkpoints of its root: a state before the prompt reaches the agent, one when the turn ended, and their files. */
 export interface SessionCheckpoints {
     afterTurn: (turnId: string) => Promise<CheckpointEvent | undefined>;
     beforeTurn: (turn: { sessionId: string; turnId: string }) => Promise<CheckpointEvent>;
+    /** The turn's files as both states have them, for its change summary (`changes.ts`). */
+    turnFiles: (turnId: string, ...asked: Parameters<RecordedReader>) => ReturnType<RecordedReader>;
 }
 
 /** A state the toggle or the platform leaves unrecorded has nothing to say: no event is posted for it, and the turn has no `after`. */
@@ -349,6 +355,8 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
+    /** The session opens in the mode in which its agent asks the person, or not at all, and its agent is stopped when it leaves that mode by itself: an agent started it (`start_worker`), and the person was told that it asks. */
+    hasToAsk?: true;
     /** Whether the session is held for a move: the agent begins no turn of its own then, since its session is about to be replaced. */
     heldForMove?: () => boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
@@ -842,7 +850,7 @@ export class AgentSession {
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),
             },
-            { firstParty: options.firstParty === true },
+            { firstParty: options.firstParty === true, hasToAsk: options.hasToAsk === true },
         );
         this.startModel = options.startModel === undefined ? undefined : new StartModelTaker(options.startModel, options.process);
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
@@ -940,12 +948,7 @@ export class AgentSession {
 
             this.replayEarlyUpdates();
 
-            const { forkSessionId, resumeSessionId } = this.options;
-            const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
-
-            if (isOriginChat) {
-                await this.guard.takeMode();
-            }
+            await this.takeAskingMode(agentSessionId);
 
             // What the agent offered is known now, so the report says whether it has models, reasoning effort and modes.
             if (this.report !== undefined) {
@@ -1890,6 +1893,20 @@ export class AgentSession {
         return this.adoptOpened(sessionId, response);
     }
 
+    /** Puts a chat that the person did not begin in the mode in which its agent asks them. One an agent asked for does not open in any other. */
+    private async takeAskingMode(agentSessionId: string): Promise<void> {
+        const { agentLabel, forkSessionId, hasToAsk, resumeSessionId } = this.options;
+        const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
+
+        if (isOriginChat || hasToAsk === true) {
+            await this.guard.takeMode();
+        }
+
+        if (hasToAsk === true && !this.guard.mode.asks) {
+            throw new Error(`${agentLabel} could not be put in a mode in which it asks you first, so it was not started`);
+        }
+    }
+
     /** Puts the opened session on the model it was started for, or ends the start (`start-model-taker.ts`). */
     private async takeStartModel(startModel: StartModelTaker, sessionId: string): Promise<void> {
         const configOptions = await startModel.take(
@@ -2137,12 +2154,13 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, holdToAsking, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
+        turn.goesOnWithUntyped = origin === undefined && this.guard.goesOnWithUntyped({ isContinue: keepStanding === true || isContinuePrompt(prompt), isSaid: holdToAsking === true });
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
@@ -2221,7 +2239,7 @@ export class AgentSession {
         }
 
         // The last thing before the agent hears it: nothing may be awaited between this and the request.
-        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project })) {
+        if (!this.mayLeave(turn, { given, project })) {
             return;
         }
 
@@ -2700,6 +2718,15 @@ export class AgentSession {
         return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
     }
 
+    /** What the guard says of the prompt as it is about to go out: of one nobody typed, of one that goes on with the work of such a prompt, and of any other. */
+    private mayLeave(turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        if (turn.origin !== undefined) {
+            return this.guard.takesPrompt(turn, turn.origin, prompt);
+        }
+
+        return turn.goesOnWithUntyped ? this.guard.takesContinued(turn) : this.guard.takesTyped(turn);
+    }
+
     private async lookAfterOrigin(turn: Turn): Promise<void> {
         if (turn.origin !== undefined && !this.cancelRequested) {
             await this.guard.lookAfter(turn, turn.origin);
@@ -2708,7 +2735,7 @@ export class AgentSession {
 
     /** Whether the prompt can go once the agent made the change it needs. One the agent does not get anyway is refused before that. */
     private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
-        const isKeptBack = turn.origin !== undefined && this.guard.keepsBack(turn, turn.origin, prompt);
+        const isKeptBack = turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt);
 
         return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
     }
@@ -3048,7 +3075,7 @@ export class AgentSession {
 
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
-            void this.observeEnd(wasRunning, said);
+            void this.observeEnd(wasRunning, this.guard.cutReasonOf(wasRunning) ?? said);
         }
 
         if (wasRunning?.heldTo === "unattended") {
@@ -3336,7 +3363,11 @@ export class AgentSession {
         let summary: Awaited<ReturnType<TurnChanges["summary"]>> | undefined;
 
         try {
-            summary = await changes?.summary();
+            const { checkpoints } = this.options;
+
+            summary = await changes?.summary(
+                recorded && checkpoints !== undefined ? async (paths, limits) => await checkpoints.turnFiles(turn.id, paths, limits) : undefined,
+            );
         } catch {
             // What the turn changed is a courtesy; the turn's end is not.
             summary = undefined;

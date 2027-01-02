@@ -87,8 +87,7 @@ export const deleteBillingRows = internalMutation
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { erase, referenceId }, ctx }) => {
         if (erase && !(await ctx.db.billingErasures.findFirst({ where: { referenceId } }))) {
-            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-            await ctx.db.insert("billingErasures", { erasedAt: Date.now(), referenceId });
+            await ctx.db.insert("billingErasures", { erasedAt: ctx.now, referenceId });
         }
 
         // `payment_referenceRevisions` holds a counter per reference only under `singleSubscriptionPerReference`, which

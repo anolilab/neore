@@ -84,6 +84,26 @@ describe("phone push tokens", () => {
         vi.stubEnv("EXPO_ACCESS_TOKEN", "expo-secret");
     });
 
+    it("stamps the phone with the clock of the request, not the wall clock", async () => {
+        const started = 1_700_000_000_000;
+
+        harness.close();
+        vi.useFakeTimers({ now: started + 10 * 60_000, toFake: ["Date"] });
+
+        try {
+            harness = lunoraTest(schema as never, { now: started });
+            sessions = { [USER]: await startSession(USER, started + 86_400_000) };
+
+            await call(registerPushDevice, USER, { platform: "ios", token: PHONE });
+
+            const { page } = await harness.run(async (ctx: any) => await ctx.db.pushDevices.findMany({ where: { userId: USER } }));
+
+            expect(page).toMatchObject([{ createdAt: started, lastSeenAt: started }]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("stores the token on sign-in, once however often the app registers it", async () => {
         expect(await call(getNativePushConfig, USER, {})).toStrictEqual({ enabled: true });
 

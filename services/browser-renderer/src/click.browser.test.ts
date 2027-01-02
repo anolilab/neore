@@ -170,8 +170,7 @@ describe("readTarget in a page", () => {
         // The click ran (its handlers did), and the browser stopped the submission: a `moved` refusal, not a changed target.
         expect(read.refused).toBe("moved");
         expect(read.clicked).toBe(true);
-        // No event marks a navigation that never starts: a short wait is how the absence shows.
-        // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests
+        // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- No event marks a navigation that never starts: a short wait is how the absence shows
         await page.waitForTimeout(300);
         expect(page.url()).toBe("https://shop.example/cart");
     });
@@ -225,8 +224,7 @@ describe("readTarget in a page", () => {
         const read = await element!.evaluate(readTarget, { ...TARGET_READ_OPTIONS, click: true, expect: seen.target });
 
         expect(read.refused).toBe("moved");
-        // No event marks a navigation that never starts: a short wait is how the absence shows.
-        // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests
+        // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- No event marks a navigation that never starts: a short wait is how the absence shows
         await page.waitForTimeout(300);
         expect(page.url()).toBe("https://shop.example/cart");
     });
@@ -485,6 +483,7 @@ describe("readTarget in a page", () => {
         // A submission the listener did not cancel would start within the same task; a short beat lets a navigation show itself.
         await page.evaluate(async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- a navigation that was cancelled never starts, and a short beat is how its absence shows
                 setTimeout(resolve, 300);
             });
         });
@@ -552,6 +551,7 @@ describe("readTarget in a page", () => {
         // A navigation would start within the same task; a short beat lets it show itself.
         await page.evaluate(async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the click was refused, so no navigation may start, and a short beat is how its absence shows
                 setTimeout(resolve, 300);
             });
         });

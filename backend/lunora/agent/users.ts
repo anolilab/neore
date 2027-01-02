@@ -1,5 +1,5 @@
 import type { InferArgs } from "lunorash/server";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
@@ -15,6 +15,7 @@ import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteMcpEventsOfThread } from "../public-api/events-log";
 import { deleteMessage } from "./messages";
+import { modelRequestInFlight } from "./model-requests";
 import { revokeOrgShare } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
@@ -66,6 +67,13 @@ export const deleteAllForUserId = internalAction
                 userId: args.userId,
             });
 
+            if (result.held) {
+                throw new LunoraError(
+                    "CONFLICT",
+                    "A model request is still being sent for a chat of this user: the walk waits in the erasure workflow, not here.",
+                );
+            }
+
             messagesCursor = result.messagesCursor;
             threadInProgress = result.threadInProgress;
             threadsCursor = result.threadsCursor;
@@ -94,6 +102,8 @@ const deleteAllArgs = {
 type DeleteAllArgs = InferArgs<typeof deleteAllArgs>;
 const deleteAllReturns = {
     deltaCursor: v.optional(v.string()),
+    /** A model request is still being sent for the chat the walk is at: no message of it went, and the caller asks again after a wait. */
+    held: v.optional(v.boolean()),
     isDone: v.boolean(),
     messagesCursor: nullable(v.string()),
     streamOrder: v.optional(v.number()),
@@ -103,6 +113,9 @@ const deleteAllReturns = {
 };
 
 type DeleteAllReturns = InferArgs<typeof deleteAllReturns>;
+
+/** How long a chain of jobs waits before it asks again about a chat a model request is still being sent for (its claim lapses within minutes). */
+const HELD_RETRY_MS = 60_000;
 
 /** The walk as a chain of jobs. The account erasure drives its pages itself (`gdpr/workflows/deletion-workflow.ts`); this ends chains begun before that. */
 export const _deleteAllForUserIdAsync = internalMutation
@@ -116,9 +129,9 @@ async function deleteAllForUserIdAsyncHandler(context: MutationContext, args: De
     if (!result.isDone) {
         await runAfterWithRetry(
             context.scheduler,
-            0,
+            result.held ? HELD_RETRY_MS : 0,
             internal.agent.users._deleteAllForUserIdAsync,
-            { ...omit(result, ["isDone"]), userId: args.userId },
+            { ...omit(result, ["held", "isDone"]), userId: args.userId },
             CLEANUP_RETRY,
         );
     }
@@ -134,8 +147,8 @@ export const _deletePageForUserId = internalMutation
 async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs): Promise<DeleteAllReturns> {
     let { threadInProgress } = args;
     let isStreamsInProgress: boolean = args.streamsInProgress ?? false;
-    const at = (isDone: boolean): DeleteAllReturns => {
-        return { isDone, messagesCursor: null, streamsInProgress: isStreamsInProgress, threadInProgress, threadsCursor: null };
+    const at = (isDone: boolean, held?: true): DeleteAllReturns => {
+        return { ...(held && { held }), isDone, messagesCursor: null, streamsInProgress: isStreamsInProgress, threadInProgress, threadsCursor: null };
     };
 
     // Phase 1: Get a thread to work on if we don't have one
@@ -153,6 +166,16 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
         const firstThread = threads.page[0];
 
         if (firstThread) {
+            // Going from here on, so no request begins for it, and a request that began earlier is the last one: its claim lapses within
+            // minutes. No message goes while it is being sent (`agent/model-requests.ts`); the walk is asked again once the caller has waited.
+            if (firstThread.deletingAt === undefined) {
+                await context.db.patch("threads", firstThread._id, { deletingAt: context.now });
+            }
+
+            if ((await modelRequestInFlight(context, firstThread._id)) !== null) {
+                return at(false, true);
+            }
+
             threadInProgress = firstThread._id;
             isStreamsInProgress = false;
         } else {

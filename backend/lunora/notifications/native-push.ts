@@ -20,7 +20,7 @@ import { deleteIfUnchanged, trimPushDevices } from "./push-device-writes";
 /** Expo push tokens: `ExponentPushToken[…]` (and the newer `ExpoPushToken[…]`). */
 const EXPO_PUSH_TOKEN = /^Expo(?:nent)?PushToken\[[\w-]+\]$/u;
 
-const vExpoPushToken = v.string().check((value) => value.length <= 200 && EXPO_PUSH_TOKEN.test(value), { message: "Invalid push token" });
+const vExpoPushToken = v.sensitive(v.string().check((value) => value.length <= 200 && EXPO_PUSH_TOKEN.test(value), { message: "Invalid push token" }));
 
 const vPlatform = v.union(v.literal("android"), v.literal("ios"));
 
@@ -84,12 +84,12 @@ export const registerPushDevice = authMutation
             return refuse("deleting");
         }
 
-        const now = Date.now();
+        const { now } = ctx;
         const database = systemDb(ctx);
         // An expired session counts as gone: a phone tied to it would never be sent to. Checked before the write too, so
         // a request whose JWT outlived its session never takes a phone from a live registration.
         const isLive = async (row: { sessionId: string; userId: string }) =>
-            await isSignInLive({ db: database, now: Date.now() }, { signIn: row.sessionId, userId: row.userId });
+            await isSignInLive({ db: database, now }, { signIn: row.sessionId, userId: row.userId });
 
         if (!(await isLive({ sessionId, userId }))) {
             return refuse("session_ended");
@@ -199,7 +199,7 @@ export const registerPushDevice = authMutation
  */
 export const unregisterPushDevice = authMutation
     .use(rateLimit("notifications/pushRelease"))
-    .input({ token: v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid push token" }) })
+    .input({ token: v.sensitive(v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid push token" })) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const sessionId = callerSignIn(await ctx.auth.getIdentity());

@@ -58,8 +58,7 @@ describe("runWebhookUrlProblem", () => {
     });
 
     it.each([
-        // The refusal needs a plain http URL, so this one literal is allowed to be http.
-        // eslint-disable-next-line unicorn/prefer-https
+        // eslint-disable-next-line unicorn/prefer-https -- The refusal needs a plain http URL, so this one literal is allowed to be http
         ["plain http", "http://example.com/hook"],
         ["loopback name", "https://localhost/hook"],
         ["loopback address", "https://127.0.0.1/hook"],

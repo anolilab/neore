@@ -47,14 +47,14 @@ const create = (scopes: ReadonlyArray<string>): ScopedLogger => {
         };
 
     return {
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the logger's level methods are the console's
         debug: at(console.debug.bind(console)),
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the logger's level methods are the console's
         error: at(console.error.bind(console)),
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the logger's level methods are the console's
         info: at(console.info.bind(console)),
         scope: (name: string) => create([...scopes, name]),
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- the logger's level methods are the console's
         warn: at(console.warn.bind(console)),
     };
 };

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -199,10 +200,10 @@ const renderComposer = () =>
 
 const queuedIds = (): string[] => (usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).map((item) => item.id);
 
-const queueFromComposer = (): string | undefined => {
+const queueFromComposer = async (): Promise<string | undefined> => {
     useChatUIStore.getState().setComposerText("a follow-up");
     renderComposer();
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Send" }));
 
     return queuedIds().find((id) => !id.startsWith("ahead"));
 };
@@ -222,35 +223,35 @@ describe("which queued messages the tab-wide sender may send", () => {
         vi.clearAllMocks();
     });
 
-    it("marks a message queued behind a text reply", () => {
+    it("marks a message queued behind a text reply", async () => {
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";
 
-        const id = queueFromComposer();
+        const id = await queueFromComposer();
 
         expect(id).toBeDefined();
         expect(isThisVisit(id ?? "")).toBe(true);
     });
 
-    it("does not mark one queued while a send is only starting: it may be a media run, which shows no stream yet", () => {
+    it("does not mark one queued while a send is only starting: it may be a media run, which shows no stream yet", async () => {
         harness.isStreaming = true;
 
-        const id = queueFromComposer();
+        const id = await queueFromComposer();
 
         expect(id).toBeDefined();
         expect(isThisVisit(id ?? "")).toBe(false);
     });
 
-    it("does not mark one queued behind a media run the composer started: it has no stream to end", () => {
+    it("does not mark one queued behind a media run the composer started: it has no stream to end", async () => {
         harness.mediaRun = true;
 
-        const id = queueFromComposer();
+        const id = await queueFromComposer();
 
         expect(id).toBeDefined();
         expect(isThisVisit(id ?? "")).toBe(false);
     });
 
-    it("does not mark one queued behind a media run that is still queued ahead of it", () => {
+    it("does not mark one queued behind a media run that is still queued ahead of it", async () => {
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";
         usePromptQueueStore.getState().enqueue("thread-1", {
@@ -260,7 +261,7 @@ describe("which queued messages the tab-wide sender may send", () => {
             text: "a red kite",
         });
 
-        const id = queueFromComposer();
+        const id = await queueFromComposer();
 
         expect(id).toBeDefined();
         expect(isThisVisit(id ?? "")).toBe(false);

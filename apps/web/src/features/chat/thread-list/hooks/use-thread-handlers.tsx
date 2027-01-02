@@ -2,7 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Doc, Id } from "@neore/backend/dataModel";
-import { shardOptionsFor } from "@neore/client-runtime";
+import { deleteWhileBusy, shardOptionsFor } from "@neore/client-runtime";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -169,7 +169,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
     const handleDeleteThread = useCallback(
         (threadId: string) => {
             deleteBranch(threadId)
-                .then(({ deletedIds, threadDeleted }) => {
+                .then(({ busy, deletedIds, threadDeleted }) => {
                     const undo = <button onClick={() => handleUndoDeleteThread(deletedIds)} type="button">{t`Undo`}</button>;
 
                     if (threadDeleted) {
@@ -187,7 +187,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                             </>,
                         );
                     } else {
-                        showError(t`Failed to delete chats`);
+                        showError(busy ? t`This chat is still being worked on. Try again in a moment.` : t`Failed to delete chats`);
                     }
 
                     return undefined;
@@ -448,16 +448,19 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 noteChatOpened();
             }
 
-            deleteThreadsMutation({ threadIds })
-                .then((result) => {
-                    const count = result.deletedCount;
+            // A chat left out only because a model request is being sent for it is asked for again after a short wait; the list keeps it meanwhile.
+            deleteWhileBusy(async (ids) => await deleteThreadsMutation({ threadIds: ids }), threadIds)
+                .then(({ answers, busyIds }) => {
+                    const count = answers.reduce((total, answer) => total + answer.deletedCount, 0);
 
                     // Local metadata goes only once the server has deleted the rows.
                     for (const id of threadIds) {
-                        deleteThreadMetadata(id);
+                        if (!busyIds.includes(id)) {
+                            deleteThreadMetadata(id);
+                        }
                     }
 
-                    const isDeletingCurrentThread = currentThreadId && threadIds.includes(currentThreadId);
+                    const isDeletingCurrentThread = currentThreadId && threadIds.includes(currentThreadId) && !busyIds.includes(currentThreadId);
                     // The server can skip a chat (one it could not delete), and it answers with a count, not ids: tabs close
                     // only when every requested chat went. Otherwise each pane drops its own chat once that is found missing.
                     const allDeleted = count === threadIds.length;
@@ -492,7 +495,15 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                         })();
                     }
 
-                    showSuccess(t`${plural(count, { one: "# chat deleted.", other: "# chats deleted." })}`);
+                    if (count > 0 || busyIds.length === 0) {
+                        showSuccess(t`${plural(count, { one: "# chat deleted.", other: "# chats deleted." })}`);
+                    }
+
+                    if (busyIds.length > 0) {
+                        showError(
+                            t`${plural(busyIds.length, { one: "# chat is still being worked on. Try again in a moment.", other: "# chats are still being worked on. Try again in a moment." })}`,
+                        );
+                    }
 
                     return undefined;
                 })

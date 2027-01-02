@@ -1,6 +1,15 @@
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import {
+    SECRET_FIELDS_MAX,
+    SECRET_FORMAT_PREFIX_MAX,
+    SECRET_HEADER_NAME_MAX,
+    SECRET_HEADER_VALUE_MAX,
+    SECRET_LABEL_MAX,
+    SECRET_PURPOSE_MAX,
+    SECRET_SERVER_NAME_MAX,
+} from "../chat/tools/request-secret-constants";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_PATCH_CHARS, MAX_SUMMARY_FILES } from "./lib/constants";
 import { isFolderRelativePath } from "./lib/changes";
@@ -307,6 +316,15 @@ export const readStoppedBy = (value: unknown): CloseReason | undefined => {
 
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
+
+/** Another chat that changed the same files as this one (`lib/file-overlap.ts`), as its owner is shown it. A locked chat is not named. */
+export const vFileOverlapView = v.object({
+    files: v.array(v.string().max(1024)),
+    isLocked: v.optional(v.literal(true)),
+    threadId: v.string(),
+    title: v.optional(v.string()),
+    until: v.number(),
+});
 
 /**
  * Why a move of a chat into its own worktree was refused or did not finish: one closed list of codes, never text. The web words each in the person's
@@ -934,6 +952,8 @@ export const vHostEvent = v.union(
                         v.object({
                             added: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
                             path: v.string().min(1).max(1024).check(isFolderRelativePath, { message: "A path inside the folder, relative to it" }),
+                            // The file's hunks in `patch` are the computer's recorded states' (`apps/desktop/src/acp/changes.ts`).
+                            recorded: v.optional(v.literal(true)),
                             removed: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
                         }),
                     )
@@ -1031,3 +1051,35 @@ export const vHostQuestion = v.object({
     requestId: v.string().max(QUESTION_REQUEST_ID_MAX + 16),
     state: vHostQuestionState,
 });
+
+const vSecretUse = v.union(
+    v.object({ header: v.string().max(SECRET_HEADER_NAME_MAX), kind: v.literal("mcp_header"), server: v.string().max(SECRET_SERVER_NAME_MAX) }),
+    v.object({ kind: v.literal("provider_key"), provider: v.string().max(SECRET_LABEL_MAX) }),
+);
+
+const vSecretFormat = v.object({
+    minLength: v.optional(v.number().max(SECRET_HEADER_VALUE_MAX)),
+    prefix: v.optional(v.string().max(SECRET_FORMAT_PREFIX_MAX)),
+});
+
+/** What a coding agent asks the person for (`acp/secret-requests.ts`), as the cloud's tool takes it: what it is, why, and where each value goes. Never a value. */
+export const vSecretAsked = v.object({
+    fields: v.optional(
+        v
+            .array(
+                v.object({
+                    format: v.optional(vSecretFormat),
+                    label: v.string().max(SECRET_LABEL_MAX),
+                    name: v.string().max(SECRET_LABEL_MAX),
+                    use: vSecretUse,
+                }),
+            )
+            .max(SECRET_FIELDS_MAX),
+    ),
+    format: v.optional(vSecretFormat),
+    label: v.string().max(SECRET_LABEL_MAX),
+    purpose: v.optional(v.string().max(SECRET_PURPOSE_MAX)),
+    use: v.optional(vSecretUse),
+});
+
+export const vHostSecretRequest = v.object({ asked: vSecretAsked, askedAt: v.number(), id: v.string().max(256) });

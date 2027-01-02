@@ -32,7 +32,7 @@ import type { AgentSwitchPart } from "./agent-switch-validators";
 import { hasUnreadReply } from "./reply-read";
 import { findVectorTable, type VectorTableName } from "./vector/tables";
 import { typedTextColumn } from "./shared";
-import type { Message, MessageStatus } from "./validators";
+import type { Message, MessageStatus, WorkflowContent } from "./validators";
 
 type Database = MutationCtx["db"];
 type NewRow<T extends "messages" | "threadRelationships" | "threads"> = Omit<Doc<T>, "_creationTime" | "_id">;
@@ -71,10 +71,10 @@ export type MessagePatch = Partial<
 /** The `temporaryThreads` columns other modules set. */
 export type TemporaryThreadPatch = Partial<Pick<Doc<"temporaryThreads">, "skillDraft">>;
 
-/** A thread created outside the chat start path (group chats, local models, messenger, imports). */
 /**
- * Inserts a chat. The stamp that it holds only its owner's words (`agent/others-words.ts`) is never taken from `row`, so a copy of
- * another chat's row cannot carry it; only a creator of a chat the owner starts by typing asks for it (`typedByOwner`).
+ * Inserts a chat created outside the chat start path (group chats, local models, messenger, imports). The stamp that it holds only its
+ * owner's words (`agent/others-words.ts`) is never taken from `row`, so a copy of another chat's row cannot carry it; only a creator of a
+ * chat the owner starts by typing asks for it (`typedByOwner`).
  */
 export const insertThread = async (
     db: Database,
@@ -489,7 +489,6 @@ export const patchTemporaryThread = async (db: Database, rowId: Id<"temporaryThr
 export const insertThreadRelationship = async (db: Database, row: NewRow<"threadRelationships">): Promise<Id<"threadRelationships">> =>
     await db.insert("threadRelationships", row);
 
-/** Grant `userId` read access to a stored chat file (a fork handing over the author's files). */
 /**
  * Moves the expiry of a thread's marker rows to `expiresAt`. The expiry cron uses
  * this as a lease while it deletes the thread (`deleteExpiredTemporaryChats`), so
@@ -504,6 +503,7 @@ export const leaseTemporaryThreadMarkers = async (db: Database, threadId: Id<"th
     await Promise.all(markers.map((marker) => db.patch("temporaryThreads", marker._id, { expiresAt })));
 };
 
+/** Grant `userId` read access to a stored chat file (a fork handing over the author's files). */
 export const insertChatFileAccess = async (db: Database, fileId: Id<"chatFiles">, userId: string): Promise<void> => {
     await db.insert("chatFileAccess", { createdAt: Date.now(), fileId, userId });
 };
@@ -591,4 +591,33 @@ export const setProjectHostWorktrees = async (db: Database, project: Doc<"projec
     });
 
     return applied;
+};
+
+/**
+ * Stores a workflow's graph, but only while its revision is still the one the caller read (`workflow/write-graph.ts`). `projects` is
+ * `.global()`: a read and this write are not one transaction, so the guard is what keeps two saves from both winning. One round only:
+ * a miss, at the guard or in the patch itself, is reported and the caller reads again. False means the row moved, or the project is gone.
+ */
+export const patchProjectGraphIf = async (
+    db: Database,
+    project: Doc<"projects">,
+    graph: { content: WorkflowContent; revision: number; updatedAt: number },
+): Promise<boolean> => {
+    try {
+        const { applied } = await db.patchIf("projects", project._id, {
+            maxAttempts: 1,
+            // The column's validator takes no `null` handle on a wire, and the content has none (`workflow/graph-patch.ts` leaves them out); only the type says so.
+            patch: { updatedAt: graph.updatedAt, workflowContent: graph.content as Doc<"projects">["workflowContent"], workflowRevision: graph.revision },
+            where: { workflowRevision: project.workflowRevision ?? null },
+        });
+
+        return applied;
+    } catch (error) {
+        // A commit between the conditional patch's own read and its write ends in this error, not in `applied: false`.
+        if ((error as { kind?: unknown } | null)?.kind === "occ") {
+            return false;
+        }
+
+        throw error;
+    }
 };

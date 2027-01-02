@@ -6,6 +6,7 @@ import { vSnoozeWake } from "../chat/snooze-validators";
 import { vGroupChat } from "../chat/group/validators";
 import { vSubAgentRoleName, vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
 import { isNodeSide, MAX_NODE_SIDE, MAX_PARENT_ID_LENGTH } from "../workflow/group-shape";
+import { isRevision, MAX_PATCH_ITEMS } from "../workflow/graph-patch";
 import { vAgentRef } from "./agent-switch-validators";
 import { vVectorDimension } from "./vector/tables";
 
@@ -917,6 +918,8 @@ const vNodeSide = v.number().check(isNodeSide, {
     schema: { maximum: MAX_NODE_SIDE, minimum: 0, type: "number" },
 });
 
+const vRevision = v.number().check(isRevision, { message: "A revision must be a whole number", schema: { minimum: 0, type: "integer" } });
+
 export const vWorkflowNode = v.object({
     // Optional because a node may carry no data. (It was also the workaround for
     // codegen emitting a bare `v.any()` as REQUIRED, anolilab/lunora#688, since
@@ -928,6 +931,9 @@ export const vWorkflowNode = v.object({
     // The group a step belongs to (`workflow/group-shape.ts`).
     parentId: v.optional(v.string().max(MAX_PARENT_ID_LENGTH)),
     position: v.object({ x: v.number(), y: v.number() }),
+    // The graph revision at which the step's content last changed (`workflow/graph-patch.ts`). The server stamps it; a save sends the one
+    // it started from, and nothing else reads it. Not declared on the column: the drift gate counts a key in an object column as breaking.
+    rev: v.optional(vRevision),
     style: v.optional(v.object({ height: v.optional(vNodeSide), width: v.optional(vNodeSide) })),
     type: v.string(),
     width: v.optional(vNodeSide),
@@ -965,6 +971,52 @@ export const vWorkflowContent = v.object({
     viewport: v.optional(vWorkflowViewport),
 });
 export type WorkflowContent = Infer<typeof vWorkflowContent>;
+
+/**
+ * What one save changed in a graph, as the server merges it (`workflow/graph-patch.ts`). A step put with a `rev` says which version of it the
+ * change started from; one with none is new. A removal carries the `rev` it started from the same way.
+ */
+export const vWorkflowPatch = v.object({
+    moveNodes: v.optional(
+        v
+            .array(
+                v.object({
+                    id: v.string(),
+                    // The group the position is relative to: a move made before the step was grouped, or ungrouped, is refused.
+                    parentId: v.optional(v.string().max(MAX_PARENT_ID_LENGTH)),
+                    position: v.object({ x: v.number(), y: v.number() }),
+                }),
+            )
+            .max(MAX_PATCH_ITEMS),
+    ),
+    putEdges: v.optional(v.array(vWorkflowEdge).max(MAX_PATCH_ITEMS)),
+    putNodes: v.optional(v.array(vWorkflowNode).max(MAX_PATCH_ITEMS)),
+    removeEdges: v.optional(v.array(v.string()).max(MAX_PATCH_ITEMS)),
+    removeNodes: v.optional(v.array(v.object({ id: v.string(), rev: v.optional(vRevision) })).max(MAX_PATCH_ITEMS)),
+});
+export type WorkflowPatch = Infer<typeof vWorkflowPatch>;
+
+/**
+ * A step of a save the server did not take: `changed` since the save began, `removed`, or put into a `group` that is gone or is none.
+ * `current` is the step as it stands, or `null` once gone.
+ */
+export const vWorkflowRefusal = v.object({
+    current: v.union(vWorkflowNode, v.null()),
+    id: v.string(),
+    reason: v.union(v.literal("changed"), v.literal("removed"), v.literal("group")),
+});
+export type WorkflowRefusal = Infer<typeof vWorkflowRefusal>;
+
+/** What `saveWorkflowPatch` answers. `behind`: nothing was taken; the graph is to be loaded again. */
+export const vWorkflowPatchResult = v.object({
+    droppedEdges: v.array(v.string()),
+    // Wires the save meant to remove and that stay, because a step they join was not removed (it was changed meanwhile).
+    keptEdges: v.array(v.string()),
+    refused: v.array(vWorkflowRefusal),
+    revision: v.number(),
+    status: v.union(v.literal("merged"), v.literal("behind")),
+});
+export type WorkflowPatchResult = Infer<typeof vWorkflowPatchResult>;
 
 /**
  * Everything a caller may supply when CREATING a project — `vProjectDocFields`
@@ -1030,6 +1082,8 @@ export const vProjectDocFields = {
     // Written only by `projects/functions.ts:setProjectSubAgentRole`: the roles whose instructions a sign-in not the owner's own wrote.
     subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
     updatedAt: v.optional(v.number()),
+    // How many times the graph of a workflow has changed; absent reads as 0. Written only by `workflow/write-graph.ts` and the erasure of an account.
+    workflowRevision: v.optional(v.number()),
 };
 
 export const vProjectDoc = v.object(vProjectDocFields);
@@ -1055,7 +1109,6 @@ export const vProjectPatchFields = {
     projectType: v.optional(v.union(v.literal("chat"), v.literal("workflow"))),
     publicAccessToken: v.optional(v.string()),
     title: v.optional(v.string()),
-    workflowContent: v.optional(vWorkflowContent),
 };
 export type ProjectDoc = Infer<typeof vProjectDoc>;
 

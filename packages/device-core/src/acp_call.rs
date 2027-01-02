@@ -230,6 +230,10 @@ pub enum AcpCommand {
         /// Never part of `text`, so the saved prompt stays what the person typed.
         #[serde(skip_serializing_if = "Option::is_none")]
         context: Option<String>,
+        /// The person goes on with work that came from a prompt nobody typed: the agent is to ask them about what it does, as it was for that prompt
+        /// (`apps/desktop/src/acp/origin-guard.ts`).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        hold_to_asking: bool,
         /// The text is the app's own "Continue" and names nothing: it is taken as the prompt before it was, so the agent is not started again for it.
         /// Never with `as_written`, which wins.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -257,6 +261,9 @@ pub enum AcpCommand {
     Start {
         agent_key: String,
         agent_label: String,
+        /// The session opens in the mode in which its agent asks the person, or not at all (protocol 26): an agent asked for it, not the person.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        asks: bool,
         folder_id: String,
         folder_label: String,
         folder_path: String,
@@ -858,7 +865,7 @@ impl DeviceState {
             return Err(reason.into());
         }
 
-        if ["context", "keepStanding", "steer"]
+        if ["context", "holdToAsking", "keepStanding", "steer"]
             .iter()
             .any(|key| call.input.get(key).is_some())
         {
@@ -937,6 +944,8 @@ impl DeviceState {
                         Ok(AcpCommand::Send {
                             as_written,
                             context,
+                            hold_to_asking: input.get("holdToAsking").and_then(Value::as_bool)
+                                == Some(true),
                             keep_standing: !as_written
                                 && input.get("keepStanding").and_then(Value::as_bool) == Some(true),
                             session_id,
@@ -967,7 +976,13 @@ impl DeviceState {
                     _ => refusal("a change names a session and a value"),
                 }
             }
-            _ => self.acp_start_command(input, host),
+            _ => self.acp_start_command(
+                input,
+                host,
+                call.origin
+                    .as_ref()
+                    .is_some_and(CallOrigin::brings_others_text),
+            ),
         }
     }
 
@@ -1128,7 +1143,12 @@ impl DeviceState {
 
     /// The consent check. The pair must be one the user approved in the local window, by the ids the offers
     /// named; the folder path comes from that approval, never from the call.
-    fn acp_start_command(&self, input: &Value, host: Option<&Host>) -> Result<AcpCommand, String> {
+    fn acp_start_command(
+        &self,
+        input: &Value,
+        host: Option<&Host>,
+        brings_others_text: bool,
+    ) -> Result<AcpCommand, String> {
         let (Some(session_id), Some(thread_id), Some(agent_key), Some(folder_id)) = (
             id_of(input, "sessionId"),
             id_of(input, "threadId"),
@@ -1152,6 +1172,12 @@ impl DeviceState {
             None => false,
             Some(Value::Bool(true)) if native_session_id.is_some() => true,
             Some(_) => return refusal("a resumed start names the session it loads"),
+        };
+        // Never ignored: the agent would decide by itself what the person was told it asks about.
+        let asks = match input.get("asks") {
+            None => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return refusal("what a start says of asking is not valid"),
         };
         // Never ignored: the agent would answer on its default model, which the person did not choose.
         let model = match input.get("model") {
@@ -1185,7 +1211,14 @@ impl DeviceState {
         // ignored: a start that names a worktree it cannot have fails, and nothing starts in the approved folder instead.
         let worktree = match (&agent, &consent) {
             (Some(_), Some(_)) => {
-                match start_worktree(&settings, host.is_some(), input, &folder_id, &thread_id) {
+                match start_worktree(
+                    &settings,
+                    host.is_some(),
+                    input,
+                    &folder_id,
+                    &thread_id,
+                    brings_others_text,
+                ) {
                     Ok(worktree) => worktree,
                     Err(reason) => return refusal(&reason),
                 }
@@ -1201,6 +1234,7 @@ impl DeviceState {
                     || agent.label.clone(),
                     |host| format!("{} on {}", agent.label, host.name),
                 ),
+                asks,
                 folder_id,
                 folder_label: consent.folder_label,
                 folder_path: consent.folder_path,
@@ -1487,6 +1521,7 @@ mod tests {
             Some(AcpCommand::Start {
                 agent_key: "claude".into(),
                 agent_label: "Claude Code".into(),
+                asks: false,
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
@@ -1904,12 +1939,13 @@ mod tests {
                 true,
                 &json!({ "worktree": { "id": "0a1b2c3d" } }),
                 "f1",
-                "t1"
+                "t1",
+                false
             ),
             Err(crate::acp_worktree::START_ON_SERVER.to_owned())
         );
         assert_eq!(
-            crate::acp_worktree::start_worktree(&on, true, &json!({}), "f1", "t1"),
+            crate::acp_worktree::start_worktree(&on, true, &json!({}), "f1", "t1", false),
             Ok(None)
         );
 
@@ -2009,6 +2045,36 @@ mod tests {
             assert_eq!(
                 prepared.refusal.as_deref(),
                 Some("a start's model is not valid")
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_may_say_that_its_agent_has_to_ask_and_is_refused_when_it_says_so_in_another_shape() {
+        let (state, _dir, _) = state("start-asks");
+        let said = |asks: Option<Value>| {
+            let mut input = start_input("claude", "f1");
+
+            if let Some(asks) = asks {
+                input["asks"] = asks;
+            }
+
+            state.acp_prepare(&call("acp_start", input)).unwrap()
+        };
+        let asking = serde_json::to_value(said(Some(json!(true))).command.unwrap()).unwrap();
+        let plain = serde_json::to_value(said(None).command.unwrap()).unwrap();
+
+        assert_eq!(asking["asks"], json!(true));
+        assert!(plain.get("asks").is_none());
+
+        // Never read as "no": the agent would decide by itself.
+        for bad in [Value::Null, json!(false), json!("true"), json!(1)] {
+            let prepared = said(Some(bad));
+
+            assert!(prepared.command.is_none());
+            assert_eq!(
+                prepared.refusal.as_deref(),
+                Some("what a start says of asking is not valid")
             );
         }
     }
@@ -2634,6 +2700,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: Some(context),
+                hold_to_asking: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2655,6 +2722,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: Some(longest),
+                hold_to_asking: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2727,6 +2795,7 @@ mod tests {
                     Some(AcpCommand::Send {
                         as_written: false,
                         context: None,
+                        hold_to_asking: false,
                         keep_standing: false,
                         session_id: "s1".into(),
                         steer_report: false,
@@ -2743,6 +2812,7 @@ mod tests {
             serde_json::to_value(AcpCommand::Send {
                 as_written: false,
                 context: None,
+                hold_to_asking: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2803,6 +2873,30 @@ mod tests {
     }
 
     #[test]
+    fn a_send_says_that_its_agent_is_held_to_asking_whatever_else_it_says() {
+        let (state, _dir, _) = state("hold-to-asking");
+
+        for (held, as_written, keep, expected) in [
+            (json!(true), json!(true), json!(null), true),
+            (json!(true), json!(null), json!(true), true),
+            (json!("true"), json!(null), json!(null), false),
+            (json!(null), json!(null), json!(null), false),
+        ] {
+            let input = json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": as_written, "holdToAsking": held, "keepStanding": keep });
+            let command = state
+                .acp_prepare(&call("acp_send", input))
+                .unwrap()
+                .command
+                .unwrap();
+
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("holdToAsking"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
     fn what_a_send_keeps_is_signed_with_its_text_and_its_chat() {
         let (state, _dir, _) = state("keep-signed");
         let signed = call(
@@ -2844,6 +2938,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: None,
+                hold_to_asking: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -3639,7 +3734,10 @@ mod tests {
         guided["context"] = json!("notes");
         let mut keeping = send_to("s1");
         keeping["keepStanding"] = json!(true);
+        let mut held = send_to("s1");
+        held["holdToAsking"] = json!(true);
 
+        assert!(refusal("acp_send", held).is_some());
         assert!(refusal("acp_send", keeping).is_some());
         assert!(refusal("acp_send", steer).is_some());
         assert!(refusal("acp_send", guided).is_some());

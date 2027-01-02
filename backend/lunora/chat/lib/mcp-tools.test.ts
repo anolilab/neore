@@ -275,6 +275,7 @@ describe("closeMCPClientsThenSettle", () => {
         })();
 
         await new Promise<void>((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the call must not have returned while the settle gate is closed: only a wait shows that it does not return
             setTimeout(resolve, 20);
         });
 

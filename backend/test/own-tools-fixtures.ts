@@ -2,6 +2,7 @@
  * What the suites of Neore's own tools for a coding agent share (`acp/own-tools*.test.ts`): a paired computer with an open chat, signed calls of
  * `POST /hosts/mcp`, and chats to read. The mocks stay in each suite, since `vi.mock` is hoisted there; the modules are imported after them.
  */
+import type { Id } from "../lunora/_generated/dataModel";
 import { fakes, httpContext, pair, type Paired, registerModules, type Row, run, seedSession, setup, state } from "./gateway-token-fixtures";
 import { signedIn } from "./signed-in";
 
@@ -11,20 +12,25 @@ export const ownToolsFixtures = async () => {
     const { hostMcpHttpAction } = await import("../lunora/acp/mcp-proxy");
     const { resetFloodGuard, resetOwnerCache } = await import("../lunora/acp/http");
     const { NEORE_TOOLS_KEY } = await import("../lunora/acp/lib/own-tools-key");
+    const { createHostStream } = await import("../lunora/chat/streaming/persistent/host");
 
     const modules = {
         acp_connected_servers: connectedServers,
         acp_own_tools_reads: await import("../lunora/acp/own-tools-reads"),
+        acp_own_tools_workers: await import("../lunora/acp/own-tools-workers"),
+        acp_secret_requests: await import("../lunora/acp/secret-requests"),
         agent_threads: await import("../lunora/agent/threads"),
         auth_functions: await import("../lunora/auth/functions"),
         auth_organization_policy: await import("../lunora/auth/organization-policy"),
         bots_functions: await import("../lunora/bots/functions"),
+        chat_follow_ups: await import("../lunora/chat/follow-ups"),
         chat_sensitive_terms_store: await import("../lunora/chat/sensitive-terms-store"),
         chat_tool_permissions: await import("../lunora/chat/tool-permissions"),
         connectors_store: await import("../lunora/connectors/store"),
         projects_tool_choice: await import("../lunora/projects/tool-choice"),
         source_control_pr_agent: await import("../lunora/source-control/pr-agent"),
         source_control_pr_watch: await import("../lunora/source-control/pr-watch"),
+        sub_agents_functions: await import("../lunora/sub-agents/functions"),
     };
 
     let nonces = 0;
@@ -94,6 +100,17 @@ export const ownToolsFixtures = async () => {
         return { device, threadId };
     };
 
+    /** A turn of a chat on a computer, by default one the person's own words began. */
+    const turn = async (threadId: string, turnId = "t1", over: Row = {}): Promise<string> =>
+        await run(
+            async (ctx) =>
+                await createHostStream(
+                    ctx,
+                    { hostState: "running", messageId: "m", ownWords: true, threadId: threadId as Id<"threads">, turnId, userId: state.owner, ...over },
+                    Date.now(),
+                ),
+        );
+
     const listedIds = async (device: Paired): Promise<string[]> =>
         (output(await call(device, "list_chats")).chats as Row[]).map((listed) => listed.id as string);
 
@@ -106,5 +123,5 @@ export const ownToolsFixtures = async () => {
         resetOwnerCache();
     };
 
-    return { call, chat, connectedServers, listedIds, opened, output, post, ready, reset, say, turnOn };
+    return { call, chat, connectedServers, listedIds, opened, output, post, ready, reset, say, turn, turnOn };
 };

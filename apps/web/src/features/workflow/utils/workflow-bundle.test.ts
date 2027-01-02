@@ -415,12 +415,10 @@ describe("importing an external image URL", () => {
     it("keeps an https URL and drops, and counts, every other one", async () => {
         const urls = [
             "https://cdn.example/keep.png",
-            // A plain http URL is the case under test, not a link to fetch.
-            // eslint-disable-next-line unicorn/prefer-https
+            // eslint-disable-next-line unicorn/prefer-https -- a plain http URL is the case under test, not a link to fetch
             "http://cdn.example/plain.png",
             "ftp://cdn.example/file.png",
-            // A script URL is the case under test: it must never survive an import.
-            // eslint-disable-next-line no-script-url
+            // eslint-disable-next-line no-script-url -- a script URL is the case under test: it must never survive an import
             "javascript:alert(1)",
             "data:image/png;base64,iVBORw0KGgo=",
             "not a url",

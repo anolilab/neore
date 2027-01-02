@@ -98,7 +98,7 @@ import {
 } from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
 import { INVOCATION_D1_QUERIES } from "./constants";
-import { CLAIM_PURGE_BATCH, FOLLOWUP_DISPATCH_SCOPE, hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
+import { claimRow, FOLLOWUP_DISPATCH_SCOPE, hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
 import { moveInstallSlot, releaseInstallSlot } from "../plugins/install-slots";
@@ -508,20 +508,15 @@ export const listShardRowsPage = internalQuery
  * The page's chats, each with the lease of a suggestion request in flight on it, as `followupDispatch`: the request's claim is not moved
  * with the guest's rows, and a chat copied while one is in flight must not be lockable or deletable on the new shard meanwhile.
  */
-const withLiveRequestLeases = async (ctx: Pick<QueryCtx, "db">, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> => {
-    const now = Date.now();
-    const claims = await ctx.db
-        .query("idempotencyClaims")
-        .withIndex("by_scope_key", (q) => q.eq("scope", FOLLOWUP_DISPATCH_SCOPE))
-        .take(CLAIM_PURGE_BATCH);
-    const live = new Map(claims.filter((claim) => claim.expiresAt > now).map((claim) => [claim.key, claim]));
+const withLiveRequestLeases = async (ctx: Pick<QueryCtx, "db">, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> =>
+    // One lookup a chat, at most a page of them: a scan of the scope misses a live lease behind enough other chats' claims.
+    await Promise.all(
+        rows.map(async (row) => {
+            const claim = await claimRow(ctx, FOLLOWUP_DISPATCH_SCOPE, String(row["_id"]));
 
-    return rows.map((row) => {
-        const claim = live.get(String(row["_id"]));
-
-        return claim === undefined ? row : { ...row, followupDispatch: { claimedAt: claim.claimedAt, expiresAt: claim.expiresAt, requestId: claim.result } };
-    });
-};
+            return claim === null ? row : { ...row, followupDispatch: { claimedAt: claim.claimedAt, expiresAt: claim.expiresAt, requestId: claim.result } };
+        }),
+    );
 
 /** A row's own fields, without the system ones (`_id`, `_creationTime`). */
 const ownFields = (row: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith("_")));
@@ -1975,7 +1970,7 @@ export const importShardRows = internalMutation
                 const sentLease = reowned["followupDispatch"] as { expiresAt: number } | undefined;
                 const copiedLease = existing["followupDispatch"] as { expiresAt: number } | undefined;
 
-                if (sentLease !== undefined && sentLease.expiresAt > Date.now() && sentLease.expiresAt > (copiedLease?.expiresAt ?? 0)) {
+                if (sentLease !== undefined && sentLease.expiresAt > ctx.now && sentLease.expiresAt > (copiedLease?.expiresAt ?? 0)) {
                     await db.patch("threads", id, { followupDispatch: sentLease });
                 }
             }
@@ -2518,7 +2513,6 @@ export const handOverOrganizationContributors = internalMutation
         return { done: page.length <= HAND_OVER_BATCH, fenced: false };
     });
 
-/** Re-point every `.global()` row naming the guest to the new user, and drop the guest's census row. */
 /**
  * Global rows one `reassignGlobalRows` call moves at most, whatever the query budget below allows: a guest with more is moved over
  * several calls (`mergeGuestInto` repeats it until `done`).
@@ -2862,6 +2856,7 @@ const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Pr
     return { done: false, statements, ...(deleted === 0 && { busy: true }) };
 };
 
+/** Re-point every `.global()` row naming the guest to the new user, and drop the guest's census row. */
 export const reassignGlobalRows = internalMutation
     // `guestDrained: false` when rows are still on the guest's shard: the organization contributor entries are left as the hand-over
     // marked them (their cohorts withheld), so the guest's leftover ledger rows are never booked into a cohort of their own. The merge's

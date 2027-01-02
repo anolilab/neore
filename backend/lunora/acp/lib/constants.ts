@@ -6,6 +6,9 @@
 /** One signed post, body and all. The route refuses more before parsing it. */
 export const MAX_INGEST_BYTES = 256 * 1024;
 
+/** The longest prompt of a send, in characters. The signed call carries it whole and caps its input at 32 KiB, which refuses many a shorter one. */
+export const MAX_SEND_CHARS = 30_000;
+
 /** Events in one post: the host batches a quarter second of output, so this is far above any real batch. */
 export const MAX_EVENTS_PER_POST = 500;
 
@@ -39,6 +42,12 @@ export const INGEST_FLOOD_LIMIT_PER_MINUTE = 1200;
 
 /** `lastEventAt` on a session moves at most this often, so a live session list is not re-run per post. */
 export const SESSION_TOUCH_MS = 30_000;
+
+/**
+ * A computer that reaches the server is never quiet this long while a turn runs: it posts every 30 s (`KEEPALIVE_MS`), a try can back off 30 s, and
+ * `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}. An end that arrives after a longer quiet may have waited on the computer.
+ */
+export const HOST_END_LATE_MS = 2 * 60_000;
 
 /**
  * How long a chat has been in the trash before its computer is told to end the agent (`lib/session-over.ts`): the time an Undo has to find the

@@ -7,7 +7,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ThreadDoc } from "@neore/backend/agent";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { shardOptionsFor } from "@neore/client-runtime";
+import { retryWhileBusy, shardOptionsFor } from "@neore/client-runtime";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
@@ -20,6 +20,7 @@ import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
 import type { ThreadMetadata } from "../stores/thread-store";
 import useThreadStore from "../stores/thread-store";
+import { isModelRequestBusy } from "../utils/model-request-busy";
 import useAllThreadsData from "./use-all-threads-data";
 
 /**
@@ -37,6 +38,8 @@ type ThreadDocument = ThreadDoc & {
  * what an undo restores.
  */
 export interface DeleteBranchResult {
+    /** The thread itself stayed refused because a model request is still being sent for it, after the waits: it is back, and the person is told. */
+    busy: boolean;
     deletedIds: string[];
     threadDeleted: boolean;
 }
@@ -199,8 +202,12 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
             addOptimisticDeletion(id);
         }
 
-        const results = await Promise.allSettled(targets.map((id) => deleteThreadMutation({ threadId: id as Id<"threads"> })));
+        // A refusal while a model request is being sent is asked again after a short wait; the row stays hidden meanwhile.
+        const results = await Promise.allSettled(
+            targets.map(async (id) => await retryWhileBusy(async () => await deleteThreadMutation({ threadId: id as Id<"threads"> }), isModelRequestBusy)),
+        );
         const deletedIds: string[] = [];
+        let busy = false;
 
         targets.forEach((id, index) => {
             const result = results[index];
@@ -208,6 +215,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
             if (result?.status === "rejected") {
                 providerLogger.error("[ThreadManager] Failed to delete thread", { error: result.reason, threadId: id });
                 removeOptimisticDeletion(id);
+                busy ||= id === threadId && isModelRequestBusy(result.reason);
 
                 return;
             }
@@ -252,6 +260,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
 
         // The thread first, then the branches deleted with it: what an undo restores.
         return {
+            busy,
             deletedIds: threadDeleted ? [threadId, ...deletedIds.filter((id) => id !== threadId)] : deletedIds,
             threadDeleted,
         };

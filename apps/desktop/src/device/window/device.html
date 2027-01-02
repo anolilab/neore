@@ -188,6 +188,28 @@
                             <h3 id="acp-sessions-heading">Sessions</h3>
                             <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
                         </div>
+                        <div class="block" data-also="Keep working with the lid closed">
+                            <div class="switch">
+                                <label for="lid-awake">Keep working with the lid closed</label
+                                ><input type="checkbox" role="switch" id="lid-awake" aria-describedby="lid-awake-note lid-awake-help" disabled />
+                            </div>
+                            <p id="lid-awake-note" class="muted">
+                                While a run is in progress and the laptop is on mains power, it stays on when you close the lid, so do not put it in a bag.
+                            </p>
+                            <p id="lid-awake-state" class="muted" role="status"></p>
+                            <details>
+                                <summary>When it ends, and what each system does</summary>
+                                <p id="lid-awake-help" class="muted">
+                                    Off by default. The switch turns itself off after 4 hours and when you quit Neore. Unplugging the laptop lets it sleep again, and so
+                                    does the end of the run, half a minute later. The screen may not lock when you close the lid, so lock it yourself if others can reach the laptop.
+                                </p>
+                                <p class="muted">
+                                    On Linux, Neore holds the lid lock of the system's login service and changes no setting. A desktop that decides itself what the
+                                    lid does is not supported. macOS and Windows are not supported yet.
+                                </p>
+                            </details>
+                            <p id="lid-awake-error" class="error" role="alert"></p>
+                        </div>
                         <div class="block" data-also="Unattended runs">
                             <h3 id="acp-heading">Agents</h3>
                             <ul id="acp-agents" aria-labelledby="acp-heading"></ul>

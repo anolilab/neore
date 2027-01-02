@@ -6,6 +6,7 @@ import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { Button } from "@neore/ui/components/button";
 import { chatMarkdownComponents } from "@neore/ui/components/chat-markdown-components";
 import useStreamdownPlugins from "@neore/ui/hooks/use-streamdown-plugins";
+import cn from "@neore/ui/utils/cn";
 import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon, CircleNotchIcon, TranslateIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { FC, ReactNode } from "react";
@@ -16,6 +17,7 @@ import { useChatThreadIdentity } from "@/features/chat/core/context/chat-context
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import type { UIMessage } from "@/lib/agent";
 import { createLunoraActionQueryOptions, useLunora } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { TranslationEntry } from "./translation-store";
 import { displayLanguageName, translationLanguageOptions, useTranslationStore } from "./translation-store";
@@ -134,7 +136,14 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
                 </select>
                 {isFetching && <CircleNotchIcon aria-hidden="true" className="text-muted-foreground size-3.5 animate-spin" />}
                 <div className="grow" />
-                <Button aria-label={t`Close translation`} className="size-6" onClick={() => close(messageId)} size="icon-sm" type="button" variant="ghost">
+                <Button
+                    aria-label={t`Close translation`}
+                    className={cn("size-6", TOUCH_TARGET)}
+                    onClick={() => close(messageId)}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                >
                     <XIcon aria-hidden="true" className="size-3.5" />
                 </Button>
             </div>

@@ -1376,3 +1376,17 @@ systemd puts no variable there.
 
 **What it logs**: fixed sentences, and for a call its id, tool and outcome. Never a path, an input, an output or an address of a
 call. An error before it starts may name the pairing folder.
+
+## MCP servers from other agents' config files
+
+From `apps/desktop/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- A native dialog names every file whole before Rust opens any ("Allow for this session" is only the first accepted one's label; every question still asks).
+
+- **The files of an open thread** (`host-files/index.ts`, `hostLocal.hostFiles`, capability `host-files`) ride the same sender rule: a signed ticket and a relative path only, the core's checks (session open, folder's switch on in the local window) first, one native "Allow for this session" per folder per app run (Cancel sticks until restart), a rate limit, and a local audit line in `files-view.log`; bytes go back in the IPC reply and nowhere else.
+
+## MCP config files of other tools
+
+From `packages/device-core/AGENTS.md`, word for word (the subject that the item keeps as one line of rules):
+
+- The one reader that keeps a command line and variable values is `commands.rs`, for the local window's own review (`engine/mcp_commands.rs`, user-level files only, no scope parameter, a project plan refused): its rows carry the command line and variable NAMES, the values stay in a `Launch` that has no `Serialize` and a `Debug` of counts, and `mcp_commands_add` re-reads every file and refuses unless each hashes as it did at the review, then writes through `set_servers` (the one place the server list changes).

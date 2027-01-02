@@ -199,6 +199,7 @@ beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "source_control_guide_internal", await import("./guide-internal"));
     registerModule(registry, "source_control_guide_host", await import("./guide-host"));
+    registerModule(registry, "source_control_findings_internal", await import("./findings-internal"));
 });
 
 beforeEach(() => {

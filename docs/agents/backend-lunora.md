@@ -158,6 +158,12 @@ Procedure rules that matter:
    doc fields rather than re-listing a subset.
 4. Never put secrets in procedure args or returns: the generated API surface
    (`_generated/api.ts`) carries every argument and return type to the client.
+5. An id argument a client can send carries a length bound (`v.string().max(MAX_LENGTH.id)`). A cast
+   `args.x as Id<"t">` is a claim to the type checker and checks nothing at run time; `v.id("t")` changes only the
+   type and has no bound either: both accept any string. A read by an id that names no row, a malformed one or
+   another table's included, returns `null` (`ctx.db.get` and `findFirst` alike), so what protects a row is the
+   owner or access check after the read, never the id's shape. The rule `argument-cast-to-id` reports an unbounded
+   string argument cast to an id in a procedure that is not `internal*`.
 
 ## INTER-PROCEDURE COMPOSITION
 
@@ -172,8 +178,17 @@ Procedures are referenced through the generated maps:
   over `ctx.db` (the helpers in `agent/table-writes.ts`, `auth/lib/preference-writes.ts`,
   `browser/session-writes.ts`, `vault/lib/file-writes.ts`, `skills/template-skills.ts`).
   The write stays in the caller's transaction and shard.
-- `ctx.runMutation(internal.*)` from a mutation is a separate transaction. Use it
-  from an action, where that is the intent.
+- `ctx.runMutation(internal.*)` from a mutation is NOT a separate transaction: it rides the
+  caller's (`runMutationTransaction` in the generated shard; SQLite in a Durable Object has no
+  savepoints). It is atomic with its caller, and if the caller fails, the nested writes go too.
+  If the nested mutation fails and the caller catches it, its shard writes stay
+  (`lib/nested-mutations.test.ts`), and the shard drops its deferred deletes and scheduled jobs
+  (read in the shard, not proved by a test: the harness keeps them). A `.global()` write (D1) is
+  outside that transaction and stays even when the call rolls back, as the notes at
+  `chat/functions.ts#deleteThreadInBatch` says; the harness rolls it back too, so it cannot show
+  it, and it is not checked against a real D1. So do not catch a
+  nested mutation's failure unless the half-done state is safe (the rule `run-inside-transaction`
+  reports it); use a nested mutation from an action, where a separate transaction is the intent.
 - Actions reach the database only through `ctx.runQuery` / `ctx.runMutation`; no
   action may touch `ctx.db` (`rls.guard.test.ts` pins it).
 - Queued work goes through `enqueueJob(ref, args)` (`lib/job-queue.ts`); a paid
@@ -301,7 +316,7 @@ All five are `authQuery` / `authMutation`.
 
 ## AGENT COLUMNS
 
-Long form of two `backend/lunora/agent/AGENTS.md` bullets.
+Long form of three `backend/lunora/agent/AGENTS.md` bullets.
 
 **`messages.typedText`.** `text` stays the message as it was sent; `typedText` holds only what the person typed
 (`typedTextColumn` over `typedTextOf`: no attachment, quote, guest note or placeholder) and is what the composer's prompt
@@ -322,6 +337,8 @@ caller passes `promptTyped` only for words a person typed (a message to a worker
 eval's chat); a builder's new opening needs a row in `app-written-prompts.test.ts`. The readers' chat-kind allow-list
 (`isTypedChatKind`) stays as defence. Imported chats (`chat-import/`, `acp/lib/import.ts`) stay typed: the person typed
 those words, elsewhere.
+
+**Others' words mark** (`agent/others-words.ts`). `threads.othersWordsAt` is set once, never cleared, by the `messages` and `threads` triggers (a user row the owner did not wholly type, a chat opened to others), by grants, invites, guest links and a side answer from a session not the owner's, and by a run that reads another member's text with no row of its own (`others-words-mark.ts`: a project they do not own, team notes, another's skill, a shared collection's knowledge hit; a child's mark reaches its lead chain); `wordsMarkVersion` is stamped only where a person starts a chat by typing (a guard test lists them). A reader that hands replies outside the chat requires `holdsOnlyOwnersWords`; a newly found writer raises `WORDS_MARK_VERSION`. A bot's shared computer is noted (`bots/computers.ts#noteBotComputerUse`) before it opens and again before its output goes back (`chat/tools/sandbox-node.ts#withChatComputer`, every path that reads it). Text that reaches a chat's prompt with no trace, such as a system-prompt preset, a saved MCP server, a custom endpoint (`saveCustomProvider`) or a device's name, is written only from the owner's own sign-in (`callerSessionNotOwn` refuses; deleting stays open). A title marks its chat before the model reads flagged title instructions, or a location or user language (never the chat's own) while `personalizationByImpersonator` is set (`writeGeneratedTitle`; local: `saveLocalTitle`).
 
 **Archived flag on thread vectors.** It is a row column because Lunora's vector sync writes metadata after commit, so
 keeping it current is a row patch. A failed schedule from the threads update trigger fails the write; the job retries

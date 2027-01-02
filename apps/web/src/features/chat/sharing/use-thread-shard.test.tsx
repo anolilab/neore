@@ -126,7 +126,6 @@ describe("a failed owner-shard lookup", () => {
                             return {
                                 queryFn: () =>
                                     // `Promise.withResolvers` is not in this project's lib.
-                                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
                                     new Promise<string>((resolve) => {
                                         answer = resolve;
                                     }),
