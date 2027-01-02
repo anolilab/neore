@@ -351,6 +351,10 @@ describe("<DeviceRow> connection failure", () => {
     });
 });
 
+const LAST_SEEN = /^Last seen:/u;
+const THREE_HOURS_AGO = /^Last seen: .*3 hours ago/u;
+const ROUND_TRIP = /ms to Neore/u;
+
 describe("<DeviceRow> route and last seen", () => {
     const computer = { ...device, updateRequired: false };
     const HOUR = 60 * 60 * 1000;
@@ -359,20 +363,20 @@ describe("<DeviceRow> route and last seen", () => {
         render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now(), relayRttMs: 38 }));
 
         expect(screen.getByText("38 ms to Neore")).toBeDefined();
-        expect(screen.queryByText(/^Last seen:/u)).toBeNull();
+        expect(screen.queryByText(LAST_SEEN)).toBeNull();
     });
 
     it("says how long ago an offline device was seen, and shows no stale round trip", () => {
         render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now() - 3 * HOUR, relayRttMs: 38 }));
 
-        expect(screen.getByText(/^Last seen: .*3 hours ago/u)).toBeDefined();
-        expect(screen.queryByText(/ms to Neore/u)).toBeNull();
+        expect(screen.getByText(THREE_HOURS_AGO)).toBeDefined();
+        expect(screen.queryByText(ROUND_TRIP)).toBeNull();
     });
 
     it("shows neither for an online device that sent no figure, such as a server", () => {
         render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now() }));
 
-        expect(screen.queryByText(/ms to Neore/u)).toBeNull();
-        expect(screen.queryByText(/^Last seen:/u)).toBeNull();
+        expect(screen.queryByText(ROUND_TRIP)).toBeNull();
+        expect(screen.queryByText(LAST_SEEN)).toBeNull();
     });
 });
