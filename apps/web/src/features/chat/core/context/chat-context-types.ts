@@ -25,12 +25,10 @@ export interface ThreadCapabilities {
     speak: boolean;
 }
 
-/**
- * Thread data from Lunora
- */
 /** The exact row shape `chat_functions.getThread` returns (superset of {@link ThreadData}). */
 export type ThreadRow = NonNullable<ReturnOf<typeof api.chat.functions.getThread>>;
 
+/** Thread data from Lunora. */
 export interface ThreadData extends ThreadOwnerState {
     _id: string;
     /** The agent the thread's active path runs on, once it has been switched (`agent/agent-switch.ts`). */

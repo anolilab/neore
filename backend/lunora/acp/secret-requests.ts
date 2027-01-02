@@ -19,13 +19,13 @@ import { askedFields, prepareSecretAnswers } from "../chat/lib/request-secret-cl
 import { logProviderKeySave, mcpHeaderPatch, preferencesOf, providerKeyPatch } from "../chat/lib/secret-consumers";
 import { SECRET_FIELDS_MAX, SECRET_HEADER_VALUE_MAX } from "../chat/tools/request-secret-constants";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { MIN_SECRET_CHARS } from "../lib/header-secret";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { ownHostThread } from "./lib/host-thread";
 import { newestHostTurn } from "./lib/own-words";
-import { MIN_SECRET_CHARS } from "./lib/secret-length";
 import { sessionOfThread } from "./lib/sessions";
 import { vSecretAsked } from "./validators";
 
@@ -108,8 +108,8 @@ export const openSecretRequest = internalMutation
     });
 
 /**
- * What is asked for, with the least a header's value may hold: a shorter one could not be blanked in the server's answers to the agent (`mcp-proxy.ts`). The card
- * shows it as the request's own rule.
+ * What is asked for, with the least a header's value may hold, which the card shows as the request's own rule. Each part of the value is judged when it is given
+ * (`prepareSecretAnswers`): `Bearer 4711` is long enough here.
  */
 const withHeaderMinimum = (asked: OpenRequest["asked"]): OpenRequest["asked"] => {
     const hold = <Field extends { format?: OpenRequest["asked"]["format"]; use?: OpenRequest["asked"]["use"] }>(field: Field): Field =>

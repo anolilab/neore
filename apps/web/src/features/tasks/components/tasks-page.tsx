@@ -31,11 +31,6 @@ import TaskSuggestions from "./task-suggestions";
 
 type PendingDelete = { goal: BoardGoal; kind: "goal" } | { kind: "task"; task: BoardTask };
 
-/**
- * The /tasks page: goals with derived progress, and the tasks as a board (one
- * column per status) or a list. Tasks awaiting review sort first everywhere,
- * since they are the only state that waits on the user.
- */
 /** How often the board re-reads while a task is queued or running. */
 const BOARD_POLL_MS = 3000;
 
@@ -45,6 +40,11 @@ interface TasksPageProps {
     openTaskId: string | undefined;
 }
 
+/**
+ * The /tasks page: goals with derived progress, and the tasks as a board (one
+ * column per status) or a list. Tasks awaiting review sort first everywhere,
+ * since they are the only state that waits on the user.
+ */
 const TasksPage = ({ onOpenTask, openTaskId }: TasksPageProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();

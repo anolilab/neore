@@ -147,7 +147,7 @@ const mountList = () => {
 };
 
 /** Whether the element holds focus: the focus is what is asserted. */
-const hasFocus = (element: HTMLElement): boolean => document.activeElement === element; // eslint-disable-line testing-library/no-node-access
+const hasFocus = (element: HTMLElement): boolean => document.activeElement === element; // eslint-disable-line testing-library/no-node-access -- the focus is what this helper reads
 
 beforeEach(() => {
     calls.accept = [];

@@ -103,8 +103,7 @@ export const recordShare = internalMutation
             return { outcome: "refused" as const, reason: "replayed" as const };
         }
 
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        const now = Date.now();
+        const { now } = ctx;
         const { page: shared } = await ctx.db.acpSessions.findMany({ where: { previewUntil: { gt: 0 }, userId } });
         let others = 0;
 
@@ -147,8 +146,7 @@ export const holdsShare = internalQuery
     .query(async ({ args, ctx }) => {
         const { session } = await namedSession(ctx, args);
 
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        return livePreview(session, Date.now())?.previewId === args.previewId;
+        return livePreview(session, ctx.now)?.previewId === args.previewId;
     });
 
 /**
@@ -172,8 +170,7 @@ export const beatShare = internalMutation
         }
 
         const { device, session } = await namedSession(ctx, args);
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        const now = Date.now();
+        const { now } = ctx;
         const preview = livePreview(session, now);
 
         if (session === null || session.preview?.previewId !== args.previewId) {

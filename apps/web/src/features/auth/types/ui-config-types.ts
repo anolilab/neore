@@ -189,8 +189,7 @@ export type GenericOAuthOptions = {
     /**
      * Custom generic OAuth sign in function
      */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    signIn?: (parameters: Parameters<any>[0]) => Promise<unknown>;
+    signIn?: (parameters: unknown) => Promise<unknown>;
 };
 
 // Credentials Configuration Types (from credentials-options.ts)

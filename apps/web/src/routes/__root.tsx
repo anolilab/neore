@@ -12,7 +12,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useAuth } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
 import { installBearer, seedHydratedAuthToken } from "@neore/client-runtime";
-import { IconSpriteSheet } from "@neore/ui/components/ai-elements/provider-icon";
 import { CSPProvider } from "@neore/ui/components/csp-provider";
 import { DirectionProvider } from "@neore/ui/components/direction";
 import IconDefaults from "@neore/ui/components/icon-defaults";
@@ -541,7 +540,6 @@ const RootComponent = () => {
                                                         <ConsentBanner />
                                                         <ConsentDialog />
                                                         <Scripts />
-                                                        <IconSpriteSheet />
                                                     </ConsentProvider>
                                                 </ThemeProvider>
                                             </AuthUIProviderTanstack>
@@ -575,7 +573,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
 
         const metaTags = [
             {
-                // eslint-disable-next-line unicorn/text-encoding-identifier-case
+                // eslint-disable-next-line unicorn/text-encoding-identifier-case -- `utf-8` is the name HTML uses for the charset, not the `utf8` of Node
                 charSet: "utf-8",
             },
             {

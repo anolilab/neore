@@ -34,6 +34,11 @@ export const useSecretServers = (isNeeded: boolean) => {
 
 export type SecretServers = ReturnType<typeof useSecretServers>["servers"];
 
+/** `weak`: a header a coding agent could read off the server's answers, or guess. */
+export type SaveFailure = "moved" | "other" | "weak";
+
+const FAILURES: Partial<Record<string, SaveFailure>> = { SECRET_HEADER_WEAK: "weak", SECRET_SERVER_MOVED: "moved" };
+
 /** Saves one secret, and answers with the plain line that stands for it in the message, or with why it was not saved. */
 export const useSaveSecret = (servers: SecretServers) => {
     const { t } = useLingui();
@@ -46,7 +51,7 @@ export const useSaveSecret = (servers: SecretServers) => {
     });
 
     const save = useCallback(
-        async (value: string, { header, kind, server }: SecretDestination): Promise<{ failed: "moved" | "other" } | { line: string }> => {
+        async (value: string, { header, kind, server }: SecretDestination): Promise<{ failed: SaveFailure } | { line: string }> => {
             const isMcp = kind === MCP_DESTINATION;
             const headerName = header.trim();
             const providerName = secretProviderName(kind);
@@ -61,7 +66,9 @@ export const useSaveSecret = (servers: SecretServers) => {
                 // The failed call's variables hold the value: they are dropped now, not when the dialog closes.
                 reset();
 
-                return { failed: (error as { data?: { code?: string } }).data?.code === "SECRET_SERVER_MOVED" ? "moved" : "other" };
+                const code = (error as { data?: { code?: string } }).data?.code ?? "";
+
+                return { failed: FAILURES[code] ?? "other" };
             }
 
             // So are a saved one's: the dialog may stay open for another secret.
@@ -72,7 +79,11 @@ export const useSaveSecret = (servers: SecretServers) => {
         [mutateAsync, reset, servers, t],
     );
 
-    return { isPending, save };
+    return {
+        isPending,
+        save,
+        weakText: t`This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat.`,
+    };
 };
 
 interface SecretDestinationFieldsProps {

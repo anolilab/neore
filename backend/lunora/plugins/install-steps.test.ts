@@ -123,7 +123,7 @@ describe("install steps", () => {
         await expect(run(async (context) => await context.runMutation(createInstallRow, start))).resolves.toMatchObject({ generation: 1 });
     });
 
-    it("sets the lease from the clock, not from the start time the composed mutation inherited", async () => {
+    it("sets the lease from the time of the call", async () => {
         const startedAt = 1_800_000_000_000;
         const later = startedAt + 120_000;
 
@@ -132,12 +132,11 @@ describe("install steps", () => {
         let created: { installId: string };
 
         try {
-            created = await run(async (context) => {
-                // The action prepared for a while before it claimed the lease.
-                vi.setSystemTime(later);
+            // The action prepared for a while before it claimed the lease. The harness begins a composed call at the start of the `run` it
+            // is in, so the time moves before it; the shard begins it at the call (`lib/shard-clock.guard.test.ts`).
+            vi.setSystemTime(later);
 
-                return await context.runMutation(createInstallRow, start);
-            });
+            created = await run(async (context) => await context.runMutation(createInstallRow, start));
         } finally {
             vi.useRealTimers();
         }
