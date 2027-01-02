@@ -137,6 +137,8 @@ const FindingItem = ({
     const canReply = canReplyTo(row, moves);
     const isPosted = row.standing.kind === "posted";
     const holdsReason = isPosted || failure?.notClosed === true;
+    // The store can say that the reason is posted before the dismissal has answered: from then on the form has nothing left to ask.
+    const isAsking = dismissing && !holdsReason;
     const isAdded = row.finding?.inReview === true;
     // An answer of yes is said only while the review draft still holds the comment: a deleted one leaves no stale word behind.
     const noticeText = notice === null || (notice.kind === "added" && !isAdded) ? "" : notice.text;
@@ -246,7 +248,7 @@ const FindingItem = ({
                     <p className="text-sm empty:hidden" role="status">
                         {noticeText}
                     </p>
-                    {dismissing && (
+                    {isAsking && (
                         <DismissForm
                             hostLabel={hostLabel}
                             kind={row.kind === "finding" ? "finding" : "thread"}
@@ -255,7 +257,7 @@ const FindingItem = ({
                             pending={dismissPending}
                         />
                     )}
-                    {!dismissing && canReply && reply.box !== null && top !== undefined && (
+                    {!isAsking && canReply && reply.box !== null && top !== undefined && (
                         <CommentComposer
                             initial={reply.box.text}
                             label={t`Reply`}
@@ -278,7 +280,7 @@ const FindingItem = ({
                             submitLabel={t`Send reply now`}
                         />
                     )}
-                    {!dismissing && (!canReply || reply.box === null) && (
+                    {!isAsking && (!canReply || reply.box === null) && (
                         <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 aria-keyshortcuts="F"
