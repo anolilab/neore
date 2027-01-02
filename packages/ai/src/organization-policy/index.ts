@@ -136,8 +136,7 @@ const fail = (error: string): PolicyParseResult => {
     return { error, ok: false };
 };
 
-// A parsed JSON object has whatever keys the document gave it; every key is checked against a list below.
-// eslint-disable-next-line @typescript-eslint/no-restricted-types
+// eslint-disable-next-line @typescript-eslint/no-restricted-types -- A parsed JSON object has whatever keys the document gave it; every key is checked against a list below
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A key name from the document, shortened so an error never repeats a long string. */

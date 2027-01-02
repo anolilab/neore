@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { formatWhen } from "../lib/format";
 import type { IssuesSearch } from "../lib/issues-search";
@@ -183,7 +184,7 @@ const IssueList = ({
 
     return (
         <div aria-busy={issues.isFetching} className="@container space-y-3">
-            <div className="text-muted-foreground flex h-7 items-center gap-2 text-xs">
+            <div className="text-muted-foreground flex h-7 items-center gap-2 text-xs any-pointer-coarse:h-11">
                 <p className="mr-auto" role="status">
                     {issues.isPlaceholderData ? t`Searching…` : countText}
                 </p>
@@ -195,6 +196,7 @@ const IssueList = ({
                 )}
                 <Button
                     aria-label={t`Refresh`}
+                    className={TOUCH_TARGET}
                     disabled={issues.isFetching}
                     focusableWhenDisabled
                     onClick={() => issues.refetch()}

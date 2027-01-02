@@ -256,6 +256,13 @@ const TEXT = (text: string) => {
     return { kind: "text", text };
 };
 
+/** The saved replies of a thread, oldest turn first. */
+const repliesOfThread = async (threadId: string): Promise<Record<string, any>[]> => {
+    const { page } = (await harness.run(async (ctx: any) => await ctx.db.messages.findMany({ where: { threadId } }))) as { page: Record<string, any>[] };
+
+    return page.filter((row) => row.message.role === "assistant").toSorted((a, b) => a.order - b.order);
+};
+
 /** Spends a device's whole ingest budget, so the next post is over it. */
 const spendBudget = async (deviceId: string) =>
     await harness.run(async (ctx: any) => {
@@ -1093,6 +1100,23 @@ describe("whether the owner typed a prompt a computer saves", () => {
         expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
     });
 
+    it.each([
+        ["what they typed in the agent's window", { typed: true }, true],
+        ["a hook's prompt, an older desktop's or words handed back from a running turn, which say nothing", {}, undefined],
+        ["a prompt that had an earlier conversation in front of it", { carriesHandoff: true, typed: true }, undefined],
+        ["a turn the agent began itself", { ownTurn: true, typed: true }, undefined],
+    ])("notes the turn as begun by the person's own words alone for nothing but them: %s", async (_name, said, expected) => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START("ownTurn" in said ? "" : undefined), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", ...said });
+
+        const stream = await streamFor("t1");
+
+        expect(stream).not.toBeNull();
+        expect(stream?.hostOwnWords).toBe(expected);
+    });
+
     it("is refused as anything but a yes or a no", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
@@ -1415,6 +1439,148 @@ describe("a host turn", () => {
         expect(read.map((message) => message.hostChanges !== undefined)).toEqual([true, true, false, true, true]);
         expect(JSON.stringify(read)).not.toContain("hostCheck");
         expect(JSON.stringify(read)).not.toContain("pnpm test");
+    });
+
+    it("keeps the counts of a turn's tool calls on its reply, and nothing else of them, for the chat's owner alone", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+        const call = (id: string, toolKind: string, status = "completed") => {
+            return { id, kind: "tool", status, title: "cat /home/me/SECRET-PATH", toolKind };
+        };
+        const printed = { exit: { code: 1 }, id: "c", kind: "tool_output", output: "SECRET-OUTPUT" };
+        const ended = { kind: "turn_end", reason: "finished" };
+        const done = [TEXT("Done."), ended];
+
+        await turn(device, threadId, "t1", 0, [
+            START("one"),
+            call("a", "read", "in_progress"),
+            call("a", "read"),
+            call("c", "execute", "failed"),
+            printed,
+            call("d", "execute", "declined"),
+            call("e", "SECRET-KIND"),
+            { ...call("inner", "edit"), kind: "child_tool", spawnId: "e" },
+            ...done,
+        ]);
+        // No call, events the computer dropped, an answer that did not arrive whole and a turn cut by a restart: no line.
+        await turn(device, threadId, "t2", 0, [START("two"), ...done]);
+        await turn(device, threadId, "t3", 0, [START("three"), call("a", "read"), TEXT("Done."), { ...ended, dropped: true }]);
+        await turn(device, threadId, "t4", 0, [START("four"), call("a", "read"), TEXT("Done."), { ...ended, error: "Some output did not arrive." }]);
+        await turn(device, threadId, "t5", 0, [START("five"), call("a", "read"), TEXT("Done."), { kind: "turn_end", reason: "interrupted" }]);
+        // A turn that failed or was cancelled keeps its line, and more calls than the live view shows are all counted.
+        await turn(device, threadId, "t6", 0, [START("six"), call("a", "edit"), TEXT("No."), { error: "broke", kind: "turn_end", reason: "failed" }]);
+        await turn(device, threadId, "t7", 0, [START("seven"), ...Array.from({ length: 60 }, (_, index) => call(`r${String(index)}`, "search")), ...done]);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader }),
+        );
+
+        const paginationOptions = { cursor: null, numItems: 50 };
+        const repliesOf = async (userId: string) => {
+            const { page } = (await as(userId).query(getThreadUIMessages as never, { paginationOpts: paginationOptions, threadId } as never)) as {
+                page: Record<string, any>[];
+            };
+
+            return page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
+        };
+        const owned = await repliesOf(ownerId);
+        const counted = (kinds: Record<string, number>, failed = 0, declined = 0) => {
+            return { declined, failed, kinds, unfinished: 0 };
+        };
+
+        expect(owned.map((message) => message.hostSteps)).toStrictEqual([
+            counted({ other: 1, read: 1 }, 1, 1),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            counted({ edit: 1 }),
+            counted({ search: 60 }),
+        ]);
+        // Counts only, and on the message alone: no title, path, output or word of the agent's for a kind, and no part carries it.
+        expect(JSON.stringify(owned)).not.toContain("SECRET");
+        expect(JSON.stringify(owned.flatMap((message) => message.parts))).not.toContain("hostSteps");
+
+        // The first load of a chat is its own reader.
+        const firstLoad = async (userId: string) => await as(userId).query(composite.getThreadWithData as never, { threadId } as never);
+
+        expect(JSON.stringify(await firstLoad(ownerId))).toContain("hostSteps");
+
+        for (const read of [await repliesOf(reader), await firstLoad(reader)]) {
+            expect(JSON.stringify(read)).not.toContain("hostSteps");
+            expect(JSON.stringify(read)).not.toContain("unfinished");
+        }
+    });
+
+    it("keeps no counts on a turn the web stopped: what the computer had not posted yet is refused", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START("one"), { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" }, TEXT("Hm")]);
+        await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+        const [reply] = await repliesOfThread(threadId);
+
+        expect(reply?.providerMetadata.neore).not.toHaveProperty("hostSteps");
+    });
+
+    it("says how long a turn was from the computer's own timing alone, and none where that is absent or no length", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        // What is no whole number from 0 to the turn cap costs the time, never the post.
+        const sent = [61_000, 0, HOST_TURN_MAX_MS, undefined, -1, 1.5, HOST_TURN_MAX_MS + 1, "61000", null];
+
+        for (const [index, durationMs] of sent.entries()) {
+            const answer = await turn(device, threadId, `t${String(index)}`, 0, [
+                START(String(index)),
+                read,
+                TEXT("Done."),
+                { kind: "turn_end", reason: "finished", ...(durationMs !== undefined && { durationMs }) },
+            ]);
+
+            expect(answer.status).toBe(200);
+        }
+
+        const replies = await repliesOfThread(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([
+            61_000,
+            0,
+            HOST_TURN_MAX_MS,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("keeps the computer's timing of a turn whose end arrives after an outage, and of one the agent began itself", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        const ended = { durationMs: 60_000, kind: "turn_end", reason: "finished" };
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            await turn(device, threadId, "t1", 0, [START("one"), read]);
+            // Out of reach past the reaper's window: the turn is given up, and taken up again by the post that ends it.
+            vi.setSystemTime(Date.now() + HOST_STREAM_IDLE_MS + 60 * 60_000);
+            await reap();
+            await turn(device, threadId, "t1", 2, [TEXT("Done."), ended]);
+            await ingest(device, { events: [START(""), read, TEXT("Done."), ended], firstSeq: 0, ownTurn: true, threadId, turnId: "t2" });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        const replies = await repliesOfThread(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([60_000, 60_000]);
     });
 
     it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {
@@ -3450,6 +3616,19 @@ describe("what a turn changed", () => {
 
         expect(reply?.hostChanges).toEqual(SUMMARY);
         expect(reply?.text).toBe("Done.");
+    });
+
+    it("keeps the mark of a file the computer diffed from its recorded states, and nothing else it adds to a file", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const [first, second] = SUMMARY.files;
+        const files = [{ ...first, extra: "dropped", recorded: true }, second];
+
+        await turn(device, threadId, "t1", 0, [START("edit"), { kind: "turn_end", reason: "finished", summary: { files, patch: SUMMARY.patch } }]);
+
+        const reply = await replyFor(threadId);
+
+        expect(reply?.hostChanges?.files).toStrictEqual([{ ...first, recorded: true }, second]);
     });
 
     it("saves a reply for a turn that only changed files, and for a cancelled one", async () => {

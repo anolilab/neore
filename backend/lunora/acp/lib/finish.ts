@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addMessagesHandler } from "../../agent/messages";
 import { isOwnTurnRow } from "../../agent/own-turn-shape";
 import { patchThread } from "../../agent/table-writes";
+import { promptOriginOf } from "../../chat/lib/attached-text";
 import { endHostStream, isLiveStream } from "../../chat/streaming/persistent/host";
 import { createAcpCancelCall } from "../../devices/lib/acp-call";
 import { isDeviceOnline } from "../../devices/lib/state";
@@ -20,6 +21,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { RunCounts } from "../validators";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
+import { scheduleChangedFiles } from "./file-overlap";
 import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
@@ -44,7 +46,7 @@ import {
     hostStopOf,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { isUnreceived, recordReceipt } from "./unreceived-prompt";
+import { isUnreceived, isUnreceivedPrompt, recordReceipt } from "./unreceived-prompt";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawSteers } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
@@ -174,6 +176,8 @@ interface HostTurnEnd {
     /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
     changes?: HostChanges;
+    /** How long the agent had the turn, as its computer timed it (`turn_end.durationMs`). The server measures none of its own. */
+    durationMs?: number;
     error?: string;
     /** The computer dropped events of the turn (`turn_end.dropped`). */
     missedEvents?: boolean;
@@ -199,7 +203,7 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
+    { changes, durationMs, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -235,6 +239,7 @@ const saveHostReply = async (
     const reply = buildHostReply({
         agentKey: session?.agentKey ?? "host",
         changes,
+        durationMs,
         error,
         hostStop,
         missedEvents,
@@ -385,18 +390,28 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
         return false;
     }
 
+    await scheduleChangedFiles(ctx, stream, end.changes?.files, now);
+
     const failure = await noteOriginEnd(ctx, stream, end, hostStop);
 
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
 
-    if (neverSent) {
+    // The app's own notes can have gone into the turn before its prompt was kept back, which reads as a word of the agent's. The computer's word then still holds for a
+    // prompt with no origin: the conversation it was to carry is owed again. One nobody typed has its marks taken back only where it is certain.
+    if (neverSent || (told.neverSent === true && stream.hostOrigin === undefined)) {
         await takeBackUnreached(ctx, stream);
     }
 
     if (opener) {
         // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
-        await recordReceipt(ctx, opener, (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason));
+        // So too for what the agent worked on last (`untyped-work.ts`), where a prompt nobody typed that the person sent again counts unless it is certain.
+        const isSaid = told.neverSent === true && promptOriginOf(opener.message as Parameters<typeof promptOriginOf>[0]) === undefined;
+
+        await recordReceipt(ctx, opener, {
+            neverSent: neverSent || isSaid,
+            unreceived: (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason),
+        });
     }
 
     if (!opener || !isOwnTurnRow(opener)) {
@@ -416,6 +431,13 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     }
 
     await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, hostStop));
+
+    // What workers of this chat answered waited for the turn to end (`postRunResult`). One that its computer may take up again goes on holding it.
+    if (stream.hostHoldsResults === true && another === undefined && end.reason !== "timeout") {
+        const { releaseHeldResults } = await import("../../sub-agents/functions");
+
+        await releaseHeldResults(ctx, stream.threadId);
+    }
 
     if (stream.hostOrigin?.kind === "unattended") {
         const isStopped = end.reason === "stopped" || end.reason === "cancelled";
@@ -445,8 +467,8 @@ export const noteLateReceipt = async (ctx: MutationCtx, stream: Stream): Promise
 
     await takeBackUnreached(ctx, stream);
 
-    if (opener && stream.hostOrigin !== undefined) {
-        await recordReceipt(ctx, opener, true);
+    if (opener) {
+        await recordReceipt(ctx, opener, { neverSent: true, unreceived: stream.hostOrigin !== undefined || isUnreceivedPrompt(opener) });
     }
 };
 
@@ -463,6 +485,7 @@ export const endLiveHostTurns = async (
     end: Pick<HostTurnEnd, "error" | "neverSent" | "reason">,
     now: number,
 ): Promise<void> => {
+    // repo-rule-disable-next-line endless-mutation-loop -- a thread has at most one live host stream (ingest answers busy to a second), so a pass ends one; LIVE_STREAM_BATCH only bounds a thread that broke that
     for (;;) {
         const { page: live } = await ctx.db.persistentStreams.findMany({
             limit: LIVE_STREAM_BATCH,

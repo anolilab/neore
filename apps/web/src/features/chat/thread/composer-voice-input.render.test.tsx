@@ -169,7 +169,6 @@ describe("ComposerVoiceInput", () => {
 
         scribe.fetchScribeToken.mockResolvedValue("token");
         scribe.startScribeSession.mockReturnValueOnce(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the compiler's `lib` yet
             new Promise((resolve) => {
                 open = resolve;
             }),
@@ -255,7 +254,6 @@ describe("ComposerVoiceInput", () => {
 
         scribe.fetchScribeToken.mockResolvedValue("token");
         scribe.startScribeSession.mockReturnValueOnce(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the compiler's `lib` yet
             new Promise((resolve) => {
                 open = resolve;
             }),

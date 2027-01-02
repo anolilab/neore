@@ -56,6 +56,7 @@ export const developFixtures = (options: { connected?: boolean; items?: InboxIte
     lunora(api.source_control.functions.getDevelopHost, { connected: options.connected ?? true, host: HOST } as never),
     lunora(api.source_control.pr_threads.listForPullRequest, []),
     lunora(api.source_control.review_drafts.getReviewDraft, null),
+    lunora(api.source_control.queue_functions.getSkips, []),
     lunora(api.source_control.functions.getInbox, {
         hasMore: false,
         items: options.items ?? INBOX_ITEMS,
@@ -201,7 +202,6 @@ const galleryWorkflow = (
         galleryTags: [category, "starter"],
         galleryViewCount: views,
         nodeCount: 4 + index,
-        publicAccessToken: `token_${String(index)}`,
         title,
     };
 };

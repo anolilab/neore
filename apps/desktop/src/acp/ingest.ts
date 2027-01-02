@@ -679,6 +679,7 @@ export class HostPoster implements SessionObserver {
 
             // Past the cap nothing more is kept, so a long turn costs nothing more per delta.
             if (kept.length < MAX_TURN_TEXT_CHARS) {
+                // repo-rule-disable-next-line slice-splits-surrogate-pair -- kept only to read image references from at the turn's end; it is never shown
                 this.texts.set(turnId, (kept + delta).slice(0, MAX_TURN_TEXT_CHARS));
             }
         }
@@ -770,7 +771,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, durationMs, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -786,6 +787,7 @@ export class HostPoster implements SessionObserver {
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
             channel.end(endReasonOf(reason), error, {
                 askingMode,
+                durationMs,
                 run,
                 stop: originRefusal ?? (neverSent === true ? NOT_SENT : reportedStopOf(reason)),
                 summary,
@@ -797,7 +799,7 @@ export class HostPoster implements SessionObserver {
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, reason, error, { run, summary }).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, { durationMs, run, summary }).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -986,7 +988,7 @@ export class HostPoster implements SessionObserver {
         text: string,
         reason: StopReason | "failed",
         error?: string,
-        details: Pick<TurnEndDetails, "run" | "summary"> = {},
+        details: Pick<TurnEndDetails, "durationMs" | "run" | "summary"> = {},
     ): Promise<void> {
         const { media } = this.options;
 

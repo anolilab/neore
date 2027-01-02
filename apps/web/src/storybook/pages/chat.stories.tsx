@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { useCommandDialogStore } from "@/components/command-dialog-store";
+import { CHAT_WIDTH_ATTRIBUTE } from "@/features/appearance/lib/display-preferences";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
@@ -35,6 +36,9 @@ import {
     REVIEWED_WORK,
     ROUNDS_ONCE,
     SEVERAL_FILES,
+    STEPS_DECLINED,
+    STEPS_DONE,
+    STEPS_ONE_FAILED,
 } from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
@@ -442,6 +446,47 @@ export const ContextFillingPhone: Story = {
     },
 };
 
+/**
+ * Wide chat (Settings > Appearance): the messages and the message box stand in one wider column. A phone is filled as before.
+ */
+export const WideChat: Story = {
+    beforeEach: () => {
+        document.documentElement.setAttribute(CHAT_WIDTH_ATTRIBUTE, "wide");
+
+        return () => {
+            document.documentElement.removeAttribute(CHAT_WIDTH_ATTRIBUTE);
+        };
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const text = await canvas.findByText(/^Done: each track has an owner/u, undefined, STATE_WAIT);
+        const field = await canvas.findByRole("textbox", { name: "Message" });
+        const reply = text.closest<HTMLElement>("[data-message-id]");
+        const tray = field.closest<HTMLElement>("[data-mode]");
+
+        if (reply === null || tray === null) {
+            throw new Error("the reply or the message box is not where it was");
+        }
+
+        const column = reply.getBoundingClientRect().width;
+
+        await expect(Math.abs(column - tray.getBoundingClientRect().width)).toBeLessThanOrEqual(2);
+
+        // The standard column is 65ch of the row's own font: wider than that wherever the window has the room.
+        if (globalThis.innerWidth >= 1280) {
+            const probe = reply.appendChild(document.createElement("div"));
+
+            probe.style.width = "65ch";
+
+            const standard = probe.getBoundingClientRect().width;
+
+            probe.remove();
+            await expect(column).toBeGreaterThan(standard + 50);
+        }
+    },
+};
+
 /** A bot's thread: the bot sets the model, said once in the status line, and the picker is locked. */
 export const BotThread: Story = {
     parameters: {
@@ -757,6 +802,7 @@ export const HostThreadFileQuote: Story = {
                             assistantMessage("The cache is cold on every run.", 1),
                             userMessage(FILE_QUOTE_PROMPT, 2),
                             assistantMessage("Two rows come from the join.", 3),
+                            userMessage("From the diff of your changes, src/a.ts, lines 1:\n```diff\n+const askedTotal = 1;\n```\n\nWhy one?", 4),
                         ],
                         thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
                     }),
@@ -778,6 +824,13 @@ export const HostThreadFileQuote: Story = {
         await expect(quoted).toHaveAttribute("data-file-quote");
         await expect(plain).not.toHaveClass("ph-no-capture");
         await expect(plain).not.toHaveAttribute("data-file-quote");
+
+        // Lines of a diff are masked too, but the server has them: the prompt is pinned and stored as any other.
+        const askedText = await canvas.findByText(/askedTotal/u);
+        const asked = askedText.closest("[data-message-id]");
+
+        await expect(asked).toHaveClass("ph-no-capture");
+        await expect(asked).not.toHaveAttribute("data-file-quote");
 
         // The row's own menu: Pin is offered for the plain prompt, not for the one that quotes a file.
         await openMessageMenu(plain as HTMLElement);
@@ -867,7 +920,7 @@ export const HostThreadComposer: Story = {
 };
 
 /** A chat with a coding agent on a paired computer: `messages` are what was said in it. */
-const hostChat = (messages: ChatMessage[]): NonNullable<Story["parameters"]> => {
+const hostChat = (messages: ChatMessage[], live?: Parameters<typeof chatFixtures>[0]): NonNullable<Story["parameters"]> => {
     return {
         msw: {
             handlers: {
@@ -876,6 +929,7 @@ const hostChat = (messages: ChatMessage[]): NonNullable<Story["parameters"]> => 
                     ...userFixtures(),
                     ...shellFixtures(),
                     ...chatFixtures({
+                        ...live,
                         messages,
                         thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
                     }),
@@ -891,6 +945,7 @@ const hostChat = (messages: ChatMessage[]): NonNullable<Story["parameters"]> => 
                         threadId: THREAD_IDS.main,
                     }),
                     lunora(api.acp.functions.getThreadCapabilities, null),
+                    lunora(api.acp.questions.getHostQuestions, []),
                     lunora(api.acp.handoff.getHandoffWork, null),
                     lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
                     lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
@@ -950,6 +1005,114 @@ export const HostThreadChecks: Story = {
         await expect(canvas.getByText("pnpm lint, pnpm test")).toBeInTheDocument();
         await expect(canvas.getByText("No check seen after the last file change.")).toBeInTheDocument();
     },
+};
+
+const finished = (id: string, title: string, toolKind = "read") => {
+    return { id, status: "completed" as const, title, toolKind };
+};
+
+/** A turn that has made many calls: the newest two stand, the ones before fold into a row. */
+const hostRunning = (earlierFailed: boolean): NonNullable<Story["parameters"]> => {
+    return {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`), as in `HostThreadHeader`. Axe checks the messages.
+        a11y: { context: { include: [".message-list"] } },
+        ...hostChat([userMessage("Round invoices once, at the end, and check every currency.", 0)], {
+            activeStream: { hostState: "running" },
+            streamBody: () =>
+                ({
+                    hostActivity: {
+                        tools: [
+                            finished("s1", "Read src/billing/invoice.ts"),
+                            finished("s2", "Read src/billing/currency.ts"),
+                            finished("s3", "Read src/billing/rounding.ts"),
+                            finished("s4", "Search roundToCents", "search"),
+                            {
+                                ...finished("s5", "pnpm test billing", "execute"),
+                                exit: { code: earlierFailed ? 1 : 0 },
+                                output: earlierFailed ? "FAIL src/billing/invoice.test.ts" : "Tests 12 passed",
+                                status: earlierFailed ? ("failed" as const) : ("completed" as const),
+                            },
+                            finished("s6", "Read src/billing/invoice.test.ts"),
+                            finished("s7", "Edit src/billing/rounding.ts", "edit"),
+                            finished("s8", "Read docs/billing.md"),
+                            finished("s9", "Edit src/billing/invoice.ts", "edit"),
+                            { id: "s10", status: "in_progress" as const, title: "pnpm test billing", toolKind: "execute" },
+                        ],
+                    },
+                    reasoning: "",
+                    status: "streaming",
+                    text: "",
+                }) as never,
+        }),
+    };
+};
+
+export const HostThreadStepsRunning: Story = {
+    parameters: hostRunning(false),
+    play: async ({ canvas }) => {
+        const fold = await canvas.findByRole("button", { name: "8 earlier steps" }, STATE_WAIT);
+
+        await expect(fold).toHaveAttribute("aria-expanded", "false");
+        await expect(canvas.queryByText("Read docs/billing.md")).not.toBeInTheDocument();
+        await expect(canvas.getByText("Edit src/billing/invoice.ts")).toBeInTheDocument();
+    },
+};
+
+/** A failed call does not fold away with the finished ones. */
+export const HostThreadStepsRunningFailed: Story = {
+    parameters: hostRunning(true),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "7 earlier steps" }, STATE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByRole("region", { name: "Output of pnpm test billing" })).toHaveTextContent("FAIL");
+    },
+};
+
+export const HostThreadStepsRunningPhone: Story = {
+    ...PHONE,
+    parameters: hostRunning(true),
+    play: async ({ canvas }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "7 earlier steps" }, STATE_WAIT));
+    },
+};
+
+/** Above each finished reply of a coding agent: how many steps and how long, closed. */
+export const HostThreadSteps: Story = {
+    parameters: {
+        a11y: { context: { include: [".message-list"] } },
+        ...hostChat([
+            userMessage("Round invoices once, at the end, and check every currency.", 1),
+            STEPS_DONE,
+            userMessage("Cover the refund lines.", 2),
+            STEPS_ONE_FAILED,
+            userMessage("Tidy the helper.", 3),
+            STEPS_DECLINED,
+        ]),
+    },
+    play: async ({ canvas }) => {
+        const line = await canvas.findByRole("button", { name: "12 steps · 1 min 13 sec" }, STATE_WAIT);
+
+        await expect(line).toHaveAttribute("aria-expanded", "false");
+        await expect(canvas.getByRole("button", { name: "2 steps" })).toBeInTheDocument();
+    },
+};
+
+export const HostThreadStepsOpen: Story = {
+    parameters: HostThreadSteps.parameters,
+    play: async ({ canvas }) => {
+        for (const name of ["12 steps · 1 min 13 sec", "6 steps · 41 sec", "2 steps"]) {
+            await userEvent.click(await canvas.findByRole("button", { name }, STATE_WAIT));
+        }
+
+        await expect(await canvas.findByText("6 files read, 4 commands run, 2 edits")).toBeInTheDocument();
+        await expect(await canvas.findByText("3 files read, 1 command run, 1 other step, 1 failed")).toBeInTheDocument();
+        await expect(await canvas.findByText("1 file read, 1 declined")).toBeInTheDocument();
+    },
+};
+
+export const HostThreadStepsPhone: Story = {
+    ...PHONE,
+    parameters: HostThreadSteps.parameters,
+    play: HostThreadStepsOpen.play,
 };
 
 /**
@@ -1185,8 +1348,10 @@ export const NewChatInProject: Story = {
     },
 };
 
-/** One paired computer that is online and offers a coding agent in a folder, and one that is offline. */
-/** Computed when MSW answers, so the online one's heartbeat is fresh whenever the menu is opened (the clock keeps moving). */
+/**
+ * One paired computer that is online and offers a coding agent in a folder, and one that is offline. Computed when MSW answers, so the online
+ * one's heartbeat is fresh whenever the menu is opened (the clock keeps moving).
+ */
 const pairedComputers = () =>
     [
         {

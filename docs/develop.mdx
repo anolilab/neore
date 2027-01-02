@@ -5,8 +5,8 @@ description: Read, review and merge pull requests and browse issues from GitHub,
 
 # Develop
 
-Develop lists the pull requests that need you, shows one the way a
-reviewer reads it, and sends your review back to the Git host. GitLab
+Develop puts the pull requests that need you in one queue, shows each the way
+a reviewer reads it, and sends your review back to the Git host. GitLab
 calls them merge requests, and so does Develop there.
 
 Open **Develop** on the left (on a phone, in the menu), or go to `/develop`. The tabs at the top lead to your repositories and to **Evals**.
@@ -60,14 +60,124 @@ and menus keep theirs, and so do the steps that name them.
 A pull request adds its number, `owner/name#12` or
 `gitlab.com/group/project!12`. You can also paste its link.
 
-## Approve from the header
+## The queue
 
-On an open change that somebody else wrote, the header has an **Approve**
-button. The first press asks, the second posts an approval of the version on
-your screen. Once it is there the header says **Approved by you**, until a
-push makes it an approval of an earlier version. When you have already
-started a review, the button says **Finish review** and takes you to it, so
-your comments are never left out.
+Develop opens on one pull request: the one to look at first, with the reason.
+The others stand below it in order:
+
+1. Pull requests that wait for your review, the longest wait first
+2. Your own that you can move: checks fail, changes were asked for, or it
+   conflicts with its base branch
+3. Your own that are approved, or that nothing holds back
+
+Everything else waits for others. **Show them** lists it, with your drafts.
+
+On GitHub Neore reads when you were asked for a review, how the checks stand
+and who approved. GitLab and Azure DevOps do not say this for a whole list:
+there a row says how long a pull request has been open, and your own stand
+under "what they wait for is not known".
+
+**Skip until tomorrow** puts a pull request back until the next day starts
+where you are. To have it back sooner, press **Show them** under the list, then
+**Bring back**.
+
+While you read one, the bar at the bottom leads to the next, without going back
+to the list. The order you started with stays for the whole visit. After the
+last one Neore says so.
+
+## Whose turn it is
+
+An open pull request starts with one sentence: who waits for whom, or what is
+in the way. Below it is one button for the next thing to do, then a row for
+each thing in the way, and a line for what is fine. What Neore could not read
+is "not known" and never counts as ready.
+
+| You are | The next thing can be |
+|---|---|
+| asked for a review | going on with the guide, or finishing your review |
+| the author | fixing the checks or a conflict with an agent, asking for a review |
+| done, with nothing in the way | merging |
+
+A button that ends in **with an agent** opens a chat for the pull request and
+puts a prompt into the message box. You read it and send it yourself.
+
+The rest opens when you need it: **Merge options**, **Your review**, **Chats
+working on this**, and **Edit, labels, reviewers** at the top (on a phone, the
+three dots). When your host would merge right now, **Merge when ready** is under
+**Merge options** too. What you typed stays when you close one. On the other tabs only the sentence stays, so that
+the code starts high up. **Details** shows the rest.
+
+**Approve** takes two presses: the first asks, the second posts an approval of
+the version on your screen. A push makes it an approval of an earlier version.
+When you have already started a review, finish that one, so your comments are
+never left out.
+
+## Read with the guide
+
+The **Guide** tab puts a change in reading order: the steps on the left, the
+code of each step beside them. Scrolling moves the step you are at. **Read,
+next step** marks it and goes on. Your marks belong to the commit the guide was
+written for.
+
+- A step opens the parts of a file it is about. The rest of the file is folded,
+  and **Show** opens it.
+- A step with open findings shows how many, with the sign of the worst one.
+- You can comment on a line as in **Files**. A comment you started is there on
+  both tabs.
+- Lockfiles, renames and generated files come last, then the files the guide
+  did not place, so none is missed.
+- On a phone the steps stand below one another, and the one you are at is
+  pinned at the top.
+
+When somebody pushes, the guide says that it is about an earlier commit and
+shows its steps without code, until you write it again.
+
+## Findings
+
+The **Findings** tab holds what is open on a pull request: what Neore found
+while it wrote the guide, and the comments of people and bots that nobody has
+settled yet. It has three shelves.
+
+- **Open**, the worst first. Neore's own say **Must fix**, **Should fix** or
+  **Minor**. Comments of people and bots have no such word, because they gave
+  none.
+- **Fixed or settled**, each with how that is known: Neore read the file again
+  and the problem is gone, the file left the change, you posted it with your
+  review, or the thread was resolved on your host.
+- **Dismissed**, with the reason.
+
+**New** marks what came with the last push. **Seen only now** marks what was
+there before and was missed: the code did not change in between.
+
+Neore calls a finding fixed only when it has read the whole change of that file
+again. Write the guide again after a push to have that done. A guide written by
+an agent on your computer never settles one, since Neore does not know which
+files the agent read.
+
+The line at the top says how many files were read, up to which commit, and
+which were not: lockfiles and generated files are left out on purpose, and of a
+very large file or change only a part is read.
+
+**Add to my review** puts a finding of Neore into the review you are writing, as a
+comment on its line. Nothing is posted until you submit that review. After that
+the comment on your host stands for it.
+
+**Dismiss** asks why: it is not a problem here, it is known and accepted, or it
+comes later in another change. For a comment on your host, your reason is posted
+as a reply and the thread is closed there. For a finding of Neore only you see
+it. Both can be undone; a reply that was posted stays.
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| `J` / `K` | the next or previous step of the guide, or finding |
+| `N` | the next pull request of the queue |
+| `F`, `R`, `D` | fix the open finding with an agent, reply to it, dismiss it |
+
+They work while the focus is on the page, and not while you type. Inside a diff
+the keys keep their own meaning: there `N` is the next file. See
+[Keyboard shortcuts](/docs/keyboard-shortcuts).
 
 ## The files, by kind
 
@@ -173,6 +283,7 @@ last line.
 | Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
 | Merge a stack | yes | no | no |
 | Files you marked viewed | on GitHub | in Neore | in Neore |
+| Since when a pull request waits for you, in the queue | yes | no | no |
 | Issues | issues | issues | the project's work items |
 
 If a review stops half way on Azure DevOps, the comments that arrived
@@ -269,7 +380,10 @@ no checks until that is solved.
 In a chat with an agent on your own computer, a watch does not wake the
 agent: it tells you instead, in your inbox and on your phone, with the
 pull request and what changed. The agent can start such a watch with
-Neore's own tools, and you are asked each time.
+Neore's own tools, and you are asked each time. With the same tools it can
+reply to a comment, resolve a thread, re-run checks and edit the title and
+description; see [Let an agent read your chats and work on pull
+requests](/docs/devices#let-an-agent-read-your-chats-and-work-on-pull-requests).
 
 To hear of a change without waking an agent, snooze the chat **until its
 pull request changes** in the chat list. Nothing runs, and the chat comes

@@ -8,6 +8,7 @@ import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
+import { isContinuePrompt } from "@neore/ai/utils";
 
 import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
@@ -194,12 +195,10 @@ const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
 /** How {@link AcpManager.sendLocal} is told to judge a prompt. */
 interface LocalPromptOptions {
-    /** It holds text the person did not write: a hook's, with the names of files, or a draft of the window's that was not all typed there. */
-    asWritten?: boolean;
     onlyIfIdle?: boolean;
     /** Words the person added to this turn from the web or the phone, which the agent handed back. */
     steer?: { onDropped?: () => void; turnId: string };
-    /** The person typed it in the agent's window. A hook's prompt, and words from the web or the phone, never say so. */
+    /** The person typed all of it in the agent's window. A hook's prompt, and words from the web or the phone, never say so: what does not is taken as written. */
     typed?: boolean;
 }
 
@@ -218,7 +217,7 @@ export interface ManagerOptions {
     beforeUnwatched?: (sessionId: string, folder: string) => Promise<void>;
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
-    checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
+    checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn" | "turnFiles">;
 
     /**
      * Throws where an agent that runs in the folder may not start its own program again, as a start there would be refused (`session.ts#takeAsWritten`). Absent: the
@@ -332,12 +331,14 @@ type ProjectFields = Pick<SessionOptions, "withoutProject">;
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
+    asks?: boolean;
     forkSessionId?: string;
     guidanceMayBeHeld?: boolean;
     model?: StartModel;
     nativeSessionId?: string;
-}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string; startModel?: StartModel } => {
+}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; hasToAsk?: true; resumeSessionId?: string; startModel?: StartModel } => {
     return {
+        ...(remote.asks === true && { hasToAsk: true as const }),
         ...(remote.forkSessionId !== undefined && { forkSessionId: remote.forkSessionId }),
         ...(remote.guidanceMayBeHeld !== undefined && { guidanceMayBeHeld: remote.guidanceMayBeHeld }),
         ...(remote.model !== undefined && { startModel: remote.model }),
@@ -345,14 +346,15 @@ const savedSessionFields = (remote: {
     };
 };
 
-/** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
+// What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked).
 export { FORK_HELD_MESSAGE } from "./fork-held";
 
 /** What a session of `root` records its turns with: the one `Checkpoints` of the computer, bound to the root. */
-const checkpointsOf = (checkpoints: Pick<Checkpoints, "afterTurn" | "beforeTurn">, root: CheckpointRoot): SessionCheckpoints => {
+const checkpointsOf = (checkpoints: Pick<Checkpoints, "afterTurn" | "beforeTurn" | "turnFiles">, root: CheckpointRoot): SessionCheckpoints => {
     return {
         afterTurn: async (turnId) => await checkpoints.afterTurn(root, turnId),
         beforeTurn: async (turn) => await checkpoints.beforeTurn(root, turn),
+        turnFiles: async (turnId, paths, limits) => await checkpoints.turnFiles(root, turnId, paths, limits),
     };
 };
 
@@ -577,6 +579,8 @@ export class AcpManager {
         agentLabel: string,
         folder: string,
         remote?: {
+            /** An agent asked for it: the session opens in the mode in which its agent asks, or not at all. */
+            asks?: boolean;
             folderId: string;
             forkSessionId?: string;
             guidanceMayBeHeld?: boolean;
@@ -739,7 +743,7 @@ export class AcpManager {
                         // A hook's prompt is typed here too: held back while a fork of the chat is being copied. The runner hands over how to build the
                         // prompt, not the prompt: it is built (the hooks file read and checked again) only once the backend has answered.
                         send: async (prepare) => {
-                            await this.sendLocal(created.id, prepare, { asWritten: true, onlyIfIdle: true });
+                            await this.sendLocal(created.id, prepare, { onlyIfIdle: true });
                         },
                     });
                     this.runners.set(created.id, runner);
@@ -878,7 +882,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);
@@ -2084,7 +2088,7 @@ export class AcpManager {
 
             sent = {
                 recorded: recording.recorded,
-                result: this.require(sessionId).send(text, { asWritten: options.asWritten, beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
+                result: this.require(sessionId).send(text, { asWritten: options.typed !== true, beforeRun: recheck, handoff, keepStanding: isContinuePrompt(text), onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
             };
 
             return sent;

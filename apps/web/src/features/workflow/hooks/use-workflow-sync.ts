@@ -22,6 +22,17 @@ const byCodeUnit = (a: string, b: string): number => {
 };
 
 /**
+ * The content as text for comparing two copies of it: the keys of an object in order, and a key that holds nothing left out. A save comes back
+ * with its keys in the order the server wrote them, and the order of the steps and wires, which the canvas depends on, is kept.
+ */
+const contentKey = (content: WorkflowContent): string =>
+    JSON.stringify(content, (_key, value: unknown) =>
+        typeof value === "object" && value !== null && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => byCodeUnit(a, b)))
+            : value,
+    );
+
+/**
  * Compute a simple hash for content comparison.
  * Uses node/edge counts + first/last IDs for fast comparison.
  * Falls back to JSON.stringify for full comparison when hashes differ.
@@ -103,7 +114,7 @@ const useWorkflowSync = (projectId: string | undefined) => {
 
                 const content = getContent();
                 const fingerprint = computeContentFingerprint(content);
-                const contentJson = JSON.stringify(content);
+                const contentJson = contentKey(content);
 
                 // Quick check: if fingerprint matches, skip expensive comparison
                 if (
@@ -124,7 +135,7 @@ const useWorkflowSync = (projectId: string | undefined) => {
                     lastSavedJsonRef.current = contentJson;
 
                     // An edit made while the request was in flight (an undo, say) is not saved yet.
-                    if (JSON.stringify(getContent()) === contentJson) {
+                    if (contentKey(getContent()) === contentJson) {
                         setDirty(false);
                     } else {
                         isSavingRef.current = false;
@@ -167,7 +178,7 @@ const useWorkflowSync = (projectId: string | undefined) => {
         // Compare what we would save: a resolved image URL is never part of the saved content.
         const comparable = withoutResolvedImageUrls(remoteContent);
         const remoteFingerprint = computeContentFingerprint(comparable);
-        const remoteJson = JSON.stringify(comparable);
+        const remoteJson = contentKey(comparable);
 
         // Quick check: if fingerprint matches our last save, likely an echo
         // Verify with the full comparison too: same structure can hide different data.

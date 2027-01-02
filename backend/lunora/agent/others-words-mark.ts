@@ -43,7 +43,7 @@ export const markOthersWordsOfRun = internalMutation
 
         // Only the run's own chat: the caller names it, and the owner is compared, as the harness shares one database for every shard.
         if (threadId !== null && thread !== null && thread.userId === args.userId) {
-            const now = Date.now();
+            const { now } = ctx;
 
             await markOthersWords(ctx, threadId, now);
             await markLeadChain(ctx, threadId, now);

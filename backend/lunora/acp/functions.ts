@@ -14,6 +14,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
+import { fileOverlapsOf } from "./lib/file-overlap";
 import { newestHostStream } from "./lib/host-streams";
 import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
@@ -22,7 +23,7 @@ import { isGivenUpNow, retireViewOf } from "./lib/retire-marker";
 import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
 import { currentModelOf, modelProblemOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vRetireView, vWorktreeState } from "./validators";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vFileOverlapView, vHostEndReason, vMoveReason, vRetireView, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
 
@@ -61,6 +62,8 @@ const vHostSessionDetail = v.object({
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
     deviceId: v.string(),
+    // Other chats of the owner's that changed the same files in the same folder lately (`lib/file-overlap.ts`). Absent when there are none.
+    fileOverlaps: v.optional(v.array(vFileOverlapView)),
     // The folder's id on its computer (a hash of its path, never the path): the desktop app finds the folder by it.
     folderId: v.string(),
     folderLabel: v.string(),
@@ -156,7 +159,7 @@ export const deleteSessionsOfThread = internalMutation
         await clearMovePlansOf(ctx, page);
 
         for (const session of page) {
-            await deleteSessionRow(ctx, session, Date.now());
+            await deleteSessionRow(ctx, session, ctx.now);
         }
 
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.
@@ -213,6 +216,7 @@ export const getHostSession = authQuery
                 ? await ctx.db.threads.findFirst({ where: { _id: threadId, userId: ctx.user.userId } })
                 : null;
 
+        const fileOverlaps = await fileOverlapsOf(ctx, row, ctx.user.userId);
         const modelProblem = modelProblemOf(row);
         const moveView = moveViewOf(row, ctx.now);
 
@@ -232,6 +236,7 @@ export const getHostSession = authQuery
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(row.fanOutId !== undefined && { isOneOfSeveral: true as const }),
+            ...(fileOverlaps.length > 0 && { fileOverlaps }),
             ...retireViewOf(row, ctx.now),
             ...(live && { liveStreamId: String(live._id) }),
             ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),

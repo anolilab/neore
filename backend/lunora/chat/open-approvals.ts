@@ -63,7 +63,7 @@ export const getOpenApprovals = authQuery
         // The rows as the chat reads them for its owner (`getThreadUIMessages`): a shared chat's masked rows show the owner's own terms.
         const rows = await viewRowsFor(ctx, userId, await latestTurnRows(ctx, thread._id, thread.activeLeafMessageId));
         const open = openRequestsOfLatestTurn(rows);
-        const now = Date.now();
+        const { now } = ctx;
         const requests = [];
         let complete = true;
 

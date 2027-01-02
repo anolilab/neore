@@ -984,11 +984,14 @@ describe("project rule files", () => {
         const user = userEvent.setup();
         const onSavingChange = vi.fn();
 
-        // A save that takes a while to answer, as one over a slow connection does.
+        // A save that answers when the test lets it, as one over a slow connection does at its own time.
+        let answerSave: () => void = () => {};
+        const answered = new Promise<void>((resolve) => {
+            answerSave = resolve;
+        });
+
         backend.save.mockImplementation(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 300);
-            });
+            await answered;
 
             return { files: [{ content: "Old notes", id: "context", mode: "always", title: "Project context" }], revision: "r2" };
         });
@@ -1001,6 +1004,8 @@ describe("project rule files", () => {
             expect((screen.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement).disabled).toBe(true);
         });
         expect(onSavingChange).toHaveBeenLastCalledWith(true);
+
+        answerSave();
 
         expect(await screen.findByText("Rule files saved.")).toBeTruthy();
         expect(onSavingChange).toHaveBeenLastCalledWith(false);
@@ -1584,7 +1589,6 @@ describe("project rule files imported from the project's repository", () => {
         backend.repoRead.mockImplementation(
             async () =>
                 // The configured Node range predates `Promise.withResolvers`.
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
                 await new Promise((resolve) => {
                     answer = resolve;
                 }),
@@ -1883,7 +1887,6 @@ describe("project rule files imported from the project's repository", () => {
         backend.repos = [REPO];
         backend.save.mockImplementation(async ({ ruleFiles }: { ruleFiles: unknown[] }) => {
             // The configured Node range predates `Promise.withResolvers`.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
             await new Promise<void>((resolve) => {
                 finishSave = resolve;
             });

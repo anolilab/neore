@@ -32,7 +32,14 @@ import { contentProposalsExportKey } from "../../content-proposals/gdpr";
 import { workflowsExportKey } from "../../workflow/export";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
-import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "../../source-control/export-pages";
+import {
+    collectAllFindings,
+    collectAllGuides,
+    collectAllPullRequestThreads,
+    collectAllQueueSkips,
+    collectAllReviewDrafts,
+    collectAllViewedMarks,
+} from "../../source-control/export-pages";
 import { issueLinksExportKey } from "../../source-control/gdpr";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
 import { RECORD_SECTIONS, recordsExportKey } from "../records-export";
@@ -458,6 +465,24 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                         await context.run(internal.source_control.gdpr.collectViewedMarksForExport, { cursor, userId }, { dedupId: stepDedupId(scope, name) }),
                 );
             });
+            const pullRequestFindings = await collectAllFindings(async (cursor, page) => {
+                const name = `collect-pull-request-findings-${String(page)}`;
+
+                return await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(internal.source_control.gdpr.collectFindingsForExport, { cursor, userId }, { dedupId: stepDedupId(scope, name) }),
+                );
+            });
+            const reviewQueueSkips = await collectAllQueueSkips(async (cursor, page) => {
+                const name = `collect-review-queue-skips-${String(page)}`;
+
+                return await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(internal.source_control.gdpr.collectQueueSkipsForExport, { cursor, userId }, { dedupId: stepDedupId(scope, name) }),
+                );
+            });
             const watchedRepositories = await context.step.do(
                 "collect-watched-repositories",
                 // An id of its own: a replay skips finished steps, which shifts the body's positional dispatch ids.
@@ -753,11 +778,13 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             profile,
                             projectNotesStored,
                             prompts,
+                            pullRequestFindings,
                             pullRequestGuides,
                             pullRequestThreads,
                             recordSections,
                             requestId,
                             reviewDrafts,
+                            reviewQueueSkips,
                             runWebhooks,
                             settings,
                             sharedThreadPins,

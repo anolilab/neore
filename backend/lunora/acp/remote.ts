@@ -21,6 +21,7 @@ import type { ByteMeter } from "../agent/branch-rows";
 import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
+import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
@@ -759,6 +760,8 @@ export const openHostFork = internalMutation
         const call = await openHostSession(
             ctx,
             {
+                // The fork goes on in what an agent asked for, and holds what it read.
+                asks: current.asks === true,
                 device,
                 forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,
@@ -1589,8 +1592,8 @@ export const answerHostPermission = authMutation
         const allowing = request.options.some((option) => option.optionId === args.optionId && option.kind === "allow_once");
 
         // What an agent does on the person's computer, or with their accounts, is theirs to allow. A decline still goes on.
-        if (allowing && ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "Only the person can allow this, not an admin acting as them.");
+        if (allowing) {
+            await refuseNotOwnSession(ctx, "Only the person can allow this, in their own sign-in.");
         }
 
         const channelProblem = hostChannelRefusal(args.channel, allowing, request);

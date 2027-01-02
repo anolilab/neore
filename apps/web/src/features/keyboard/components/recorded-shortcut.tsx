@@ -14,8 +14,8 @@ interface RecordedShortcutProps {
 }
 
 /**
- * Registers one command that has no default chord and runs only on what the person recorded. A chord with a modifier works from the
- * composer too; a bare key stays with the field it is typed in.
+ * Registers one command on the chord stored for it, and nothing while it has none. A chord with a modifier works from the composer
+ * too; a bare key stays with the field it is typed in. On a Mac it answers to Command as well as Control.
  */
 const RecordedShortcut: FC<RecordedShortcutProps> = ({ command, description, onShortcut, shortcut }) => {
     useHotkeys(

@@ -10,12 +10,13 @@
  * | scope              | key                      | ttl                           | who                          |
  * | ------------------ | ------------------------ | ----------------------------- | ---------------------------- |
  * | `messenger`        | `<connectionId>:<event>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/webhooks.ts`      |
- * | `trigger-webhook`  | `<triggerId>:<sig hex>`  | {@link TRIGGER_CLAIM_TTL_MS}   | `triggers/http.ts`           |
+ * | `trigger-webhook`  | `<triggerId>:<sha256 of the signed bytes>` | {@link TRIGGER_CLAIM_TTL_MS}, {@link TRIGGER_RUN_CLAIM_TTL_MS} once its run is charged; its `result` is the execution that was charged or refused | `triggers/http.ts` |
  * | `trigger-delivery` | `<triggerId>:<event uuid>:<body sha256>` (`gitlab-token`), `<triggerId>:body:<body sha256>` (`native`) | {@link TRIGGER_DELIVERY_CLAIM_TTL_MS} | `triggers/http.ts` |
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
  * | `knowledge-index-step` | `<knowledge file ref>:<jobId>:<slice>:<chunkInSlice>` | 10 min (`STEP_LEASE_MS`), released when the step throws | `knowledge/extraction-jobs.ts` (`claimKnowledgeStep`: one paid embedding batch, or one summary, per cursor, however often the step is delivered) |
  * | `knowledge-job-failed-purge` | `<knowledge file ref>:<jobId>` | 24 h | `knowledge/extraction-jobs.ts` (`purgeFailedOutput`: the output of a failed job file is deleted once, whether its failing write or its check asks) |
  * | `knowledge-job-orphan` | `<knowledge file ref>:<jobId>` | 10 min | `knowledge/extraction-jobs.ts` (`applyKnowledgeMessage`: the Worker is told to stop a job nobody waits for at most that often) |
+ * | `trigger-limit-told` | `<triggerId>`          | until the daily limit is renewed; tagged with the user | `triggers/functions.ts` (`isLimitNews`: one notice however many deliveries the limit refuses) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
  * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
@@ -61,7 +62,7 @@
  * | `regenerate-title`  | `<threadId>`             | 5 min until the job starts, then held for 15 min from its start (`REGENERATE_TITLE_RUN_TTL_MS`); released when the job ends, or by `retryTitleWrite` once a handed-off write settles | `chat/functions.ts` (`regenerateThreadTitle`: one regenerate in flight per thread) |
  * | `title-charge`      | `<threadId>:<claimedAt>` (a regenerate run); `<threadId>:auto-title:<jobId>` (an automatic title job, `autoTitleChargeKey`; `<threadId>:auto-title` for a job queued without an id) | 24 h; given back only when the model call threw | `agent/thread-title.ts` (`admitTitleRun`, `recordTitleAnswer`: one model call per title run) |
  * | `title-answer`      | the run's `title-charge` key | 24 h; deleted when the run's write settles, is refused, or the chat is locked | `agent/thread-title.ts` (`recordTitleAnswer`: the model's answer, in `result`, for a write that has not landed yet) |
- * | `title-dispatch`    | `<threadId>:<request id>` | 2 min, released once the request is answered | `agent/thread-title.ts` (`beginTitleDispatch`: a title model request being sent; `enableThreadLock` refuses while one is held) |
+ * | `title-dispatch`    | `<threadId>:<request id>` | 2 min, released once the request is answered | `agent/thread-title.ts` (`beginTitleDispatch`: a title model request being sent; the lock, the trash, the deletes, the retention sweep and an erasure's walk wait while one is held, `agent/model-requests.ts`) |
  * | `file-attach`       | `<userId>:<request id>` | 3 min (`FILE_ATTACH_TTL_MS`), released once the attach is saved; tagged with the user | `agent/files.ts` (`beginFileAttach` / `endFileAttach`: a send or edit that attaches files, held on the caller's shard; `enableThreadLock` refuses while one of the caller's is held) |
  * | `file-attach-thread` | `<threadId>:<request id>` | 3 min (`FILE_ATTACH_TTL_MS`), released once the attach is saved | `agent/file-attach-thread.ts` (`claimThreadAttach` / `endThreadAttach`: a send or edit that attaches files into a chat, held on the chat's owner shard in the same transaction as its access check; `enableThreadLock` refuses while one is held. A media job's reference hold on a chat takes 15 min (`REFERENCE_HOLD_TTL_MS`, `chat/reference-gate.ts`), released when the job ends) |
  * | `organization-policy-create` | `<organizationId>` | {@link ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS} | `auth/organization-policy.ts` (`setOrganizationPolicy`: one writer per shard creates an organization's first policy row; across shards the `organizationPolicyCreations` unique key admits one) |
@@ -94,7 +95,7 @@
  * | `context-clear` | `<userId>:<threadId>:<clientId>` | 10 min (`CLEAR_CLAIM_TTL_MS`); tagged with the user | `chat/lib/clear-context-row.ts` (one divider per clear, however often the request is sent) |
  * | `start-claim-routes-backfill` | the shard's id | 365 days (`BACKFILL_MARKER_TTL_MS`) | `chat/start-claim.ts` (`backfillStartClaimRoutesPage`: its `result` is the last claim key the walk read, or `done`) |
  * | `memory-forget` | `<promptMessageId>` | 24 h (`FORGET_MARK_TTL_MS`); tagged with the user | `memory/functions.ts` (`markForgetPrompt`: the reply's extraction learns nothing from a prompt that asked to forget) |
- * | `memory-remember-dispatch` | `<threadId>:<promptMessageId>:<request>` | 3 min (`REMEMBER_DISPATCH_TTL_MS`), released once the model has answered | `memory/remember-dispatch.ts` (`takeRememberDispatch`: a model call being sent; locking the chat waits while one is held) |
+ * | `memory-remember-dispatch` | `<threadId>:<promptMessageId>:<request>` | 3 min (`REMEMBER_DISPATCH_TTL_MS`), released once the model has answered | `memory/remember-dispatch.ts` (`takeRememberDispatch`: a model call being sent; the lock, the trash, the deletes, the retention sweep and an erasure's walk wait while one is held, `agent/model-requests.ts`) |
  * | `memory-vector-scope` | `<userId>` (the shard's user) | 10 years (`SCOPE_CLAIM_TTL_MS`): the row holds the walk's place; tagged with the user | `memory/vector-scope.ts` (its `result` is the place with the step chain's lease, or `done:<ms>`) |
  * | `memory-vector-bucket-ready` | `<userId>` (the shard's user) | 10 years (`SCOPE_CLAIM_TTL_MS`); tagged with the user | `memory/vector-scope.ts` (`markBucketIndexReady`: its `result` is `ready:<ms>` once the index served a filter on the probe bucket) |
  * | `document-extraction-done` | `<fileId>:<jobId>` | 10 min (`DONE_LEASE_MS`), given back if the assembly throws | `agent/extraction-jobs.ts` (`applyExtractionMessage`: the lease on assembling one document job's text from R2; a crashed one lapses by itself and the next check takes it) |
@@ -159,6 +160,12 @@ export const AI_DISCLOSURE_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
 /** Trigger webhooks: must outlast the signed-timestamp window on either side (`lib/crypto.ts`). */
 export const TRIGGER_CLAIM_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * The same claim once its run is admitted. A delivery that failed before its run gives its claim back and is tried again by the scheduler, and that try
+ * can be held through a pause for the 28 days a held run is kept (`triggers/held-runs.ts`): by then the redelivery that took the key and ran must still hold it.
+ */
+export const TRIGGER_RUN_CLAIM_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 
 /**
  * A `gitlab-token` or `native` trigger's deliveries (`triggers/http.ts`): neither sender gives a timestamp, so no window ends
@@ -435,11 +442,15 @@ export const completeClaim = async (ctx: ClaimCtx, scope: string, key: string): 
  * With a `claimedAt` (the one {@link claimFence} returned), only that claim is
  * deleted. Work that outlives its claim's TTL releases late, and by then a
  * redelivery may hold the key; that claim is not ours to clear.
+ *
+ * With `runOf` (a trigger's execution, or `""` for none), a claim that names the run it was used for (`result`) is
+ * deleted for that run alone: every try of one job has the same `claimedAt`, and an earlier one may have run.
  */
-export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number): Promise<void> => {
+export const releaseClaim = async (ctx: ClaimCtx, scope: string, key: string, claimedAt?: number, runOf?: string): Promise<void> => {
     const existing = await findClaim(ctx, scope, key);
+    const isAnothers = runOf !== undefined && existing?.result !== undefined && existing.result !== runOf;
 
-    if (existing && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
+    if (existing && !isAnothers && (claimedAt === undefined || existing.claimedAt === claimedAt)) {
         await ctx.db.delete("idempotencyClaims", existing._id);
     }
 };
@@ -626,10 +637,10 @@ export const claimHeld = internalQuery
     .query(async ({ args: { key, scope }, ctx }) => await hasClaim(ctx, scope, key));
 
 export const releaseKey = internalMutation
-    .input({ claimedAt: v.optional(v.number()), key: v.string(), scope: v.string() })
+    .input({ claimedAt: v.optional(v.number()), key: v.string(), runOf: v.optional(v.string()), scope: v.string() })
     .output(v.null())
-    .mutation(async ({ args: { claimedAt, key, scope }, ctx }) => {
-        await releaseClaim(ctx, scope, key, claimedAt);
+    .mutation(async ({ args: { claimedAt, key, runOf, scope }, ctx }) => {
+        await releaseClaim(ctx, scope, key, claimedAt, runOf);
 
         return null;
     });

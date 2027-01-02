@@ -9,6 +9,7 @@ import { chatFixtures } from "@/storybook/fixtures/chat";
 import type { DevelopReviewOptions } from "@/storybook/fixtures/develop-review";
 import {
     CHECKS_EMPTY,
+    CHECKS_PASSING,
     COMMITS,
     developReviewFixtures,
     DISCUSSIONS_TO_SETTLE,
@@ -17,14 +18,22 @@ import {
     FILES,
     FORKED_PULL,
     GUIDE,
+    GUIDE_MANY,
+    GUIDE_NOT_PLACED,
+    GUIDE_ONE_READ,
     HEAD_SHA,
+    LONG_GERMAN_TITLE,
+    MANY_FILES,
     MARKS_KEPT_IN_NEORE,
     mediaHandler,
     MERGE_BLOCKED,
+    MERGE_CLEAN,
     MERGE_STACKED,
+    pullWith,
     RICH_PULL,
     SEVERAL_HOSTS,
     SPACED_FILES,
+    standingOf,
     THREADS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -33,6 +42,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraHandlers, lunoraIdle, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // A pull request loads its page, then each tab reads its own data from the host; with four browser projects at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -66,6 +76,13 @@ const SHORTCUT = { id: "/_shortcut", route: ShortcutRoute } as const;
 const LEVELS = [SHORTCUT, { path: "develop/", route: DevelopRoute }];
 
 const at = (tab: string) => `/develop?repository=acme%2Fstorefront&number=482&tab=${tab}`;
+
+/** The card above the tabs: the first heading of level 3 on the page is its headline. */
+const cardOf = async (canvas: Canvas): Promise<HTMLElement> => {
+    const [headline] = await canvas.findAllByRole("heading", { level: 3 }, PAGE_WAIT);
+
+    return headline?.closest("section") as HTMLElement;
+};
 
 /** The merge, actions and review panels sit above the tabs: bring the pull request's tab strip (not the inbox's) to the top, so the tab is what a screenshot shows. */
 const showTabs = async (canvas: Canvas) => {
@@ -541,7 +558,7 @@ export const ChecksEmpty: Story = {
     args: { levels: LEVELS, url: at("checks") },
     parameters: { msw: { handlers: handlers({ checks: CHECKS_EMPTY }) } },
     play: async ({ canvas }) => {
-        // The readiness card above the tabs says the same.
+        // The turn card above the tabs says the same.
         const panel = await canvas.findByRole("tabpanel", undefined, PAGE_WAIT);
 
         await expect(await within(panel).findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
@@ -586,11 +603,129 @@ export const CommitsFailed: Story = {
     },
 };
 
+/** The steps beside, each step's code under its heading with only the hunks it names open. */
 export const Guide: Story = {
     args: { levels: LEVELS, url: at("guide") },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Per-owner title cache", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("heading", { name: "1. Per-owner title cache" }, PAGE_WAIT)).toBeVisible();
+        const [count] = await canvas.findAllByText("0 of 3 read", undefined, PAGE_WAIT);
+
+        await expect(count).toBeInTheDocument();
+        await expect(await canvas.findByText(isAddedLine, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("button", { name: /^Read, next step/ })).toBeVisible();
         await showTabs(canvas);
+    },
+};
+
+const guideNav = async (canvas: Canvas) => within(await canvas.findByRole("navigation", { name: "Steps of the guide" }, PAGE_WAIT));
+
+/** A read step says so, and is counted. */
+export const GuideStepRead: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    parameters: { msw: { handlers: handlers({ guide: GUIDE_ONE_READ }) } },
+    play: async ({ canvas }) => {
+        const nav = await guideNav(canvas);
+
+        await expect(await nav.findByText("1 of 3 read", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(nav.getByText("Read", { exact: true })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The open threads on a step's lines are counted in the step, with the findings. */
+export const GuideOpenThreadsInStep: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    play: async ({ canvas }) => {
+        const [note] = await canvas.findAllByText("1 open finding", undefined, PAGE_WAIT);
+
+        await expect(note).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** Files no stop names end in a last step, as a list that opens on request, not as open diffs. */
+export const GuideFilesNotPlaced: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    parameters: { msw: { handlers: handlers({ guide: GUIDE_NOT_PLACED }) } },
+    play: async ({ canvas }) => {
+        const file = await canvas.findByRole("button", { name: /src\/hooks\/use-thread-list\.ts/ }, PAGE_WAIT);
+
+        await expect(file).toHaveAttribute("aria-expanded", "false");
+        await expect(await canvas.findByRole("heading", { name: "2. Not placed by the guide" }, PAGE_WAIT)).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** 300 files in 30 steps: only the steps near the window draw their diffs. */
+export const GuideManyFiles: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    parameters: { msw: { handlers: handlers({ files: MANY_FILES, guide: GUIDE_MANY }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { name: "1. Part 1" }, PAGE_WAIT)).toBeVisible();
+        const [count] = await canvas.findAllByText("0 of 30 read", undefined, PAGE_WAIT);
+
+        await expect(count).toBeInTheDocument();
+        await lunoraIdle();
+        await expect(canvas.getByRole("main").querySelectorAll("[data-copy-rows]").length).toBeLessThan(120);
+        await showTabs(canvas);
+    },
+};
+
+/** One column: a bar on top with the step and how many are read, the explanation above the code and "Mark as read" under it. */
+export const GuidePhone: Story = {
+    ...PHONE,
+    args: { levels: LEVELS, url: at("guide") },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Step 1: Per-owner title cache", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getAllByRole("button", { name: "Read, next step" })[0]).toBeVisible();
+        await expectInPage(canvas.getAllByRole("button", { name: "Read, next step" })[0] as HTMLElement);
+    },
+};
+
+/** J goes to the next step from the steps, does nothing while a comment is typed, and inside the code still goes to the next change. */
+export const GuideKeys: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    play: async ({ canvas }) => {
+        const nav = await guideNav(canvas);
+        const first = await nav.findByRole("button", { name: /Per-owner title cache/ }, PAGE_WAIT);
+
+        await lunoraIdle();
+        first.focus();
+        await userEvent.keyboard("j");
+        await waitFor(() => expect(nav.getByRole("button", { name: /Callers/ })).toHaveAttribute("aria-current", "step"));
+        await userEvent.keyboard("k");
+        await waitFor(() => expect(first).toHaveAttribute("aria-current", "step"));
+
+        await userEvent.click(await canvas.findByRole("button", { name: "Comment on line 18" }, PAGE_WAIT));
+
+        const box = await canvas.findByRole("textbox", { name: "Comment on line 18" });
+
+        await userEvent.type(box, "jjj");
+        await expect(box).toHaveValue("jjj");
+        await expect(first).toHaveAttribute("aria-current", "step");
+
+        const target = canvas.getAllByText(/src\/lib\/thread-titles\.ts/).find((element) => Object.hasOwn(element.dataset, "reviewFileTarget"));
+
+        (target as HTMLElement).focus();
+        await userEvent.keyboard("j");
+        await expect(document.activeElement?.closest("[data-review-hunk]")).not.toBeNull();
+        await expect(first).toHaveAttribute("aria-current", "step");
+    },
+};
+
+/** A comment begun in the guide keeps its text when the step changes and when the person visits the Files tab and comes back. */
+export const GuideCommentKept: Story = {
+    args: { levels: LEVELS, url: at("guide") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Comment on line 18" }, PAGE_WAIT));
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment on line 18" }), "Keep this");
+        await userEvent.click(canvas.getByRole("button", { name: /^Read, next step/ }));
+        await expect(await canvas.findByRole("textbox", { name: "Comment on line 18" })).toHaveValue("Keep this");
+
+        await userEvent.click(canvas.getByRole("tab", { name: /^Files/ }));
+        await expect(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT)).toBeVisible();
+        await userEvent.click(canvas.getByRole("tab", { name: /^Guide/ }));
+        await expect(await canvas.findByRole("textbox", { name: "Comment on line 18" }, PAGE_WAIT)).toHaveValue("Keep this");
     },
 };
 
@@ -608,6 +743,9 @@ export const GuideStale: Story = {
     parameters: { msw: { handlers: handlers({ guide: { ...GUIDE, freshness: "stale", guide: { ...GUIDE.guide, headSha: "0".repeat(40) } } }) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/written for an earlier commit/, undefined, PAGE_WAIT)).toBeVisible();
+        // The steps stay readable, without code of another commit, and the page says so once.
+        await expect(await canvas.findByRole("heading", { name: "1. Per-owner title cache" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.queryByText(/another commit than the one this guide was written for/)).toBeNull();
         await showTabs(canvas);
     },
 };
@@ -615,6 +753,7 @@ export const GuideStale: Story = {
 export const MergeReady: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await expect(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT)).toBeVisible();
     },
 };
@@ -625,17 +764,19 @@ export const ReadinessBlocked: Story = {
     parameters: {
         msw: {
             handlers: handlers({
+                threads: [],
                 merge: { ...MERGE_BLOCKED, autoMergeEnabled: false, state: "conflicting" },
                 standing: { approvals: 0, changesRequested: 1, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0, viewer: null },
             }),
         },
     },
     play: async ({ canvas }) => {
-        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+        const card = await cardOf(canvas);
 
-        await expect(await within(card).findByText("Not ready", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText("3 things are in the way", undefined, PAGE_WAIT)).toBeVisible();
         await expect(await within(card).findByText(/1 reviewer asks for changes\. 1 approval on an earlier commit\./u, undefined, PAGE_WAIT)).toBeVisible();
-        await userEvent.click(within(card).getByRole("button", { name: "Open checks" }));
+        // The next action and the row both lead there.
+        await userEvent.click(within(card).getAllByRole("button", { name: "Open checks" }).at(-1) as HTMLElement);
         await expect(await canvas.findByText("unit tests (ubuntu)", undefined, PAGE_WAIT)).toBeVisible();
         card.scrollIntoView({ block: "start" });
     },
@@ -647,16 +788,16 @@ export const ReadinessUnread: Story = {
     parameters: {
         msw: {
             handlers: handlers(
-                { checks: { ...CHECKS_EMPTY, rollup: { ...CHECKS_EMPTY.rollup, state: "passing" }, total: 0 } },
+                { threads: [], checks: { ...CHECKS_EMPTY, rollup: { ...CHECKS_EMPTY.rollup, state: "passing" }, total: 0 } },
                 lunora(api.source_control.review_functions.getReviewStanding, { status: "rate_limited" } as never),
             ),
         },
     },
     play: async ({ canvas }) => {
-        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+        const card = await cardOf(canvas);
 
         await expect(await within(card).findByText("Could not read the reviews.", undefined, PAGE_WAIT)).toBeVisible();
-        await expect(await within(card).findByText("Not everything could be read", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText("Not known whether this can merge", undefined, PAGE_WAIT)).toBeVisible();
         card.scrollIntoView({ block: "start" });
     },
 };
@@ -664,6 +805,7 @@ export const ReadinessUnread: Story = {
 export const MergeConfirm: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await userEvent.click(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT));
         // The dialog is portalled out of the canvas.
         const note = await screen.findByText(`This merges the commit ${HEAD_SHA.slice(0, 7)}`, { exact: false }, PAGE_WAIT);
@@ -680,6 +822,8 @@ export const ForkMaintainerEdits: Story = {
     args: { levels: LEVELS, url: at("description") },
     parameters: { msw: { handlers: handlers({ pull: FORKED_PULL }) } },
     play: async ({ canvas }) => {
+        // The part is shut, and mounted all the same.
+        await userEvent.click(await canvas.findByRole("button", { name: "Edit, labels, reviewers" }, PAGE_WAIT));
         await expect(await canvas.findByRole("switch", { name: "Let maintainers push to this branch" }, PAGE_WAIT)).toBeChecked();
         await expect(canvas.getByText("Reviewers: ada, grace, linus@acme.test")).toBeVisible();
     },
@@ -689,6 +833,7 @@ export const ForkMaintainerEdits: Story = {
 export const LabelsAndReviewers: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Edit, labels, reviewers" }, PAGE_WAIT));
         await userEvent.click(await canvas.findByRole("button", { name: "Labels and reviewers" }, PAGE_WAIT));
 
         const dialog = within(await screen.findByRole("dialog", { name: "Labels and reviewers" }, PAGE_WAIT));
@@ -706,6 +851,7 @@ export const MergeBlockedAutoOn: Story = {
     args: { levels: LEVELS, url: at("description") },
     parameters: { msw: { handlers: handlers({ merge: MERGE_BLOCKED }) } },
     play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         await expect(await canvas.findByRole("button", { name: "Turn off auto-merge" }, PAGE_WAIT)).toBeVisible();
     },
 };
@@ -715,6 +861,7 @@ export const MergeStacked: Story = {
     parameters: { msw: { handlers: handlers({ merge: MERGE_STACKED }) } },
     play: async ({ canvas }) => {
         // Every pull request that lands is listed, from the bottom up; the one already merged is not.
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge options" }, PAGE_WAIT));
         const list = await canvas.findByRole("list", { name: /All of these land/u }, PAGE_WAIT);
 
         await expect(
@@ -728,5 +875,136 @@ export const MergeStacked: Story = {
         const note = await screen.findByText("from the bottom up: #480 (2222222), #481 (3333333), #482 (9f2c1d7)", { exact: false }, PAGE_WAIT);
 
         await waitFor(() => expect(note).toBeVisible(), PAGE_WAIT);
+    },
+};
+
+const REVIEWER = { login: "you", verdict: "none" } as const;
+const AUTHOR = { login: "you", verdict: "none" } as const;
+const AUTHOR_PULL = pullWith({ authorLogin: "you" });
+const ASKED_PULL = pullWith({ authorLogin: "jonas-b", reviewers: ["you"] });
+
+const turn = async (canvas: Canvas) => {
+    const card = await cardOf(canvas);
+
+    await lunoraIdle();
+    card.scrollIntoView({ block: "start" });
+
+    return card;
+};
+
+/** The reader is asked: whose turn it is, how many things are in the way and whose, and a filled button for the next step. */
+export const TurnAskedToReview: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: ASKED_PULL, standing: standingOf(REVIEWER) }) } },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("jonas-b waits for your review", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("1 required check is failing", { exact: false }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Finish my review" })).toBeVisible();
+        await turn(canvas);
+    },
+};
+
+/** The author with a failing check, an open discussion and no review of this version: the count is of what was read. */
+export const TurnAuthorThreeThingsInTheWay: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                threads: [],
+                merge: { ...MERGE_CLEAN, state: "conflicting" },
+                pull: AUTHOR_PULL,
+                standing: standingOf(AUTHOR, { changesRequested: 1 }),
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("3 things are in the way", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Fix the failing checks with an agent" })).toBeVisible();
+        await turn(canvas);
+    },
+};
+
+export const TurnNothingInTheWay: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: { handlers: handlers({ checks: CHECKS_PASSING, pull: AUTHOR_PULL, standing: standingOf(AUTHOR, { approvals: 1 }), threads: [] }) },
+    },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("Nothing is in the way", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT)).toBeVisible();
+        await turn(canvas);
+    },
+};
+
+/** A read the host refused is never called fine. */
+export const TurnNotKnown: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                { threads: [], checks: CHECKS_PASSING, pull: AUTHOR_PULL },
+                lunora(api.source_control.review_functions.getReviewStanding, { status: "rate_limited" } as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("Not known whether this can merge", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Read them again" })).toBeVisible();
+        await turn(canvas);
+    },
+};
+
+export const TurnLoading: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({}, lunoraPending(api.source_control.functions.getPullRequestChecks)) } },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("Reading what holds this pull request…", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+export const TurnDraft: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: pullWith({ authorLogin: "you", draft: true }), standing: standingOf(AUTHOR) }) } },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("This pull request is still a draft", undefined, PAGE_WAIT)).toBeVisible();
+        await turn(canvas);
+    },
+};
+
+/** On a phone a row is one button to its tab. */
+export const TurnOnAPhone: Story = {
+    ...PHONE,
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: ASKED_PULL, standing: standingOf(REVIEWER) }) } },
+    play: async ({ canvas }) => {
+        await expect(await within(await cardOf(canvas)).findByText("jonas-b waits for your review", undefined, PAGE_WAIT)).toBeVisible();
+        await expectInPage(await canvas.findByRole("button", { name: "Finish my review" }, PAGE_WAIT));
+        await turn(canvas);
+    },
+};
+
+/** A title that is long in German wraps in the header, and the card stays inside the page. */
+export const TurnLongGermanTitle: Story = {
+    ...PHONE,
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        ...PHONE,
+        msw: {
+            handlers: handlers({ pull: pullWith({ authorLogin: "jonas-b", reviewers: ["you"], title: LONG_GERMAN_TITLE }), standing: standingOf(REVIEWER) }),
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { name: LONG_GERMAN_TITLE, level: 2 }, PAGE_WAIT)).toBeVisible();
+        await expectInPage(await canvas.findByRole("button", { name: "Finish my review" }, PAGE_WAIT));
+    },
+};
+
+/** The parts are shut, and every one is there: a press on the card's button opens the review and takes focus to it. */
+export const TurnOpensYourReview: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: ASKED_PULL, standing: standingOf(REVIEWER) }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Finish my review" }, PAGE_WAIT));
+        await expect(await canvas.findByRole("textbox", { name: "Summary" }, PAGE_WAIT)).toBeVisible();
     },
 };

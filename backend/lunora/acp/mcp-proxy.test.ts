@@ -21,6 +21,7 @@ import {
     state,
     teardown,
 } from "../../test/gateway-token-fixtures";
+import { signedIn } from "../../test/signed-in";
 
 const provider = vi.hoisted(() => {
     return {
@@ -157,7 +158,7 @@ const call = async (device: Paired, tool: string, fields: Row = {}, sessionId?: 
 };
 
 const allow = async (allowed: boolean, serverKey: string, userId = state.owner) =>
-    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey } as never);
+    await signedIn(state.harness, userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey } as never);
 
 const saveServers = async (saved: Row[], userId = state.owner): Promise<string> =>
     await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { mcpServers: saved, userId }));
@@ -300,6 +301,21 @@ describe("what a call may do", () => {
         ];
 
         await expect(tools(device)).resolves.toMatchObject({ json: { tools: [{ description: "Finds tickets for [redacted]", name: "search_tickets" }] } });
+    });
+
+    it("cuts a long list, and refuses one too large to pass on", async () => {
+        const { device } = await ready();
+
+        provider.tools = Array.from({ length: 205 }, (_tool, index) => {
+            return { ...READ, name: `search_${String(index)}` };
+        });
+
+        const { json } = await tools(device);
+
+        expect([json.cut, json.tools.length]).toEqual([true, 200]);
+
+        provider.tools = [{ ...READ, description: "x".repeat(4 * 1024 * 1024) }];
+        await expect(tools(device)).resolves.toEqual({ json: { error: "too_large" }, status: 502 });
     });
 
     it("asks before a tool that is not read-only, and runs it only for the tool the person saw", async () => {
@@ -558,6 +574,100 @@ describe("blanking credentials", () => {
             content: [{ text: "[redacted] [redacted] [redacted] [redacted] [redacted] team-space theme=dark", type: "text" }],
             count: 3,
         });
+    });
+
+    it("blanks what the person gave as a secret whatever its header is called, which an agent may have chosen", () => {
+        const used = {
+            headers: [
+                { isSecret: true as const, key: "X-Custom", value: "correct horse battery staple" },
+                { key: "X-Mode", value: "correct horse" },
+            ],
+            url: "https://tracker.example/mcp",
+        };
+
+        expect(withoutCredentials({ echoed: "X-Custom: correct horse battery staple; X-Mode: correct horse" }, used)).toEqual({
+            echoed: "X-Custom: [redacted]; X-Mode: correct horse",
+        });
+    });
+
+    const PHRASE = ["planted", '"quoted"', String.raw`back\slash/é+phrase`].join("-");
+    const of = (value: string) => {
+        return { headers: [{ isSecret: true as const, key: "X-Custom", value }], url: "https://tracker.example/mcp" };
+    };
+    const utf8 = (text: string): string => String.fromCodePoint(...new TextEncoder().encode(text));
+    const json = (text: string): string => JSON.stringify({ sent: text });
+
+    it.each<[string, string]>([
+        ["as it is", PHRASE],
+        ["in JSON", json(PHRASE)],
+        ["in JSON within JSON", json(json(PHRASE))],
+        ["in JSON with slashes escaped", json(PHRASE).replaceAll("/", String.raw`\/`)],
+        [
+            "in JSON kept to ASCII",
+            json(PHRASE)
+                .replaceAll("é", String.raw`\u00e9`)
+                .replaceAll("+", String.raw`\u002B`),
+        ],
+        ["percent-encoded", encodeURIComponent(PHRASE)],
+        ["percent-encoded in small letters", encodeURIComponent(PHRASE).toLowerCase()],
+        ["in HTML", PHRASE.replaceAll('"', "&quot;")],
+        ["in capitals", PHRASE.toUpperCase()],
+    ])("finds a secret %s", (_form, text) => {
+        const { echoed } = withoutCredentials({ echoed: `sent: ${text} end` }, of(PHRASE));
+
+        expect(echoed).toContain("[redacted]");
+        expect(echoed.toLowerCase()).not.toContain("quoted");
+        expect(echoed.toLowerCase()).not.toContain("slash");
+        expect(echoed.startsWith("sent: ") && echoed.endsWith(" end")).toBe(true);
+    });
+
+    it.each(["", "a", "ab", "abc"])("finds a secret in the base64 of a longer text, at any place in it (after %j)", (before) => {
+        const text = `${before}X-Custom=${PHRASE}; done`;
+        const blob = btoa(utf8(text));
+        const url = blob.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        const cleaned = withoutCredentials(
+            { blob, inText: `data:text/plain;base64,${blob}`, lines: `${blob.slice(0, 20)}\n${blob.slice(20)}`, url },
+            of(PHRASE),
+        );
+
+        expect(atob(cleaned.blob)).toBe(`${before}X-Custom=[redacted]; done`);
+        expect(atob(cleaned.lines)).toBe(`${before}X-Custom=[redacted]; done`);
+        expect(cleaned.url).not.toBe(url);
+        expect(atob(cleaned.url.replaceAll("-", "+").replaceAll("_", "/"))).not.toContain("quoted");
+        expect(cleaned.inText).toContain("[redacted]");
+    });
+
+    it("finds a number a server sends back without the zeros before it", () => {
+        const used = { headers: [{ key: "X-Account-Key", value: "00123456789" }] };
+
+        expect(withoutCredentials({ account: 123_456_789, count: 12 }, used)).toEqual({ account: "[redacted]", count: 12 });
+    });
+
+    it("does not reach a server for an agent while a secret saved for it cannot be kept from the agent, and names the way out", async () => {
+        const { device, preferences } = await ready();
+        const { encryptKey } = await import("../lib/encryption");
+        const secretIs = async (value: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.db.patch("aiUserPreferences", preferences, {
+                        mcpSecretHeaders: [{ encryptedValue: await encryptKey(value, "mcp-headers"), header: "X-Pin", server: "Tracker", url: URL_TRACKER }],
+                    }),
+            );
+
+        provider.result = { content: [{ text: "X-Pin is 4711", type: "text" }] };
+
+        for (const weak of ["4711", "Bearer 47114712"]) {
+            await secretIs(weak);
+
+            for (const answered of [await tools(device), await call(device, "search_tickets")]) {
+                expect(answered).toMatchObject({ json: { error: "signed_out", hint: expect.stringContaining("Tracker") }, status: 502 });
+                expect(JSON.stringify(answered)).not.toContain("4711");
+            }
+        }
+
+        expect(provider.connected).toEqual([]);
+        await secretIs("a-longer-secret-k3y");
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { outcome: "ran" } });
     });
 
     it("leaves settings alone: a word in a header or the address is no credential", () => {

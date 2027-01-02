@@ -6,11 +6,13 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { ThreadComment } from "@neore/backend/source-control/types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useLayoutEffect, useRef } from "react";
 
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import { useKeptText } from "../lib/kept-text";
+import { TOUCH } from "../lib/touch";
 import { useCommentActions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -29,7 +31,7 @@ const CommentItem = ({
     comment: ThreadComment;
     hostLabel: string;
 }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const shownLogin = useShownLogin();
     const messages = useReviewMessages(hostLabel);
     const { edit } = useCommentActions(address);
@@ -37,7 +39,8 @@ const CommentItem = ({
     const { box, change, close, open } = useKeptText(`edit:${comment.id}`);
     const editButton = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
-    const written = `${shownLogin(comment.authorLogin)} · ${new Date(comment.createdAt).toLocaleString()}`;
+    const when = formatDateTime(comment.createdAt, i18n.locale, { dateStyle: "medium", timeStyle: "short" });
+    const written = `${shownLogin(comment.authorLogin)} · ${when}`;
     // A text that was cut short is not offered: saving it would drop the rest of the comment.
     const canEdit = comment.canEdit === true && comment.bodyTruncated !== true && isHostCapabilityAvailable(capabilities, "review.editComments");
 
@@ -71,7 +74,8 @@ const CommentItem = ({
                 </p>
                 {canEdit && box === null && (
                     <Button
-                        aria-label={t`Edit your comment of ${new Date(comment.createdAt).toLocaleString()}`}
+                        aria-label={t`Edit your comment of ${when}`}
+                        className={TOUCH}
                         onClick={() => open(comment.body)}
                         ref={editButton}
                         size="sm"

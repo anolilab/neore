@@ -148,9 +148,8 @@ export const snapshotCreatesInFlight = internalMutation
     .input({ userId: v.string() })
     .output(v.object({ until: v.union(v.number(), v.null()) }))
     .mutation(async ({ args: { userId }, ctx: context }) => {
-        // The creates it waits for took their deadlines from the wall clock of their own Workers (`snapshotCreateDeadline`), so the wait is read from it too.
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease deadline compared with the clock that wrote it
-        return { until: await snapshotCreatesInFlightUntil(context, userId, Date.now()) };
+        // The creates it waits for took their deadlines from the wall clock of their own Workers (`snapshotCreateDeadline`); `ctx.now` is the wall clock at this call.
+        return { until: await snapshotCreatesInFlightUntil(context, userId, context.now) };
     });
 
 /** Threads one {@link deleteUserThreadCascade} call visits. */
@@ -183,6 +182,8 @@ export const deleteUserThreadCascade = internalMutation
 
         for (const thread of threads.page) {
             // From here nobody it was shared with reads it, by a grant, an organization or its public link: its messages go page by page, later.
+            // No model request begins for it either. One begun earlier is waited for before its first message goes (`agent/users.ts`), which
+            // cannot stall the erasure: nothing new holds it, and a claim lapses by itself.
             if (thread.deletingAt === undefined) {
                 await context.db.patch("threads", thread._id, { deletingAt: now });
             }

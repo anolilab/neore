@@ -360,6 +360,22 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", ...end });
     });
 
+    it.each([
+        ["end_turn", "finished"],
+        ["failed", "failed"],
+        ["cancelled", "cancelled"],
+    ] as const)("sends with the end of a turn that ended %s how long the agent had it", async (reason, sent) => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.turnEnded("s1", "t1", reason, undefined, { durationMs: 61_000 });
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ durationMs: 61_000, kind: "turn_end", reason: sent });
+    });
+
     it("tells the backend why a prompt nobody typed was refused, and the mode to choose as a field of its own", async () => {
         const { fetcher } = withUploads();
         const host = poster(media(async () => PNG), fetcher);
@@ -1079,7 +1095,7 @@ describe("a turn", () => {
         // Ten deltas, 10 ms apart, all inside one interval; each wait must finish before the next delta.
         for (let step = 0; step < 10; step += 1) {
             host.text("s1", "t1", String(step));
-            // eslint-disable-next-line no-await-in-loop
+            // eslint-disable-next-line no-await-in-loop -- each wait must finish before the next delta: ten deltas, 10 ms apart, all inside one interval
             await settle(10);
         }
 

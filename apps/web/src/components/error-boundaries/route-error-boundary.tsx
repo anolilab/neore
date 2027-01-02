@@ -153,18 +153,14 @@ const UnauthorizedThreadRedirect: FC = () => {
 const RouteErrorBoundary = ({ children, fallbackRoute = "/", routeName = "page" }: RouteErrorBoundaryProperties) => {
     const handleError = (error: Error, errorInfo: ErrorInfo) => {
         if (import.meta.env.DEV) {
-            // eslint-disable-next-line no-console
+            /* eslint-disable no-console -- the development build logs the error a route boundary caught, for the developer */
             console.group(`🛣️ Route Error (${routeName})`);
-            // eslint-disable-next-line no-console
             console.error("Error:", error);
-            // eslint-disable-next-line no-console
             console.error("Error Info:", errorInfo);
-            // eslint-disable-next-line no-console
             console.error("Route:", globalThis.location.pathname);
-            // eslint-disable-next-line no-console
             console.error("Referrer:", document.referrer);
-            // eslint-disable-next-line no-console
             console.groupEnd();
+            /* eslint-enable no-console */
         }
 
         // Send error report with route context to PostHog

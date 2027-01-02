@@ -147,7 +147,6 @@ const insertSmallest = (sorted: string[], name: string, size: number): void => {
     }
 };
 
-/** Directory names of a folder on this computer; a symlink is neither a directory nor a file here, as on a server. */
 /** The real path of a folder, or null when it does not exist or cannot be read. */
 const resolveOrNull = async (folder: string): Promise<string | null> => {
     try {
@@ -157,6 +156,7 @@ const resolveOrNull = async (folder: string): Promise<string | null> => {
     }
 };
 
+/** Directory names of a folder on this computer; a symlink is neither a directory nor a file here, as on a server. */
 const browseLocal = async (requested: string, after: string | undefined, approve: (folder: string) => Promise<void>): Promise<MachineFolderPage> => {
     // Asked before anything is looked up: the prompt names the request as it normalises (no `..`), which is what the person can read.
     const lexical = readMachinePath(path.resolve(requested), true);

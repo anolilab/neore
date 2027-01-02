@@ -113,6 +113,7 @@ export const collectTriggersForExport = internalQuery
                     eventState: trigger.eventState ? withoutPendingPayload(trigger.eventState) : null,
                     failureStreak: trigger.failureStreak ?? 0,
                     filters: trigger.filters,
+                    fromComputer: trigger.fromComputer ?? null,
                     id: trigger._id as string,
                     inputTemplate: trigger.inputTemplate,
                     lastError: trigger.lastError ?? null,

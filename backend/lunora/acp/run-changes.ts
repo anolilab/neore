@@ -24,7 +24,7 @@ const CHAT_ROWS = 200;
 const CHAT_FILES = 2000;
 
 const vTurn = v.object({
-    files: v.array(v.object({ added: v.number(), path: v.string(), removed: v.number() })),
+    files: v.array(v.object({ added: v.number(), path: v.string(), recorded: v.optional(v.literal(true)), removed: v.number() })),
     /** Whether the reply kept its patch, which `getAgentPatch` gives for `messageId`. */
     hasPatch: v.boolean(),
     messageId: v.string(),

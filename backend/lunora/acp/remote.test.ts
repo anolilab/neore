@@ -9,8 +9,9 @@
 import { lunoraTest } from "@lunora/testing";
 import type { Device, Harness, Row } from "../../test/acp-host-fixtures";
 import { hostFixtures, OFFER, SESSION_OPEN } from "../../test/acp-host-fixtures";
+import { signedIn, signedInNotOwn, signedInWith } from "../../test/signed-in";
 import { DatabaseSync } from "node:sqlite";
-import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_ASKING_START_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRateLimit } from "../lib/rate-limiter";
@@ -408,6 +409,26 @@ describe("forkHostThread", () => {
         // The source is untouched, and the new chat is linked to it.
         expect(source).toMatchObject({ nativeSessionId: "native-1", status: "idle" });
         expect(await rows("threadRelationships", { threadId: result.threadId })).toMatchObject([{ branchType: "branch", parentThreadId: threadId }]);
+    });
+
+    it("opens in the mode in which its agent asks when the source had to, and in the agent's own when not", async () => {
+        const { device, threadId } = await started();
+        const [session] = await rows("acpSessions", { threadId });
+        const asksOfFork = async (clientId: string): Promise<unknown> => {
+            const result = (await fork(threadId, clientId)) as { threadId: string };
+            const [forked] = await rows("acpSessions", { threadId: result.threadId });
+
+            return forked?.asks;
+        };
+
+        await expect(asksOfFork("fork-1")).resolves.toBeUndefined();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_ASKING_START_PROTOCOL });
+            await ctx.db.patch("acpSessions", session!._id, { asks: true });
+        });
+
+        await expect(asksOfFork("fork-2")).resolves.toBe(true);
     });
 
     describe("of a thread that runs in a worktree", () => {
@@ -2177,15 +2198,24 @@ describe("forkHostThread", () => {
             }
 
             await expect(
-                as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId: forked.threadId } as never),
+                signedIn(harness, ownerId).mutation(
+                    remote.answerHostPermission as never,
+                    { optionId: "r1-allow_once", requestId: "r1", threadId: forked.threadId } as never,
+                ),
             ).rejects.toThrow(ONLY_ON_THE_COMPUTER);
             expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
 
             await expect(
-                as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-reject_once", requestId: "r1", threadId: forked.threadId } as never),
+                signedIn(harness, ownerId).mutation(
+                    remote.answerHostPermission as never,
+                    { optionId: "r1-reject_once", requestId: "r1", threadId: forked.threadId } as never,
+                ),
             ).resolves.toEqual({ sent: true });
             await expect(
-                as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r2", threadId: forked.threadId } as never),
+                signedIn(harness, ownerId).mutation(
+                    remote.answerHostPermission as never,
+                    { decline: true, requestId: "r2", threadId: forked.threadId } as never,
+                ),
             ).resolves.toEqual({ sent: true });
         });
 
@@ -7364,7 +7394,7 @@ describe("cancelHostTurn", () => {
 
         // The open-call budget is full: the send and two answers.
         for (const id of ["r1", "r3"]) {
-            await as(ownerId).mutation(remote.answerHostPermission as never, { optionId: `${id}-allow_once`, requestId: id, threadId } as never);
+            await signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { optionId: `${id}-allow_once`, requestId: id, threadId } as never);
         }
 
         const full = await run(
@@ -7405,7 +7435,7 @@ describe("cancelHostTurn", () => {
         await addRequests(stream._id, ["r1", "r3"]);
 
         for (const id of ["r1", "r3"]) {
-            await as(ownerId).mutation(remote.answerHostPermission as never, { optionId: `${id}-allow_once`, requestId: id, threadId } as never);
+            await signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { optionId: `${id}-allow_once`, requestId: id, threadId } as never);
         }
 
         const cancelCall = await run(
@@ -7439,7 +7469,7 @@ describe("cancelHostTurn", () => {
 
 describe("answerHostPermission", () => {
     const answer = async (threadId: string, requestId: string, optionId: string, userId = ownerId) =>
-        await as(userId).mutation(remote.answerHostPermission as never, { optionId, requestId, threadId } as never);
+        await signedIn(harness, userId).mutation(remote.answerHostPermission as never, { optionId, requestId, threadId } as never);
 
     const waiting = async () => {
         const device = await pairedDevice(ownerId);
@@ -7499,6 +7529,25 @@ describe("answerHostPermission", () => {
         }
     });
 
+    it("takes an allow from the person's phone", async () => {
+        const { threadId } = await waiting();
+        const phone = await signedInWith(harness, ownerId, { clientGrant: "mobile" });
+
+        await expect(phone.mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId } as never)).resolves.toEqual({
+            sent: true,
+        });
+    });
+
+    it("takes no allow from a browser extension's sign-in", async () => {
+        const { threadId } = await waiting();
+        const extension = await signedInNotOwn(harness, ownerId, "extension");
+
+        await expect(
+            extension.mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId } as never),
+        ).rejects.toThrow("Only the person can allow this");
+        expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+    });
+
     it("offers only a decline for a request that was cut, and refuses an allow for it", async () => {
         const { stream, threadId } = await waiting();
 
@@ -7551,7 +7600,7 @@ describe("answerHostPermission", () => {
                 });
             });
         const alertAnswer = async (threadId: string, args: Row, channel: "push-action" | null = "push-action") =>
-            await as(ownerId).mutation(
+            await signedIn(harness, ownerId).mutation(
                 remote.answerHostPermission as never,
                 { ...(channel !== null && { channel }), requestId: "r7", threadId, ...args } as never,
             );
@@ -7756,7 +7805,9 @@ describe("answerHostPermission", () => {
                 await ctx.db.patch("persistentStreams", stream._id, { hostPendingPermissions: ["r5"] });
             });
 
-            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r5", threadId } as never)).resolves.toEqual({
+            await expect(
+                signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r5", threadId } as never),
+            ).resolves.toEqual({
                 sent: true,
             });
 
@@ -7772,7 +7823,7 @@ describe("answerHostPermission", () => {
         it("is refused beside an option, or with neither, and for a request that is not waiting", async () => {
             const { threadId } = await waiting();
             const mutate = async (args: Row) =>
-                await as(ownerId).mutation(remote.answerHostPermission as never, { requestId: "r1", threadId, ...args } as never);
+                await signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { requestId: "r1", threadId, ...args } as never);
 
             await expect(mutate({ decline: true, optionId: "r1-allow_once" })).rejects.toThrow("Name an option, or decline.");
             await expect(mutate({})).rejects.toThrow("Name an option, or decline.");
@@ -7786,7 +7837,9 @@ describe("answerHostPermission", () => {
             const [session] = await rows("acpSessions", { threadId });
 
             await run(async (ctx) => await ctx.db.patch("acpSessions", session!._id, { taintedBy: ["files"] }));
-            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r1", threadId } as never)).resolves.toEqual({
+            await expect(
+                signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r1", threadId } as never),
+            ).resolves.toEqual({
                 sent: true,
             });
         });

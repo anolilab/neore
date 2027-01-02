@@ -11,6 +11,7 @@ import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
 import { unsentKeeper } from "../chat/unsent-keeper";
 import { agentStarts } from "../computers/agent-starts";
+import { launchReads } from "../launch/phone-launch-reads";
 import { loadConfig } from "../lib/config";
 import { withFinally } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
@@ -87,12 +88,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [client] = useState(getClient);
 
     // The stored user is on the device: reading it needs no network, so it paints the signed-in app at once. A sign-out,
-    // a mint or a sign-in that starts first wins (the reducer ignores a late read).
+    // a mint or a sign-in that starts first wins (the reducer ignores a late read). The read began with the launch
+    // (`index.ts`), and is this first mount's alone.
     useEffect(() => {
         let isCancelled = false;
 
         const paint = async () => {
-            const storedUser = await readStoredUser(secureGrantStore);
+            const storedUser = await launchReads.takeStoredUser();
 
             if (!isCancelled) {
                 dispatch({ type: "stored-user", user: storedUser });

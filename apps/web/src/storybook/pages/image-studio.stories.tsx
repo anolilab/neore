@@ -12,7 +12,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -181,8 +181,50 @@ export const PreviewDialog: Story = {
         await animationsEnded(dialog);
         await expect(await within(dialog).findByRole("button", { name: "Run again" })).toBeEnabled();
         await expect(within(dialog).getByRole("button", { name: "Edit and run" })).toBeEnabled();
+
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            await userEvent.click(within(dialog).getByRole("button", { name: "More actions" }));
+        }
+
         await expect(within(dialog).getByRole("button", { name: "Use in composer" })).toBeEnabled();
         await expect(within(dialog).getByRole("textbox")).toHaveValue(LIGHTHOUSE);
+    },
+};
+
+/** On a phone the images are big enough to tap, the preview fills the page with the image over its settings, and what runs it stays in view. */
+export const PhonePreviewDialog: Story = {
+    ...PHONE,
+    play: async ({ canvas }) => {
+        const [first] = await canvas.findAllByRole("img", { name: "Generated image" }, PAGE_WAIT);
+        const tile = first?.closest("button") as HTMLElement;
+
+        await expect(tile.getBoundingClientRect().width).toBeGreaterThan(150);
+        await userEvent.click(tile);
+
+        const element = await within(document.body).findByRole("dialog", { name: "Preview" }, PAGE_WAIT);
+        const dialog = within(element);
+
+        await animationsEnded(element);
+
+        const image = await dialog.findByRole("img", { name: "Generated image" });
+
+        await expectInPage(image);
+        await expect(image.getBoundingClientRect().width).toBeGreaterThan(300);
+
+        for (const name of ["Close", "Run again", "Edit and run"]) {
+            await expectInPage(await dialog.findByRole("button", { name }));
+        }
+
+        await expect(dialog.queryByRole("button", { name: "Use in composer" })).toBeNull();
+        await userEvent.click(dialog.getByRole("button", { name: "More actions" }));
+
+        for (const name of ["Use in composer", "Use Original Prompt"]) {
+            await expectInPage(dialog.getByRole("button", { name }));
+        }
+
+        await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+        await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Preview" })).toBeNull());
+        await expect(tile).toHaveFocus();
     },
 };
 

@@ -32,10 +32,13 @@ import {
     vCachedRequest,
     vConnectedHostKind,
     vDraftComment,
+    vFinding,
+    vReading,
     vGuideProposal,
     vGuideSource,
     vGuideStatus,
     vGuideStop,
+    vThreadDismissal,
     vPollStatus,
     vReviewVerdict,
 } from "./validators";
@@ -247,6 +250,95 @@ export const deleteUserViewedMarks = internalMutation
         return { hasMore: rows.length >= BATCH };
     });
 
+/** Pull requests per export step: a row holds up to a hundred findings and the reading, and is bound to `MAX_FINDINGS_BYTES` as a whole. */
+const FINDINGS_EXPORT_PAGE = 5;
+
+/** The findings Neore made on the user's pull requests, what they did about them, and which files were read (with their fingerprints). */
+export const collectFindingsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            cursor: v.union(v.string(), v.null()),
+            pullRequests: v.array(
+                v.object({
+                    findings: v.array(vFinding),
+                    hostOrigin: v.string(),
+                    number: v.number(),
+                    reading: v.union(vReading, v.null()),
+                    repository: v.string(),
+                    threads: v.array(vThreadDismissal),
+                    updatedAt: v.number(),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("pullRequestFindings")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: FINDINGS_EXPORT_PAGE });
+
+        return {
+            cursor: page.isDone ? null : page.continueCursor,
+            pullRequests: page.page.map(({ findings, hostOrigin, number, reading, repository, threads, updatedAt }) => {
+                return { findings, hostOrigin, number, reading, repository, threads, updatedAt };
+            }),
+        };
+    });
+
+export const deleteUserFindings = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("pullRequestFindings")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .take(BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("pullRequestFindings", row._id)));
+
+        return { hasMore: rows.length >= BATCH };
+    });
+
+/** Skips per export step: each row is small. */
+const SKIPS_EXPORT_PAGE = 100;
+
+export const collectQueueSkipsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            cursor: v.union(v.string(), v.null()),
+            skips: v.array(v.object({ hostOrigin: v.string(), number: v.number(), repository: v.string(), until: v.number() })),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("reviewQueueSkips")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: SKIPS_EXPORT_PAGE });
+
+        return {
+            cursor: page.isDone ? null : page.continueCursor,
+            skips: page.page.map(({ hostOrigin, number, repository, until }) => {
+                return { hostOrigin, number, repository, until };
+            }),
+        };
+    });
+
+export const deleteUserQueueSkips = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("reviewQueueSkips")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .take(BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("reviewQueueSkips", row._id)));
+
+        return { hasMore: rows.length >= BATCH };
+    });
+
 /** Guides per export step: each is persisted as a workflow step result, and a guide of a large pull request is big. */
 const GUIDE_EXPORT_PAGE = 3;
 
@@ -265,6 +357,7 @@ export const collectGuidesForExport = internalQuery
                     instructions: v.string(),
                     number: v.number(),
                     proposals: v.array(vGuideProposal),
+                    readStops: v.array(v.string()),
                     repository: v.string(),
                     source: vGuideSource,
                     status: vGuideStatus,
@@ -291,6 +384,7 @@ export const collectGuidesForExport = internalQuery
                     instructions: guide.instructions,
                     number: guide.number,
                     proposals: guide.proposals,
+                    readStops: guide.readStops ?? [],
                     repository: guide.repository,
                     source: guide.source,
                     status: guide.status,

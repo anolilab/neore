@@ -433,7 +433,9 @@ const ModelItemActions = memo<{
                 aria-label={isFavorite ? t`Remove from starred` : t`Add to starred`}
                 className={cn(
                     "rounded p-1 transition-all duration-100",
-                    isFavorite ? "text-foreground opacity-100" : "text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground",
+                    isFavorite
+                        ? "text-foreground opacity-100"
+                        : "text-muted-foreground opacity-0 group-hover/row:opacity-100 any-pointer-coarse:opacity-100 hover:text-foreground",
                 )}
                 onClick={() => onToggleFavorite(modelId, !isFavorite)}
                 tabIndex={-1}

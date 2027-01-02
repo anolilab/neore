@@ -57,7 +57,7 @@ const ChangelogCard: FC = () => {
             {/* Dismiss button */}
             <button
                 aria-label={t`Dismiss`}
-                className="text-muted-foreground hover:text-foreground absolute top-2.5 right-2.5 z-20 rounded-sm opacity-0 transition-opacity group-hover:opacity-100"
+                className="text-muted-foreground hover:text-foreground absolute top-2.5 right-2.5 z-20 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100"
                 onClick={handleDismiss}
                 type="button"
             >

@@ -15,6 +15,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 
 import {
     vAcpAgentState,
+    vHostSecretRequest,
     vAcpOptionResult,
     vAcpWorkCheckpoint,
     vAcpSessionStatus,
@@ -93,6 +94,8 @@ import {
     vCachedRequest,
     vConnectedHostKind,
     vDraftComment,
+    vEarlierSent,
+    vFinding,
     vGuideFailure,
     vGuideProposal,
     vGuideSource,
@@ -100,6 +103,8 @@ import {
     vGuideStop,
     vPollStatus,
     vReviewVerdict,
+    vReading,
+    vThreadDismissal,
     vViewedMark,
 } from "./source-control/validators";
 import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
@@ -382,7 +387,7 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"]),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
-    // in, which agent and folder (labels only; paths never leave the desktop) and
+    // in, which agent and folder (labels only; the folder's path never leaves the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
     // for the session, which makes `session_open` idempotent on redelivery.
     acpSessions: defineTable({
@@ -397,10 +402,18 @@ export const schema = defineSchema({
         agentStateSeq: v.optional(v.number()),
         // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
         agentStoppedAt: v.optional(v.number()),
+        // An agent started the chat, not the person: each session of it opens in the mode in which its agent asks them, or not at all.
+        asks: v.optional(v.literal(true)),
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The files this chat's turns changed in the folder itself, newest first, as short hashes of their paths, and when the latest did
+        // (`acp/lib/file-overlap.ts`): another chat's turn is compared with them. Apart from it for the index: only a session with a change carries it.
+        // Unset on a session in a worktree. `fileOverlaps` names the other chats that changed the same files, shown until `until`; a warning past that stays
+        // on the row until this session next records a change. Neither is in the data export.
+        changedAt: v.optional(v.number()),
+        changedFiles: v.optional(v.array(v.object({ at: v.number(), hash: v.string().max(16) }))),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
         // file checkpoint (`acpCheckpoints`).
@@ -419,6 +432,7 @@ export const schema = defineSchema({
         // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
         // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
         fanOutId: v.optional(v.string()),
+        fileOverlaps: v.optional(v.array(v.object({ files: v.array(v.string().max(1024)), threadId: v.id("threads"), until: v.number() }))),
         folderId: v.string(),
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
@@ -486,6 +500,8 @@ export const schema = defineSchema({
         resumed: v.optional(v.boolean()),
         // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
         retire: v.optional(vRetireMarker),
+        // What the agent asks the person for (`acp/secret-requests.ts`): labels and where each value goes, never a value. Gone once it is answered.
+        secretRequest: v.optional(vHostSecretRequest),
         // Its start was made for something nobody typed (`acp/lib/origin.ts`): how that start ends says nothing of the chat to the person's own next message.
         startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
@@ -525,6 +541,8 @@ export const schema = defineSchema({
         .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
+        // The sessions of one person that changed a file lately (`acp/lib/file-overlap.ts`).
+        .index("by_userId_changedAt", ["userId", "changedAt"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.
@@ -3551,6 +3569,8 @@ export const schema = defineSchema({
         // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
         // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
+        // A worker's result waits for the turn to end (`sub-agents/functions.ts#postRunResult`), which has it looked at then.
+        hostHoldsResults: v.optional(v.literal(true)),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
         // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
@@ -3560,6 +3580,9 @@ export const schema = defineSchema({
         hostOrigin: v.optional(vPromptOrigin),
         // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
         hostOriginMarked: v.optional(v.literal(true)),
+        // The prompt is the person's own words as far as the backend can tell: their client vouched for it, and nothing of anybody else went with it. The computer
+        // says the rest (`acp/connected-servers.ts#admitHostMcpRequest`): only with both does their Auto count for a tool that changes something.
+        hostOwnWords: v.optional(v.literal(true)),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
@@ -4044,17 +4067,23 @@ export const schema = defineSchema({
                 viewport: v.optional(v.object({ x: v.number(), y: v.number(), zoom: v.number() })),
             }),
         ),
+        // How often the graph has changed (`workflow/write-graph.ts`). Absent reads as 0. A save is written only while it still reads the one it started from.
+        workflowRevision: v.optional(v.number()),
     })
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()
         .index("by_user_and_pinned", ["userId", "pinnedAt"])
         .index("by_user_and_type", ["userId", "projectType"])
         .index("by_organization", ["organizationId"])
-        .index("by_public", ["isPublic", "galleryPublishedAt"])
-        .index("by_public_category", ["isPublic", "galleryCategory"])
+        .index("by_public", ["isPublic", "projectType", "galleryPublishedAt"])
+        .index("by_public_category", ["isPublic", "projectType", "galleryCategory", "galleryPublishedAt"])
+        .index("by_public_category_created", ["isPublic", "projectType", "galleryCategory"])
+        .index("by_public_category_fork_count", ["isPublic", "projectType", "galleryCategory", "galleryForkCount"])
+        .index("by_public_category_view_count", ["isPublic", "projectType", "galleryCategory", "galleryViewCount"])
         .index("by_public_featured", ["isPublic", "galleryFeatured"])
         .index("by_public_access_token", ["publicAccessToken"])
-        .index("by_public_fork_count", ["isPublic", "galleryForkCount"])
+        .index("by_public_fork_count", ["isPublic", "projectType", "galleryForkCount"])
+        .index("by_public_view_count", ["isPublic", "projectType", "galleryViewCount"])
         .index("by_forkedFromId", ["forkedFromId"])
         .relations((r) => {
             return {
@@ -4143,12 +4172,33 @@ export const schema = defineSchema({
         })
         .triggers((t) => auditTriggersFor(t, "prompts", AUDIT_TABLES["prompts"]!)),
 
+    // Develop mode: the findings Neore made on one pull request for one person, and what they did about them
+    // (`source-control/findings-*.ts`). One row per user and pull request, built like `viewedFileMarks`: `expiresAt` moves out with
+    // every write and in once the pull request is seen merged or closed. `reading` is what the newest guide covered.
+    pullRequestFindings: defineTable({
+        expiresAt: v.number(),
+        findings: v.array(vFinding),
+        hostOrigin: v.string(),
+        number: v.number(),
+        reading: v.union(vReading, v.null()),
+        repository: v.string(),
+        threads: v.array(vThreadDismissal),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
+
     // Develop mode (`source-control/`): the AI guide of a pull request, one row per (user, host origin,
     // repository, number, head commit). A guide is about the head it was built for; a pull request that has
     // moved on reads it as stale. Written by the generation job and the host turn's finalizer only; the page
     // changes nothing but a proposal's status.
     pullRequestGuides: defineTable({
         createdAt: v.number(),
+        // Which earlier findings were shown to the model under which short id (`findings-logic.ts`): a host guide is read long after its
+        // prompt was built. Absent on a row made before findings had a store, and on one written with no earlier finding to show.
+        earlierSent: v.optional(v.array(vEarlierSent)),
         // Why it did not finish, when `status` is `failed`.
         failure: v.optional(vGuideFailure),
         // 0 until the guide is ready.
@@ -4163,6 +4213,8 @@ export const schema = defineSchema({
         leftOut: v.number(),
         number: v.number(),
         proposals: v.array(vGuideProposal),
+        // The stops the person has read, by id. On the row, so it belongs to this head and goes with this guide.
+        readStops: v.optional(v.array(v.string())),
         repository: v.string(),
         source: vGuideSource,
         status: vGuideStatus,
@@ -4538,6 +4590,19 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
 
+    // Develop mode: a pull request a person put back in the review queue for a while (`source-control/queue-functions.ts`). At most
+    // 200 a person; a row is swept once `until` has passed.
+    reviewQueueSkips: defineTable({
+        hostOrigin: v.string(),
+        number: v.number(),
+        repository: v.string(),
+        until: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_until", ["until"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
+
     // The user's outbound run webhook (`run-webhooks/`): one row per user. The secret is encrypted ("tool-keys") and is never
     // read back; a rotation replaces it.
     runWebhooks: defineTable({
@@ -4838,6 +4903,20 @@ export const schema = defineSchema({
         .index("by_owner_and_at", ["ownerId", "at"])
         .index("by_item_and_at", ["itemId", "at"])
         .index("by_at", ["at"]),
+
+    /**
+     * The claim `@lunora/auth`'s `inviteOnly()` plugin takes while the first account signs up (`allowFirstUser`), transcribed from the
+     * plugin's own `schema` block like `signUpInvitation`. This app leaves `allowFirstUser` off (`auth/invitations.ts`), so the table stays
+     * empty; better-auth still checks that it exists, and `auth.schema.test.ts` fails without it. `claimKey` is unique because the plugin
+     * takes the claim with an insert that a second, concurrent one must lose. Holds no account data: there is nothing to erase or export.
+     */
+    signUpBootstrap: defineTable({
+        claimKey: v.string(),
+        expiresAt: v.number(),
+    })
+        .externallyManaged()
+        .global()
+        .index("claimKey", ["claimKey"], { unique: true }),
 
     /**
      * Sign-up invitations for `@lunora/auth`'s `inviteOnly()` plugin.
@@ -5157,6 +5236,8 @@ export const schema = defineSchema({
         hostTurnId: v.optional(v.string()),
         // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
         impersonated: v.optional(v.literal(true)),
+        // A coding agent on a computer started the worker (`acp/own-tools.ts`): its runs are told nothing of the person's. Every run of the worker carries it.
+        leadOnComputer: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),
@@ -5297,6 +5378,8 @@ export const schema = defineSchema({
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
+        // A coding agent on the person's computer proposed it (`chat/follow-ups.ts#createFollowUpFromComputer`): its runs are told nothing of the person's.
+        fromComputer: v.optional(v.literal(true)),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
         // How the last run ended and who worked it, until the next one is asked for. Unset too where a person decided on the result, or no run came to an end.
@@ -5469,7 +5552,6 @@ export const schema = defineSchema({
         .index("teamId_role", ["teamId", "role"])
         .index("membershipKey", ["membershipKey"])
         .triggers((t) => auditTriggersFor(t, "teamMember", AUDIT_TABLES["teamMember"]!)),
-
     teamSettings: defineTable({
         allowedModels: v.optional(v.array(v.string())),
         organizationId: v.string(),
@@ -5479,6 +5561,7 @@ export const schema = defineSchema({
         .index("teamId", ["teamId"])
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "teamSettings", AUDIT_TABLES["teamSettings"]!)),
+
     temporaryThreads: defineTable({
         expiresAt: v.number(),
         retentionHours: v.optional(v.number()),
@@ -5527,7 +5610,6 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
-
     /**
      * The last revision of a thread grant (`agent/grant-revision.ts`), one row per thread and grantee. It outlives the
      * grant row, so a grant written after a removal continues past the removal's revision and a denial names it. Erased
@@ -5618,6 +5700,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
         .index("by_userId", ["userId"]),
+
     // Whether a person follows a thread for new-reply notifications (`chat/follows/functions.ts`). A row exists only
     // once a state is set (by the person, or by share/accept); no row means "off".
     // Global (D1) like `threadAccess`: the follower, the thread's owner and the erasure of either read the same rows.
@@ -6370,6 +6453,8 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // A coding agent on the person's computer proposed it; see `tasks.fromComputer`.
+        fromComputer: v.optional(v.literal(true)),
         inputTemplate: v.optional(v.string()),
         lastError: v.optional(v.string()),
         // Start time of the latest run that succeeded; a run that began earlier no longer counts toward the failure streak.
@@ -6501,7 +6586,6 @@ export const schema = defineSchema({
         .index("by_user_project_date", ["userId", "projectKey", "date"])
         // The retention sweep (`gdpr/retention.ts`), which serves a whole shard.
         .index("by_date", ["date"]),
-
     // The export's pieces: one per rows page, projects page and title or verification step of a run. The export's clear step
     // removes them after the usage object, and the sweep and erasure remove the rest.
     usageExportPieces: defineTable({
@@ -6538,6 +6622,7 @@ export const schema = defineSchema({
         .index("by_createdAt", ["createdAt"])
         // A run's pieces of one pass and kind, in their order: what the usage action reads them by.
         .index("by_request", ["requestId", "pass", "kind", "seq"]),
+
     // One row per project a pass names, written once per pass: a project on several rows pages is read once. Cleared with the pass.
     usageExportProjects: defineTable({
         pass: v.number(),
@@ -6581,7 +6666,6 @@ export const schema = defineSchema({
     })
         .global()
         .index("by_organization_and_slot", ["organizationId", "slot"], { unique: true }),
-
     // Everyone with ledger rows under an organization, whether or not they are still a member: the organization view lists these, so a
     // member who leaves keeps counting. Global, so the live path, the view and erasure reach it from any shard.
     usageOrganizationContributors: defineTable({
@@ -6601,6 +6685,7 @@ export const schema = defineSchema({
         // The entry a merging guest was handed over to: the guest is not booked again while the merge runs (`insertContributor`).
         .index("by_organization_and_merged_from", ["organizationId", "mergedFrom"])
         .index("by_user", ["userId"]),
+
     // One row per reply filed under a project the user's organization owns, when the reply is recorded. The organization view sums
     // these by instant, so a project moved into an organization later does not expose its earlier usage, and a reply stays with the
     // organization it was recorded under. Sharded with the member, so erasure and the member's view read the member's shard.
@@ -6750,6 +6835,8 @@ export const schema = defineSchema({
         chatFailedToastEnabled: v.optional(v.boolean()),
         chatFinishedToastEnabled: v.optional(v.boolean()),
         chatInputToastEnabled: v.optional(v.boolean()),
+        // Appearance: chat column width (accepted values: `auth/fields.ts`).
+        chatWidth: v.optional(v.string()),
         codeFont: v.optional(v.string()),
         codeHighlightTheme: v.optional(v.string()),
         codeLineNumbers: v.optional(v.boolean()),

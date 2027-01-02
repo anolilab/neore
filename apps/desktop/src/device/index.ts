@@ -72,6 +72,7 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
+import { noteSleep } from "../acp/turn-clock";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, ProjectLook, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/untrusted-project";
 import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
@@ -103,6 +104,7 @@ import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import { createSleepLock } from "../keep-awake";
+import { createLidAwake } from "../lid-awake";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import { revealFolder } from "../open-targets";
@@ -327,8 +329,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     options.power?.on("lock-screen", () => usage.setLocked(true));
     options.power?.on("unlock-screen", () => usage.setLocked(false));
-    options.power?.on("suspend", () => usage.slept());
-    options.power?.on("resume", () => usage.slept());
+    const sleptOrWoke = (): void => {
+        usage.slept();
+        // A turn that spans a sleep has no length to tell (`turn-clock.ts`).
+        noteSleep();
+    };
+
+    options.power?.on("suspend", sleptOrWoke);
+    options.power?.on("resume", sleptOrWoke);
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -979,8 +987,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
               };
     };
 
+    /** Working on with the lid closed, when the person switched that on: it hears of the turns from the sleep lock. */
+    const lidAwake = createLidAwake({
+        dataDirectory: app.getPath("userData"),
+        log: (message) => console.error(message),
+        onChange: () => send(state.local?.webContents, LOCAL_EVENT.lidAwake),
+        power: options.power,
+    });
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
-    const sleepLock = createSleepLock(powerSaveBlocker, "prevent-app-suspension", (message) => console.error(message));
+    const sleepLock = createSleepLock(
+        powerSaveBlocker,
+        "prevent-app-suspension",
+        (message) => console.error(message),
+        (running) => lidAwake.report(running),
+    );
 
     /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
@@ -1290,8 +1310,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { asWritten, context, keepStanding, origin, turnId }) => {
-                requireAcp().send(sessionId, text, { asWritten, context, keepStanding, origin: origin && originPromptOf(sessionId, origin), turnId });
+            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -1467,6 +1487,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         }
 
                         return await startFolderOf(start, requireCore(), {
+                            bringsOthersText: call.origin !== undefined && bringsOthersText(call.origin),
                             isUnattended,
                             onNewCheckout,
                             // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
@@ -2356,6 +2377,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         cloneRuns.abortAll();
         fetchRuns.abortAll();
         sleepLock.release();
+        lidAwake.stop();
         state.host?.stop();
         state.servers?.stop();
         state.transport?.stop();
@@ -2786,6 +2808,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
+
+    local(LOCAL_CHANNEL.lidAwakeGet, () => lidAwake.view());
+    local(LOCAL_CHANNEL.lidAwakeSet, async (isOn) => {
+        if (typeof isOn !== "boolean") {
+            throw new TypeError("device: the switch for the closed lid must be on or off");
+        }
+
+        await lidAwake.set(isOn);
+    });
 
     local(LOCAL_CHANNEL.usageMeasuringGet, () => isMeasuring.get());
     local(LOCAL_CHANNEL.usageMeasuringSet, (isOn) => {
@@ -3529,7 +3560,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
     // One that holds words from elsewhere (given back from the web, say) is no more the person's than the same words sent from there: the agent takes it as written.
-    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { asWritten: typed !== true, typed: typed === true }));
+    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { typed: typed === true }));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => {
         const sessionId = readSessionId(id);

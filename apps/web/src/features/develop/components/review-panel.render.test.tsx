@@ -95,7 +95,6 @@ describe("ReviewPanel", () => {
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -390,7 +389,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -436,7 +434,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -480,7 +477,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -520,7 +516,6 @@ describe("ReviewPanel", () => {
 
     const queueSummaryBehindVerdict = async () => {
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -606,7 +601,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -650,7 +644,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -714,7 +707,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -752,7 +744,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -795,7 +786,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerOlder: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const older = new Promise<{ status: string }>((resolve) => {
             answerOlder = resolve;
         });
@@ -897,7 +887,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -942,7 +931,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -998,7 +986,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -1054,7 +1041,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
             answerVerdict = resolve;
         });
@@ -1102,7 +1088,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerSummary: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const summarySave = new Promise<{ status: string }>((resolve) => {
             answerSummary = resolve;
         });
@@ -1254,7 +1239,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let finishDiscard: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
             finishDiscard = resolve;
         });
@@ -1335,7 +1319,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let finishDiscard: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
             finishDiscard = resolve;
         });
@@ -1383,7 +1366,6 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
             answerVerdict = resolve;
         });

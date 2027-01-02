@@ -289,7 +289,7 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
   (`org-reader-projection.ts`).
 - An image, video or speech model has no chat model: `getAgent(model, { media: true })` returns its client as `agent.options.mediaModel` (its
   `languageModel` is the id). Without `media` a text run gets "is not a text model". Callers that only save or list with the thread's own model
-  (`createThread`, `updateThread`, `getThreadMessages`, the `/chat/start` prompt save) pass `media`, so an image or
+  (`createThread`, `updateThread`, the `/chat/start` prompt save) pass `media`, so an image or
   video chat can be renamed, archived and listed; every caller that runs a model keeps the refusal.
 
 ## Media prompt check
@@ -474,3 +474,58 @@ to keep the chat removes its row, so it needs a new notice and a new week. An er
 
 A shard with no activity for 30 days gets no housekeeping (`HOUSEKEEPING_HORIZON_MS`), so the chats of a person who stays away are not deleted
 until they are back; by then the notice is void and a new one comes first.
+
+## Follow-up suggestion request lease
+
+The rules are in `backend/lunora/chat/AGENTS.md`; the code is `backend/lunora/agent/followup-suggestions.ts`.
+
+**A claim, not a field of the chat's row.** A write to that row re-runs every live query that read it; a write to
+`idempotencyClaims` re-runs none. Check and take are one mutation, and every guard reads the claim in its own mutation
+on the same shard, so a guard either sees the claim or lands first and the dispatch is refused.
+
+**Release and expiry.** The claim's `result` is the request id. `endFollowupDispatch` releases it once the request has
+settled, and only when both `claimedAt` and that id still match, so a late release never frees a later request's claim.
+A job that dies releases nothing: the claim lapses after `FOLLOWUP_DISPATCH_TTL_MS`, and the model call is cut off at
+half of that, so no call outlives the guard. The grant-removal hold (`followupRevoke`) is the other way round: a lease
+on the chat's row, which the dispatch reads in the transaction that takes its claim.
+
+**The row field still read (`followupDispatch`).** A version from before the claim wrote the lease there, and an account
+merge still does: a claim is not moved with a guest's rows, so the copy reader and the clear reader
+(`lib/account-merge.ts`, `withLiveRequestLeases`) put a live claim onto the chat they send. They look up the claim of
+each chat on the page; a scan of the scope would stop at one batch and miss a lease behind other chats' claims. Drop the
+row read and the column once no older version runs (one lease lifetime after the release with the claim has reached
+every instance) and the merge no longer carries it.
+
+## Waiting-chat details
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- A question whose text holds a sensitive-term placeholder has none.
+
+- Account erasure covers the table (`chat/gdpr.ts`); the data export does not read it.
+
+- `commandWaits` counts the chats that wait only for a background command (`threads.inputNeededUntil`): they have no request, so they are counted for the dock badge and not listed.
+
+## Copy of a shared chat
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- No credits. The harness is one database, so the two-shard hop is not covered by tests.
+
+- `readCopySource` runs on the OWNER's shard behind `resolveThreadReadAccess` (a route says where a chat lives, never who may read it; read `primary`, since the answer authorises a write) and reads the active path once, the displayed leaf too under the same byte meter (`resolveLeafRowBounded`, never `resolveLeafRow`): a frozen snapshot, refused past `COPY_MAX_ROWS` rows or `COPY_MAX_BYTES` UTF-8 bytes, never cut.
+
+## Servers turned off for one chat
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- The web writes only `connector:` entries (the card's button and the composer's connected-apps rows); the MCP-app proxy reads it with the thread on the owner's shard (`threadModeForApp`, `disabledServers`: the chat's list and its lead's, a collaborator held to it too) and ANDs it into the project's keep test BEFORE the sign-in is read, so a server left out gets a 403 and no token renewed; a failed read refuses (503 for the saved servers, 403 when the chat's own read fails), and a call naming no chat, and `/mcp/resource`, are not narrowed.
+
+## Ask-user
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- The prompt says the child may ask only when the tool survived its allowlist (`systemWhenAsking`).
+
+- A child of a task, a trigger, an eval, a messenger reply or an outside agent still pauses on its `ask` tools but never gets `askUser` (nobody reads it, and a week-long question would hold its task's later rounds, `chainWaitProblem`); workers drop it too.
+
+- keep `needsApproval: true` hard-coded; answer only via `chat_ask_user.answerAskUser` (`respondToToolApproval` must refuse it); a headless run drops it (`BUILTIN_TOOLS_NEEDING_A_PERSON`) EXCEPT a one-shot sub-agent child of a chain the owner's OWN CHAT TURN started (`headlessCanAsk` AND `headlessMayQuestion`, from `chainMayAskQuestions`: no task/trigger/eval `chainSource` and a `lead` dispatch origin, at any depth, read from the claim at a start and from the snapshot's `chainSource` and `dispatchOrigin` at a resume): there `askUser` ALONE resolves to `ask` (never `auto`; `off`, the cap and the allowlist still win; merge, secret and saved-login stay off), a question-only pause records `awaitingInput: "question"`, and the owner answers on the CHILD's thread, from the parent's card too (`answeredQuestion` in `resumeClaimedRun` ends the child's own question; no files from the parent's card).

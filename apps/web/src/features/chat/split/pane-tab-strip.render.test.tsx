@@ -395,7 +395,6 @@ describe(PaneTabStrip, () => {
         const route = createPendingRoute();
         let finishFirst: () => void = () => {};
         // `Promise.withResolvers` is not in this project's lib.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const first = new Promise<void>((resolve) => {
             finishFirst = resolve;
         });

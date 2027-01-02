@@ -365,6 +365,7 @@ export const GUIDE: Guide = {
             },
             { id: "proposal_2", kind: "label", name: "performance", reason: "The change removes a per-row read.", status: "proposed" },
         ],
+        readStops: [],
         source: "cloud",
         status: "ready",
         stops: [
@@ -391,6 +392,45 @@ export const GUIDE: Guide = {
             },
         ],
         summary: "Thread titles are cached per owner, so the sidebar reads each title once instead of once per row.",
+    },
+};
+
+/** The first step is read. */
+export const GUIDE_ONE_READ: Guide = { ...GUIDE, guide: { ...GUIDE.guide, readStops: ["stop_1"] } };
+
+/** Only the first stop places a file: the other changed files are left to the last step. */
+export const GUIDE_NOT_PLACED: Guide = { ...GUIDE, guide: { ...GUIDE.guide, stops: GUIDE.guide.stops.slice(0, 1) } };
+
+const MANY_PATCH = ["@@ -1,2 +1,3 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "+const c = 4;"].join("\n");
+
+/** The most files a host lists for one change. */
+export const MANY_FILES: Files = Array.from({ length: 300 }, (_, index) => {
+    return {
+        additions: 2,
+        deletions: 1,
+        patch: MANY_PATCH,
+        patchState: "full" as const,
+        path: `src/parts/part-${String(index)}.ts`,
+        previousPath: null,
+        status: "modified",
+    };
+});
+
+/** Thirty steps of ten files each. */
+export const GUIDE_MANY: Guide = {
+    ...GUIDE,
+    guide: {
+        ...GUIDE.guide,
+        proposals: [],
+        stops: Array.from({ length: 30 }, (_, step) => {
+            return {
+                explanation: `Files ${String(step * 10)} to ${String(step * 10 + 9)}.`,
+                files: MANY_FILES.slice(step * 10, step * 10 + 10).map(({ path }) => ({ path, ranges: [] })),
+                id: `many_${String(step)}`,
+                kind: "core" as const,
+                title: `Part ${String(step + 1)}`,
+            };
+        }),
     },
 };
 
@@ -472,6 +512,8 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
         lunora(api.source_control.review_functions.getViewedFiles, VIEWED),
         lunora(api.source_control.review_drafts.getReviewDraft, options.draft === undefined ? null : options.draft),
         lunora(api.source_control.merge_functions.getMergeStatus, options.merge ?? MERGE_CLEAN),
+        // Neore has found nothing yet; the findings stories answer with a store.
+        lunora(api.source_control.findings_functions.getFindings, null),
         lunora(api.source_control.guide_functions.getGuide, options.guide === undefined ? GUIDE : options.guide),
         lunora(api.source_control.issue_functions.getIssueFilterOptions, () => ({
             labels: [
@@ -566,3 +608,34 @@ export const mediaHandler = () =>
                 headers: { "Content-Type": "image/svg+xml" },
             }),
     );
+
+type PullAnswer = Extract<NonNullable<DevelopReviewOptions["pull"]>, { status: "ok" }>;
+
+/** The selected pull request with its detail changed: the author, the asked reviewers, a draft, a long title. */
+export const pullWith = (detail: Partial<PullAnswer["detail"]>): NonNullable<DevelopReviewOptions["pull"]> => {
+    const base = FORKED_PULL as PullAnswer;
+
+    return { ...base, detail: { ...base.detail, maintainerEdits: undefined, ...detail } } as PullAnswer;
+};
+
+/** What the reviews stand at for a reader who is, or is not, the author. */
+export const standingOf = (
+    viewer: { login: string; verdict: "approved" | "changes_requested" | "earlier_approval" | "earlier_changes_requested" | "none" | "unknown" } | null,
+    more: Partial<NonNullable<DevelopReviewOptions["standing"]>> = {},
+): NonNullable<DevelopReviewOptions["standing"]> => {
+    return { approvals: 0, changesRequested: 0, complete: true, earlierApprovals: 0, status: "ok", undatedApprovals: 0, viewer, ...more };
+};
+
+/** Every check passes. */
+export const CHECKS_PASSING: Checks = {
+    checks: [{ id: "check_1", name: "lint", required: true, state: "success", url: null }],
+    rollup: { complete: true, failing: 0, optionalFailing: 0, pending: 0, state: "passing", waiting: [] },
+    status: "ok",
+    total: 1,
+};
+
+export const LONG_GERMAN_TITLE =
+    "Titel von Unterhaltungen pro Besitzer zwischenspeichern, damit die Seitenleiste nicht mehr für jede Zeile neu nachfragt und die Rechtschreibprüfung";
+
+/** The host the review stories use, for a fixture that adds a capability to it. */
+export const REVIEW_HOST = HOST;

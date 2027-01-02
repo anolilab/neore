@@ -118,6 +118,7 @@ export const getReviewStanding = authAction
                             v.literal("approved"),
                             v.literal("changes_requested"),
                             v.literal("earlier_approval"),
+                            v.literal("earlier_changes_requested"),
                             v.literal("none"),
                             v.literal("unknown"),
                         ),

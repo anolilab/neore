@@ -23,6 +23,7 @@ import { markerFor } from "./logic";
 import { detachSkill } from "./set-aside";
 import { dropSetAsideSkill, restoreSetAsideBatch } from "./set-aside-settle";
 import type { ChildKind } from "./logic";
+import { endUnsent, SWITCHED_OFF_DELIVERY } from "../triggers/computer";
 
 /** The id of the child that carries a marker, if it exists and belongs to the owner. */
 export const childIdByMarker = async (
@@ -200,8 +201,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
             generation: install.generation + 1,
             // Some child may hold the target's content while the version stays the old one: export must not call the install complete.
             partial: true,
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            ...(held && { leaseUntil: Date.now() }),
+            ...(held && { leaseUntil: ctx.now }),
             status,
             ...(install.targetVersion !== undefined && { targetVersion: install.version }),
             updatedAt: ctx.now,
@@ -313,6 +313,11 @@ export const detachDropped = async (
 
             if (trigger && trigger.userId === userId) {
                 await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+                if (trigger.enabled) {
+                    await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
+                }
+
                 kept.push(row.entryKey);
 
                 // The link stays for the next call, which finds the trigger gone and deletes it: the link is a `.global()` row, so its
@@ -394,8 +399,7 @@ export const repairRows = async (
     }
 
     if (held === undefined) {
-        // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-        refuseUnrepairable(install, pluginSlug, Date.now());
+        refuseUnrepairable(install, pluginSlug, ctx.now);
     } else if (install.generation !== held) {
         throw new LunoraError("CONFLICT", STALE);
     }
@@ -531,8 +535,7 @@ export const repairRows = async (
                 // The missing ones are made and the dropped ones detached; a child still holding other content than the file's keeps the
                 // install partial, until the update that rewrites it runs.
                 partial: outdated,
-                // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-                ...(held !== undefined && { leaseUntil: Date.now() }),
+                ...(held !== undefined && { leaseUntil: ctx.now }),
                 status: "installed",
                 ...(install.targetVersion !== undefined && { targetVersion: version }),
                 updatedAt: ctx.now,

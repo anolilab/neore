@@ -192,6 +192,7 @@ The export is a single JSON file containing:
 | `files` | File metadata (file contents are stored separately) |
 | `prompts` | Saved prompts and their edit history |
 | `sharingHistory` | The sharing events you took part in (see [Sharing history](#sharing-history)) |
+| `pullRequestFindings`, `reviewQueueSkips` | What Neore found in the pull requests you read, your reasons for dismissing a finding, and the ones you skipped (see [Findings and the review queue](#findings-and-the-review-queue)) |
 | `records` | Smaller lists of your own records, one list each: your saved system prompts, chat variables and their defaults, your API keys (never the key itself), your team memberships, the invitations sent to your confirmed address and the ones you sent or accepted for pages, your chat-import runs, memory clean-ups, messenger resets and skill runs, what an administrator did to your account, and what you did as an administrator (the action and when, and the address of your own requests; never another person's name, address or id), and the levels you set or were given for a project's team notes (never another person's id, and nothing that hides a project from you) |
 
 It also carries an `exportDate` and an `exportVersion`.
@@ -217,6 +218,19 @@ Your export lists the rows where you are the person who acted or the person it w
 member". When you delete your account, your id in every row is replaced by a fixed marker and the row stays for the other people it
 involves, until the 12 months end; a row with no other person left is deleted at once. A row that no longer names you can still point
 to you through the other fields (the chat or skill, the time), which is why the retention limit applies.
+
+### Findings and the review queue
+
+For the pull requests you read in Develop, Neore keeps three things for you alone:
+
+- **Findings:** what Neore found in a pull request, with the file and line, whether it is open, fixed or dismissed, and your reason and
+  note when you dismissed it. For a comment on your Git host it keeps only the id of the thread, your reason and your note. It also keeps which
+  files were read, and a short fingerprint of each file's change to tell old code from new. The files themselves are not kept, though a finding can quote a line. They are deleted two weeks after Neore sees
+  the pull request merged or closed, and at the latest 90 days after the last change.
+- **Steps you read in a guide:** they are part of the guide and go with it.
+- **Pull requests you skipped until tomorrow:** the address and the time. They are deleted soon after that time has passed.
+
+All three are in your export, and all are deleted with your account. A reason you posted as a reply stays on your Git host, where you can delete it.
 
 ### Requesting an Export
 

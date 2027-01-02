@@ -229,7 +229,7 @@ const waitForOnline = async (): Promise<void> =>
 // The Proxy is untyped by construction — `CrpcApi` is asserted once, at
 // `useCRPC`. Typing this factory precisely would mean threading the leaf's
 // FunctionReference through a Proxy `get`, which TypeScript cannot express.
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- the Proxy is untyped by construction: `CrpcApi` is asserted once, at `useCRPC` */
 const leaf = (client: LunoraClient, path: string[]): any => {
     return {
         // `call.onlineOnly` refuses the write while offline instead of queuing it for the reconnect.

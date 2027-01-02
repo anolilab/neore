@@ -7,6 +7,8 @@ import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValu
 import cn from "@neore/ui/utils/cn";
 import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import type { BoardGoal } from "../lib/task-board";
 
 interface GoalListProps {
@@ -46,10 +48,24 @@ const GoalList = ({ goals, onDelete, onEdit, onSelect, selectedGoalId }: GoalLis
                                 </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
-                                <Button aria-label={t`Edit goal ${title}`} onClick={() => onEdit(goal)} size="icon-sm" title={t`Edit`} variant="ghost">
+                                <Button
+                                    aria-label={t`Edit goal ${title}`}
+                                    className={TOUCH_TARGET}
+                                    onClick={() => onEdit(goal)}
+                                    size="icon-sm"
+                                    title={t`Edit`}
+                                    variant="ghost"
+                                >
                                     <PencilSimpleIcon aria-hidden />
                                 </Button>
-                                <Button aria-label={t`Delete goal ${title}`} onClick={() => onDelete(goal)} size="icon-sm" title={t`Delete`} variant="ghost">
+                                <Button
+                                    aria-label={t`Delete goal ${title}`}
+                                    className={TOUCH_TARGET}
+                                    onClick={() => onDelete(goal)}
+                                    size="icon-sm"
+                                    title={t`Delete`}
+                                    variant="ghost"
+                                >
                                     <TrashIcon aria-hidden />
                                 </Button>
                             </div>

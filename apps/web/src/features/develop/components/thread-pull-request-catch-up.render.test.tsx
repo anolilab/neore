@@ -329,7 +329,6 @@ describe("ThreadPullRequestCatchUp", () => {
         let answer: (value: { data?: unknown }) => void = () => {};
 
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const promise = new Promise<{ data?: unknown }>((resolve: (value: { data?: unknown }) => void) => {
             answer = resolve;
         });
@@ -560,7 +559,6 @@ describe("ThreadPullRequestCatchUp", () => {
         refetch.mockImplementationOnce(
             async () =>
                 // The tsconfig lib predates `Promise.withResolvers`.
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
                 await new Promise<{ data?: unknown }>((resolve) => {
                     answer = resolve;
                 }),

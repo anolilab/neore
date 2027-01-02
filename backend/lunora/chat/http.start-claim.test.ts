@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `/chat/start` with `clientMessageId`: a resend saves nothing twice and creates no second thread; it is answered with
  * the first send's ids. The claim, the thread creation, the save, the goal, the stream and the rows are real, and each

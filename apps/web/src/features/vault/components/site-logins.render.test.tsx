@@ -236,7 +236,6 @@ describe("SiteLogins", () => {
     it("does not report a save that ends after the account switched", async () => {
         const user = userEvent.setup();
         let finishSave: (value: typeof SAVED) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const heldSave = new Promise<typeof SAVED>((resolve) => {
             finishSave = resolve;
         });
@@ -269,7 +268,6 @@ describe("SiteLogins", () => {
         const user = userEvent.setup();
         let finishSave: (value: typeof SAVED) => void = () => {};
         // The configured Node range predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const heldSave = new Promise<typeof SAVED>((resolve) => {
             finishSave = resolve;
         });
@@ -303,7 +301,6 @@ describe("SiteLogins", () => {
     it("keeps a draft moved to another site during a save as a new login of its own", async () => {
         const user = userEvent.setup();
         let finishSave: (value: typeof SAVED) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const heldSave = new Promise<typeof SAVED>((resolve) => {
             finishSave = resolve;
         });
@@ -336,7 +333,6 @@ describe("SiteLogins", () => {
     it("keeps a password typed while a save was in flight, and only that one", async () => {
         const user = userEvent.setup();
         let finishSave: (value: typeof SAVED) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const heldSave = new Promise<typeof SAVED>((resolve) => {
             finishSave = resolve;
         });
@@ -704,7 +700,6 @@ describe("SiteLogins", () => {
         it("holds the sign-in page as the server stored it after a save, so a later reload takes a newer one from elsewhere", async () => {
             const user = userEvent.setup();
             let finishSave: (value: unknown) => void = () => {};
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
             const heldSave = new Promise((resolve) => {
                 finishSave = resolve;
             });

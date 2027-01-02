@@ -185,8 +185,7 @@ export const transcriptPlayer = (agent: MemoryAgent) => {
                     continue;
                 }
 
-                // Each step waits for the host's next frame, so they cannot run together.
-                // eslint-disable-next-line no-await-in-loop
+                // eslint-disable-next-line no-await-in-loop -- Each step waits for the host's next frame, so they cannot run together
                 await expect.poll(() => agent.written.length, { interval: 5, timeout: 4000 }).toBeGreaterThan(seen);
 
                 const actual = agent.written[seen];

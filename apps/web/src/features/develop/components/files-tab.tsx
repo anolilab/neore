@@ -15,23 +15,24 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
-import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import DiffSearch from "@/components/diff/diff-search";
 import FindFile from "@/components/diff/find-file";
 import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
-import { viewedStatesOf } from "../lib/review";
+import { shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import { useDevelopUser } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useFileText } from "../lib/use-file-text";
 import { useIsSideBySide } from "../lib/use-is-side-by-side";
-import { useReadToEnd } from "../lib/use-read-to-end";
-import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
+import { useReviewActions } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
+import type { FileEntry } from "../lib/use-reviewed-files";
+import { fileKeyOf, NONE, useReviewedFiles } from "../lib/use-reviewed-files";
 import DiffToolbar from "./diff-toolbar";
 import DiffView from "./diff-view";
 import type { DraftEditStore } from "./draft-edits";
@@ -45,16 +46,6 @@ import { createNewCommentStore, NewCommentsContext } from "./new-comment-session
 import type { DraftCommentEntry } from "./review-diff";
 import ReviewDiff, { DraftComment } from "./review-diff";
 import ReviewThreadCard from "./review-thread";
-
-interface FileEntry {
-    additions: number;
-    deletions: number;
-    patch: string | null;
-    patchState: "full" | "host_omitted" | "over_budget" | "truncated";
-    path: string;
-    previousPath: string | null;
-    status: string;
-}
 
 /** The comparison a row's patch was shown at: sent with a viewed mark, which the host refuses once the pull request has left it. */
 interface SeenComparison {
@@ -108,13 +99,6 @@ interface FileReview {
     viewedPending: boolean;
 }
 
-/** The comment, with the base branch its old-side line number belongs to when that is known. */
-const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: string | undefined } | undefined): DraftCommentEntry =>
-    saved === undefined ? comment : { ...comment, base: saved.base, baseSha: saved.baseSha };
-
-/** A row's identity in the list: a rename is its own row. */
-const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
-
 /** How many changes a closed file's diff will draw while those that are only whitespace are hidden: one with a comment on it is not. */
 const quietHunksOf = (file: FileEntry | undefined, comments: Parameters<typeof commentedPositions>[1]): number => {
     const lines = numberDiffLines(file?.patch ?? "");
@@ -125,59 +109,6 @@ const quietHunksOf = (file: FileEntry | undefined, comments: Parameters<typeof c
 
 /** How many changes a file's diff draws. */
 const hunksOf = (file: FileEntry | undefined): number => parseDiffLines(file?.patch ?? "").filter((line) => line.kind === "hunk").length;
-
-/** One empty list for every row without review items, so an empty row's props stay the same between renders. Never mutated. */
-const NONE: never[] = [];
-
-/**
- * Review items (threads, draft comments) grouped by the row that owns them, in their own order, in one pass. A row owns
- * what is recorded under its path now or under the one it had before a rename; what no row owns is `stray`.
- */
-const groupByFile = <Item extends { path: string }>(
-    files: ReadonlyArray<FileEntry>,
-    items: ReadonlyArray<Item>,
-): { byFile: ReadonlyMap<string, Item[]>; stray: Item[] } => {
-    const owners = new Map<string, string[]>();
-
-    for (const file of files) {
-        const key = fileKeyOf(file);
-        const paths = file.previousPath && file.previousPath !== file.path ? [file.path, file.previousPath] : [file.path];
-
-        for (const path of paths) {
-            const list = owners.get(path);
-
-            if (list) {
-                list.push(key);
-            } else {
-                owners.set(path, [key]);
-            }
-        }
-    }
-
-    const byFile = new Map<string, Item[]>();
-    const stray: Item[] = [];
-
-    for (const item of items) {
-        const keys = owners.get(item.path);
-
-        if (!keys) {
-            stray.push(item);
-            continue;
-        }
-
-        for (const key of keys) {
-            const list = byFile.get(key);
-
-            if (list) {
-                list.push(item);
-            } else {
-                byFile.set(key, [item]);
-            }
-        }
-    }
-
-    return { byFile, stray };
-};
 
 /**
  * Marks a file viewed or not, keeping its checkbox disabled until the call ends. Module-level: a `finally`
@@ -590,12 +521,25 @@ const FilesTabContent = ({
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
     const fileText = useFileText(address);
-    const files = usePullRequestFiles(address, headSha, baseBranch, true, baseSha ?? "");
-    const reviewable = isHostCapabilityAvailable(capabilities, "review.lineComments");
-    const viewedEnabled = isHostCapabilityAvailable(capabilities, "review.viewedMarks");
-    const draft = useReviewDraft(reviewable ? address : undefined);
-    const threads = useReviewThreads(address, reviewable);
-    const viewed = useViewedFiles(address, viewedEnabled);
+    const {
+        baseCommitDiffers,
+        draft,
+        draftCommitId,
+        draftGroups,
+        files,
+        listed,
+        pageOf,
+        patchBase,
+        patchBaseSha,
+        patchSha,
+        reviewable,
+        reviewCommitId,
+        threadGroups,
+        threads,
+        viewed,
+        viewedEnabled,
+        viewedStates,
+    } = useReviewedFiles({ address, baseBranch, baseSha, capabilities, headSha, newCommentStore });
     const groupByKind = useDiffViewStore((state) => state.groupByKind);
     const hideViewed = useDiffViewStore((state) => state.hideViewed);
     const hideWhitespace = useDiffViewStore((state) => state.hideWhitespace);
@@ -603,9 +547,6 @@ const FilesTabContent = ({
     const [viewedError, setViewedError] = useState<string | null>(null);
     // Several files can be toggled at once: each keeps its checkbox disabled until its own call ends.
     const [viewedPending, setViewedPending] = useState<ReadonlySet<string>>(new Set());
-    const viewedStates = useMemo(() => viewedStatesOf(viewed.data?.pages ?? []), [viewed.data]);
-    const loadedThreads = useMemo(() => (threads.data?.pages ?? []).flatMap((page) => (page.status === "ok" ? page.threads : [])), [threads.data]);
-    const loadedDraftComments = draft.data?.comments ?? NONE;
     const listRoot = useRef<HTMLDivElement>(null);
     const keysId = useId();
     const [filesElement, setFilesElement] = useState<HTMLDivElement | null>(null);
@@ -615,53 +556,12 @@ const FilesTabContent = ({
         listRoot.current?.focus();
     }, []);
 
-    useReadToEnd(threads);
-    useReadToEnd(viewed);
-
-    const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
-    // Pages are read one after another, so a push in between can move a file onto a second page: keep its first place.
-    const listed = useMemo(
-        () => [
-            ...new Map((files.data?.pages ?? NONE).flatMap((page) => (page.status === "ok" ? page.files : [])).map((file) => [fileKeyOf(file), file])).values(),
-        ],
-        [files.data],
-    );
     // Within a kind the host's order stays. The keys and "viewed" go by this order too, as it is the order of the rows.
     const ordered = useMemo(
         () => (groupByKind ? listed.toSorted((a, b) => FILE_KINDS.indexOf(fileKindOf(a.path)) - FILE_KINDS.indexOf(fileKindOf(b.path))) : listed),
         [groupByKind, listed],
     );
-    // A file is asked for again by the page it was listed on.
-    const pageOf = useMemo(
-        () =>
-            new Map(
-                (files.data?.pages ?? NONE).flatMap((page) => (page.status === "ok" ? page.files.map((file) => [fileKeyOf(file), page.page] as const) : [])),
-            ),
-        [files.data],
-    );
-    const threadGroups = useMemo(() => groupByFile(listed, loadedThreads), [listed, loadedThreads]);
-    const patchSha = files.loadedHeadSha;
-    const patchBase = files.loadedBaseBranch;
-    const patchBaseSha = files.loadedBaseSha;
-    // Another revision only when both sides name a base commit and they differ: a host that omits it from either read says nothing
-    // about a change, and the head and the base branch decide (line actions still wait for a verified base commit).
-    const baseCommitDiffers = patchBaseSha !== undefined && patchBaseSha !== "" && baseSha !== undefined && baseSha !== "" && patchBaseSha !== baseSha;
-    // The draft keeps the commit its comments were written at (not the page's head), and an edit on any other is refused.
-    const draftCommitId = draft.data?.commitId ?? patchSha;
-    // The commit a review is fixed at, only once it holds comments: a draft row with none does not hold a new comment to its commit.
-    const reviewCommitId = draft.data && draft.data.comments.length > 0 ? draft.data.commitId : undefined;
-    // The base branch an old-side comment's line number belongs to is known only for a comment saved from this view, by the id the host
-    // gave it (it can arrive after the draft shows the comment). The host keeps no base for a draft, so any other old-side comment has
-    // none known and is listed apart, never placed by guessing from the diff on screen.
-    const savedBases = useSyncExternalStore(newCommentStore.subscribe, newCommentStore.getSavedBases, newCommentStore.getSavedBases);
-    const draftComments = useMemo(
-        // Only an old-side line number depends on the base branch: the other comments stay the very objects the draft holds, so a new
-        // comment on one file does not draw the others again.
-        () => loadedDraftComments.map((comment) => (comment.side === "old" ? withBase(comment, savedBases.get(comment.id)) : comment)),
-        [loadedDraftComments, savedBases],
-    );
-    const draftGroups = useMemo(() => groupByFile(listed, draftComments), [listed, draftComments]);
-
+    const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
     const [shownLines, setShownLines] = useState<ReadonlyMap<string, ReadonlyArray<FileLine>>>(new Map());
     const onShownLines = useCallback((key: string, lines: ReadonlyArray<FileLine>) => setShownLines((current) => new Map(current).set(key, lines)), []);
     // Every file, in the order of the list, whether it is open, closed or hidden.
@@ -751,13 +651,6 @@ const FilesTabContent = ({
     const newComments = useNewComments(newCommentStore);
     const reviewFailure = failureOf(threads.data?.pages ?? [], threads.isError) ?? failureOf(viewed.data?.pages ?? [], viewed.isError);
 
-    // Keep loading until the host has nothing more to list: the pages are bounded by the host's own ceiling.
-    useEffect(() => {
-        if (hasNextPage && !isFetchingNextPage && !failure) {
-            void fetchNextPage();
-        }
-    }, [failure, fetchNextPage, hasNextPage, isFetchingNextPage]);
-
     const loading = !failure && (hasNextPage || isFetchingNextPage);
     // A new comment whose file this list shows no diff for (it left the changed files, or came back without a patch) is not lost: it is
     // kept apart, with the revision it was written on, until it is saved or discarded. Not judged while the pages are still arriving.
@@ -784,7 +677,7 @@ const FilesTabContent = ({
         shownApart.length > 0 ? (
             <section aria-label={t`Unsaved comments on files this list shows no diff for`} className="space-y-2">
                 {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha, startLine }) => {
-                    const commit = sha.slice(0, 7);
+                    const commit = shortSha(sha);
 
                     return (
                         <div key={path}>
@@ -849,7 +742,7 @@ const FilesTabContent = ({
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
         return (
-            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+            <div className="ph-no-capture space-y-3" ref={listRoot} tabIndex={-1}>
                 {apartSection}
                 <FailureNotice label={hostLabel} status={failure} />
                 {retryButton}
@@ -914,7 +807,7 @@ const FilesTabContent = ({
     const hiddenCount = listed.length - shown.length;
 
     return (
-        <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+        <div className="ph-no-capture space-y-3" ref={listRoot} tabIndex={-1}>
             {/* Screen readers hear the start and the final count only; the running count below is for the eye. */}
             <p className="sr-only" role="status">
                 {loading ? t`Loading files…` : <Plural one="# file" other="# files" value={listed.length} />}

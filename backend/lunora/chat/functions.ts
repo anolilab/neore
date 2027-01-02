@@ -6,10 +6,10 @@ import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
-import { withoutSwitchIds } from "../agent/agent-switch-logic";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, suggestionTexts, withDeadline } from "../agent/followup-suggestions";
+import { modelRequestInFlight } from "../agent/model-requests";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
@@ -17,8 +17,8 @@ import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
 import { rowsForViewer } from "../agent/connector-state-shape";
-import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
-import { isOwnerOnlyPart, withholdOwnerOnlyParts, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
+import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
+import { isOwnerOnlyPart, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -460,16 +460,6 @@ const storeGeneratedImage = async (
     return { ...stored, mediaType };
 };
 
-/**
- * `CinemaSettings` from `@neore/ai`, as a Lunora validator.
- *
- * It was `v.optional(v.any())`, so `cinemaSettings` reached
- * `buildCinemaPrompt(prompt, cinemaSettings)` as `unknown` — the argument the
- * function exists to read. Spelled out here rather than imported because the
- * validator has to be a runtime value in this module and `@neore/ai` ships the
- * TYPE only; the two are pinned together by the compile error that appears here
- * the moment they diverge.
- */
 /** Flux Pro Redux mode per reference mode; anything else composes. */
 const REDUX_MODE_BY_REFERENCE_MODE: Record<string, "composition" | "high_fidelity" | "style_transfer"> = {
     face: "high_fidelity",
@@ -488,6 +478,16 @@ const REDUX_MODE_BY_REFERENCE_MODE: Record<string, "composition" | "high_fidelit
  */
 type FalRequestInput = Record<string, JSONValue | undefined>;
 
+/**
+ * `CinemaSettings` from `@neore/ai`, as a Lunora validator.
+ *
+ * It was `v.optional(v.any())`, so `cinemaSettings` reached
+ * `buildCinemaPrompt(prompt, cinemaSettings)` as `unknown` — the argument the
+ * function exists to read. Spelled out here rather than imported because the
+ * validator has to be a runtime value in this module and `@neore/ai` ships the
+ * TYPE only; the two are pinned together by the compile error that appears here
+ * the moment they diverge.
+ */
 const vCinemaSettings = v.object({
     aperture: v.optional(v.union(v.literal(1.4), v.literal(2), v.literal(2.8), v.literal(4), v.literal(5.6), v.literal(8), v.literal(11), v.literal(16))),
     camera: v.optional(
@@ -655,14 +655,8 @@ export const createThread = authMutation
             });
 
             if (startMode) {
-                try {
-                    await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, { mode: startMode, threadId });
-                } catch (error) {
-                    // Nothing else is written yet. Without this the chat would stay as an empty chat the user never asked for (as a branch does).
-                    await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
-
-                    throw error;
-                }
+                // A failure here fails the whole call, and the new chat goes with it: it is a row of this shard, written in the same transaction.
+                await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, { mode: startMode, threadId });
             }
 
             await context.runMutation(internal.agent.threads.updateThread, {
@@ -949,7 +943,7 @@ export const ownerRequestOpenFor = internalQuery
     .query(async ({ args, ctx: context }) => {
         const thread = await context.db.get("threads", args.threadId);
 
-        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, Date.now()));
+        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, context.now));
     });
 
 export const getThreadTemporaryStatus = liteAuthQuery
@@ -1044,60 +1038,6 @@ export const makeThreadTemporary = authMutation
         context.log.event("chat.make_thread_temporary", { created: true, retentionHours: retentionHoursToUse! });
 
         return { expiresAt, retentionHours: retentionHoursToUse!, updated: false };
-    });
-
-export const getThreadMessages = authQuery
-    .input({
-        model: v.string().max(MAX_LENGTH.short),
-        paginationOpts: v.object({
-            cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()),
-            endCursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
-            id: v.optional(v.number()),
-            numItems: v.number(),
-        }),
-        threadId: v.id("threads"),
-        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
-    })
-    .output(paginatedOf(vMessageDoc))
-    .query(async ({ args: { model, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<MessageDoc>> => {
-        const { userId } = context.user;
-
-        // Gate first: nothing below may read the thread's messages before it passes. ONE access decision admits the read and decides
-        // what the caller is sent of it, so a grant ending in between cannot admit a read and project it as another kind of reader.
-        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
-
-        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
-
-        const thread = access?.kind === "full" ? access.thread : null;
-        const threadLanguage = thread?.language;
-        // Only lists: an image or video chat's own model is no reason to refuse its messages.
-        const agent = await getAgentForUser(context, userId, model, threadLanguage, undefined, undefined, { media: true });
-
-        // Fetch messages directly from the thread (branch messages are copied on branch creation)
-        const messages = await agent.listMessages(context, {
-            paginationOpts,
-            threadId,
-            // The gate above admitted this proof.
-            unlockProof,
-        });
-
-        // The note about a connector to sign in to again is for the person the reply was written for (`rowsForViewer`).
-        const own = { ...messages, page: rowsForViewer(messages.page, userId) };
-
-        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`). An organization reader is also sent no author
-        // id, provider configuration, usage or cost (`org-reader-projection.ts`).
-        if (thread?.userId === userId) {
-            return own;
-        }
-
-        const organization = access?.kind === "full" && access.via === "organization";
-
-        const readable = await withholdOwnerOnlyParts(context, userId, own.page);
-
-        return {
-            ...own,
-            page: readable.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
-        };
     });
 
 /**
@@ -3047,6 +2987,7 @@ const deleteThreadInBatch = async (context: MutationCtx, thread: DeletedThread, 
 
     // The delete first, then its link and audit: a refused delete leaves the branch link in place.
     try {
+        // repo-rule-disable-next-line run-inside-transaction -- a failed delete keeps what it wrote (no savepoint); the catch below marks the chat `deletingAt` and goes on as a job, so the half-done state is closed and finished
         await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
     } catch (error) {
         if (error instanceof LunoraError && error.code === "CONFLICT") {
@@ -3117,12 +3058,8 @@ export const deleteThread = authMutation
             throw new LunoraError("FORBIDDEN", "Cannot delete another user's thread");
         }
 
-        // A suggestion for this chat is being sent to a model: the delete waits for it, as a lock does (`agent/thread-lock.ts`).
-        if (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId })) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
-
-        // The delete first: a refused delete (a suggestion in flight) must leave the chat's branch link in place.
+        // The delete first: a refused delete (a model request in flight: the first page asks, `agent/model-requests.ts`) must leave the
+        // chat's branch link in place.
         const result = await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
 
         await endDeletedThread(context, threadBeforeDelete, userId);
@@ -3139,6 +3076,8 @@ export const deleteThreads = authMutation
     })
     .output(
         v.object({
+            /** The chats left out only because a model request is being sent for them: a client asks for these again in a few seconds. */
+            busyIds: v.array(v.string()),
             deletedCount: v.number(),
             /** The chats that are deleted or on their way out: a device drops its copies of exactly these. */
             deletedIds: v.array(v.string()),
@@ -3152,7 +3091,7 @@ export const deleteThreads = authMutation
         const threadIds = [...new Set(args.threadIds)];
 
         if (threadIds.length === 0) {
-            return { deletedCount: 0, deletedIds: [], success: true };
+            return { busyIds: [], deletedCount: 0, deletedIds: [], success: true };
         }
 
         const { userId } = context.user;
@@ -3168,11 +3107,18 @@ export const deleteThreads = authMutation
 
         // One chat is deleted here and the rest get a job each: a shared, public chat alone takes half of the 50 `.global()` statements a call has.
         const deletedIds: string[] = [];
+        const busyIds: string[] = [];
 
         for (const thread of threads) {
-            // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
+            // A model request for this chat is being sent: the chat is left out of this batch, as a single delete waits for it
             // (`deleteThread`). The rest of the batch is deleted and the count says so.
-            if (thread?.userId !== userId || (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId: thread._id }))) {
+            if (thread?.userId !== userId) {
+                continue;
+            }
+
+            if ((await modelRequestInFlight(context, thread._id as Id<"threads">)) !== null) {
+                busyIds.push(thread._id);
+
                 continue;
             }
 
@@ -3186,7 +3132,7 @@ export const deleteThreads = authMutation
 
         context.log.event("chat.delete_threads", { deletedCount: deletedIds.length, requested: threadIds.length });
 
-        return { deletedCount: deletedIds.length, deletedIds, success: true };
+        return { busyIds, deletedCount: deletedIds.length, deletedIds, success: true };
     });
 
 export const getAllThreadRelationships = authQuery.input({}).query(async ({ ctx: context }) => {
@@ -4522,11 +4468,7 @@ export const softDeleteThread = authMutation
             throwForbidden("Not allowed");
         }
 
-        // A suggestion for this chat is being sent to a model: the delete waits for it, as a lock does (`agent/thread-lock.ts`).
-        if (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId })) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
-
+        // A model request for this chat being sent refuses the trash in the mutation below (`agent/model-requests.ts`).
         await context.runMutation(internal.agent.threads.softDeleteThread, {
             threadId: threadId as Id<"threads">,
         });
@@ -5236,10 +5178,6 @@ export const getCachedFollowupSuggestions = authQuery
         };
     });
 
-/**
- * The generator is the only thing that pays for a follow-up suggestion: the run that finished a reply schedules it once, and the
- * composer reads the cache (`getCachedFollowupSuggestions`) live. There is no client-triggered generation to race it.
- */
 /** Pages of messages read for one reply's turn, so a very long tool turn cannot make the job read without end. */
 const MAX_TURN_PAGES = 20;
 
@@ -5401,6 +5339,10 @@ export const retryFollowupCache = internalAction
         }
     });
 
+/**
+ * The generator is the only thing that pays for a follow-up suggestion: the run that finished a reply schedules it once, and the
+ * composer reads the cache (`getCachedFollowupSuggestions`) live. There is no client-triggered generation to race it.
+ */
 export const generateFollowupSuggestionsForThread = internalAction
     .input({
         // The author the newest reply's row carries, when it is not `userId`: an approved reply's final row is saved by the owner's
@@ -5743,7 +5685,7 @@ export const generateFollowupSuggestionsForThread = internalAction
                 );
 
                 // The messages above were read before this point. A thread deleted, or marked for deletion, since then is not sent to a model.
-                // Narrows the window to this read; the delete actions refuse while a suggestion is in flight (`followupInFlight`).
+                // Narrows the window to this read; every delete refuses while a model request is in flight (`agent/model-requests.ts`).
                 const liveThread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
 
                 if (!liveThread || liveThread.deletedAt !== undefined || liveThread.deletingAt !== undefined) {
@@ -6451,7 +6393,7 @@ export const generateImage = internalAction
 
                     for (const url of referenceImages) {
                         try {
-                            // eslint-disable-next-line no-new
+                            // eslint-disable-next-line no-new -- constructing the URL is the check: `new URL` throws on a malformed one
                             new URL(url);
                         } catch {
                             throw new LunoraError("BAD_REQUEST", "referenceImages contains a malformed URL");

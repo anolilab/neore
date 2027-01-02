@@ -21,14 +21,15 @@ import type { ChatTextSize } from "../lib/chat-text-size";
 import { CHAT_TEXT_SIZES, isChatTextSize } from "../lib/chat-text-size";
 import type { CodeHighlightThemeId, MermaidThemeId } from "../lib/code-themes";
 import { CODE_HIGHLIGHT_THEME_IDS, isCodeHighlightThemeId, isMermaidThemeId, MERMAID_THEME_IDS } from "../lib/code-themes";
-import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "../lib/display-preferences";
-import { DEFAULT_CONTRAST, DEFAULT_DARK_STYLE, isContrastId, isDarkStyleId, isDensityId, isMainFontId } from "../lib/display-preferences";
+import type { ChatWidthId, ContrastId, DarkStyleId, DensityId, MainFontId } from "../lib/display-preferences";
+import { DEFAULT_CONTRAST, DEFAULT_DARK_STYLE, isChatWidthId, isContrastId, isDarkStyleId, isDensityId, isMainFontId } from "../lib/display-preferences";
 import { effectiveAccent, effectiveMainFont, isAccentChoice, isExplicit, SYSTEM_ACCENT } from "../lib/native-appearance";
 
 const ACCENT_LABEL_ID = "accent-color-label";
 const CONTRAST_LABEL_ID = "ui-contrast-label";
 const DARK_STYLE_LABEL_ID = "ui-dark-style-label";
 const DENSITY_LABEL_ID = "ui-density-label";
+const CHAT_WIDTH_LABEL_ID = "ui-chat-width-label";
 const FONT_LABEL_ID = "ui-font-label";
 
 /**
@@ -82,6 +83,7 @@ const AppearanceControls: FC = () => {
     const {
         accentColor: storedAccent,
         capLongCodeBlocks,
+        chatWidth,
         codeHighlightTheme,
         codeLineNumbers,
         contrast,
@@ -92,6 +94,7 @@ const AppearanceControls: FC = () => {
         mermaidTheme,
         setAccentColor,
         setCapLongCodeBlocks,
+        setChatWidth,
         setCodeHighlightTheme,
         setCodeLineNumbers,
         setContrast,
@@ -138,6 +141,14 @@ const AppearanceControls: FC = () => {
             { id: "compact", label: t`Compact` },
             { id: "comfortable", label: t`Comfortable (default)` },
             { id: "spacious", label: t`Spacious` },
+        ],
+        [t],
+    );
+
+    const chatWidthOptions = useMemo<{ id: ChatWidthId; label: string }[]>(
+        () => [
+            { id: "standard", label: t`Standard (default)` },
+            { id: "wide", label: t`Wide` },
         ],
         [t],
     );
@@ -320,6 +331,25 @@ const AppearanceControls: FC = () => {
                     </div>
                     <p className="px-1 py-(--density-bubble-py)">{t`Here they are: planning, budget and next steps.`}</p>
                 </div>
+            </div>
+            <div className="space-y-2">
+                <Label className="text-base font-medium" id={CHAT_WIDTH_LABEL_ID}>
+                    {t`Chat width`}
+                </Label>
+                <p className="text-muted-foreground text-sm">{t`How wide messages and the message box are on a large screen. A small screen is always filled.`}</p>
+                <ChoiceRadioGroup
+                    labelId={CHAT_WIDTH_LABEL_ID}
+                    onChange={(value) => {
+                        if (!isChatWidthId(value)) {
+                            return;
+                        }
+
+                        setChatWidth(value);
+                        toast.success(t`Chat width updated`);
+                    }}
+                    options={chatWidthOptions}
+                    value={chatWidth}
+                />
             </div>
             <div className="space-y-2">
                 <Label className="text-base font-medium" id={FONT_LABEL_ID}>

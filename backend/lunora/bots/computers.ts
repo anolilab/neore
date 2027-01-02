@@ -128,7 +128,7 @@ export const noteBotComputerUse = internalMutation
             return null;
         }
 
-        const now = Date.now();
+        const { now } = ctx;
 
         if (bot.computerByOthersAt === undefined && !holdsOnlyOwnersWords(thread)) {
             await ctx.db.patch("bots", bot._id, { computerByOthersAt: now });

@@ -21,6 +21,9 @@ const useShortcutWhen = (): Record<string, string> => {
     const threadList = t`The chat list is on the page, not typing in a field`;
     const inList = t`A menu or a list of choices is open`;
     const inDiff = t`Focus is in the files of a ${requestNoun} or in an agent's diff, not in a field`;
+    const inGuide = t`Focus is on the guide of a ${requestNoun}, outside its code, and not in a field`;
+    const inFindings = t`Focus is on the findings of a ${requestNoun}, outside its code, and not in a field`;
+    const inQueue = t`A ${requestNoun} is open from the queue, not in a field and not in a diff`;
     const inRequestFiles = t`Focus is in the files of a ${requestNoun}, not in a field, and viewed marks are available`;
     const effort = t`The message box is on the page and the model has reasoning effort`;
     const send: Record<ComposerSendRowId, string> = { composerNewline: inComposer, sendAnywhere: inComposer, sendMessage: inComposer };
@@ -59,13 +62,22 @@ const useShortcutWhen = (): Record<string, string> => {
         nextItem: notTyping,
         nextTab: splitView,
         nextTurn: textChat,
+        nextWaitingChat: t`Always`,
         openModelPicker: composerShown,
         prevItem: notTyping,
         previousTab: splitView,
         previousTurn: textChat,
         promptSearch: inComposer,
+        queueNext: inQueue,
         readAloud: singleChat,
         recentChat: t`Always, also while typing, unless a dialog is open`,
+        findingDismiss: inFindings,
+        findingFix: inFindings,
+        findingNext: inFindings,
+        findingPrevious: inFindings,
+        findingReply: inFindings,
+        guideNextStep: inGuide,
+        guidePreviousStep: inGuide,
         reviewNextChange: inDiff,
         reviewNextFile: inDiff,
         reviewNextUnviewed: inRequestFiles,

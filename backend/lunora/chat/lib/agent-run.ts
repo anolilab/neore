@@ -186,11 +186,6 @@ export interface RunModel {
     leanTools: boolean;
 }
 
-/**
- * `custom:<providerId>/<modelId>` — the user's own endpoint. Resolved up front
- * so a deleted/disabled endpoint fails loudly instead of silently falling back
- * to a platform model the user did not pick.
- */
 /** What a run's gate reads of the user's plan: admins run any model, and a paid tier opens the paid ones. */
 export interface RunPlan {
     isAdmin: boolean;
@@ -278,6 +273,9 @@ export const resolveRunModel = async (
     rules: ModelFilterRules,
     plan?: RunPlan,
 ): Promise<RunModel> => {
+    // `custom:<providerId>/<modelId>` — the user's own endpoint. Resolved up front
+    // so a deleted/disabled endpoint fails loudly instead of silently falling back
+    // to a platform model the user did not pick.
     const customModel = parseCustomModelId(model);
 
     if (customModel && organizationModelListApplies(rules)) {
@@ -1587,16 +1585,6 @@ export const memoryToCarry = (run: { botId?: string; extractMemory: boolean; pro
     run.extractMemory && run.prompt ? { ...(run.botId && { botId: run.botId }) } : undefined;
 
 /**
- * Steering for one interactive run (`chat/steering.ts`). `takeSteer` is the
- * agent's step-boundary hook; `steeredBefore` tells the stream pipe that a
- * message was delivered before the step now starting, so it writes the
- * `restart` marker (`persist-stream.ts`) once per delivery. Deliveries made
- * before the pipe reached their step are counted: each call answers one.
- *
- * A failed delivery is logged and the run carries on: its steers stay queued,
- * and the client sends them after the reply as ordinary messages.
- */
-/**
  * What a run says about teammates on its own stream row, before its model call: `latched` when it starts latched, `open`
  * when it is the owner's own turn and holds itself to the owner once it takes a message (`teammate-steering.ts`). A
  * failure is logged: the run's own latch does not rest on the row, and a run not declared open is offered nothing.
@@ -1621,6 +1609,16 @@ export const declareRunTeammateState = async (
     }
 };
 
+/**
+ * Steering for one interactive run (`chat/steering.ts`). `takeSteer` is the
+ * agent's step-boundary hook; `steeredBefore` tells the stream pipe that a
+ * message was delivered before the step now starting, so it writes the
+ * `restart` marker (`persist-stream.ts`) once per delivery. Deliveries made
+ * before the pipe reached their step are counted: each call answers one.
+ *
+ * A failed delivery is logged and the run carries on: its steers stay queued,
+ * and the client sends them after the reply as ordinary messages.
+ */
 export const createRunSteering = (
     ctx: Partial<Pick<ActionCtx, "runQuery">> & Pick<ActionCtx, "runMutation">,
     // `latch`: the run's own, told to each delivery, so what is steered into a latched reply is marked even where the

@@ -140,7 +140,6 @@ describe("MemoryExportButton", () => {
         let fail: (error: Error) => void = () => {};
 
         harness.exportMemories.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib predates `Promise.withResolvers`
             new Promise((_resolve, reject) => {
                 fail = reject;
             }),
@@ -173,7 +172,6 @@ describe("MemoryExportButton", () => {
         let answer: (value: unknown) => void = () => {};
 
         harness.exportMemories.mockReturnValue(
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib predates `Promise.withResolvers`
             new Promise((resolve) => {
                 answer = resolve;
             }),

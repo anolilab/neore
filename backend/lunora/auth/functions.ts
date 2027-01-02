@@ -24,7 +24,7 @@ import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fiel
 import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
-import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
+import { type McpServerHeaders, mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
 import { addsOrChangesMcpServer } from "./lib/mcp-server-changes";
 import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
@@ -41,6 +41,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
+import { allowsSuchToolAnew, NOT_YOURS_TO_ALLOW } from "../chat/lib/tool-permissions";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { normalizeModelNicknames } from "./lib/model-nicknames";
 import { callerSessionNotOwn } from "./lib/caller-session";
@@ -1271,6 +1272,11 @@ export const updateAIUserPreferences = authMutation
             throw new LunoraError("FORBIDDEN", "MCP servers cannot be added or changed while impersonating or from a browser extension");
         }
 
+        // The same for a tool that acts as the person: their Auto for it holds for a coding agent on their computer too (`acp/lib/own-tool-gate.ts`).
+        if (options.args.toolPermissions && allowsSuchToolAnew(stored?.toolPermissions, options.args.toolPermissions) && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", NOT_YOURS_TO_ALLOW);
+        }
+
         // What is kept per saved server follows the list when the settings page sends one.
         const { columns, endedAllows } = await columnsFollowingServers(stored, options.args);
 
@@ -1513,12 +1519,11 @@ export const getMcpSecretHeadersQuery = internalQuery
                 .query("aiUserPreferences")
                 .withIndex("by_userId", (q) => q.eq("userId", userId))
                 .unique();
-            const [server] = await mcpServersWithSecretHeaders<{ headers?: { key: string; value: string }[]; name: string; url: string }>(
-                [{ name, url }],
-                aiPreferences?.mcpSecretHeaders,
-            );
+            const [server] = await mcpServersWithSecretHeaders<McpServerHeaders>([{ name, url }], aiPreferences?.mcpSecretHeaders);
 
-            return server?.headers ?? [];
+            return (server?.headers ?? []).map(({ key, value }) => {
+                return { key, value };
+            });
         } catch {
             return [];
         }
@@ -1530,7 +1535,7 @@ export const getMCPServersQuery = internalQuery
         v.array(
             v.object({
                 enabled: v.boolean(),
-                headers: v.optional(v.array(v.object({ key: v.string(), value: v.string() }))),
+                headers: v.optional(v.array(v.object({ isSecret: v.optional(v.literal(true)), key: v.string(), value: v.string() }))),
                 icon: v.optional(v.string()),
                 name: v.string(),
                 protocol: v.union(v.literal("sse"), v.literal("http")),

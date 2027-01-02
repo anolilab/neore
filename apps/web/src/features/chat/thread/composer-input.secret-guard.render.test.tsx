@@ -350,7 +350,6 @@ const deferred = () => {
     let resolve: () => void = () => undefined;
 
     // The web `lib` target predates `Promise.withResolvers`.
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
     const promise = new Promise<void>((_resolve) => {
         resolve = _resolve;
     });
@@ -702,13 +701,29 @@ describe("ComposerInput with the attach flag on", () => {
         harness.fail = null;
     });
 
+    it("says plainly why the server did not take a secret that is too easy to guess", async () => {
+        const user = userEvent.setup();
+
+        harness.fail = Object.assign(new Error("weak"), { data: { code: "SECRET_HEADER_WEAK" } });
+        renderComposer();
+        await user.click(screen.getByRole("button", { name: "Attach a secret" }));
+        await user.click(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }));
+        await user.paste(SECRET);
+        await user.selectOptions(screen.getByLabelText("Where it goes"), "openai");
+        await user.click(screen.getByRole("button", { name: "Save secret" }));
+
+        const alert = await screen.findByRole("alert", undefined, { timeout: SLOW });
+
+        expect(alert.textContent).toContain("too easy to guess, so nothing was saved");
+        harness.fail = null;
+    });
+
     it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {
         const user = userEvent.setup();
 
         let release: () => void = () => undefined;
 
         // The web `lib` target predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         harness.hold = new Promise<void>((resolve) => {
             release = resolve;
         });

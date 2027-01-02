@@ -267,6 +267,7 @@ const ACCOUNT_KEPT: Record<string, string> = {
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
+    signUpBootstrap: "the invite-only plugin's claim for a first sign-up: a fixed key and an expiry, no person in it, and unused here",
     team: "an organization's, not a person's: removed with its organization (`auth/organization-teams-erase.ts`) or on its own (`auth/team.ts#deleteTeam`)",
     teamSettings:
         "a team's model list, no person in it: removed with its team (`auth/team.ts#deleteTeam`) or its organization (`auth/organization-teams-erase.ts`)",
@@ -479,6 +480,7 @@ const NOT_EXPORTED: Record<string, string> = {
     rateLimit: "the auth rate limiter's counters",
     sentSecrets: "ciphertext of values the person sent into a chat; a secret is never put in a file",
     shardPinFences: "a fence that lives only while a pin move runs",
+    signUpBootstrap: "a fixed key and an expiry; no person in it",
     twoFactor: "a credential",
     verification: "better-auth's one-time tokens, a credential",
     workflowPresence: "who has a workflow open right now; expires in minutes",

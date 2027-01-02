@@ -16,7 +16,7 @@ import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
-import { withServerUrl } from "./lib/request-secret-claim";
+import { assertStrongHeaderSecret, withServerUrl } from "./lib/request-secret-claim";
 import { logProviderKeySave, mcpHeaderPatch, preferencesOf, providerKeyPatch } from "./lib/secret-consumers";
 import { invalidSecretUse, secretValueMax } from "./lib/secret-requests";
 import { asTypedSecret, SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "./tools/request-secret-constants";
@@ -77,6 +77,8 @@ export const saveComposerSecret = authMutation
         if (SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value)) {
             throw new LunoraError("BAD_REQUEST", "A header value cannot contain a line break, a control character or a character above U+00FF");
         }
+
+        assertStrongHeaderSecret(value);
 
         const use = await withServerUrl(ctx, userId, requested, expectedUrl);
         const existing = await preferencesOf(ctx, userId);

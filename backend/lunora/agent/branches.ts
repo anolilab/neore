@@ -715,7 +715,7 @@ export const saveEditedSibling = internalMutation
         const row = notOwn === true ? await ctx.db.get("messages", saved) : null;
 
         if (row !== null) {
-            await markOthersWords(ctx, row.threadId as Id<"threads">, Date.now());
+            await markOthersWords(ctx, row.threadId as Id<"threads">, ctx.now);
         }
 
         return saved;

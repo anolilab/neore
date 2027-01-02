@@ -10,12 +10,11 @@
  */
 import { omit } from "../lib/collections";
 
-import { withoutHostCheck } from "../acp/lib/reply-check-read";
 import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
-import { withoutConnectorStates } from "./connector-state-shape";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
+import { OWNER_NOTE_FIELDS } from "./owner-notes";
 
 /** Metadata without the gateway's cost entry, without the account id of whoever started a media run (`neoreMedia.runBy`) and without the references it used (`neoreMedia.referenceIds`); the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
@@ -49,41 +48,6 @@ const withoutOwnerEntries = (metadata: unknown): unknown => {
     return Object.keys(kept).length > 0 ? kept : undefined;
 };
 
-/** Message content with the provider options of every part left off: they are the owner's provider settings and connector labels. */
-const contentWithoutProviderOptions = (content: unknown): unknown =>
-    Array.isArray(content)
-        ? content.map((part: unknown) => {
-              const shown =
-                  part !== null && typeof part === "object" && "providerOptions" in part ? omit(part as Record<string, unknown>, ["providerOptions"]) : part;
-
-              // A private-chat-only tool's call and result (memory, past chats) are the owner's, not the chat's: redacted as a save would.
-              return withholdPrivateToolPartFromReader(shown);
-          })
-        : content;
-
-/** A stored message row: no author id, provider configuration, token usage or injected memories, and no gateway cost entry. */
-export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(row: T): T => {
-    const stripped: Record<string, unknown> = omit(row as Record<string, unknown>, ["providerOptions", "retrievedMemories", "usage", "userId"]);
-
-    if (typeof stripped["speakerSkillId"] === "string") {
-        stripped["speakerSkillId"] = anonymousSkillId(stripped["speakerSkillId"]);
-    }
-
-    const message = stripped["message"] as { content?: unknown } | null | undefined;
-
-    if (message && typeof message === "object" && Array.isArray(message.content)) {
-        stripped["message"] = { ...omit(message as Record<string, unknown>, ["providerOptions"]), content: contentWithoutProviderOptions(message.content) };
-    }
-
-    if (stripped["providerMetadata"] !== undefined) {
-        // The owner's sign-in state is theirs: a reader of the shared chat gets neither the note nor its card.
-        // So are the commands their coding agent ran as checks.
-        stripped["providerMetadata"] = withoutHostCheck(withoutConnectorStates(withoutGatewayCost(stripped["providerMetadata"])));
-    }
-
-    return stripped as T;
-};
-
 /**
  * Stored message rows with a private-chat-only tool's calls and results withheld, BEFORE they become UI messages: the conversion then
  * derives nothing (an error text, an approval reason) from what was withheld, and a result that was already a safe refusal, such as
@@ -103,7 +67,7 @@ export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as R
 
 /** A message as the chat view renders it: no author id, usage, cost or memory count, and no gateway cost entry on its parts. */
 export const orgReaderUiMessage = <T extends object>(message: T): T => {
-    const stripped = omit(message as Record<string, unknown>, ["connectorStates", "cost", "hostCheck", "mediaRun", "memoryUsage", "usage", "userId"]);
+    const stripped = omit(message as Record<string, unknown>, [...OWNER_NOTE_FIELDS, "cost", "mediaRun", "memoryUsage", "usage", "userId"]);
     const { parts } = stripped;
 
     if (typeof stripped["speakerSkillId"] === "string") {

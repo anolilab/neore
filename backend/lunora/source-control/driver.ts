@@ -40,6 +40,7 @@ import type {
     PullRequestRef,
     PullRequestReview,
     PullRequestStack,
+    QueueFact,
     RepoPoll,
     RunAwaitingApproval,
     ReviewSubmission,
@@ -124,8 +125,7 @@ export interface HostDriver {
      * person started from: the driver reads the comment again and refuses (409, `COMMENT_CHANGED_REASON`) when it is no longer that.
      */
     editComment?: (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }) => Promise<void>;
-    /** Changes the title and/or description; a field left out stays as it is. */
-    /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
+    /** Changes the title and/or description; a field left out stays as it is. `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
     editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
     /** Reads the repository's files at a commit. Optional, with `repository.readFiles`. */
     readonly files?: RepoFileReader;
@@ -156,6 +156,8 @@ export interface HostDriver {
     listDiscussions?: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<Discussion>>;
     listFiles: (request: HostRequest, ref: PullRequestRef, page: number) => Promise<FilePage>;
     listInbox: (request: HostRequest, section: InboxSection, page: number) => Promise<InboxPage>;
+    /** The facts the review queue orders the first 50 pull requests of a section by, in ONE call. Optional, with `inbox.reasons`. */
+    listQueueFacts?: (request: HostRequest, section: InboxSection) => Promise<QueueFact[]>;
     /**
      * The newest submitted reviews (verdict and top-level text), newest first, and how many there are in all. With `seenId`,
      * the read goes back until that review is listed, within a bound.

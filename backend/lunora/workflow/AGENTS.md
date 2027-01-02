@@ -17,6 +17,14 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - The columns (`projects.workflowContent`, `workflowVersions.content`) stay as declared: the drift gate counts a new optional key in an object column as breaking, and
   `defineMigration` does not reach `.global()`. Both keep an undeclared key (`groups.test.ts` pins it).
 
+## SAVING THE GRAPH
+
+- **One writer: `write-graph.ts#writeGraph`** (`saveWorkflowPatch` sends what changed and the revision it started from; `updateWorkflowContent` sends a whole graph, for tabs opened before patches). `write-graph.guard.test.ts` names the files that may name the column. A new one goes through `writeGraph`, or moves `workflowRevision` itself (an erasure does).
+- **Merge by `rev`** (`graph-patch.ts`, pure): a step's `rev` is the revision at which its content last changed, stamped by the server (a move keeps it; a copy, a version and a run's graph carry none). A step put or removed against a newer `rev` is refused for that step, with the step as it stands; the rest of the save is taken. A step put just as it is stored is done, so a resend changes nothing; a step named twice counts once, and a save names at most `MAX_PATCH_ITEMS` of a kind. A step's `rev` above the save's `baseRevision` is refused as a whole (BAD_REQUEST). A client more than `MAX_PATCH_LAG` revisions back, or ahead, gets `behind`. A put with a `rev` of a step that is gone is `removed`; one with none adds a step, so send `rev: 0` for a step loaded with none. Limit: an add sent again after another tab removed the step brings it back, since no history tells the resend from a new step.
+- **Where a step is** is not its content: a put keeps the stored place unless it names another `parentId` (then its place, relative to the new group); only `moveNodes` moves, each with the `parentId` it was made under (a mismatch is refused). Groups are settled first, each after the group it goes into: a put into a group that is gone, is none, or is inside the step (a loop) is refused (`group`); a group still there as stored takes it, whatever became of the put of the group itself (its place is relative to the group, which is right). A removed group, or one put as another kind of step, leaves its members where they are drawn (absolute place, a new `rev`; the whole-graph save does the same). A refused step is answered as it is in the saved graph. Groups are put in order once per save, after every put: never per step.
+- **What a tab reads:** `getWorkflow` leaves `rev` and `workflowRevision` out unless asked (`withRevisions`), so a tab that sends whole graphs gets back what it sent (`use-workflow-sync.test.ts`), and the public view and a run's graph have none.
+- **`projects` is `.global()`: no transaction from the read to the write.** `patchProjectGraphIf` writes only while `workflowRevision` is the one read (`maxAttempts: 1`); a miss reads and merges again, `MAX_SAVE_ROUNDS` times, then `CONFLICT`; a commit inside `patchIf` itself throws `occ` with `maxAttempts: 1`, which the write turns into a miss. The row is read and written past the policy (`systemDb`) after the owner is proved on the primary row. Files are counted on the open database (`systemDb`) and read a batch at a time, so ten swapped pictures cost 47 statements, not 85. Every change of a file's count is conditional on the count it read (`changeRefcount`, read again and tried `REFCOUNT_ATTEMPTS` times): one that cannot be added fails the save, one that cannot be released leaves the count too high. A file the save newly names is counted before the write and one it drops released after it, and a lost round gives its count back: a failure leaves a file counted too long, never one in use uncounted. `rev` is declared in `vWorkflowNode`, not on the column (the drift gate counts a key there as breaking); the column keeps it.
+
 ## THE ENGINE
 
 - **A run is rows, never a loop.** `workflowExecutions` is the run over the graph as it was at its start; `nodeExecutions` is one row a
@@ -59,6 +67,12 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - Answered by the run's owner alone, never through an impersonated session, first answer wins (`answerStep`). The notice names neither the
   question nor the workflow.
 
+## PUBLISHED WORKFLOWS
+
+- A gallery card and the publish dialog name a published workflow by its id (`getPublishedWorkflow`, page `/workflow/published/<id>`), so no share
+  token is in a public list and the address survives an unpublish. `getPublicWorkflow` and `/workflow/shared/<token>` stay for old links: a new
+  publish makes a new token, and the old one reads nothing. Both reads share `publishedOwnerOf` and `publishedWorkflowView`, the one gate and projection.
+
 ## STARTING A RUN
 
 - Every way in goes through `launchRun` (or `repeatRun`): the web, the API and the CLI with a session's account, a trigger with
@@ -67,6 +81,13 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - `MAX_ACTIVE_RUNS` open runs a person, waiting ones included; a further one is `pending` and starts when one ends (`startNextRun`).
   `isLimitFull` holds an agent step or one with a full shared limit (`workflowPools`), before it is charged.
 - A repeated run is a NEW run seeded with kept steps; a finished run is never changed.
+
+## GALLERY
+
+- `browseGallery` reads one page through the database's own order and cursor, never the whole gallery. An unset count sorts as zero:
+  the rows above zero come first, the rest follow in tie order (cursor prefix `0:`); a cursor it did not hand out gives an empty page.
+  `gallery.test.ts` compares every sort and category with sorting everything in memory and fails on a plan that sorts the whole
+  gallery; `by_public*` on `projects` exist for that. The counted sorts still sort one run of equal counts at a time.
 
 ## DATA
 

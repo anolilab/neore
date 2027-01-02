@@ -20,13 +20,13 @@ import { enqueueJob } from "../lib/job-queue";
 import { getUserTier } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { openHost } from "./open-host";
-import { guideFromHostAnswer, promptInputOf, readPullRequestForGuide } from "./guide-generate";
+import { guideFromHostAnswer, hostSentOf, patchHashesOf, promptInputOf, readPullRequestForGuide } from "./guide-generate";
 import { reserveGuide } from "./guide-internal";
 import { extractJsonObject } from "./guide-logic";
 import { buildHostGuidePrompt, HOST_PROMPT_MAX_BYTES, hostPromptBytes } from "./guide-prompt";
 import { checkHostTarget, startHostTurn, unavailableReason, vHostOffer, vUnavailable } from "./host-turn";
 import { readFromHost } from "./read-host";
-import { vFailed } from "./validators";
+import { vEarlierSent, vFailed } from "./validators";
 
 /**
  * Reserves the guide, starts the session and sends the prompt. A refusal after the first write THROWS, so the guide
@@ -35,6 +35,8 @@ import { vFailed } from "./validators";
 export const beginHostGuide = internalMutation
     .input({
         ...vHostOffer,
+        // The earlier findings the prompt showed under short ids: the answer is read long after, and is mapped back from here.
+        earlierSent: v.optional(v.array(vEarlierSent)),
         headSha: v.string().max(MAX_LENGTH.short),
         // An admin acting as the person: the computer is sent no account guidance with the prompt.
         impersonated: v.optional(v.boolean()),
@@ -63,6 +65,7 @@ export const beginHostGuide = internalMutation
         }
 
         const reserved = await reserveGuide(ctx, {
+            earlierSent: args.earlierSent,
             headSha: args.headSha,
             instructions: args.instructions,
             number: args.number,
@@ -133,7 +136,12 @@ export const startHostGuide = authAction
         }
 
         const instructions = args.instructions.trim();
-        const text = buildHostGuidePrompt(promptInputOf(read, instructions));
+        const open = await ctx.runQuery(internal.source_control.findings_internal.readOpenFindings, {
+            number: args.number,
+            repository: args.repository,
+            userId,
+        });
+        const { earlierSent, text } = buildHostGuidePrompt(promptInputOf(read, instructions, open));
 
         // The reviewer's own instructions are the one part that is not trimmed to fit.
         if (hostPromptBytes(text) > HOST_PROMPT_MAX_BYTES) {
@@ -146,6 +154,7 @@ export const startHostGuide = authAction
             const begun = await ctx.runMutation(internal.source_control.guide_host.beginHostGuide, {
                 agentKey: args.agentKey,
                 deviceId: args.deviceId,
+                earlierSent,
                 folderId: args.folderId,
                 headSha: read.headSha,
                 ...(ctx.user.impersonatedBy && { impersonated: true }),
@@ -177,7 +186,18 @@ export const startHostGuide = authAction
 /** The agent's answer and what it was asked, for the finalizer. `null` when the guide is gone, is not waiting for this turn, or the turn is not its own. */
 export const readHostGuideAnswer = internalQuery
     .input({ guideId: v.id("pullRequestGuides"), streamId: v.id("persistentStreams"), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(v.null(), v.object({ answer: v.union(v.string(), v.null()), headSha: v.string(), number: v.number(), repository: v.string() })))
+    .output(
+        v.union(
+            v.null(),
+            v.object({
+                answer: v.union(v.string(), v.null()),
+                earlierSent: v.array(vEarlierSent),
+                headSha: v.string(),
+                number: v.number(),
+                repository: v.string(),
+            }),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const guide = await ctx.db.pullRequestGuides.findFirst({ where: { _id: args.guideId, userId: args.userId } });
         const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: args.streamId, userId: args.userId } });
@@ -189,7 +209,13 @@ export const readHostGuideAnswer = internalQuery
         const { text } = await readHostTranscript(ctx, stream._id);
         const answer = extractJsonObject(text);
 
-        return { answer: answer === null ? null : JSON.stringify(answer), headSha: guide.headSha, number: guide.number, repository: guide.repository };
+        return {
+            answer: answer === null ? null : JSON.stringify(answer),
+            earlierSent: guide.earlierSent ?? [],
+            headSha: guide.headSha,
+            number: guide.number,
+            repository: guide.repository,
+        };
     });
 
 /** Queues {@link finalizeHostGuide} once the turn-ending mutation has committed (`guide-host-end.ts#settleHostGuide`). */
@@ -241,7 +267,7 @@ export const finalizeHostGuide = internalAction
             return await fail(read.status === "not_connected" || read.status === "needs_reconnect" ? "not_connected" : "host_error");
         }
 
-        const checked = guideFromHostAnswer(read, row.headSha, row.answer);
+        const checked = guideFromHostAnswer(read, row.headSha, row.answer, row.earlierSent);
 
         if ("failure" in checked) {
             return await fail(checked.failure);
@@ -250,6 +276,13 @@ export const finalizeHostGuide = internalAction
         const { guide } = checked;
 
         await ctx.runMutation(internal.source_control.guide_internal.saveGuide, {
+            fold: {
+                earlier: guide.earlier,
+                found: guide.findings,
+                hashes: await patchHashesOf(read.files),
+                sent: hostSentOf(read.files),
+                total: read.files.length + guide.leftOut,
+            },
             guideId,
             headSha: read.headSha,
             leftOut: guide.leftOut,

@@ -29,6 +29,7 @@
  * enqueued lands on the calling shard — the thread owner's.
  */
 import { markLeadChain, markOthersWords } from "../agent/others-words";
+import { cutText } from "../lib/cut-text";
 import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
@@ -46,6 +47,7 @@ import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { isQuestionRequest } from "./pending-question";
+import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { inputHidesText } from "../chat/lib/input-hides-text";
@@ -92,6 +94,8 @@ import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
 import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
+import { mayBeTakenUp } from "../acp/lib/revive";
+import { newestHostTurn, runsOnOwnWords } from "../acp/lib/own-words";
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
@@ -120,6 +124,7 @@ import {
     resultContent,
     runDelivery,
     SUB_AGENT_APPROVAL_EXPIRED_MESSAGE,
+    SUB_AGENT_MAX_PER_RUN,
     SUB_AGENT_MAX_TOOLS,
     SUB_AGENT_NAME,
     SUB_AGENT_POST_FAILURE_MAX_ATTEMPTS,
@@ -384,8 +389,7 @@ export const admitSubAgentRun = async (
         return { error: DAILY_LIMIT_MESSAGE };
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
 
     return {
         row: {
@@ -423,6 +427,8 @@ export interface WorkerRunArgs extends CreateSubAgentRunArgs {
     childThreadId?: string;
     /** A user-typed dispatch's dedupe key; a lead's dispatch carries `toolCallId` instead. */
     clientId?: string;
+    /** Set by a tool call of a coding agent's chat on a computer, and needed there: the turn it was admitted in, and whether the person said yes to it or it runs on their Auto. */
+    fromComputer?: { turnId: string; wasAsked: boolean };
     /** Set by a tool call of a headless run: nobody there can approve, so a host worker is out of reach. */
     headless?: boolean;
     /** The lead run's effective tool names; unset when a person creates the worker. */
@@ -589,8 +595,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
         return;
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const sent = await sendHostRunTurn(ctx, claimed, Date.now());
+    const sent = await sendHostRunTurn(ctx, claimed, ctx.now);
 
     if (!("error" in sent)) {
         return;
@@ -614,8 +619,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
  * the run started, cancelled or ended is a no-op: the claim decides, so a duplicate retry is harmless.
  */
 const putHostRunBack = async (ctx: MutationCtx, run: RunDoc, attempts: number, delayMs: number): Promise<void> => {
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { hostStartAttempts: attempts, startedAt: undefined, status: "queued", updatedAt: now });
 
@@ -721,8 +725,7 @@ const resolveHostRunner = async (
         return { error: HOST_NOT_APPROVED };
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    if (!isDeviceOnline(device, Date.now())) {
+    if (!isDeviceOnline(device, ctx.now)) {
         return { error: "That computer is not online." };
     }
 
@@ -748,6 +751,52 @@ export const dispatchesInLastHour = async (ctx: Pick<QueryCtx, "db">, userId: st
         .take(DISPATCHES_COUNTED);
 
     return recent.filter((run) => run.mode === "worker" && run.parentThreadId === parentThreadId).length;
+};
+
+/**
+ * Why a coding agent on the person's computer may not start one more worker from its chat (`acp/own-tools.ts`), or `undefined`. Such an agent goes on for
+ * hours and the person's Auto can let it start workers unasked, so each turn has a number of its own, and a worker's agent starts none: agents never
+ * start agents without end. A worker the person starts from that chat is theirs, and is not counted.
+ */
+const computerLeadProblem = async (
+    ctx: Pick<QueryCtx, "db">,
+    parent: Doc<"threads">,
+    { fromComputer, userId }: Pick<WorkerRunArgs, "fromComputer" | "userId">,
+): Promise<string | undefined> => {
+    if (isChildRunThread(parent) || (await threadDepth(ctx, parent._id)) > 0) {
+        return "A worker cannot start workers from a computer. Do this part of the work yourself.";
+    }
+
+    // Locked since the call was admitted: the lock ends no turn that runs.
+    if (isThreadLocked(parent)) {
+        return "This chat is locked, so nothing was started.";
+    }
+
+    const turn = await newestHostTurn(ctx, parent._id);
+
+    // Read again here: the turn the call was admitted in can have ended, and another begun, since.
+    if (
+        fromComputer === undefined ||
+        turn === null ||
+        !isLiveStream(turn) ||
+        turn.hostTurnId !== fromComputer.turnId ||
+        turn.hostImpersonated === true ||
+        turn.hostOrigin !== undefined ||
+        (!fromComputer.wasAsked && !(await runsOnOwnWords(ctx, { threadId: parent._id, turnId: fromComputer.turnId, userId })))
+    ) {
+        return "The turn you were asked in is over, so nothing was started.";
+    }
+
+    const since = await ctx.db
+        .query("subAgentRuns")
+        .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId).gte("createdAt", turn._creationTime))
+        .take(DISPATCHES_COUNTED);
+    const started = since.filter((run) => run.parentThreadId === parent._id && run.toolCallId !== undefined).length;
+
+    // More runs than are read cannot be counted: as many as may start are taken to have.
+    return started >= SUB_AGENT_MAX_PER_RUN || since.length === DISPATCHES_COUNTED
+        ? `You can start at most ${String(SUB_AGENT_MAX_PER_RUN)} workers in one turn. Do the rest of the work yourself.`
+        : undefined;
 };
 
 /**
@@ -823,6 +872,14 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         return await refuse({ error: sourceProblem, kind: "forbidden" });
     }
 
+    // Only a tool call of the agent on the computer has a call's id there: no cloud agent runs in such a chat.
+    const computerStart = args.fromComputer !== undefined || (parent.runner === "host" && args.toolCallId !== undefined);
+    const computerProblem = computerStart ? await computerLeadProblem(ctx, parent, args) : undefined;
+
+    if (computerProblem !== undefined) {
+        return await refuse({ error: computerProblem, kind: "limit" });
+    }
+
     // An agent on a computer acts with the user's rights there: a person in the conversation must stand behind each message.
     // The tool asks first (`needsApproval`); a headless run cannot be asked, and an unattended source never was.
     if (runnerKind === "host" && (args.headless === true || (source !== "lead" && source !== "user"))) {
@@ -838,7 +895,9 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
     // The owner must still be a member, before anything is created or charged; a worker on a computer also needs the
     // organization's cap at `auto` (`hostOrganizationRefusal`), before any thread, session or start call exists. A new worker
     // takes the organization its thread is stamped with; an existing one keeps its own.
-    const newWorkerOrganizationId = parent.organizationId ?? parent.capOrganizationId ?? args.organizationId;
+    // A chat moved out of an organization keeps `organizationId: ""`: on a computer it is read as none, as the admission of its agent's calls reads it.
+    const parentOrganizationId = computerStart ? parent.organizationId || undefined : parent.organizationId;
+    const newWorkerOrganizationId = parentOrganizationId ?? parent.capOrganizationId ?? args.organizationId;
     const workerOrganizationId = child?.organizationId ?? newWorkerOrganizationId;
     const organizationRefusal =
         runnerKind === "host"
@@ -875,8 +934,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
 
     const hourlyCap = parent.workerPolicy?.maxDispatchesPerHour;
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    if (hourlyCap !== undefined && (await dispatchesInLastHour(ctx, args.userId, parent._id, Date.now())) >= hourlyCap) {
+    if (hourlyCap !== undefined && (await dispatchesInLastHour(ctx, args.userId, parent._id, ctx.now)) >= hourlyCap) {
         return await refuse({ error: "This conversation has reached its hourly limit for worker messages.", kind: "limit" });
     }
 
@@ -948,12 +1006,11 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         return await refuse({ error: TOO_MANY_HOST_STARTS, kind: "limit" });
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
     let childThreadId = child?._id;
 
     if (!childThreadId) {
-        const name = (args.name?.trim() || task.split("\n", 1)[0]!).slice(0, WORKER_NAME_MAX);
+        const name = cutText(args.name?.trim() || task.split("\n", 1)[0]!, WORKER_NAME_MAX);
         const model = resolveSubAgentModel({
             defaultModel: DEFAULT_CHAT_MODEL,
             isAllowed: (id) => isTaskModelAllowed(id, (lookupId) => MODEL_LOOKUP.get(lookupId)),
@@ -985,12 +1042,17 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         });
 
         if (host) {
+            // A chat that works in a worktree of its own keeps its agents out of the shared folder: the worker gets one as well, or does not start.
+            const lead = computerStart ? await sessionOfThread(ctx, parent._id) : null;
+            const inWorktree = lead?.worktreeId !== undefined || lead?.fanOutId !== undefined;
             const opened = await openHostSession(
                 ctx,
                 {
+                    asks: computerStart,
                     device: host.device,
                     hostSessionId: `sub-${await sha256Hex(`${args.userId}:${childThreadId}`)}`,
                     offer: host.offer,
+                    ...(inWorktree && { onlyInWorktree: true, worktree: {} }),
                     origin: undefined,
                     originPrompted: false,
                     threadId: childThreadId,
@@ -1015,6 +1077,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         depth,
         dispatchedBy: args.dispatchedBy ?? "lead",
         ...(args.impersonated && { impersonated: true as const }),
+        ...((origin ? origin.leadOnComputer : computerStart) && { leadOnComputer: true as const }),
         mode: "worker",
         // An existing worker keeps the organization its thread was stamped with, so a follow-up is capped as the first run was.
         organizationId: workerOrganizationId,
@@ -1104,6 +1167,8 @@ export const createRun = internalMutation
         chainSource: v.optional(v.string().max(200)),
         chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
         dispatchedBy: vDispatchSource,
+        // A coding agent's tool call, from its chat on a computer.
+        fromComputer: v.optional(v.object({ turnId: v.string().max(MAX_LENGTH.id), wasAsked: v.boolean() })),
         // Set by a headless run's tool call: nobody there can approve a message to a computer.
         headless: v.optional(v.boolean()),
         // A new worker's runner: a coding agent on one of the caller's computers (checked against what it offered).
@@ -1127,7 +1192,12 @@ export const createRun = internalMutation
         toolCallId: v.optional(v.string()),
         userId: v.string(),
     })
-    .output(v.union(v.object({ runId: v.id("subAgentRuns"), workerId: v.optional(v.string()) }), v.object({ error: v.string() })))
+    .output(
+        v.union(
+            v.object({ runId: v.id("subAgentRuns"), state: v.optional(vSubAgentRunStatus), workerId: v.optional(v.string()) }),
+            v.object({ error: v.string() }),
+        ),
+    )
     .mutation(async ({ args: { chainSource, host, persistent, role: roleName, ...rest }, ctx }) => {
         // Resolved before anything is charged: a role without a usable model is the lead's to read, and costs nothing.
         let args: typeof rest & { role?: SubAgentRunRole } = rest;
@@ -1151,7 +1221,7 @@ export const createRun = internalMutation
                 ...(host && { runner: { ...host, kind: "host" as const } }),
             });
 
-            return "error" in dispatched ? { error: dispatched.error } : { runId: dispatched.runId, workerId: dispatched.workerId };
+            return "error" in dispatched ? { error: dispatched.error } : { runId: dispatched.runId, state: dispatched.state, workerId: dispatched.workerId };
         }
 
         const admitted = await admitSubAgentRun(ctx, { ...args, ...(chainSource !== undefined && { chainSource }) });
@@ -1284,8 +1354,7 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         }
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { startedAt: now, status: "running", updatedAt: now });
 
@@ -1347,8 +1416,7 @@ export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Pro
     for (const run of held) {
         // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
         if (run.mode !== "worker") {
-            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: ctx.now });
         }
 
         await startQueuedRun(ctx, run);
@@ -1367,8 +1435,7 @@ export const releaseQueuedRun = async (ctx: MutationCtx, run: RunDoc): Promise<v
     }
 
     if (run.mode !== "worker") {
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+        await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: ctx.now });
     }
 
     await startQueuedRun(ctx, run);
@@ -1400,6 +1467,7 @@ export const claimRun = internalMutation
                 clientId: v.optional(v.string()),
                 depth: v.number(),
                 dispatchedBy: v.optional(vDispatchSource),
+                leadOnComputer: v.optional(v.literal(true)),
                 mode: v.optional(vSubAgentRunMode),
                 // The worker's own model, read from its thread: the picker there changes only that worker.
                 model: v.optional(v.string()),
@@ -1440,6 +1508,7 @@ export const claimRun = internalMutation
             ...(run.clientId !== undefined && { clientId: run.clientId }),
             depth: run.depth,
             ...(run.dispatchedBy !== undefined && { dispatchedBy: run.dispatchedBy }),
+            ...(run.leadOnComputer && { leadOnComputer: true as const }),
             ...(run.mode !== undefined && { mode: run.mode }),
             ...(worker?.model !== undefined && { model: worker.model }),
             ...(run.organizationId !== undefined && { organizationId: run.organizationId }),
@@ -1461,8 +1530,7 @@ export const linkChildThread = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { childThreadId, updatedAt: now });
 
@@ -1528,8 +1596,7 @@ const isGoneParent = (thread: Doc<"threads"> | null, run: RunDoc, now: number): 
 const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promise<{ reason: string; retry: boolean } | undefined> => {
     const thread = await ctx.db.get("threads", run.parentThreadId as Id<"threads">);
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    if (!thread || isGoneParent(thread, run, Date.now())) {
+    if (!thread || isGoneParent(thread, run, ctx.now)) {
         return { reason: GONE_PARENT_REASON, retry: false };
     }
 
@@ -1562,8 +1629,7 @@ const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promis
         userId: run.userId,
     });
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    await patchById(ctx.db, "threads", thread._id, { updatedAt: Date.now() });
+    await patchById(ctx.db, "threads", thread._id, { updatedAt: ctx.now });
 
     return undefined;
 };
@@ -1603,8 +1669,7 @@ const resumeLineAfterStoppedRun = async (ctx: MutationCtx, runId: Id<"subAgentRu
     const run = await ctx.db.get("subAgentRuns", runId);
 
     if (run?.mode === "worker" && isWorkerLoopLive(run) && run.status === "cancelled" && run.childThreadId !== undefined) {
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        const now = Date.now();
+        const { now } = ctx;
 
         await patchById(ctx.db, "subAgentRuns", run._id, { loopExitedAt: now, updatedAt: now });
         await startNextWorkerRun(ctx, run.childThreadId);
@@ -1627,6 +1692,12 @@ export type SubAgentOutcome = { error: string; kind: "failed"; result?: string }
 
 /** The first check of a nested result held for its parent's one-shot run; later checks back off, up to an hour apart. */
 const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
+
+/** The longest between two looks at a turn on a computer: a later turn that is short is seen while it runs, and releases the result as it ends. */
+const HOST_TURN_LOOK_MS = 10 * 60_000;
+
+/** How long after a turn on a computer timed out a result still waits for it to be taken up again. */
+const TAKEN_UP_WAIT_MS = 30 * 60_000;
 
 /** Whether `threadId` is the child thread of a one-shot run that still goes (running, or waiting on an approval). */
 const oneShotRunGoesOn = async (ctx: Pick<QueryCtx, "db">, threadId: string): Promise<boolean> => {
@@ -1807,11 +1878,30 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         }
 
         if (reply === "kept") {
-            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
+            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: ctx.now });
 
             return false;
         }
+    }
+
+    // An agent's turn on a computer goes on for hours, far past what the attempts below are counted for: it spends none of them. Its end has the result
+    // looked at (`acp/lib/finish.ts#endHostTurn`); the checks are for an end that did not.
+    const hostTurn = parent?.runner === "host" ? await newestHostTurn(ctx, parent._id) : null;
+
+    // One that timed out may be taken up again, as by a laptop that wakes. Not waited for longer than {@link TAKEN_UP_WAIT_MS}: the computer may be gone.
+    if (hostTurn !== null && (isLiveStream(hostTurn) || (mayBeTakenUp(hostTurn, ctx.now) && ctx.now < hostTurn.expiresAt + TAKEN_UP_WAIT_MS))) {
+        if (hostTurn.hostHoldsResults !== true) {
+            await ctx.db.patch("persistentStreams", hostTurn._id, { hostHoldsResults: true });
+        }
+
+        // After a timeout the next turn can be a short one, which nothing marks unless it is seen while it runs.
+        await schedulePostCheck(ctx, run, isLiveStream(hostTurn) ? Math.min(heldPostDelayMs(waits), HOST_TURN_LOOK_MS) : heldPostDelayMs(0), {
+            attempt,
+            failures,
+            waits: waits + 1,
+        });
+
+        return false;
     }
 
     if (attempt < SUB_AGENT_POST_MAX_ATTEMPTS && (await isThreadStreaming(ctx, run.parentThreadId))) {
@@ -1837,8 +1927,7 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     );
 
     if (refusal === undefined) {
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        await patchById(ctx.db, "subAgentRuns", run._id, { resultPostedAt: Date.now() });
+        await patchById(ctx.db, "subAgentRuns", run._id, { resultPostedAt: ctx.now });
 
         return true;
     }
@@ -1905,8 +1994,7 @@ export const finishRun = async (
         run.mode === "worker" &&
         run.childThreadId !== undefined &&
         (wasRunning || nextQueuedWorkerRun(await latestWorkerRuns(ctx, run.childThreadId))?._id === run._id);
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
     const result = outcome.kind === "cancelled" || outcome.result === undefined ? undefined : truncateResult(outcome.result);
     const error = outcome.kind === "failed" ? outcome.error.slice(0, 1000) : undefined;
 
@@ -2205,8 +2293,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
     // Ended while its step was recording the requests (a stop, a reap): the end closed what was open then, not what the step
     // recorded after it. Those requests are closed here, so none stays answerable and the child does not show as waiting.
     if (!isActiveSubAgentStatus(run.status)) {
-        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-        await closeChildApprovals(ctx, run.childThreadId, run._id, Date.now());
+        await closeChildApprovals(ctx, run.childThreadId, run._id, ctx.now);
 
         return false;
     }
@@ -2254,8 +2341,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
     // The wait ends when the first open request expires: a request created before admission must not hold a slot longer.
     const earliest = Math.min(...pending.map((row) => row.createdAt));
     const reapAt = earliest + PENDING_APPROVAL_TTL_MS;
@@ -2278,8 +2364,7 @@ export const resumeRunForAnswer = async (ctx: MutationCtx, runId: Id<"subAgentRu
         return false;
     }
 
-    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-    const now = Date.now();
+    const { now } = ctx;
     const reapAt = now + SUB_AGENT_STALE_MS;
 
     // `resumedBy` names the continuation's stream, so an end from outside can stop it (`liveContinuationOf`).
@@ -3246,8 +3331,7 @@ export const dispatchToWorker = authMutation
         // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
         // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
         if (carriesQuotedLines(args.message) || isNotOwn) {
-            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-            await markLeadChain(ctx, args.workerId, Date.now());
+            await markLeadChain(ctx, args.workerId, ctx.now);
         }
 
         ctx.log.event("sub_agents.dispatch_to_worker", { runner: origin.runner?.kind ?? "cloud", state: receipt.state });
@@ -3426,7 +3510,7 @@ const vWorkerView = v.object({
 
 /** A worker's name is its thread title, which a locked chat does not show. */
 const workerName = (thread: Doc<"threads">, run: RunDoc): string =>
-    isThreadLocked(thread) ? LOCKED_THREAD_TITLE : (thread.title ?? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX));
+    isThreadLocked(thread) ? LOCKED_THREAD_TITLE : (thread.title ?? cutText(run.task.split("\n", 1)[0]!, WORKER_NAME_MAX));
 
 /** What a worker is doing, from its active run if it has one. A stopped run still unwinding is `stopping` (see {@link progressFields}), not a state. */
 const workerState = (working: RunDoc | undefined): "idle" | "queued" | "running" => {
@@ -3603,7 +3687,7 @@ export const listActiveWorkerRuns = authQuery
                 views.push({
                     createdAt: run.createdAt,
                     leadThreadId: run.parentThreadId,
-                    name: thread && !thread.deleted ? workerName(thread, run) : run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX),
+                    name: thread && !thread.deleted ? workerName(thread, run) : cutText(run.task.split("\n", 1)[0]!, WORKER_NAME_MAX),
                     runId: run._id,
                     startedAt: run.startedAt ?? null,
                     status,
@@ -3706,7 +3790,7 @@ export const listThreadSubAgentRuns = authQuery
         );
 
         // The first line with text in it: a task that opens with a blank line would otherwise come out nameless, which the panel reads as a gone chat.
-        const headline = (run: RunDoc): string => run.task.trim().split("\n", 1)[0]!.trim().slice(0, WORKER_NAME_MAX);
+        const headline = (run: RunDoc): string => cutText(run.task.trim().split("\n", 1)[0]!.trim(), WORKER_NAME_MAX);
 
         const nameOf = (run: RunDoc, thread: Doc<"threads"> | null): string => {
             if (thread === null) {
