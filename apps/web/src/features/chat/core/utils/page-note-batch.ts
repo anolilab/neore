@@ -2,13 +2,11 @@
  * A batch of page notes as the desktop app hands it over, checked again field by field. Apart from the intake, and with no store behind it, so
  * the desktop's own end-to-end test runs this very check on what crosses the shell's bridge (`apps/desktop/e2e/pointing.spec.ts`).
  */
+import { PAGE_NOTE_BATCH_LIMITS } from "./page-budget";
 import { pageNoteOf } from "./page-note";
 import type { IncomingPageNote } from "./page-note-requests";
 
-const MAX_NOTES = 10;
-const MAX_NOTE = 2000;
-const MAX_PICTURE = 1024 * 1024;
-const MAX_ALL_PICTURES = 10 * 1024 * 1024;
+const { note: MAX_NOTE, notes: MAX_NOTES, picture: MAX_PICTURE, pictures: MAX_ALL_PICTURES } = PAGE_NOTE_BATCH_LIMITS;
 const JPEG_START = [0xff, 0xd8, 0xff];
 
 const readNote = (value: unknown): IncomingPageNote | undefined => {

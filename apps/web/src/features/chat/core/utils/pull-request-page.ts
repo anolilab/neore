@@ -4,10 +4,12 @@
  * and has the chat's tools ask before they act.
  */
 import type { PageContext } from "@neore/ai/gateway";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { takePullRequestLines } from "@neore/client-runtime";
 
-/** The most text a page may hold (`PAGE_CONTEXT_LIMITS` of the server). */
-export const MAX_PAGE_CHARS = 32_000;
+import { MAX_PAGE_CHARS } from "./page-budget";
+
+export { MAX_PAGE_CHARS };
 
 /** What the server asks of an address; for a quote whose own was edited away. */
 const NO_ADDRESS = "https://unknown.invalid/";
@@ -34,7 +36,7 @@ export const withPullRequestPage = (text: string, linesOf?: string): { pageConte
 
 /**
  * `withPullRequestPage`, and with it the page a draft's attachments bring (notes on places of a page). A message carries one page, so both are one
- * text: cut from neither, and the server refuses one that is too large.
+ * text, and the server refuses one that is too large: the lines stay whole (`fitsPullRequestPage` keeps them in bounds) and the notes are cut to what they leave.
  */
 export const withPages = (text: string, linesOf: string | undefined, attached: PageContext | undefined): { pageContext?: PageContext; prompt: string } => {
     const sent = withPullRequestPage(text, linesOf);
@@ -45,7 +47,14 @@ export const withPages = (text: string, linesOf: string | undefined, attached: P
 
     const lines = sent.pageContext;
 
-    return { ...sent, pageContext: lines === undefined ? attached : { ...lines, text: `${lines.text ?? ""}\n\n${attached.text ?? ""}` } };
+    if (lines === undefined) {
+        return { ...sent, pageContext: attached };
+    }
+
+    const kept = lines.text ?? "";
+
+    // Two line breaks join them.
+    return { ...sent, pageContext: { ...lines, text: `${kept}\n\n${cutText(attached.text ?? "", Math.max(0, MAX_PAGE_CHARS - kept.length - 2))}` } };
 };
 
 /** Whether the lines in a text fit the one page a message can carry. */

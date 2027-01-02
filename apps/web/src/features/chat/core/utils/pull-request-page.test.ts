@@ -42,6 +42,15 @@ describe("the page a message with lines of a pull request is sent with", () => {
         expect(withPages("why?", undefined, undefined)).toEqual({ prompt: "why?" });
     });
 
+    it("cuts the notes to what the lines leave, so the page never outgrows what the server takes", () => {
+        const lines = quote(`+${"a".repeat(MAX_PAGE_CHARS - 1000)}`);
+        const notes = { text: "n".repeat(5000), title: "Cart", url: "https://shop.example/" };
+        const { pageContext } = withPages(`${lines}\n\nwhy?`, undefined, notes);
+
+        expect(pageContext?.text?.length).toBeLessThanOrEqual(MAX_PAGE_CHARS);
+        expect(pageContext?.text?.startsWith(lines)).toBe(true);
+    });
+
     it("has room for a few quotes, not for any number", () => {
         expect(fitsPullRequestPage(`${quote()}\n\n${quote()}`)).toBe(true);
 
