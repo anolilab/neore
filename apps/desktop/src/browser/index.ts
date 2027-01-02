@@ -42,7 +42,7 @@ import { openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
 import type { PageNoteBatch } from "./pointing/notes.js";
-import { handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
+import { claimKeyboard, handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
 import type { PointTarget } from "./pointing/pointing.js";
 import { Pointing } from "./pointing/pointing.js";
 import { labelOf } from "./pointing/spot.js";
@@ -324,6 +324,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
     };
 
     return {
+        claimKeyboard: () => claimKeyboard(win, webContents),
         closePicker,
         controls,
         focusAddress: () => {
@@ -430,12 +431,12 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         now: Date.now,
         onChange: () => {
             endPointingIfGone();
-            // After it: going to another tab ends pointing, and lets the page that was pointed at have its keys again.
-            pointing.shows(panel.view().tabs.find((tab) => tab.active)?.id);
+            // After it: an end that a changed screen caused holds the page it ended on, and the keys go on to the one shown now.
+            pointing.shows(onScreen());
             tellControls();
         },
+        onPersonMoved: () => pointing.release(),
         onPoint: () => togglePointing(),
-        onSent: (id) => pointing.release(id),
         onTabClosed: (id) => {
             agents.forget(id);
             void recorder.end(id);
@@ -557,6 +558,23 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         });
     };
 
+    const activeTab = () => panel.view().tabs.find((tab) => tab.active);
+
+    /** The page of the tab the panel shows, whatever is in it. */
+    const onScreen = (): Pick<PointTarget, "driver" | "tabId"> | undefined => {
+        const active = activeTab();
+        const page = active === undefined ? undefined : panel.peek(active.id);
+
+        return active === undefined || page === undefined
+            ? undefined
+            : {
+                  get driver() {
+                      return driverOf(page);
+                  },
+                  tabId: active.id,
+              };
+    };
+
     /** The tab on screen, when a page with a web address is in it and asks the person nothing. */
     const pointTarget = (): (PointTarget & { page: PageView }) | undefined => {
         const { open, tabs } = panel.view();
@@ -641,10 +659,12 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
     const pointingView = (): PointingView => {
         const { isSending, isWaiting, message, notes } = pointing.state();
+        const active = activeTab();
 
         return {
             isActive: pointing.tab !== undefined,
             isAvailable: pointing.listening && !isSending && pointTarget() !== undefined,
+            isHeld: active !== undefined && pointing.isHeld(active.id),
             isSending,
             isSupported: pointing.listening,
             isWaiting,
@@ -685,6 +705,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             const recordingsGone = clearRecordings();
 
             panel.closeAll();
+            pointing.release();
 
             await allDone([
                 recordingsGone,
@@ -718,7 +739,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         const active = panel.view().tabs.find((tab) => tab.active);
 
         if (active !== undefined) {
-            panel.closeTab(active.id);
+            panel.byPerson(() => panel.closeTab(active.id));
         }
     };
 
@@ -757,6 +778,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             pointing.stop();
             current = undefined;
             panel.closeAll();
+            pointing.release();
 
             if (controls !== undefined && !controls.isDestroyed()) {
                 controls.close();
@@ -810,11 +832,11 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     handle(BROWSER_CHANNEL.notesHandOver, () => pointing.handOver());
     handle(BROWSER_CHANNEL.notesDiscard, () => pointing.discard());
     handle(BROWSER_CHANNEL.newTab, () => {
-        panel.newTab();
+        panel.byPerson(() => panel.newTab());
     });
-    handle(BROWSER_CHANNEL.activateTab, (id) => panel.activate(tabId(id)));
-    handle(BROWSER_CHANNEL.closeTab, (id) => panel.closeTab(tabId(id)));
-    handle(BROWSER_CHANNEL.closePanel, () => panel.close());
+    handle(BROWSER_CHANNEL.activateTab, (id) => panel.byPerson(() => panel.activate(tabId(id))));
+    handle(BROWSER_CHANNEL.closeTab, (id) => panel.byPerson(() => panel.closeTab(tabId(id))));
+    handle(BROWSER_CHANNEL.closePanel, () => panel.byPerson(() => panel.close()));
     handle(BROWSER_CHANNEL.go, (id, action) => {
         const known = GO_ACTIONS.find((candidate) => candidate === action);
 
@@ -1051,6 +1073,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             if (!enabled) {
                 pointing.clear();
                 panel.closeAll();
+                pointing.release();
             }
 
             options.log(`[browser] the panel was switched ${enabled ? "on" : "off"}`);
@@ -1070,7 +1093,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             }
 
             if (ready()) {
-                panel.toggle();
+                panel.byPerson(() => panel.toggle());
             }
         },
     };

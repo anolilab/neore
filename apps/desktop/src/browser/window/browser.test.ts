@@ -10,7 +10,7 @@ const html = readFileSync(path.join(import.meta.dirname, "browser.html"), "utf8"
 
 const view: ControlsView = {
     open: true,
-    pointing: { isActive: true, isAvailable: true, isSending: false, isSupported: true, isWaiting: true, message: "", notes: 0 },
+    pointing: { isActive: true, isAvailable: true, isHeld: false, isSending: false, isSupported: true, isWaiting: true, message: "", notes: 0 },
     tabs: [],
 };
 const listeners = { changed: () => {}, dropKeyboard: () => {} };
@@ -32,7 +32,7 @@ const api = new Proxy(
 const text = (): string => document.querySelector("#pointing-text")?.textContent ?? "";
 
 describe("the panel's controls while a page is pointed at", () => {
-    it("say they wait for an agent until there is a session, and drop the keyboard when told to", async () => {
+    it("say they wait for an agent, and that the keys are held, which is where the keyboard goes when told to drop it", async () => {
         vi.stubGlobal("neoreBrowser", api);
         vi.stubGlobal(
             "ResizeObserver",
@@ -53,7 +53,20 @@ describe("the panel's controls while a page is pointed at", () => {
         address.focus();
         expect(document.activeElement).toBe(address);
 
+        const line = document.querySelector("#keys-held") as HTMLElement;
+
+        // Told before the view that shows the line is read.
         listeners.dropKeyboard();
-        expect(document.activeElement).toBe(document.body);
+        expect(document.activeElement).toBe(line);
+
+        view.pointing.isActive = false;
+        view.pointing.isHeld = true;
+        listeners.changed();
+        await vi.waitFor(() => expect(document.querySelector<HTMLElement>("#pointing")?.hidden).toBe(true));
+        expect(line.hidden).toBe(false);
+
+        view.pointing.isHeld = false;
+        listeners.changed();
+        await vi.waitFor(() => expect(line.hidden).toBe(true));
     });
 });

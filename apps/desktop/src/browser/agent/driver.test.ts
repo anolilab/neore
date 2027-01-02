@@ -183,13 +183,15 @@ describe("a page a person points at", () => {
         expect(keyboard(contents, "keyDown")).toBe(false);
     });
 
-    it("goes on cancelling keys after an end the person did not choose, until their press reaches the page", async () => {
+    it("cancels keys that are held, attached or not, until the person's press reaches the page, and says so once", async () => {
         vi.useFakeTimers();
 
         const { contents, driver } = createDriver();
+        const pressed = vi.fn();
 
         await driver.startPointing(() => false);
-        driver.stopPointing({ holdKeys: true });
+        driver.stopPointing();
+        driver.holdKeys(pressed);
 
         // A press in the half second the page still drops is not one in the page.
         expect(mouse(contents, "mouseDown")).toBe(true);
@@ -199,27 +201,30 @@ describe("a page a person points at", () => {
         mouse(contents, "mouseMove");
         expect(keyboard(contents, "keyDown")).toBe(true);
         expect(driver.holdsKeys).toBe(true);
+        expect(pressed).not.toHaveBeenCalled();
 
         expect(mouse(contents, "mouseDown")).toBe(false);
+        mouse(contents, "mouseDown");
         expect(keyboard(contents, "keyDown")).toBe(false);
         expect(driver.holdsKeys).toBe(false);
+        expect(pressed).toHaveBeenCalledOnce();
     });
 
-    it("gives a held page its keys back when told to", async () => {
+    it("holds the keys of a page nobody pointed at without attaching, and gives them back when told to", () => {
         const { contents, driver } = createDriver();
 
-        await driver.startPointing(() => false);
-        driver.stopPointing({ holdKeys: true });
-        driver.releaseKeys();
+        driver.holdKeys(() => {});
+        expect(keyboard(contents, "keyDown")).toBe(true);
+        expect(contents.attached).toBe(false);
 
+        driver.releaseKeys();
         expect(keyboard(contents, "keyDown")).toBe(false);
     });
 
     it("keeps a hold from before through a start that fails", async () => {
         const { contents, driver } = createDriver();
 
-        await driver.startPointing(() => false);
-        driver.stopPointing({ holdKeys: true });
+        driver.holdKeys(() => {});
         contents.debugger.sendCommand = async () => {
             throw new Error("the page went");
         };

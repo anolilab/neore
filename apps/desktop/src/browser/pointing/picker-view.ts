@@ -61,6 +61,19 @@ export const handBackKeyboard = (
     }
 };
 
+/**
+ * When a page that is pointed at or held closes itself. A page that had the keyboard has passed it on to the app by the time anybody hears of it,
+ * so where it is now says nothing: it is taken for the controls, and what is being typed reaches neither.
+ */
+export const claimKeyboard = (window: Window, controls: Pick<WebContents, "focus" | "send">): void => {
+    if (!isInFront(window)) {
+        return;
+    }
+
+    controls.focus();
+    controls.send(BROWSER_EVENT.dropKeyboard);
+};
+
 export const wirePicker = (
     picker: Pick<WebContents, "focus" | "on" | "once">,
     window: Window,

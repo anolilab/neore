@@ -163,8 +163,8 @@ export class PageDriver {
 
     private droppedUntil = 0;
 
-    /** Set when pointing ended without the person choosing it: no key is the page's until they are back in it. */
-    private isHeld = false;
+    /** Set while the page's keys are held back, to what is told once a press of the person's in the page ends that. */
+    private held: (() => void) | undefined;
 
     /** How many mouse inputs of our own are on their way, which the page's drop lets through. Turns of the wheel are sent without waiting. */
     private sendingMouse = 0;
@@ -203,7 +203,7 @@ export class PageDriver {
             // While a person points, no key is the page's: a page that reloads takes the keyboard from our view, with a note half written. The
             // same while its keys are held, but for the agent's own. The panel's shortcuts are taken by a listener that runs first
             // (`page-view.ts`).
-            if (this.pointed !== undefined || (this.isHeld && !this.isPressing)) {
+            if (this.pointed !== undefined || (this.held !== undefined && !this.isPressing)) {
                 event.preventDefault();
 
                 return;
@@ -227,20 +227,27 @@ export class PageDriver {
             }
 
             if (type === "mouseDown" && !this.isPressing) {
-                this.isHeld = false;
+                const pressed = this.held;
+
+                this.held = undefined;
+                pressed?.();
                 this.personWorked();
             }
         });
         contents.on("focus", () => this.personWorked());
     }
 
-    /** Whether the page's keys are cancelled since pointing ended without the person choosing it. A press of theirs in the page ends it. */
     public get holdsKeys(): boolean {
-        return this.isHeld;
+        return this.held !== undefined;
+    }
+
+    /** Cancels the page's keys, an agent's aside, until `releaseKeys` or a press of the person's in the page. Attaches nothing. */
+    public holdKeys(onPressed: () => void): void {
+        this.held = onPressed;
     }
 
     public releaseKeys(): void {
-        this.isHeld = false;
+        this.held = undefined;
     }
 
     /** The number of the document that is shown: it changes when the page does. */
@@ -312,17 +319,15 @@ export class PageDriver {
             await this.begin(() => {}, isAsking);
         } catch (error) {
             if (this.pointed === mark) {
-                // A hold from before a start that failed stays.
-                this.stopPointing({ holdKeys: this.isHeld });
+                this.stopPointing();
             }
 
             throw error;
         }
     }
 
-    public stopPointing({ holdKeys = false } = {}): void {
+    public stopPointing(): void {
         this.pointed = undefined;
-        this.isHeld = holdKeys;
         this.droppedUntil = Date.now() + LINGER_MS;
         this.detach();
     }

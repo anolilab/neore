@@ -19,7 +19,7 @@ const stored = { width: 500 };
 const size = () => {
     return { height: 800, width: 1200 };
 };
-const window = { focusAddress: vi.fn(), focusFind: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
+const window = { claimKeyboard: vi.fn(), focusAddress: vi.fn(), focusFind: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
 
 const createPage = (): FakePage => {
     const shown: PageState = { access: { camera: false, microphone: false }, canGoBack: true, canGoForward: false, loading: false, site: "", title: "Title", url: "" };
@@ -67,7 +67,7 @@ const distrusted = vi.fn(async (_profile: string, _origin: string) => {
     await Promise.resolve();
 });
 const closedTabs = vi.fn();
-const sent = vi.fn();
+const moved = vi.fn();
 const pointedAt = new Set<string>();
 const order: string[] = [];
 const createPanel = () =>
@@ -76,8 +76,8 @@ const createPanel = () =>
         isPointedAt: (id) => pointedAt.has(id),
         now: () => clock.now,
         onChange: () => {},
+        onPersonMoved: moved,
         onPoint: () => {},
-        onSent: sent,
         onTabClosed: closedTabs,
         openPage: (profile) => {
             profiles.push(profile);
@@ -298,22 +298,27 @@ describe("the browser panel", () => {
         expect(popup.events.mayOpen()).toBe(false);
     });
 
-    it("opens no window of its own for a tab that is pointed at, whoever it belongs to", () => {
+    it("opens no window of its own for a tab that is pointed at or held", () => {
         const panel = createPanel();
 
         panel.newTab(new URL("https://one.example/"));
         pointedAt.add(panel.view().tabs[0]?.id ?? "");
 
         expect(pages[0]?.events.mayOpen()).toBe(false);
-
-        const agent = panel.agentTab(undefined, "agent-a1");
-
-        pointedAt.add(agent?.id ?? "");
-
-        expect(pages[1]?.events.mayOpen()).toBe(false);
     });
 
-    it("says when the person sends a tab somewhere, reloads it or goes back, by button or shortcut", () => {
+    it("opens an agent's link in its own tab although the tab is held, until the person takes the tab over", () => {
+        const panel = createPanel();
+        const agent = panel.agentTab(undefined, "agent-a1")?.id ?? "";
+
+        pointedAt.add(agent);
+        expect(pages[0]?.events.mayOpen()).toBe("here");
+
+        panel.markAgent(agent, { busy: false, held: true });
+        expect(pages[0]?.events.mayOpen()).toBe(false);
+    });
+
+    it("says when the person moves: what they pick, the address row, reload, back and the shortcuts", () => {
         const panel = createPanel();
 
         panel.newTab(new URL("https://one.example/"));
@@ -323,9 +328,39 @@ describe("the browser panel", () => {
         panel.navigate(id, new URL("https://two.example/"));
         panel.go(id, "back");
         pages[0]?.events.onShortcut("reload");
-
-        expect(sent.mock.calls).toEqual([[id], [id], [id]]);
+        expect(moved).toHaveBeenCalledTimes(3);
         expect(pages[0]?.go).toHaveBeenLastCalledWith("reload");
+
+        panel.byPerson(() => panel.newTab(new URL("https://three.example/")));
+        pages[1]?.events.onShortcut("close-tab");
+        expect(moved).toHaveBeenCalledTimes(5);
+    });
+
+    it("does not call it the person's doing when a page closes itself", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.newTab(new URL("https://two.example/"));
+        pages[1]?.events.onClosed();
+
+        expect(moved).not.toHaveBeenCalled();
+        expect(window.claimKeyboard).not.toHaveBeenCalled();
+    });
+
+    it("gives the controls the keyboard when a held page closes itself, and stays open with a blank tab after the last one", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+
+        const id = panel.view().tabs[0]?.id ?? "";
+
+        pointedAt.add(id);
+        pages[0]?.events.onClosed();
+
+        expect(panel.view().open).toBe(true);
+        expect(panel.view().tabs).toMatchObject([{ active: true, url: "" }]);
+        expect(window.hide).not.toHaveBeenCalled();
+        expect(window.claimKeyboard).toHaveBeenCalledOnce();
     });
 
     it("shows the neighbour before a closed tab's page goes, and hides with the last one", () => {

@@ -20,7 +20,8 @@ const images: Images = { createFromBitmap: () => image, createFromBuffer: () => 
 
 const page = { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true };
 const done: string[] = [];
-const keys = { isHeld: false };
+/** What a held page is told when the person presses in it; undefined while it is not held. */
+const keys: { pressed?: () => void } = {};
 const driver: PointDriver = {
     boxOf: async () => page.box,
     describe: async () => FACTS,
@@ -28,8 +29,11 @@ const driver: PointDriver = {
         return page.document;
     },
     glance: async () => { return { name: "Place order", role: "button", tag: "button" }; },
+    holdKeys: (onPressed) => {
+        keys.pressed = onPressed;
+    },
     get holdsKeys() {
-        return keys.isHeld;
+        return keys.pressed !== undefined;
     },
     picture: async (options) => {
         done.push(`picture ${String(options?.everyField)}`);
@@ -45,7 +49,7 @@ const driver: PointDriver = {
         return page.shown ? { covers: [], height: 600, png: Buffer.alloc(1), width: 800 } : undefined;
     },
     releaseKeys: () => {
-        keys.isHeld = false;
+        keys.pressed = undefined;
     },
     spotAt: async (point) => {
         done.push(`spot ${String(point.x)},${String(point.y)}`);
@@ -55,8 +59,7 @@ const driver: PointDriver = {
     startPointing: async () => {
         done.push("start");
     },
-    stopPointing: ({ holdKeys = false } = {}) => {
-        keys.isHeld = holdKeys;
+    stopPointing: () => {
         done.push("stop");
     },
     wheel: async (dx, dy) => {
@@ -71,13 +74,14 @@ const outlines: (Outline | undefined)[] = [];
 const view = { closedByChoice: [] as boolean[], isOpen: false };
 const agents = vi.fn(async (_tab: string, _isOn: boolean) => true);
 const deliver = vi.fn();
+const changed = vi.fn();
 
 const create = (): Pointing => {
     const pointing = new Pointing({
         agents,
         deliver,
         images,
-        onChange: () => {},
+        onChange: changed,
         onOutline: (outline) => {
             outlines.push(outline);
         },
@@ -115,7 +119,7 @@ beforeEach(() => {
     outlines.length = 0;
     view.isOpen = false;
     view.closedByChoice.length = 0;
-    keys.isHeld = false;
+    delete keys.pressed;
     picture.bytes = 1000;
     Object.assign(page, { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true });
     vi.clearAllMocks();
@@ -361,6 +365,27 @@ describe("pointing at a page", () => {
     });
 });
 
+/** A page the panel puts on screen while another one is held. */
+const createNext = () => {
+    const held = { is: false };
+
+    return {
+        driver: {
+            ...driver,
+            holdKeys: () => {
+                held.is = true;
+            },
+            get holdsKeys() {
+                return held.is;
+            },
+            releaseKeys: () => {
+                held.is = false;
+            },
+        },
+        tabId: "tab-2",
+    };
+};
+
 describe("the page's keys after pointing ends", () => {
     it("are held back after an end the person did not choose", async () => {
         const made = await pointing();
@@ -368,7 +393,7 @@ describe("the page's keys after pointing ends", () => {
         made.stop();
 
         expect(view.closedByChoice).toEqual([false]);
-        expect(keys.isHeld).toBe(true);
+        expect(made.isHeld("tab-1")).toBe(true);
         expect(made.isPointedAt("tab-1")).toBe(true);
         expect(made.isPointedAt("tab-2")).toBe(false);
     });
@@ -378,48 +403,65 @@ describe("the page's keys after pointing ends", () => {
 
         made.stop({ isChosen: true });
 
-        expect(keys.isHeld).toBe(false);
-        expect(view.closedByChoice).toEqual([true]);
         expect(made.isPointedAt("tab-1")).toBe(false);
+        expect(view.closedByChoice).toEqual([true]);
 
         await made.start(target());
         await noted(made);
         made.handOver();
 
-        expect(keys.isHeld).toBe(false);
         expect(made.isPointedAt("tab-1")).toBe(false);
     });
 
-    it("are released by the panel's reload or address row of that tab alone", async () => {
+    it("are released by the person switching, closing or sending a tab somewhere, and the controls are told", async () => {
         const made = await pointing();
 
         made.stop();
-        made.release("tab-2");
-        expect(keys.isHeld).toBe(true);
+        changed.mockClear();
+        made.release();
 
-        made.release("tab-1");
-        expect(keys.isHeld).toBe(false);
+        expect(made.isHeld("tab-1")).toBe(false);
+        expect(changed).toHaveBeenCalledOnce();
+
+        const next = createNext();
+
+        made.shows(next);
+        expect(next.driver.holdsKeys).toBe(false);
     });
 
-    it("are released by going to another tab, not by the panel staying where it is", async () => {
+    it("go with the screen to a page that something else put there", async () => {
         const made = await pointing();
+        const next = createNext();
 
         made.stop();
-        made.shows("tab-1");
-        expect(keys.isHeld).toBe(true);
+        made.shows({ driver, tabId: "tab-1" });
+        made.shows(undefined);
+        expect(made.isHeld("tab-1")).toBe(true);
 
-        made.shows("tab-2");
-        expect(keys.isHeld).toBe(false);
+        made.shows(next);
+        expect(driver.holdsKeys).toBe(false);
+        expect(next.driver.holdsKeys).toBe(true);
+        expect(made.isPointedAt("tab-2")).toBe(true);
         expect(made.isPointedAt("tab-1")).toBe(false);
     });
 
-    it("no longer count the tab as pointed at once a press in the page released them", async () => {
+    it("are the page's again at a press in it, and the controls are told", async () => {
         const made = await pointing();
+        const next = createNext();
 
         made.stop();
-        keys.isHeld = false;
+        changed.mockClear();
+
+        const press = keys.pressed;
+
+        delete keys.pressed;
+        press?.();
 
         expect(made.isPointedAt("tab-1")).toBe(false);
+        expect(changed).toHaveBeenCalledOnce();
+
+        made.shows(next);
+        expect(next.driver.holdsKeys).toBe(false);
     });
 });
 

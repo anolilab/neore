@@ -8,6 +8,8 @@ export interface PointingView {
     isActive: boolean;
     /** The button is there and can be pressed: the site takes notes, and the tab shows a page with a web address. */
     isAvailable: boolean;
+    /** The keys of the page on screen are held back until a press in it. */
+    isHeld: boolean;
     isSending: boolean;
     /** The button is there at all: the site takes notes. */
     isSupported: boolean;

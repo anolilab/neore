@@ -464,10 +464,10 @@ test("a page gets no window of its own while pointed at, and no key after an end
         });
         await expect(controls.locator("#pointing")).toBeHidden();
     };
-    /** The keyboard is the controls', and on nothing there: Enter would press a button or go to what stands in the address row. */
+    /** The keyboard is the controls', on the line that says the keys are held: Enter would press a button or go to what is in the address row. */
     const controlsHoldNothing = async (how: string): Promise<void> => {
         await expect.poll(() => controlsHaveKeyboard(app), { message: how }).toBe(true);
-        await expect.poll(() => controls.evaluate(() => document.activeElement === document.body)).toBe(true);
+        await expect.poll(() => focused(controls), { message: how }).toBe("keys-held");
     };
     const keysReachThePage = async (reaches: boolean, how: string): Promise<void> => {
         await typeInTab(app, url);
@@ -495,6 +495,10 @@ test("a page gets no window of its own while pointed at, and no key after an end
         await expect(controls.locator("#question")).toBeVisible();
         await expect(controls.locator("#pointing")).toBeHidden();
         await controlsHoldNothing("after the page asked");
+        await expect(controls.locator("#keys-held")).toBeVisible();
+        // Tab goes on from there to nothing that does something: not the button beside the address, and not into the question.
+        await pressInControls(app, "Tab");
+        await expect.poll(async () => ["", "edge"].includes(await focused(controls))).toBe(true);
         await reload();
         await keysReachThePage(false, "after the page asked and loaded again");
         // Still the pointed page: no window of its own either.
@@ -504,6 +508,7 @@ test("a page gets no window of its own while pointed at, and no key after an end
 
         // A press of the person's in the page.
         await pressInTab(app, url);
+        await expect(controls.locator("#keys-held")).toBeHidden();
         await inPage(app, url, "document.querySelector('#auto').focus()");
         await keysReachThePage(true, "after a press in the page");
 
@@ -525,6 +530,8 @@ test("a page gets no window of its own while pointed at, and no key after an end
             await release();
             // eslint-disable-next-line no-await-in-loop -- as above
             await loaded();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(controls.locator("#keys-held"), how).toBeHidden();
             // eslint-disable-next-line no-await-in-loop -- as above
             await keysReachThePage(true, how);
         }
@@ -552,6 +559,191 @@ test("a page gets no window of its own while pointed at, and no key after an end
             // eslint-disable-next-line no-await-in-loop -- as above
             await keysReachThePage(true, how);
         }
+    } finally {
+        await done();
+    }
+});
+
+const focused = (controls: Page): Promise<string> => controls.evaluate(() => document.activeElement?.id ?? "");
+
+/** A real key to the panel's controls, which moves their focus as the person's would. */
+const pressInControls = (app: ElectronApplication, keyCode: string, modifiers: ("control" | "meta")[] = []): Promise<void> =>
+    app.evaluate(
+        ({ webContents }, [code, held]) => {
+            const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/browser-window/browser.html"));
+
+            for (const type of ["keyDown", "keyUp"] as const) {
+                contents?.sendInputEvent({ keyCode: code, modifiers: held, type });
+            }
+        },
+        [keyCode, modifiers] as const,
+    );
+
+test("a page that closes the tab takes nothing with it: the keys stay held for whatever comes on screen", async () => {
+    const { app, controls, done } = await launch();
+    const opener = `${form}/`;
+    const child = `${form}/child`;
+    const typed = "[document.querySelector('#auto').value, window.seen.includes('keydown')]";
+    const tabs = controls.locator("#tabs [role=tab]");
+    const line = controls.locator("#keys-held");
+
+    const keysReach = async (url: string, reaches: boolean, how: string): Promise<void> => {
+        await typeInTab(app, url);
+        await expect(inPage(app, url, typed), how).resolves.toEqual(reaches ? ["x", true] : ["", false]);
+    };
+    /** The opener on a tab, and a second one that it opened in front of it and may close. */
+    const openChild = async (): Promise<void> => {
+        await inPage(app, opener, `window.child = window.open(${JSON.stringify(child)}); 1`);
+        await expect(tabs).toHaveCount(2);
+        await expect.poll(() => inPage(app, child, "document.readyState")).toBe("complete");
+    };
+    const pointAt = async (): Promise<void> => {
+        await controls.locator("#point").click();
+        await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
+    };
+    /** Our view's process ends: pointing ends, which nobody chose, and the keys of the page on screen are held. */
+    const losePicker = async (): Promise<void> => {
+        await app.evaluate(({ webContents }) => {
+            webContents
+                .getAllWebContents()
+                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
+                ?.forcefullyCrashRenderer();
+        });
+        await expect(line).toBeVisible();
+    };
+    const clickInMenu = (): Promise<void> =>
+        app.evaluate(({ Menu }) => {
+            Menu.getApplicationMenu()
+                ?.items.flatMap((item) => item.submenu?.items ?? [])
+                .find((item) => item.label === "Browser Panel")
+                ?.click();
+        });
+    const reloadOpener = async (): Promise<void> => {
+        await inPage(app, opener, "window.before = 1");
+        await inPage(app, opener, "location.reload()");
+        await expect.poll(() => inPage(app, opener, "window.before === undefined && document.readyState === 'complete'")).toBe(true);
+    };
+    const heldOpener = async (how: string): Promise<void> => {
+        await expect(tabs, how).toHaveCount(1);
+        await expect(line, how).toBeVisible();
+        await reloadOpener();
+        await keysReach(opener, false, how);
+        // No window of its own for it either.
+        await inPage(app, opener, "window.open('/popup'); 1");
+        await pause(500);
+        await expect(tabs, how).toHaveCount(1);
+    };
+    /** A press in the page gives it its keys back, and the line goes. */
+    const pressBack = async (): Promise<void> => {
+        await pressInTab(app, opener);
+        await expect(line).toBeHidden();
+        await inPage(app, opener, "document.querySelector('#auto').focus()");
+        await keysReach(opener, true, "after a press");
+        await reloadOpener();
+    };
+
+    try {
+        await go(controls, opener);
+        await find(app, (candidate) => candidate === opener);
+
+        // The opener closes the pointed tab and loads again at once.
+        await openChild();
+        await pointAt();
+        await inPage(app, opener, "window.child.close(); 1");
+        await heldOpener("the opener closed the pointed tab");
+        await expect.poll(() => focused(controls)).toBe("keys-held");
+        await pressBack();
+
+        // The pointed tab closes itself, and the opener loads again a moment later.
+        await openChild();
+        await pointAt();
+        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
+        await heldOpener("the pointed tab closed itself");
+        await pressBack();
+
+        // A tab whose keys are held already closes itself.
+        await openChild();
+        await pointAt();
+        await losePicker();
+        // The held page has the keyboard as it goes: it is the controls' then, not whatever would get it next.
+        await app.evaluate(({ webContents }, address) => {
+            webContents
+                .getAllWebContents()
+                .find((candidate) => candidate.getURL() === address)
+                ?.focus();
+        }, child);
+        await expect.poll(() => controlsHaveKeyboard(app)).toBe(false);
+        await inPage(app, child, "setTimeout(() => window.close(), 0); 1");
+        // Looked at before the opener loads again, which takes the keyboard for itself.
+        await expect(tabs).toHaveCount(1);
+        await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
+        await heldOpener("the held tab closed itself");
+        await pressBack();
+
+        // What the person does gives the keys back, each on its own: switching to the tab behind,
+        await openChild();
+        await pointAt();
+        await losePicker();
+        await tabs.first().click();
+        await expect(line).toBeHidden();
+        await keysReach(opener, true, "after switching tab");
+
+        // closing the held tab by its button,
+        await tabs.nth(1).click();
+        await pointAt();
+        await losePicker();
+        await controls.locator("#tabs button[aria-label^='Close']").nth(1).click();
+        await expect(tabs).toHaveCount(1);
+        await expect(line).toBeHidden();
+        await reloadOpener();
+        await keysReach(opener, true, "after the tab's close button");
+
+        // or with the shortcut,
+        await reloadOpener();
+        await openChild();
+        await pointAt();
+        await losePicker();
+        await pressInControls(app, "W", [process.platform === "darwin" ? "meta" : "control"]);
+        await expect(tabs).toHaveCount(1);
+        await expect(line).toBeHidden();
+        await reloadOpener();
+        await keysReach(opener, true, "after the close shortcut");
+
+        // and shutting the panel, by its button or in the menu.
+        for (const [how, shut] of [
+            ["the panel's button", () => controls.locator("#close-panel").click()],
+            ["the menu", clickInMenu],
+        ] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one way after the other
+            await reloadOpener();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await openChild();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await pointAt();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await inPage(app, opener, "window.child.close(); 1");
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(line, how).toBeVisible();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await shut();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(line, how).toBeHidden();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await clickInMenu();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await reloadOpener();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await keysReach(opener, true, how);
+        }
+
+        // The only tab closes itself: the panel stays with a blank one, and the app beside it gets no keys.
+        await reloadOpener();
+        await pointAt();
+        await inPage(app, opener, "setTimeout(() => window.close(), 0); 1");
+        await expect(controls.locator("#pointing")).toBeHidden();
+        await expect(tabs).toHaveCount(1);
+        await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
+        await expect(controls.locator("#address")).toHaveValue("");
     } finally {
         await done();
     }

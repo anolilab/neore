@@ -1,7 +1,7 @@
 import type { BrowserWindow, WebContents } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./picker-view";
+import { claimKeyboard, handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./picker-view";
 
 const front = { appHasKeyboard: false, isDestroyed: false, isFocused: true };
 const window = {
@@ -135,6 +135,28 @@ describe("the keyboard when the picker goes", () => {
         front.isFocused = false;
 
         expect(handBack(true, false)).toEqual({ focused: false, sent: [] });
+    });
+});
+
+describe("the keyboard when a held page closes itself", () => {
+    const claim = (): unknown[] => {
+        const controls = { focus: vi.fn(), send: vi.fn() };
+
+        claimKeyboard(window, controls);
+
+        return [controls.focus.mock.calls.length, ...controls.send.mock.calls.flat()];
+    };
+
+    it("is the controls', on nothing in them", () => {
+        expect(claim()).toEqual([1, "neore:browser:drop-keyboard"]);
+    });
+
+    it("are theirs although the app has them by then, and stay with another window in front", () => {
+        front.appHasKeyboard = true;
+        expect(claim()).toEqual([1, "neore:browser:drop-keyboard"]);
+
+        front.isFocused = false;
+        expect(claim()).toEqual([0]);
     });
 });
 

@@ -302,7 +302,8 @@ const renderAgent = (tab: TabView | undefined): void => {
 
 const point = $<HTMLButtonElement>("point");
 
-const renderPointing = ({ isActive, isAvailable, isSending, isSupported, isWaiting, message, notes }: PointingView): void => {
+const renderPointing = ({ isActive, isAvailable, isHeld, isSending, isSupported, isWaiting, message, notes }: PointingView): void => {
+    $("keys-held").hidden = !isHeld;
     point.hidden = !isSupported;
     point.disabled = !isActive && !isAvailable;
     point.setAttribute("aria-pressed", String(isActive));
@@ -514,8 +515,14 @@ api.onFind(() => {
     findText.focus();
     findText.select();
 });
-// The keyboard came from the picker without the person choosing it: what they are still typing must not work a button or the address row.
-api.onDropKeyboard(() => (document.activeElement as HTMLElement | null)?.blur());
+// The keyboard came here without the person choosing it: what they are still typing must reach nothing. It goes to the line that says why,
+// which is last in the document, so Tab does not go on from it to a button or a field.
+api.onDropKeyboard(() => {
+    const line = $("keys-held");
+
+    line.hidden = false;
+    line.focus();
+});
 api.onFocusAddress(() => address.focus());
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 update();

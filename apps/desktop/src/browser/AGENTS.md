@@ -57,17 +57,17 @@ A web browser docked in the main window. Off until the person switches it on in 
       (reload, address row) gives it back to the picker, one tick later, and only in the window in front: `webContents.focus()` brings the
       window forward. Nothing is drawn by the page or put into it.
     - Done, Escape, the point button or shortcut and the hand-over are the person's ends (`stop({ isChosen })`). After any other, the controls
-      get the picker's keyboard with nothing focused in them, and the page's keys stay cancelled (`PageDriver.holdsKeys`) until a press in the
-      page, the panel's reload or address row, or another tab. Pointed at or held, a tab opens no window of its own: it would take the front and the keys.
+      get the keyboard on their "keys are held" line and the page's keys stay cancelled (`PageDriver.holdKeys`). The hold goes with the screen: only
+      a press in the page or the person's doing in the panel (`panel.byPerson`, address row, reload) releases it, never a changed tab as such.
+      A new way for the person to move goes through `byPerson`. Pointed at or held, a tab opens no window of its own.
     - The picker stays at zoom 1 (`placeOf`; `pointing/picker-view.ts`). A picture is taken with `everyField` on every try, covered before it
-      is cut; no note is kept without its picture.
+      is cut; no note is kept without its picture. A pairing, an unpair, a cleared profile and the panel switched off drop the notes.
     - Words are an allow-list (`spot.ts`), bounded, never a value or an address; no name or text of what is, holds or names a field, and no
       name put together from elsewhere in the page (`aria-labelledby`, `aria-owns`, a slot, a label holding a field).
-    - A driver is made for the person's own tab only for pointing, and **no agent call reaches that tab or its driver** (`agent/agent-panel.ts`,
+    - A driver is made for the person's own tab only for pointing and held keys, and **no agent call reaches that tab or its driver** (`agent/agent-panel.ts`,
       `panel.peekAgent`; tested in `panel.test.ts`). One `PageDriver` per page, shared: a second one would take the first one's messages.
     - Agents' calls on a pointed tab are refused before the driver attaches, one under way is waited for (`AgentBrowser.point`), and the
-      driver is let go of before they are taken again. A late `end()` or `detach()` of an agent's call does not let go while pointing is on.
-    - Notes are in memory only, never logged; a pairing, an unpair, a cleared profile and the panel switched off drop them.
+      driver is let go of before they are taken again; a late `end()` or `detach()` keeps hold. Notes are in memory only, never logged.
 - **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,panel_call,engine/panel}.rs`): its own switch in
   the device window, off by default and off again with the panel, a pairing or an unpair. Every call is a signed device call and asks every time.
     - **Two questions per call.** `describe` words what it WOULD do from the page as it is now (`AgentBrowser`), the person agrees to those

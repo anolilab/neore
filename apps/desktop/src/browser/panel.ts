@@ -17,6 +17,8 @@ export const IDLE_TAB_MS = 30 * 60_000;
 
 /** The main window as the panel sees it. */
 export interface PanelWindow {
+    /** Gives the controls the keyboard, on nothing in them, if the window is in front. */
+    claimKeyboard: () => void;
     /** Gives the keyboard to the panel's controls, on the address field. */
     focusAddress: () => void;
     /** Opens the find bar. */
@@ -38,10 +40,10 @@ export interface PanelOptions {
     isPointedAt: (tabId: string) => boolean;
     now: () => number;
     onChange: () => void;
+    /** The person switched or closed a tab or the panel, or sent a tab somewhere: by the address row, a button or a shortcut. */
+    onPersonMoved: () => void;
     /** The person pressed the shortcut for pointing in a tab's page. */
     onPoint: () => void;
-    /** The person sent the tab somewhere by the address row, or used a button or the shortcut that reloads or goes back. */
-    onSent: (tabId: string) => void;
     /** A tab is gone, and nothing will be there under its id again. */
     onTabClosed: (id: string) => void;
     openPage: (profile: string) => PageView;
@@ -145,6 +147,12 @@ export class BrowserPanel {
         } else {
             this.open();
         }
+    }
+
+    /** Does what the person asked for, which alone gives held keys back to a page. Whatever else changes the screen does not come through here. */
+    public byPerson(act: () => void): void {
+        act();
+        this.options.onPersonMoved();
     }
 
     /** Opens a tab of the profile and shows it. Undefined when there is no room for another. */
@@ -256,7 +264,7 @@ export class BrowserPanel {
         const tab = this.find(id);
 
         if (tab !== undefined) {
-            this.options.onSent(id);
+            this.options.onPersonMoved();
             this.load(tab, url);
             this.refresh();
             // The address is given: the keyboard goes on in the page.
@@ -265,7 +273,7 @@ export class BrowserPanel {
     }
 
     public go(id: string, action: Parameters<PageView["go"]>[0]): void {
-        this.options.onSent(id);
+        this.options.onPersonMoved();
         this.find(id)?.page?.go(action);
     }
 
@@ -476,24 +484,33 @@ export class BrowserPanel {
         tab.page = page;
         page.listen({
             mayOpen: () => {
-                // A window of its own would take the front from the picker, and the keys the person is typing would be its.
-                if (this.options.isPointedAt(tab.id)) {
-                    return false;
-                }
-
                 // While the agent has the tab, a link that wants a window of its own opens in the one tab it works in.
                 if (tab.agent !== undefined && !tab.agent.held) {
                     return "here";
                 }
 
-                return this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
+                // A window of its own would take the front, and what the person is still typing would be its.
+                return !this.options.isPointedAt(tab.id) && this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
             },
             onAccessLost: (site) => this.restartSite(tab.profile, site, tab),
             onChange: () => this.options.onChange(),
             onClosed: () => {
                 // Not for a page the panel closed itself: that one is no longer the tab's.
-                if (tab.page === page) {
-                    this.closeTab(tab.id);
+                if (tab.page !== page) {
+                    return;
+                }
+
+                const isPointedAt = this.options.isPointedAt(tab.id);
+
+                // With no tab left the panel would close and give the keyboard to the app for good.
+                if (isPointedAt && this.tabs.length === 1) {
+                    this.tabs.push({ id: randomUUID(), last: EMPTY, profile: PERSON_PROFILE, seenAt: this.options.now() });
+                }
+
+                this.closeTab(tab.id);
+
+                if (isPointedAt) {
+                    this.options.window()?.claimKeyboard();
                 }
             },
             onOpened: (opened) => {
@@ -510,7 +527,7 @@ export class BrowserPanel {
     private shortcut(tab: Tab, shortcut: PageShortcut): void {
         switch (shortcut) {
             case "close-tab": {
-                this.closeTab(tab.id);
+                this.byPerson(() => this.closeTab(tab.id));
                 break;
             }
             case "find": {

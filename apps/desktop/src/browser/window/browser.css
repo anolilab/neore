@@ -231,6 +231,7 @@ button:disabled {
     justify-content: flex-end;
 }
 
+#keys-held,
 #notes-message {
     margin: 4px 0;
     overflow-wrap: anywhere;

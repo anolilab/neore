@@ -28,7 +28,7 @@ const FULL = `At most ${String(PAGE_NOTE_LIMITS.notes)} notes. Put them in the m
 
 export type PointDriver = Pick<
     PageDriver,
-    "boxOf" | "describe" | "document" | "glance" | "holdsKeys" | "picture" | "releaseKeys" | "spotAt" | "startPointing" | "stopPointing" | "wheel"
+    "boxOf" | "describe" | "document" | "glance" | "holdKeys" | "holdsKeys" | "picture" | "releaseKeys" | "spotAt" | "startPointing" | "stopPointing" | "wheel"
 >;
 
 /** The tab that is pointed at. */
@@ -129,8 +129,8 @@ export class Pointing {
     /** A start on its way: waiting for an agent's call, then attaching. */
     private starting: { isAttaching: boolean; target: PointTarget } | undefined;
 
-    /** The page pointing ended on without the person choosing it: its keys are held back (`PageDriver.holdsKeys`). */
-    private held: PointTarget | undefined;
+    /** The page whose keys are held back (`PageDriver.holdKeys`) since pointing ended without the person choosing it. */
+    private held: Pick<PointTarget, "driver" | "tabId"> | undefined;
 
     /** Moves with every start and end: what was under way for another one is dropped. */
     private turn = 0;
@@ -165,23 +165,38 @@ export class Pointing {
         return (this.session ?? this.starting)?.target.tabId;
     }
 
-    /** Whether the person points at the tab, or its keys are still held back: it must not bring another page to the front then. */
+    /** Whether the person points at the tab, or its keys are held back: it must not bring another page to the front then. */
     public isPointedAt(tabId: string): boolean {
-        return this.tab === tabId || (this.held?.tabId === tabId && this.held.driver.holdsKeys);
+        return this.tab === tabId || this.isHeld(tabId);
     }
 
-    /** The person used the panel's reload or address row for the tab: its keys are its own again. */
-    public release(tabId: string): void {
-        if (this.held?.tabId === tabId) {
-            this.dropHold();
-        }
+    public isHeld(tabId: string): boolean {
+        return this.held?.tabId === tabId && this.held.driver.holdsKeys;
     }
 
-    /** The tab on screen: going to another one releases a held page. */
-    public shows(tabId: string | undefined): void {
-        if (this.held !== undefined && this.held.tabId !== tabId) {
-            this.dropHold();
+    /** The person switched or closed a tab, closed the panel, or sent a tab somewhere: nothing is held any more. */
+    public release(): void {
+        if (this.held === undefined) {
+            return;
         }
+
+        this.dropHold();
+        this.options.onChange();
+    }
+
+    /**
+     * The page the panel shows now. Held keys go with the screen: a page that closed itself, or anything else but the person (`release`), put
+     * this one there.
+     */
+    public shows(page: Pick<PointTarget, "driver" | "tabId"> | undefined): void {
+        const { held } = this;
+
+        if (page === undefined || held?.driver.holdsKeys !== true || page.driver === held.driver) {
+            return;
+        }
+
+        this.dropHold();
+        this.hold(page);
     }
 
     public state(): PointingState {
@@ -280,8 +295,12 @@ export class Pointing {
 
         // A start that still waits for an agent's call has not attached: letting go would cut that call.
         if (session !== undefined || starting?.isAttaching === true) {
-            target.driver.stopPointing({ holdKeys: !isChosen });
-            this.held = isChosen ? undefined : target;
+            target.driver.stopPointing();
+            this.dropHold();
+
+            if (!isChosen) {
+                this.hold(target);
+            }
         }
 
         // After the page is let go of, so no agent's call begins before.
@@ -482,6 +501,14 @@ export class Pointing {
     public clear(): void {
         this.stop();
         this.discard();
+    }
+
+    private hold(page: Pick<PointTarget, "driver" | "tabId">): void {
+        this.held = page;
+        page.driver.holdKeys(() => {
+            this.held = undefined;
+            this.options.onChange();
+        });
     }
 
     private dropHold(): void {
