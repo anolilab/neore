@@ -153,6 +153,12 @@ pub trait Tool: Send + Sync {
         self.spec().name
     }
 
+    /// [`Tool::title`] for the request that asks about the call, which may say more where the folders decide it (the formatter a
+    /// write is followed by). The title the record and the fold notes use stays [`Tool::title`].
+    fn title_in(&self, _ctx: &Ctx, input: &Value) -> String {
+        self.title(input)
+    }
+
     /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.
     fn needs_permission(&self, _ctx: &Ctx, _input: &Value) -> bool {
         true

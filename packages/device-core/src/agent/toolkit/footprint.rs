@@ -26,6 +26,11 @@ impl Toolkit {
             _ => {}
         }
 
+        // A write a formatter follows runs a command after it, and a command can touch anything.
+        if self.formats(kind, ctx, input) {
+            return Footprint::Exclusive;
+        }
+
         // A tool that is off, or a call outside the folder, touches nothing: it refuses.
         let (Ok(active), Ok(cwd)) = (self.active(), self.working(ctx)) else {
             return Footprint::Free;

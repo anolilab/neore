@@ -63,7 +63,7 @@ impl Reading {
 
 /// Holds a planned write to the text it was made from, not to what the file held when the write was planned a moment later.
 /// A text with a replacement character may be a lossy copy of the file, so it proves nothing: the plan's own look stands.
-fn hold_to(planned: &mut Action, text: &str) {
+pub(super) fn hold_to(planned: &mut Action, text: &str) {
     if let Action::Write { expected, .. } = planned {
         if !text.contains('\u{FFFD}') {
             *expected = fs::Expected::Holds(fs::Fingerprint::of(text.as_bytes()));
@@ -262,6 +262,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
@@ -316,7 +317,19 @@ impl Toolkit {
             return Err(error);
         }
 
-        self.remember_whole(ctx, &path, content);
+        // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
+        let formatted = self.format_after(cancel, &path, content, |formatter| {
+            ctx.approved.as_deref() == Some(formatter.digest().as_str())
+        });
+        let changed = formatted
+            .as_ref()
+            .is_some_and(|formatted| formatted.changed);
+
+        // A file the formatter changed is not one the agent wrote itself: the model has not seen that text.
+        if !changed {
+            self.remember_whole(ctx, &path, content);
+        }
+
         self.wrote(
             facts,
             &path,
@@ -325,10 +338,17 @@ impl Toolkit {
                 _ => None,
             }
             .map(String::as_str),
-            content,
+            formatted
+                .as_ref()
+                .map_or(content, |formatted| formatted.text.as_str()),
         );
 
-        Ok(outcome.output.unwrap_or_default())
+        let output = outcome.output.unwrap_or_default();
+
+        Ok(match formatted {
+            Some(formatted) => format!("{output}\n{}", formatted.note),
+            None => output,
+        })
     }
 
     pub(super) fn edit_file(
@@ -336,6 +356,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
@@ -374,15 +395,30 @@ impl Toolkit {
             return Err(error);
         }
 
+        // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
+        let formatted = self.format_after(cancel, &path, &edited.text, |formatter| {
+            ctx.approved.as_deref() == Some(formatter.digest().as_str())
+        });
+        let changed = formatted
+            .as_ref()
+            .is_some_and(|formatted| formatted.changed);
+
         // An edit does not make a file the model has not read whole into one it has: only a file that was known whole
-        // stays known, as the new text.
-        if was_read {
+        // stays known, as the new text; one the formatter changed is not the text the model wrote.
+        if was_read && !changed {
             self.remember_whole(ctx, &path, &edited.text);
         }
 
-        self.wrote(facts, &path, Some(&current), &edited.text);
+        self.wrote(
+            facts,
+            &path,
+            Some(&current),
+            formatted
+                .as_ref()
+                .map_or(edited.text.as_str(), |formatted| formatted.text.as_str()),
+        );
 
-        Ok(format!(
+        let said = format!(
             "edited {} ({} replaced){}",
             path.display(),
             edited.replaced,
@@ -390,7 +426,12 @@ impl Toolkit {
                 .note
                 .map(|note| format!("; {note}"))
                 .unwrap_or_default()
-        ))
+        );
+
+        Ok(match formatted {
+            Some(formatted) => format!("{said}\n{}", formatted.note),
+            None => said,
+        })
     }
 
     pub(super) fn list(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {

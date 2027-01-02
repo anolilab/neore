@@ -350,8 +350,8 @@ impl Agent {
         input: &Value,
         asks: bool,
     ) -> Result<Begun, End> {
-        let title = tool.title(input);
         let mut ctx = self.ctx(turn);
+        let title = tool.title_in(&ctx, input);
 
         self.tool_call(
             turn,

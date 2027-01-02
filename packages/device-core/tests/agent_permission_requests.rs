@@ -154,3 +154,93 @@ fn the_file_that_was_judged_is_the_file_that_is_written() {
         std::fs::remove_file(dir.join(written)).unwrap();
     }
 }
+
+/// With the formatter arm on, a write that a formatter follows is asked about with the command shown, in a shape the fixed rules do not
+/// read: it is "ask" for every rule, so a run nobody is there for can never let a formatter start.
+#[test]
+fn a_request_that_names_a_formatter_is_not_one_the_fixed_rules_read() {
+    use device_core::agent::Arms;
+    use device_core::agent_policy::AgentPolicy;
+
+    let dir = folder("agent-permission-format");
+
+    put(&dir, ".prettierrc", "{}\n");
+    put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+    put(&dir, "a.ts", "const a = 1;\n");
+    put(&dir, "b.txt", "one\n");
+
+    let kit = device_core::agent::Toolkit::with_arms(
+        AgentPolicy::parse(&json!({ "roots": [&*dir], "dataDir": null }).to_string())
+            .unwrap()
+            .resolve(),
+        Scrubber::default(),
+        Arms {
+            s12: true,
+            ..Arms::default()
+        },
+    );
+    let place = Place::new(dir.to_path_buf(), GitSettings::default());
+    let rules = Rules {
+        change_files: true,
+        ..Rules::default()
+    };
+
+    for (input, formatted) in [
+        (
+            json!({ "path": "a.ts", "old_string": "1", "new_string": "2" }),
+            true,
+        ),
+        (
+            json!({ "path": "b.txt", "old_string": "one", "new_string": "two" }),
+            false,
+        ),
+    ] {
+        let mock = Mock::start(vec![
+            a_tool("t1", "edit_file", &input.to_string(), "tool_use"),
+            a_text("finished", "end_turn"),
+        ]);
+        let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+        let session = client.open_in(&dir.to_string_lossy());
+        let prompt = client.prompt(&session, "go");
+        let request = client.permission_request();
+        let params = &request["params"];
+        let read = read(Agent::Neore, params);
+        let decision = decide(
+            rules,
+            &Request {
+                agent: Agent::Neore,
+                is_whole: true,
+                own_tool: None,
+                params,
+            },
+            &place,
+        );
+
+        if formatted {
+            assert!(
+                params["toolCall"]["title"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("(then formatted by prettier)"),
+                "{params}"
+            );
+            assert!(
+                params["toolCall"]["content"].is_array()
+                    && params["toolCall"]["locations"].is_array(),
+                "{params}"
+            );
+            assert_eq!(read, None, "{params}");
+            assert!(matches!(decision, Decision::Ask(_)), "{decision:?}");
+        } else {
+            // No formatter for the file: the bare shape, read and allowed as before.
+            assert!(read.is_some(), "{params}");
+            assert!(matches!(decision, Decision::Allow { .. }), "{decision:?}");
+        }
+
+        client.write(json!({
+            "id": request["id"],
+            "result": { "outcome": { "outcome": "selected", "optionId": "reject" } },
+        }));
+        client.response(prompt);
+    }
+}

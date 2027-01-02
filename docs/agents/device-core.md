@@ -1246,7 +1246,7 @@ both is not formatted), a BOM is kept or left out as it was. Nothing is formatte
 non-zero, prints nothing for a non-empty file, prints text that is not UTF-8, is cut at the output cap or runs out of time leaves the
 text as written, and the result says so in one line (`not formatted: <reason>`).
 
-**What the model sees.** One line, `formatted with <tool>: N lines changed`, and the diff of the formatter's change
+**What the model sees.** One line, `formatted with <tool>: N line(s) removed, M added`, and the diff of the formatter's change
 (`hunks::unified`, at most 60 lines), or `not formatted: <reason>`. A formatter that changes more than half of the lines (changed
 lines over the larger of the two line counts) is applied and the line says so (`rewrote N% of the lines`), not hidden. A file the
 formatter changed is **not** recorded as read whole (the model never wrote that text): `write_file` over it needs a new

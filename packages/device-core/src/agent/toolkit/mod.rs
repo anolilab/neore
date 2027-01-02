@@ -12,6 +12,7 @@ mod confined;
 pub(super) mod edit;
 mod files;
 mod footprint;
+mod format;
 mod hunks;
 mod notes;
 mod outline;
@@ -381,16 +382,21 @@ impl Toolkit {
     }
 
     pub(super) fn plan(&self, tool: &str, input: &Value) -> Result<Action, String> {
+        self.plan_with(tool, input, self.active()?.shell)
+    }
+
+    /// [`Toolkit::plan`] under settings of the caller's own instead of the person's (the formatter step runs with no network and
+    /// a sandbox whatever they chose).
+    pub(super) fn plan_with(
+        &self,
+        tool: &str,
+        input: &Value,
+        shell: actions::ShellSettings,
+    ) -> Result<Action, String> {
         let active = self.active()?;
 
-        actions::plan_builtin_with(
-            tool,
-            input,
-            &active.roots,
-            active.shell,
-            &active.confinement,
-        )
-        .expect("a built-in tool")
+        actions::plan_builtin_with(tool, input, &active.roots, shell, &active.confinement)
+            .expect("a built-in tool")
     }
 }
 

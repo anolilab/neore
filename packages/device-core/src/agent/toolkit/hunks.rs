@@ -77,6 +77,20 @@ pub fn unified(old: &str, new: &str) -> String {
     out
 }
 
+/// How many lines `new` has lost and gained against `old`: the lines of the places that differ.
+pub fn changed_lines(old: &str, new: &str) -> (usize, usize) {
+    let (old, new): (Vec<&str>, Vec<&str>) = (
+        old.split_inclusive('\n').collect(),
+        new.split_inclusive('\n').collect(),
+    );
+
+    regions(&old, &new)
+        .iter()
+        .fold((0, 0), |(gone, came), (out, into)| {
+            (gone + out.len(), came + into.len())
+        })
+}
+
 /// The places where the two lists differ: the range of each in `old` and in `new`, in order.
 fn regions(old: &[&str], new: &[&str]) -> Vec<Region> {
     let start = old.iter().zip(new).take_while(|(a, b)| a == b).count();
