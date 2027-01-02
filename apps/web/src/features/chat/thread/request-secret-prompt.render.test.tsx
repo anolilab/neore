@@ -311,7 +311,8 @@ describe("the secret request card", () => {
         });
         mountCard(header);
         await screen.findByText(FILES_ADDRESS);
-        fireEvent.change(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"), { target: { value: "Bearer 4711" } });
+        await user.click(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"));
+        await user.paste("Bearer 4711");
         await user.click(screen.getByRole("button", { name: SAVE }));
 
         const alert = await screen.findByText(TOO_EASY);
