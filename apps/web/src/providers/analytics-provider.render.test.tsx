@@ -4,9 +4,6 @@ import type { FC } from "react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const permissions = vi.hoisted(() => {
-    return { measurement: false };
-});
 const posthogMock = vi.hoisted(() => {
     return {
         __loaded: false,
@@ -33,9 +30,6 @@ const posthogMock = vi.hoisted(() => {
     };
 });
 
-vi.mock("@c15t/react", () => {
-    return { useEffectivePermissions: () => permissions };
-});
 const loadPostHog = vi.hoisted(() => vi.fn());
 
 const reportFirstNativeLaunch = vi.hoisted(() => vi.fn());
@@ -65,12 +59,12 @@ const loadModules = async () => {
     return { ...(await import("./analytics-provider")), ...(await import("@/lib/analytics/posthog-client")) };
 };
 
-const { onPostHogLoaded, PostHogConsentSync, START_RETRY_DELAY_MS } = await loadModules();
+const { START_RETRY_DELAY_MS } = await loadModules();
 
-describe("PostHog consent sync", () => {
+describe("the consent state PostHog loads with", () => {
     beforeEach(() => {
         vi.stubEnv("DEV", false);
-        posthogMock.__loaded = false;
+        posthogMock.__loaded = true;
         posthogMock.opt_in_capturing.mockClear();
         posthogMock.opt_out_capturing.mockClear();
     });
@@ -79,28 +73,14 @@ describe("PostHog consent sync", () => {
         vi.unstubAllEnvs();
     });
 
-    it("applies a consent state that arrived before PostHog loaded once it loads", () => {
-        permissions.measurement = false;
-        render(<PostHogConsentSync />);
+    it("applies a consent state that arrived before PostHog loaded once it loads", async () => {
+        const modules = await loadModules();
 
-        expect(posthogMock.opt_out_capturing).not.toHaveBeenCalled();
-
-        posthogMock.__loaded = true;
-        onPostHogLoaded(posthogMock as unknown as PostHogInterface);
+        modules.setMeasurementConsent(false);
+        modules.onPostHogLoaded(posthogMock as unknown as PostHogInterface);
 
         expect(posthogMock.opt_out_capturing).toHaveBeenCalledOnce();
         expect(posthogMock.opt_in_capturing).not.toHaveBeenCalled();
-    });
-
-    it("follows a later change once PostHog has loaded", () => {
-        posthogMock.__loaded = true;
-        permissions.measurement = false;
-        const { rerender } = render(<PostHogConsentSync />);
-
-        permissions.measurement = true;
-        rerender(<PostHogConsentSync />);
-
-        expect(posthogMock.opt_in_capturing).toHaveBeenCalledOnce();
     });
 });
 

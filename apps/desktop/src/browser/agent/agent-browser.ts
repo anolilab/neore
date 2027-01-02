@@ -123,6 +123,9 @@ const CHANGED = "The page changed since it was read, so nothing was done. Read i
 const BUSY = "Another action is still running in this browser. Do one after the other.";
 const NO_PAGE = "No page is open. Open one first.";
 const STOPPED = "The call was cancelled.";
+const POINTING = "The user is pointing at things on the page. Wait until they are done.";
+/** How long pointing waits for a call that is under way in the tab. */
+const DRAIN_MS = 10_000;
 
 const PAST: Readonly<Record<string, string>> = { button: "the button", link: "the link", textbox: "the text field" };
 
@@ -343,6 +346,12 @@ export class AgentBrowser {
 
     private readonly plans = new Map<string, Plan>();
 
+    /** The tabs a person points at, each under a mark of the time it began: one that waited too long takes back its own mark only. */
+    private readonly pointed = new Map<string, symbol>();
+
+    /** The calls and descriptions under way, by tab: each resolves when it no longer touches the page. */
+    private readonly underWay = new Map<string, Set<Promise<void>>>();
+
     /** The questions that are being answered now. */
     private readonly running = new Set<number>();
 
@@ -395,9 +404,56 @@ export class AgentBrowser {
         this.panel.mark(tab, { busy: false, held: isHeld });
     }
 
+    /**
+     * The person points at things on the page, or is done. From the start every call on the tab is refused; `false` when one already under way did
+     * not end in time, and then nothing is refused. A tab the person had taken over stays theirs.
+     */
+    public async point(tab: string, isOn: boolean): Promise<boolean> {
+        if (!isOn) {
+            this.pointed.delete(tab);
+
+            return true;
+        }
+
+        const mark = Symbol("pointing");
+
+        this.pointed.set(tab, mark);
+
+        const timer: { id?: NodeJS.Timeout } = {};
+        const drained = async (): Promise<boolean> => {
+            await Promise.all(this.underWay.get(tab) ?? []);
+
+            return true;
+        };
+        const isDrained = await Promise.race([
+            drained(),
+            new Promise<false>((resolve) => {
+                timer.id = setTimeout(resolve, DRAIN_MS, false);
+            }),
+        ]);
+
+        clearTimeout(timer.id);
+
+        // Taken back, or taken over by a newer start, while this one waited.
+        if (this.pointed.get(tab) !== mark) {
+            return false;
+        }
+
+        if (!isDrained) {
+            this.pointed.delete(tab);
+
+            return false;
+        }
+
+        this.panel.peek(tab)?.driver.personWorked();
+
+        return true;
+    }
+
     /** The tab is gone. */
     public forget(tab: string): void {
         this.held.delete(tab);
+        this.pointed.delete(tab);
 
         for (const [thread, session] of this.sessions) {
             if (session.tab === tab) {
@@ -459,17 +515,20 @@ export class AgentBrowser {
         const words: string[] = [];
         const { document } = seen;
 
-        await tab.driver.begin(() => {
-            throw new DriverError(CHANGED);
-        }, tab.isAsking);
+        const done = this.track(tab.id);
 
         try {
+            await tab.driver.begin(() => {
+                throw new DriverError(CHANGED);
+            }, tab.isAsking);
+
             for (const index of steps.keys()) {
                 // eslint-disable-next-line no-await-in-loop -- in the order the person reads them
                 words.push(`${String(index + 1)}. ${await wordsOf(index, page)}`);
             }
         } finally {
             tab.driver.end();
+            done();
         }
 
         return { plan: { document, elements: page.elements, steps }, words: `On ${site}:\n${words.join("\n")}` };
@@ -493,6 +552,7 @@ export class AgentBrowser {
 
         const session: Session = this.sessionOf(plan.thread, plan.profile) ?? { profile: plan.profile };
         let tab: AgentTab | undefined;
+        let done: (() => void) | undefined;
 
         try {
             tab = this.panel.show(session.tab, plan.profile);
@@ -507,6 +567,7 @@ export class AgentBrowser {
             this.options.onProfile(plan.profile, plan.label);
             this.sessions.set(plan.thread, { ...session, tab: tabId });
             this.guard(shownTab, id);
+            done = this.track(tabId);
             this.panel.mark(tabId, { busy: true, held: false });
 
             return await this.carryOut(plan, shownTab, id);
@@ -517,6 +578,8 @@ export class AgentBrowser {
                 tab.driver.end();
                 this.panel.mark(tab.id, { busy: false, held: this.held.has(tab.id) });
             }
+
+            done?.();
         }
     }
 
@@ -603,6 +666,10 @@ export class AgentBrowser {
             throw new DriverError(STOPPED);
         }
 
+        if (this.pointed.has(tab.id)) {
+            throw new DriverError(POINTING);
+        }
+
         if (this.held.has(tab.id)) {
             throw new DriverError(HELD);
         }
@@ -612,12 +679,34 @@ export class AgentBrowser {
         }
     }
 
+    /** Notes work that touches a tab's page; the returned function says it is over. */
+    private track(tab: string): () => void {
+        const calls = this.underWay.get(tab) ?? new Set<Promise<void>>();
+        let end = (): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const call = new Promise<void>((resolve) => {
+            end = resolve;
+        });
+
+        this.underWay.set(tab, calls);
+        calls.add(call);
+
+        return () => {
+            calls.delete(call);
+            end();
+        };
+    }
+
     private pageOf(thread: string, profile: string): { seen: Session["seen"]; tab: AgentTab } {
         const session = this.sessionOf(thread, profile);
         const tab = session?.tab === undefined ? undefined : this.panel.peek(session.tab);
 
         if (session === undefined || tab === undefined || tab.url() === "") {
             throw new DriverError(NO_PAGE);
+        }
+
+        if (this.pointed.has(tab.id)) {
+            throw new DriverError(POINTING);
         }
 
         if (this.held.has(tab.id)) {

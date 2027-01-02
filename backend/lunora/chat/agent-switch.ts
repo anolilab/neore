@@ -73,6 +73,8 @@ import { assertNotStreaming, assertReplyStarted } from "./lib/reply-gate";
 
 /** Why a switch was refused, for the client to word: the `data.code` of the error. */
 export const AGENT_SWITCH_UNSUPPORTED = "AGENT_SWITCH_UNSUPPORTED";
+/** The conversation holds an API key's prompt, which Codex takes none of (`acp/lib/codex-keys.ts`). */
+export const AGENT_SWITCH_KEY_CODEX = "AGENT_SWITCH_KEY_CODEX";
 /** The conversation moved on between the plan and the write; the handoff would describe a different path. */
 export const AGENT_SWITCH_STALE = "AGENT_SWITCH_STALE";
 export const AGENT_SWITCH_SUMMARY_FAILED = "AGENT_SWITCH_SUMMARY_FAILED";

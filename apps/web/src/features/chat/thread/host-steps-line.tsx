@@ -35,8 +35,8 @@ const formatDuration = (ms: number, locale: string): string => {
 
 /**
  * Above a coding agent's reply: how many steps its turn took, and how long the turn was where that is known, closed; under it what kinds completed and
- * how many did not. Counts only, which is all the backend keeps (`acp/lib/reply-steps.ts`), and it sends them to the chat's owner alone. The length runs
- * from the prompt to the turn's end, so the words never say the agent worked all that time.
+ * how many did not. Counts only, which is all the backend keeps (`acp/lib/reply-steps.ts`), and it sends them to the chat's owner alone. The length is
+ * the computer's own, waiting for the person included, so the words never say the agent worked all that time.
  */
 const HostStepsLine: FC<{ steps: Steps }> = ({ steps }) => {
     const { i18n, t } = useLingui();

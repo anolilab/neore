@@ -8,7 +8,9 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { eraseEmbeddingRow } from "../agent/gdpr";
 import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
+import { stagingKeyFor, uploadStateKeyFor } from "../lib/chat-upload-staging";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
+import { DELETING_STATUS, scheduleKnowledgeJobStop } from "./file-removal";
 
 /**
  * Knowledge files, their chunks, the chunks' embeddings, the thread/project
@@ -25,6 +27,14 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
     let hasMore = full(files);
 
     for (const file of files) {
+        // A job's file is marked first, so no batch adds passages behind this walk, and its job is stopped at once.
+        const marking = file.ingestJobId !== undefined && file.status !== DELETING_STATUS;
+
+        if (marking) {
+            await ctx.db.patch("knowledgeFiles", file._id, { status: DELETING_STATUS, updatedAt: ctx.now });
+            await scheduleKnowledgeJobStop(ctx, file);
+        }
+
         const chunks = await ctx.db
             .query("knowledgeChunks")
             .withIndex("by_fileId_chunkIndex", (q) => q.eq("fileId", file._id))
@@ -61,6 +71,12 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
         ]);
         // A document added without the vault (folder, Notion export) has its own object.
         await scheduleObjectDeletion(ctx, [file.storageKey]);
+
+        // A file marked by an earlier pass is stopped again here, for a write that was in flight then.
+        if (!marking) {
+            await scheduleKnowledgeJobStop(ctx, file);
+        }
+
         await ctx.db.delete("knowledgeFiles", file._id);
     }
 
@@ -78,6 +94,17 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
         await ctx.db.delete("knowledgeChunks", chunk._id);
     }
 
+    // Uploads under way: their bytes are in R2 with no file row to name them.
+    const reservations = await ctx.db
+        .query("knowledgeUploadReservations")
+        .withIndex("by_userId_uploadId", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    for (const reservation of reservations) {
+        await scheduleObjectDeletion(ctx, [stagingKeyFor(userId, reservation.uploadId, "knowledge"), uploadStateKeyFor(userId, reservation.uploadId)]);
+        await ctx.db.delete("knowledgeUploadReservations", reservation._id);
+    }
+
     // Collection links on this shard, and the user's collections (`.global()`: ORM facade).
     const links = await ctx.db
         .query("knowledgeCollectionLinks")
@@ -90,7 +117,7 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
         ...collections.map((row) => ctx.db.delete("knowledgeCollections", row._id)),
     ]);
 
-    return { hasMore: hasMore || full(orphans) || full(links) || full(collections) };
+    return { hasMore: hasMore || full(orphans) || full(reservations) || full(links) || full(collections) };
 };
 
 /** Deletes one batch of a deleted thread's links to knowledge collections. `true` when none are left; `false` means the page runs again. */

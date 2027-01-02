@@ -419,15 +419,17 @@ const MessageItem: FC<MessageItemProps> = memo(({ className, components, index, 
         />
     );
 
-    // A prompt that holds lines of a file or a diff is kept out of analytics capture whole: its bubble, its edit box, its translation and its
-    // select box are all inside this element. `data-file-quote` lets a selection in it be told apart (`text-selection-menu.tsx`).
+    // A prompt that holds lines of a file or a diff, or review comments, is kept out of analytics capture whole: its bubble, its edit box, its translation and its
+    // select box are all inside this element. `data-file-quote` and `data-masked-text` let a selection in it be told apart (`text-selection-menu.tsx`).
     const promptText = message.role === "user" ? getVisibleUserText(message) : "";
     const carriesQuote = carriesFileQuote(promptText);
+    const isMasked = isMaskedMessage(promptText);
 
     // Container props
     const containerProps = {
-        className: cn("message-item", isMaskedMessage(promptText) && "ph-no-capture", className),
+        className: cn("message-item", isMasked && "ph-no-capture", className),
         "data-file-quote": carriesQuote ? "" : undefined,
+        "data-masked-text": isMasked ? "" : undefined,
         "data-message-id": message.id,
         "data-message-index": index,
         "data-message-role": message.role,

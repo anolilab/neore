@@ -7,7 +7,7 @@ import { type ByteMeter, getThreadRow, pathPageBefore, walkPath } from "../../ag
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
-import { promptOriginOf } from "../../chat/lib/attached-text";
+import { isKeyPrompt, promptOriginOf } from "../../chat/lib/attached-text";
 import { isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { comesFromUntypedChat } from "./source-chat";
 import { isNeverSent, isUnreceivedOriginPrompt, isUnreceivedPrompt } from "./unreceived-prompt";
@@ -39,8 +39,9 @@ export const beginsNoWork = (text: string, marks: NotTypedMarks): boolean => isC
 /**
  * Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. `isSentToAgent`: the row is in this agent's own
  * session. What a command or a hook's prompt brought along reached that agent alone, and says nothing of the chat's path, which shows such work itself.
+ * `isKeysAlone`: only an API key's work is asked for. What a row kept of work it brought says nothing of whose it was, so it is looked past to the prompt itself.
  */
-const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } = {}): boolean | undefined => {
+const judge = (row: Row, { isKeysAlone = false, isSentToAgent = false }: { isKeysAlone?: boolean; isSentToAgent?: boolean } = {}): boolean | undefined => {
     const message = row.message as (Message & { role?: string }) | undefined;
 
     if (message?.role !== "user") {
@@ -49,8 +50,12 @@ const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } 
 
     // One that no agent got is no work of any. One the person sent again counts all the same: a handoff takes it along (`isUnreceivedOriginPrompt`), and it is what they
     // asked for last. So does one that an agent may have got.
-    if (promptOriginOf(message) !== undefined) {
-        return isNeverSent(row) && isUnreceivedOriginPrompt(row) ? undefined : true;
+    if (promptOriginOf(message) !== undefined || (isKeysAlone && isKeyPrompt(message))) {
+        if (isNeverSent(row) && isUnreceivedOriginPrompt(row)) {
+            return undefined;
+        }
+
+        return !isKeysAlone || isKeyPrompt(message);
     }
 
     if (isNeverSent(row)) {
@@ -59,7 +64,7 @@ const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } 
 
     const text = extractText(message) ?? "";
 
-    if (leftUntypedWork(row) && (isSentToAgent || isContinuePrompt(text))) {
+    if (!isKeysAlone && leftUntypedWork(row) && (isSentToAgent || isContinuePrompt(text))) {
         return true;
     }
 
@@ -108,25 +113,27 @@ const memoryOf = async (
  * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does, and above the chat's first row the chat it was made from
  * ({@link comesFromUntypedChat}). An agent is handed work with the first prompt after a switch: one that begins none is judged by the path then, and says so itself
  * from there on ({@link UNTYPED_WORK}).
+ * With `isKeysAlone` the work is asked for only where an API key began it: Codex goes on with none of that (`codex-keys.ts`).
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
-    { parentMessageId, session, threadId }: { parentMessageId?: string; session: Session; threadId: Id<"threads"> },
+    { isKeysAlone, parentMessageId, session, threadId }: { isKeysAlone?: boolean; parentMessageId?: string; session: Session; threadId: Id<"threads"> },
 ): Promise<boolean> => {
     const isMarked = session.originPrompted === true;
     let fromUntypedChat: Promise<boolean> | undefined;
     // Read once at most: the source can be as large as the chat itself.
     const isFromUntypedChat = async (): Promise<boolean> => {
-        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId);
+        fromUntypedChat ??= comesFromUntypedChat(ctx, threadId, { isKeysAlone });
 
         return await fromUntypedChat;
     };
-    const isHandedUntypedWork = async (): Promise<boolean> => isMarked || (await isFromUntypedChat());
+    // The session's mark is of anything nobody typed, so it says nothing where only a key's work is asked for.
+    const isHandedUntypedWork = async (): Promise<boolean> => (isMarked && !isKeysAlone) || (await isFromUntypedChat());
     const judgeFrom = async (
         start: Row | null,
         read: typeof walkPath,
         {
-            answerOf = (row) => (isContextResetRow(row) ? false : judge(row)),
+            answerOf = (row) => (isContextResetRow(row) ? false : judge(row, { isKeysAlone })),
             atTop = isHandedUntypedWork,
         }: {
             /** Undefined: the row does not say. Null: nothing above it counts, as at the top. */
@@ -162,7 +169,14 @@ export const goesOnWithUntypedWork = async (
     }
 
     const { holds, isCut, isWhole, opensChat, since } = await memoryOf(ctx, session);
-    const wasBefore = async (): Promise<boolean> => isCut || (opensChat ? await isFromUntypedChat() : isMarked && !isWhole);
+    // What was in the agent's session before this chat is judged by the mark, or for a key's work by the chat it came from.
+    const wasBefore = async (): Promise<boolean> => {
+        if (isCut || opensChat) {
+            return isCut || (await isFromUntypedChat());
+        }
+
+        return !isWhole && (isKeysAlone ? await isFromUntypedChat() : isMarked);
+    };
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
@@ -172,7 +186,7 @@ export const goesOnWithUntypedWork = async (
                 return null;
             }
 
-            return holds(row) ? judge(row, { isSentToAgent: true }) : undefined;
+            return holds(row) ? judge(row, { isKeysAlone, isSentToAgent: true }) : undefined;
         },
         atTop: wasBefore,
     });

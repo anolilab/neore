@@ -1,5 +1,6 @@
 "use client";
 
+import useScrollTabStop from "@ui/hooks/use-scroll-tab-stop";
 import MOBILE_BREAKPOINT_QUERY from "@ui/utils/breakpoints";
 import cn from "@ui/utils/cn";
 import * as React from "react";
@@ -171,6 +172,14 @@ const DialogClose = (props: React.ComponentProps<typeof BaseDialogClose>) => {
     return <BaseDialogClose {...props} />;
 };
 
+const SheetBody = ({ className, ...props }: React.ComponentProps<"div">) => {
+    const body = React.useRef<HTMLDivElement>(null);
+
+    useScrollTabStop(body);
+
+    return <div className={cn("min-h-0 flex-1 overflow-y-auto px-4", className)} data-slot="responsive-dialog-body" ref={body} {...props} />;
+};
+
 /**
  * Responsive dialog body/panel. On desktop this wraps content in a ScrollArea
  * with the standard dialog padding. On mobile it renders a scrollable div
@@ -180,7 +189,7 @@ const DialogPanel = ({ className, ...props }: React.ComponentProps<"div">) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        return <div className={cn("min-h-0 flex-1 overflow-y-auto px-4", className)} data-slot="responsive-dialog-body" {...props} />;
+        return <SheetBody className={className} {...props} />;
     }
 
     return <BaseDialogPanel className={className} {...props} />;

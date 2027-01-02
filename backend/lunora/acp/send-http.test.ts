@@ -138,6 +138,23 @@ describe("POST /hosts/send for a signed-in owner", () => {
         expect(runMutation.mock.calls.map((call) => (call as unknown as [unknown, Record<string, unknown>])[1].typed)).toEqual([true, undefined, undefined]);
     });
 
+    it("hands on that strangers wrote in the text, and refuses anything else said in that place", async () => {
+        const runMutation = vi.fn(async () => {
+            return { outcome: "busy" as const };
+        });
+        const send = async (taint?: unknown) =>
+            await hostSendHttpAction(contextOf(runMutation), post({ requestId: "req-1", taint, text: "fix it", threadId: "thread-1" }));
+
+        await send("web");
+        await send();
+
+        for (const unknown of ["files", "", null, [], ["web"], false]) {
+            await expect(send(unknown)).resolves.toMatchObject({ status: 400 });
+        }
+
+        expect(runMutation.mock.calls.map((call) => (call as unknown as [unknown, Record<string, unknown>])[1].taint)).toEqual(["web", undefined]);
+    });
+
     it("marks the prompt with what only the server knows, beside the draft's own source", async () => {
         const runMutation = vi.fn(async () => {
             return { outcome: "busy" as const };

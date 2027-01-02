@@ -13,6 +13,9 @@
  * | `trigger-webhook`  | `<triggerId>:<sha256 of the signed bytes>` | {@link TRIGGER_CLAIM_TTL_MS}, {@link TRIGGER_RUN_CLAIM_TTL_MS} once its run is charged; its `result` is the execution that was charged or refused | `triggers/http.ts` |
  * | `trigger-delivery` | `<triggerId>:<event uuid>:<body sha256>` (`gitlab-token`), `<triggerId>:body:<body sha256>` (`native`) | {@link TRIGGER_DELIVERY_CLAIM_TTL_MS} | `triggers/http.ts` |
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
+ * | `knowledge-index-step` | `<knowledge file ref>:<jobId>:<slice>:<chunkInSlice>` | 10 min (`STEP_LEASE_MS`), released when the step throws | `knowledge/extraction-jobs.ts` (`claimKnowledgeStep`: one paid embedding batch, or one summary, per cursor, however often the step is delivered) |
+ * | `knowledge-job-failed-purge` | `<knowledge file ref>:<jobId>` | 24 h | `knowledge/extraction-jobs.ts` (`purgeFailedOutput`: the output of a failed job file is deleted once, whether its failing write or its check asks) |
+ * | `knowledge-job-orphan` | `<knowledge file ref>:<jobId>` | 10 min | `knowledge/extraction-jobs.ts` (`applyKnowledgeMessage`: the Worker is told to stop a job nobody waits for at most that often) |
  * | `trigger-limit-told` | `<triggerId>`          | until the daily limit is renewed; tagged with the user | `triggers/functions.ts` (`isLimitNews`: one notice however many deliveries the limit refuses) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |

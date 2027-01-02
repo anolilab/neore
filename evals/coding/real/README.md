@@ -178,6 +178,30 @@ them more often than the YAML task; and the Track C documents state each rule in
 with only the prompt, the document and the untouched tree classified every hidden assertion of the five Track C tasks as stated or following from existing code, apart from four items that were repaired. Screening the seven with the small
 model (a cap of $5) is a separate step.
 
+### What the second set measured (2027-01-01 and 2027-01-02)
+
+All runs went through the metering proxy, on `claude-sonnet-5-6` with a window of 200,000 except the screening, which used the small model. The cost of a run is the proxy's.
+
+**Screening with the small model** (five runs each, $1.31 for the lot): `c-go-08-tombstones` 5/5, `c-py-08-checkpoint` 5/5, `c-py-09-retry` 5/5, `c-go-09-compaction` 4/5, `c-ts-06-delivery-failures` 4/5, `a-go-md-blank-lines-in-code` 4/5. None is in the 30 to 70 percent band, so the screen did not pick a set, and (as with `c-ts-05-suppress`, which the small model passed 5/5 and the two other agents passed 3/5 and 1/5) it cannot say how hard a task is for the larger model. `a-py-constraint-float-rounding` gave **no verdict in ten runs** (five before and five after its prompt was changed to name the two judged test files and to say that the whole suite takes about 50 s): the small model writes 86,000 to 117,000 output tokens for it, 30 of 104 requests stopped at the 16,384-token output cap with no text, and the 600 s limit ended the runs. That is a property of the small model on this task; the reference answer passes `--verify`.
+
+**The first-party agent on all seven** (five runs each, $11.47):
+
+| Task                             | Passes | Runs with a verdict | Cost per run | Peak context |
+| -------------------------------- | ------ | ------------------- | ------------ | ------------ |
+| `c-go-08-tombstones`             | 5/5    | 5                   | $0.31        | 52,483       |
+| `c-go-09-compaction`             | 5/5    | 5                   | $0.40        | 59,701       |
+| `c-py-08-checkpoint`             | 5/5    | 5                   | $0.20        | 32,087       |
+| `c-py-09-retry`                  | 5/5    | 5                   | $0.11        | 24,807       |
+| `c-ts-06-delivery-failures`      | 5/5    | 5                   | $0.25        | 35,470       |
+| `a-go-md-blank-lines-in-code`    | 4/5    | 4                   | $0.28        | 59,948       |
+| `a-py-constraint-float-rounding` | 4/5    | 4                   | $0.72        | 128,159      |
+
+Every run that produced a verdict passed (33 of 33). The two runs that did not pass hit the 600 s limit with no check output, one on each Track A task; their time went into the agent's own commands (a copied module tested against the old parser; a stress script written after the edits), not into the model. Nothing was folded except 18 fold notices in one run of `c-go-09`; no run recalled, compacted or went over the window.
+
+**The two other agents** ran only the Go task (`a-go-md-blank-lines-in-code`, five runs each): Claude Code 4/5 at $0.37 per run, opencode 3/5 at $0.37; first-party 4/5 at $0.28. The three misses are 600 s time-outs with no check output (98 to 123 s of model time, the rest in commands). The prompt of that task says the judged command skips the 31 timing tests of the package but does not give the command, and the agent that was read in detail ran `go test ./...` again and again, so the prompt may explain some of the time-outs. The Python task was not run for them: the key was rejected (401) and the live eval was closed.
+
+**What this shows and does not show.** The second set did not lower the first-party agent below 100 percent of the runs that were judged; its only misses are time-outs on the two large tasks. So no task of this set has been shown to be hard for a capable agent: no hidden test failed in 33 judged runs of the first-party agent and in the 11 judged runs of the other two agents on the Go task (all passed). Five runs per cell move a rate by 20 points per run, and each task has one time-out at most (n=1). Headroom for the first-party agent (gate G2) is therefore still unsolved.
+
 ## Track B: what the rule checker judges, and how long a session must be
 
 - **The checker is never stricter than the prompt.** Rule 2 (an exception message begins with `E`, three digits and a colon) is judged by `b/<id>/scripts/rules.py` only where the source shows how the message begins: a string, an

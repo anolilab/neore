@@ -88,6 +88,10 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
                 return "unattended_called_off";
             }
 
+            if (isCodexHeldBack(device, place)) {
+                return "unattended_outdated";
+            }
+
             return runSwitchOf(device, origin.source, place) === undefined ? "unattended_off" : undefined;
         },
         switchOf: (device, { run, source }) => run && source && runSwitchOf(device, source, run.at),
@@ -114,6 +118,7 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         text: (message) =>
             `The app on the computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
     },
+    key_codex_refused: { reachedAgent: false, text: () => NO_KEYS_FOR_CODEX },
     key_revoked: { reachedAgent: false, text: () => "The API key was revoked, or may no longer use computer chats, before the computer took the message." },
     key_starts_not_here: { reachedAgent: false, text: () => "API keys cannot start agents on that machine." },
     key_starts_off: { reachedAgent: false, text: () => "Starts from API keys are switched off on this computer, so the message was not sent." },
@@ -144,11 +149,16 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: false,
         text: () => "As many runs from webhooks as may start on this computer within 24 hours have started, so this one was left out.",
     },
+    unattended_outdated: {
+        reachedAgent: false,
+        text: () => "The Neore app on the computer is too old to run Codex while nobody is there, so the message was not sent. Update it there.",
+    },
     unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
     unattended_unanswered: {
         reachedAgent: true,
         text: () => `The agent asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so the run was stopped. The chat can go on.`,
     },
+    web_search_on: { reachedAgent: false, text: (message) => `The agent could search the web in this chat, so ${message} was not sent.` },
 };
 
 export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>
@@ -157,10 +167,28 @@ export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>
 const CODEX = /codex/iu;
 
 /**
- * Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get: the agent's own name is known there
- * alone, so Codex's way to name a skill is looked for by the key the person registered the agent under.
+ * Whether an agent is Codex, as far as can be told here: by what the person registered it under and called it. The agent's own name is known on the computer alone,
+ * which judges by that.
  */
-export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (CODEX.test(agentKey) && namesCodexSkill(text));
+export const isCodex = (...names: (string | undefined)[]): boolean => names.some((name) => name !== undefined && CODEX.test(name));
+
+/** Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get. */
+export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (isCodex(agentKey) && namesCodexSkill(text));
+
+/**
+ * Whether a run of this agent may not go to this computer: Codex reads files without asking, and only an app that says it starts Codex with web search off
+ * (`codexSearchOff` in its signed manifest) gets such a run. Asked where a run is placed and again at every hand-out of its calls.
+ */
+export const isCodexHeldBack = (device: Pick<Doc<"devices">, "acpOffers" | "codexSearchOff">, { agentKey, folderId }: AgentPlace): boolean =>
+    lacksSearchOff(device, agentKey, device.acpOffers?.find((offer) => offer.agentKey === agentKey && offer.folderId === folderId)?.agentLabel);
+
+/** The same for an agent known by its names, such as a session's. What the person goes on with after such a run goes to no such app either. */
+export const lacksSearchOff = (device: Pick<Doc<"devices">, "codexSearchOff">, ...names: (string | undefined)[]): boolean =>
+    device.codexSearchOff !== true && isCodex(...names);
+
+/** Why Codex takes nothing an API key sent, and what to do instead. The computer words it for itself (`origin-prompts.ts`). */
+export const NO_KEYS_FOR_CODEX =
+    "Codex takes no message from an API key: it reads files on the computer without asking, and the key would get them back in the reply. Use another agent, or type the message in the app.";
 
 /** Whether the word a computer ends a turn with says that the agent never got its prompt. */
 export const saysUnreached = (stop: unknown): boolean => {

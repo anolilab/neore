@@ -425,6 +425,17 @@ describe("a quiet routine's run", () => {
         expect(state.runs[0]).toMatchObject({ memory: false, personalization: "none", tools: "none" });
     });
 
+    it.each<[string, true | undefined, string | undefined]>([
+        ["a key made or edited it", true, "key"],
+        ["no key did", undefined, undefined],
+    ])("says whose words the routine's saved prompt holds where %s", async (_case, byKey, author) => {
+        state.trigger = { ...state.trigger, botId: undefined, byKey };
+
+        await run();
+
+        expect(state.runs[0]?.promptAuthor).toBe(author);
+    });
+
     it("passes the routine's organization so its tools are capped by the space it was created in", async () => {
         state.trigger = { ...state.trigger, organizationId: "org-a" };
 

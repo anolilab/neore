@@ -169,6 +169,23 @@ describe("what a round is told of the person", () => {
     });
 });
 
+describe("whose words a round's saved prompt holds", () => {
+    it.each<[string, Record<string, unknown>, string | undefined]>([
+        ["a task a key made", { byKey: true }, "key"],
+        ["the person's own task", { byKey: false }, "owner"],
+        ["one from before this was kept", {}, undefined],
+        ["one an agent on a computer set up", { byKey: false, fromComputer: true }, undefined],
+        ["a round that repairs the last one", { byKey: false, repair: { reasons: ["Too short"] } }, undefined],
+        ["a round with a reviewer's note", { byKey: false, reviewNote: "Shorter, please" }, undefined],
+    ])("is said for %s", async (_case, fields, author) => {
+        state.claim = claimWith(fields);
+
+        await runRound();
+
+        expect(state.runs[0]!.promptAuthor).toBe(author);
+    });
+});
+
 describe("runTaskRound destination", () => {
     it("appends run 2 to run 1's thread when the task continues one thread", async () => {
         state.claim = claimWith({ continueThreadId: "thread-run-1" });

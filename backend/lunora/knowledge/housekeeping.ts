@@ -18,7 +18,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { deleteKnowledgeFile, deleteKnowledgeFileChunks, DELETING_STATUS } from "./file-removal";
+import { deleteKnowledgeFile, deleteKnowledgeFileChunks, DELETING_STATUS, scheduleKnowledgeJobStop } from "./file-removal";
 
 /** Chunks one drain step deletes, across however many files that covers. */
 export const CHUNKS_PER_DRAIN_STEP = 500;
@@ -56,6 +56,7 @@ const drainStep = async (ctx: Pick<MutationCtx, "db" | "scheduler">): Promise<bo
         // A finished file costs at least one unit, so empty files cannot run the step unbounded.
         budget -= Math.max(1, deleted);
         await deleteKnowledgeFile(ctx, file);
+        await scheduleKnowledgeJobStop(ctx, file);
     }
 
     return (await ctx.db.knowledgeFiles.findFirst({ where: { status: DELETING_STATUS } })) !== null;

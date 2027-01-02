@@ -186,9 +186,11 @@ export interface RunningTurn {
 /** The most characters of a pending handoff taken from the backend's answer: the same bound as a prompt, which it is put in front of. */
 const MAX_HANDOFF_CHARS = 100_000;
 
-/** The text of the answer's `pendingHandoff`, or `undefined` when it is not `{ text }` with 1 to {@link MAX_HANDOFF_CHARS} characters. */
-const handoffText = (value: unknown): string | undefined =>
-    isRecord(value) && typeof value.text === "string" && value.text !== "" && value.text.length <= MAX_HANDOFF_CHARS ? value.text : undefined;
+/** The answer's `pendingHandoff` as it is taken, or `undefined` when it has no `text` of 1 to {@link MAX_HANDOFF_CHARS} characters. */
+const handoffOf = (value: unknown): ForkHoldReserved["pendingHandoff"] =>
+    isRecord(value) && typeof value.text === "string" && value.text !== "" && value.text.length <= MAX_HANDOFF_CHARS
+        ? { text: value.text, ...(value.keyWords === true && { keyWords: true }) }
+        : undefined;
 
 /** The field texts of a report, for the fields it carries: a report whose texts a session already has is not posted again. */
 const valuesOf = (report: PendingState): Map<string, string> => {
@@ -421,7 +423,7 @@ export class HostPoster implements SessionObserver {
 
                 // A clear answer is a snapshot: the backend also holds the chat against a fork until the prompt is handed over and released.
                 const { pendingHandoff, reservationId } = body;
-                const handoff = handoffText(pendingHandoff);
+                const handoff = handoffOf(pendingHandoff);
 
                 // A handoff that is present but not text, or that comes with no reservation, is not an answer to act on: the prompt would reach the agent without it.
                 if (pendingHandoff !== undefined && (handoff === undefined || typeof reservationId !== "string" || reservationId === "")) {
@@ -431,7 +433,7 @@ export class HostPoster implements SessionObserver {
                 return typeof reservationId === "string" && reservationId !== ""
                     ? {
                           hold: "clear",
-                          ...(handoff !== undefined && { pendingHandoff: { text: handoff } }),
+                          ...(handoff !== undefined && { pendingHandoff: handoff }),
                           release: async () => await this.forkRelease(sessionId, deviceId, reservationId),
                           renew: async () => await this.forkRenew(sessionId, deviceId, reservationId),
                       }
@@ -771,7 +773,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, durationMs, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -787,6 +789,7 @@ export class HostPoster implements SessionObserver {
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
             channel.end(endReasonOf(reason), error, {
                 askingMode,
+                durationMs,
                 run,
                 stop: originRefusal ?? (neverSent === true ? NOT_SENT : reportedStopOf(reason)),
                 summary,
@@ -798,7 +801,7 @@ export class HostPoster implements SessionObserver {
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, reason, error, { run, summary }).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, { durationMs, run, summary }).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -987,7 +990,7 @@ export class HostPoster implements SessionObserver {
         text: string,
         reason: StopReason | "failed",
         error?: string,
-        details: Pick<TurnEndDetails, "run" | "summary"> = {},
+        details: Pick<TurnEndDetails, "durationMs" | "run" | "summary"> = {},
     ): Promise<void> {
         const { media } = this.options;
 

@@ -1526,54 +1526,61 @@ describe("a host turn", () => {
         expect(reply?.providerMetadata.neore).not.toHaveProperty("hostSteps");
     });
 
-    it("says how long a turn was only where it saw the turn begin and end when they did", async () => {
+    it("says how long a turn was from the computer's own timing alone, and none where that is absent or no length", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
-        const read = (id: string) => {
-            return { id, kind: "tool", status: "completed", title: "t", toolKind: "read" };
-        };
-        const ended = { kind: "turn_end", reason: "finished" };
-        const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
-        const post = async (turnId: string, firstSeq: number, events: unknown[], said: { ownTurn?: true } = {}) =>
-            await ingest(device, { events, firstSeq, threadId, turnId, ...said });
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        // What is no whole number from 0 to the turn cap costs the time, never the post.
+        const sent = [61_000, 0, HOST_TURN_MAX_MS, undefined, -1, 1.5, HOST_TURN_MAX_MS + 1, "61000", null];
+
+        for (const [index, durationMs] of sent.entries()) {
+            const answer = await turn(device, threadId, `t${String(index)}`, 0, [
+                START(String(index)),
+                read,
+                TEXT("Done."),
+                { kind: "turn_end", reason: "finished", ...(durationMs !== undefined && { durationMs }) },
+            ]);
+
+            expect(answer.status).toBe(200);
+        }
+
+        const replies = await repliesOfThread(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([
+            61_000,
+            0,
+            HOST_TURN_MAX_MS,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("keeps the computer's timing of a turn whose end arrives after an outage, and of one the agent began itself", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const read = { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" };
+        const ended = { durationMs: 60_000, kind: "turn_end", reason: "finished" };
 
         vi.useFakeTimers({ toFake: ["Date"] });
 
         try {
-            // Posted as it happens.
-            await post("t1", 0, [START("one"), read("a")]);
-            wait(50_000);
-            await post("t1", 2, [TEXT("Done."), ended]);
-            // A turn the agent began itself: its computer may have been out of reach when it did.
-            await post("t2", 0, [START(""), read("a")], { ownTurn: true });
-            wait(50_000);
-            await post("t2", 2, [TEXT("Done."), ended], { ownTurn: true });
-            // Nothing was heard of the computer for longer than a posting computer is ever quiet: the end may have waited there.
-            await post("t3", 0, [START("three"), read("a")]);
-            wait(150_000);
-            await post("t3", 2, [TEXT("Done."), ended]);
-            // Out of reach past the reaper's window, and the turn taken up again.
-            await post("t4", 0, [START("four"), read("a")]);
-            wait(HOST_STREAM_IDLE_MS + 1000);
+            await turn(device, threadId, "t1", 0, [START("one"), read]);
+            // Out of reach past the reaper's window: the turn is given up, and taken up again by the post that ends it.
+            vi.setSystemTime(Date.now() + HOST_STREAM_IDLE_MS + 60 * 60_000);
             await reap();
-            await post("t4", 2, [TEXT("Done."), ended]);
-            // One post begins and ends a turn this server did not queue: it saw nothing of how long it took.
-            await post("t5", 0, [START("five"), read("a"), TEXT("Done."), ended]);
+            await turn(device, threadId, "t1", 2, [TEXT("Done."), ended]);
+            await ingest(device, { events: [START(""), read, TEXT("Done."), ended], firstSeq: 0, ownTurn: true, threadId, turnId: "t2" });
         } finally {
             vi.useRealTimers();
         }
 
-        const counted = { declined: 0, failed: 0, kinds: { read: 1 }, unfinished: 0 };
-
         const replies = await repliesOfThread(threadId);
 
-        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps)).toStrictEqual([
-            { ...counted, durationMs: 50_000 },
-            counted,
-            counted,
-            counted,
-            counted,
-        ]);
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps.durationMs)).toStrictEqual([60_000, 60_000]);
     });
 
     it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {
@@ -2557,21 +2564,28 @@ describe("the reaper", () => {
         });
     });
 
-    it("keeps an agent's children with the reply, once each, however often the host posts them", async () => {
+    it("keeps nothing an agent's children said or ran with the reply", async () => {
         const owner = await insertUser();
         const device = await pair(owner);
         const threadId = await openSession(device);
         const child = (text: string) => {
             return { field: "text", kind: "child_text", spawnId: "task1", text };
         };
-        const events = [START(), TEXT("delegating"), child("child "), child("says hi"), { kind: "child_end", spawnId: "task1", status: "completed" }];
+        const events = [
+            START(),
+            TEXT("delegating"),
+            child("child "),
+            child("says hi"),
+            { id: "c1", kind: "child_tool", spawnId: "task1", status: "completed", title: "cat child.env", toolKind: "execute" },
+            { kind: "child_end", spawnId: "task1", status: "completed" },
+        ];
 
         const first = await turn(device, threadId, "t1", 0, events);
 
         expect(first.status).toBe(200);
         // The same post again, and the end again: dropped by their `seq`, not kept twice.
         await turn(device, threadId, "t1", 0, events);
-        await turn(device, threadId, "t1", 5, [
+        await turn(device, threadId, "t1", 6, [
             { kind: "child_end", spawnId: "task1", status: "failed" },
             { kind: "turn_end", reason: "finished" },
         ]);
@@ -2579,9 +2593,48 @@ describe("the reaper", () => {
         const [reply] = await assistantRepliesOf(threadId);
 
         expect(reply?.message.content).toEqual([{ providerMetadata: HOST_TEXT, text: "delegating", type: "text" }]);
-        expect(reply?.providerMetadata.neore.subagentTranscripts).toEqual([
-            { reasoning: "", spawnId: "task1", status: "completed", text: "child says hi", tools: [] },
-        ]);
+        expect(reply?.providerMetadata.neore).not.toHaveProperty("subagentTranscripts");
+        expect(JSON.stringify(reply)).not.toContain("says hi");
+        expect(JSON.stringify(reply)).not.toContain("child.env");
+    });
+
+    it("sends a reader nothing of the helper transcripts a reply stored before, while they are still stored", async () => {
+        const { publicMessage } = await import("../agent/messages");
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+
+        // A reply with reasoning: its reasoning part carries the row's whole metadata.
+        await turn(device, threadId, "t1", 0, [START(), { kind: "reasoning", text: "thinking" }, TEXT("Done."), { kind: "turn_end", reason: "finished" }]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", reply?._id, {
+                providerMetadata: { neore: { ...reply?.providerMetadata.neore, subagentTranscripts: [{ spawnId: "s", text: "SECRET-HELPER" }] } },
+            });
+            await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader });
+        });
+
+        // The chat's download and every raw row read send a row as `publicMessage` makes it.
+        const [stored] = await assistantRepliesOf(threadId);
+
+        expect(JSON.stringify(stored)).toContain("SECRET-HELPER");
+
+        const reads: unknown[] = [publicMessage(stored as never)];
+
+        for (const userId of [ownerId, reader]) {
+            reads.push(
+                await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never),
+                await as(userId).query(composite.getThreadWithData as never, { threadId } as never),
+            );
+        }
+
+        for (const read of reads) {
+            expect(JSON.stringify(read)).toContain("thinking");
+            expect(JSON.stringify(read)).not.toContain("SECRET-HELPER");
+        }
     });
 
     it("keeps every chunk of a turn longer than one page when it saves the reply", async () => {

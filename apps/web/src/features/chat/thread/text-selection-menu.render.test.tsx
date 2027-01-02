@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ComposerRestorePayload } from "@/features/chat/core/utils/composer-restore";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
+import { formatQuote } from "@/features/chat/core/utils/quote-selection";
+import { isMaskedMessage } from "@/features/chat/files/file-quote";
 
 import TextSelectionMenu from "./text-selection-menu";
 
@@ -82,6 +84,26 @@ describe("the selection menu", () => {
         await userEvent.click(screen.getByRole("button", { name: "Quote in reply" }));
 
         expect(taken).toMatchObject([{ quote: { messageId: "m1", text: "A reply" } }]);
+    });
+
+    it("says of a selection in a masked message that it comes from one, so what quotes it is masked too", async () => {
+        mount(
+            <div data-masked-text="" data-message-id="m1">
+                <p data-testid="text">const total = 1;</p>
+            </div>,
+        );
+        select("text");
+
+        // The server has the message: a part of it is pinned like any other.
+        expect(screen.getByRole("button", { name: "Pin" })).toBeTruthy();
+
+        await userEvent.click(screen.getByRole("button", { name: "Quote in reply" }));
+
+        const quoted = taken[0]?.quote?.text ?? "";
+
+        expect(quoted).toBe("(from a message with code or review comments):\nconst total = 1;");
+        expect(isMaskedMessage(quoted)).toBe(true);
+        expect(isMaskedMessage(`${formatQuote(quoted)}Why?`)).toBe(true);
     });
 
     it("quotes a selection in a plan, which is in no message: no link, and nothing to pin it to", async () => {

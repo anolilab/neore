@@ -17,6 +17,8 @@ export const IDLE_TAB_MS = 30 * 60_000;
 
 /** The main window as the panel sees it. */
 export interface PanelWindow {
+    /** Gives the controls the keyboard, on nothing in them, if the window is in front. */
+    claimKeyboard: () => void;
     /** Gives the keyboard to the panel's controls, on the address field. */
     focusAddress: () => void;
     /** Opens the find bar. */
@@ -34,8 +36,14 @@ export interface PanelWindow {
 export interface PanelOptions {
     /** Takes back that an address may be opened in spite of its certificate, and closes the connections to it. */
     distrust: (profile: string, origin: string) => Promise<void>;
+    /** A person points at the tab, or its keys are still held back since: it opens no window of its own then. */
+    isPointedAt: (tabId: string) => boolean;
     now: () => number;
     onChange: () => void;
+    /** The person switched or closed a tab or the panel, or sent a tab somewhere: by the address row, a button or a shortcut. */
+    onPersonMoved: () => void;
+    /** The person pressed the shortcut for pointing in a tab's page. */
+    onPoint: () => void;
     /** A tab is gone, and nothing will be there under its id again. */
     onTabClosed: (id: string) => void;
     openPage: (profile: string) => PageView;
@@ -141,6 +149,12 @@ export class BrowserPanel {
         }
     }
 
+    /** Does what the person asked for, which alone gives held keys back to a page. Whatever else changes the screen does not come through here. */
+    public byPerson(act: () => void): void {
+        act();
+        this.options.onPersonMoved();
+    }
+
     /** Opens a tab of the profile and shows it. Undefined when there is no room for another. */
     public newTab(url?: URL, profile: string = PERSON_PROFILE): string | undefined {
         if (this.tabs.length >= MAX_TABS) {
@@ -165,6 +179,10 @@ export class BrowserPanel {
      * person's own tab stays where it is, and the keyboard is not moved. Undefined when there is no room for another tab.
      */
     public agentTab(id: string | undefined, profile: string): { id: string; page: PageView } | undefined {
+        if (profile === PERSON_PROFILE) {
+            return undefined;
+        }
+
         let tab = id === undefined ? undefined : this.tabs.find((candidate) => candidate.id === id && candidate.profile === profile);
 
         if (tab === undefined) {
@@ -206,6 +224,13 @@ export class BrowserPanel {
         return this.find(id)?.page;
     }
 
+    /** As `peek`, for an agent's use: never the person's own tab, which no call of an agent may reach. */
+    public peekAgent(id: string): PageView | undefined {
+        const tab = this.find(id);
+
+        return tab === undefined || tab.profile === PERSON_PROFILE ? undefined : tab.page;
+    }
+
     /** What an agent does in its tab now. */
     public markAgent(id: string, mark: AgentMark): void {
         const tab = this.find(id);
@@ -239,6 +264,7 @@ export class BrowserPanel {
         const tab = this.find(id);
 
         if (tab !== undefined) {
+            this.options.onPersonMoved();
             this.load(tab, url);
             this.refresh();
             // The address is given: the keyboard goes on in the page.
@@ -247,6 +273,7 @@ export class BrowserPanel {
     }
 
     public go(id: string, action: Parameters<PageView["go"]>[0]): void {
+        this.options.onPersonMoved();
         this.find(id)?.page?.go(action);
     }
 
@@ -462,14 +489,28 @@ export class BrowserPanel {
                     return "here";
                 }
 
-                return this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
+                // A window of its own would take the front, and what the person is still typing would be its.
+                return !this.options.isPointedAt(tab.id) && this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
             },
             onAccessLost: (site) => this.restartSite(tab.profile, site, tab),
             onChange: () => this.options.onChange(),
             onClosed: () => {
                 // Not for a page the panel closed itself: that one is no longer the tab's.
-                if (tab.page === page) {
-                    this.closeTab(tab.id);
+                if (tab.page !== page) {
+                    return;
+                }
+
+                const isPointedAt = this.options.isPointedAt(tab.id);
+
+                // With no tab left the panel would close and give the keyboard to the app for good.
+                if (isPointedAt && this.tabs.length === 1) {
+                    this.tabs.push({ id: randomUUID(), last: EMPTY, profile: PERSON_PROFILE, seenAt: this.options.now() });
+                }
+
+                this.closeTab(tab.id);
+
+                if (isPointedAt) {
+                    this.options.window()?.claimKeyboard();
                 }
             },
             onOpened: (opened) => {
@@ -486,7 +527,7 @@ export class BrowserPanel {
     private shortcut(tab: Tab, shortcut: PageShortcut): void {
         switch (shortcut) {
             case "close-tab": {
-                this.closeTab(tab.id);
+                this.byPerson(() => this.closeTab(tab.id));
                 break;
             }
             case "find": {
@@ -497,8 +538,12 @@ export class BrowserPanel {
                 this.options.window()?.focusAddress();
                 break;
             }
+            case "point": {
+                this.options.onPoint();
+                break;
+            }
             default: {
-                tab.page?.go("reload");
+                this.go(tab.id, "reload");
                 break;
             }
         }

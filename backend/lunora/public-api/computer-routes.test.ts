@@ -37,8 +37,11 @@ describe("the codes a run ends with", () => {
         .map((row) => row.split(" | ", 2) as [string, string]);
     const rowOf = (code: string): string | undefined => rows.find(([codes]) => codes.includes(`\`${code}\``))?.[1];
 
-    /** The refusals a key's run can end with. Those of a run nobody is there for (`docs/agents/unattended-runs.md`) are told to no caller. */
-    const refusals = Object.entries(ORIGIN_REFUSALS).filter(([code]) => !code.startsWith("unattended_"));
+    /**
+     * The refusals a key's run can end with. Those of a run nobody is there for (`docs/agents/unattended-runs.md`) are told to no caller, and `web_search_on` is said
+     * only of Codex, which a key is refused before that.
+     */
+    const refusals = Object.entries(ORIGIN_REFUSALS).filter(([code]) => !code.startsWith("unattended_") && code !== "web_search_on");
 
     // The only code that is no error: the agent ended without a word.
     it.each([...refusals.map(([code]) => code), ...Object.keys(RUN_FAILURE_TEXT)].filter((code) => code !== "empty"))(

@@ -258,7 +258,7 @@ describe("a main-folder commit and a restore of that folder", () => {
 
     it("is how the device registers every commit's run: a main-folder commit never goes to git without the folder's lock", () => {
         const device = readFileSync(join(import.meta.dirname, "../device/index.ts"), "utf8");
-        const commit = device.slice(device.indexOf('case "commit": {'), device.indexOf('case "permissionAnswer": {'));
+        const commit = device.slice(device.indexOf('case "commit":'), device.indexOf('case "permissionAnswer": {'));
 
         expect(commit).toContain("await beginCommitInRoot(");
         // Judged again inside the registration, once the lock is held, and before the run is registered.

@@ -46,6 +46,7 @@
     "add-task-run-computer",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-duration-persistent-chunks",
     "add-turn-end-asking-mode",
     "add-turn-end-run-counts",
     "add-turn-end-stop-persistent-chunks",
@@ -1018,6 +1019,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"key_codex_refused\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"large_in_commits\""
             },
             {
@@ -1373,6 +1381,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"interrupted\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_codex_refused\""
             },
             {
               "kind": "literal",
@@ -12511,6 +12526,12 @@
           "optional": true,
           "unique": false
         },
+        "codexSearchOff": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "contextPush": {
           "kind": "boolean",
           "nullable": false,
@@ -17298,11 +17319,160 @@
           "optional": true,
           "unique": false
         },
+        "ingestCursor": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "chunkCount": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "chunkInSlice": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "headingAtSliceStart": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "slice": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "sliceCount": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "tablesBefore": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "ingestDigest": {
           "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "ingestFileRef": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "ingestJobId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "ingestPinned": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "headings": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "pages": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "parserVersion": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
+        "ingestProgress": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "chunksDone": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "pagesDone": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "pagesTotal": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "phase": {
+              "kind": "union",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"clearing\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"indexing\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"reading\""
+                }
+              ]
+            },
+            "stopped": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "submits": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            }
+          }
         },
         "mimeType": {
           "kind": "string",
@@ -17403,6 +17573,59 @@
         "by_vaultFileId": {
           "fields": [
             "vaultFileId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "knowledgeUploadReservations": {
+      "commitOrdered": false,
+      "fields": {
+        "bytes": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "jobs": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "uploadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_createdAt": {
+          "fields": [
+            "createdAt"
+          ],
+          "unique": false
+        },
+        "by_userId_uploadId": {
+          "fields": [
+            "userId",
+            "uploadId"
           ],
           "unique": false
         }
@@ -28214,6 +28437,13 @@
                   "nullable": false,
                   "optional": true,
                   "unique": false
+                },
+                "durationMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 },
                 "error": {
                   "kind": "string",
@@ -41235,6 +41465,12 @@
           "optional": false,
           "unique": false
         },
+        "byKey": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "checksFirst": {
           "kind": "boolean",
           "nullable": false,
@@ -47735,6 +47971,13 @@
           "optional": true,
           "unique": false,
           "ref": "bots"
+        },
+        "byKey": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "checksFirst": {
           "kind": "boolean",

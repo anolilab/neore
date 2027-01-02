@@ -8,6 +8,8 @@ import { timeSharding } from "../../scripts/vitest/time-sharding";
 export default defineConfig({
     resolve: {
         alias: {
+            // Virtual in a build (`unplugin-fonts`): with it a test can import the root route.
+            "unfonts.css": resolve(__dirname, "src/styles.css"),
             "@": resolve(__dirname, "src"),
             "~": resolve(__dirname, "src"),
             // `packages/ui` imports itself through this path (tsconfig `@ui/*`).

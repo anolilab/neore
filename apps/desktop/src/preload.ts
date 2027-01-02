@@ -103,6 +103,28 @@ const subscribeToMenuCommands = (handler: (command: MenuCommand) => void): () =>
     };
 };
 
+/** Live `onPageNotes` subscriptions of this document: the browser panel offers pointing only while there is one. */
+const noteSubscriptions = new Set<() => void>();
+
+const subscribeToPageNotes = (handler: () => void): () => void => {
+    const unsubscribe = listen(CHANNEL.pageNotes, () => handler());
+
+    noteSubscriptions.add(unsubscribe);
+    ipcRenderer.send(CHANNEL.pageNotesReady);
+
+    return () => {
+        if (!noteSubscriptions.delete(unsubscribe)) {
+            return;
+        }
+
+        unsubscribe();
+
+        if (noteSubscriptions.size === 0) {
+            ipcRenderer.send(CHANNEL.pageNotesUnready);
+        }
+    };
+};
+
 if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
         /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
@@ -157,6 +179,12 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
 
         /** A clicked notification named an in-app path. Pair with `takePendingNavigate`. */
         onNavigate: (handler: () => void): () => void => listen(CHANNEL.navigate, () => handler()),
+
+        /**
+         * Notes a person wrote on places of a page in the browser panel. Subscribing says the page takes them; `takePageNotes` hands each batch
+         * out once, and `settlePageNotes` says what became of it in one fixed word. Exposed only with the `page-notes` capability.
+         */
+        onPageNotes: capabilities.includes("page-notes") ? subscribeToPageNotes : undefined,
         onSignIn: (handler: () => void): () => void => listen(CHANNEL.signIn, () => handler()),
         /** The system accent colour changed. Exposed only with the `system-accent` capability. */
         onSystemAccentColor: capabilities.includes("system-accent")
@@ -190,7 +218,11 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         openThreadWindow: (threadId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openThreadWindow, threadId),
         /** Number of chats waiting for the person, for the dock / launcher badge; the main process clamps it to 0..999. */
         setBadge: (count: number): Promise<void> => ipcRenderer.invoke(CHANNEL.setBadge, count),
+        settlePageNotes: capabilities.includes("page-notes")
+            ? (answer: { id: string; result: string }) => ipcRenderer.invoke(CHANNEL.settlePageNotes, { id: answer.id, result: answer.result })
+            : undefined,
         startBrowserSignIn: (): Promise<void> => ipcRenderer.invoke(CHANNEL.startBrowserSignIn),
+        takePageNotes: capabilities.includes("page-notes") ? () => ipcRenderer.invoke(CHANNEL.takePageNotes) : undefined,
         takePendingCompose: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingCompose),
         takePendingDraft: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingDraft),
         takePendingFiles: (): Promise<{ data: Uint8Array; name: string }[]> => ipcRenderer.invoke(CHANNEL.takePendingFiles),

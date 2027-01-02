@@ -213,7 +213,7 @@ describe("a session's observer", () => {
             ["thought", expect.any(String), "thinking"],
             ["text", expect.any(String), "Hi"],
             ["text", expect.any(String), " there"],
-            ["turnEnded", expect.any(String), "end_turn", undefined],
+            ["turnEnded", expect.any(String), "end_turn", undefined, { durationMs: expect.any(Number) }],
         ]);
     });
 
@@ -225,7 +225,7 @@ describe("a session's observer", () => {
         await player.play(steps.slice(4, 7));
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
-        expect(calls.at(-1)).toEqual(["turnEnded", expect.any(String), "failed", "the agent's model did not answer (rejected)"]);
+        expect(calls.at(-1)).toEqual(["turnEnded", expect.any(String), "failed", "the agent's model did not answer (rejected)", { durationMs: expect.any(Number) }]);
         expect(session.snapshot().turns[0]?.stopReason).toBe("failed");
         expect(session.snapshot().turns[0]).not.toHaveProperty("stoppedBy");
 
@@ -278,7 +278,7 @@ describe("a session's observer", () => {
         expect(JSON.stringify(request)).not.toContain("/work");
         expect(calls.find(([name]) => name === "permissionResolved")?.slice(2)).toEqual([expect.any(String), "cancelled"]);
         expect(calls.filter(([name]) => name === "tool").map((call) => (call[2] as { status: string }).status)).toEqual(["pending", "cancelled"]);
-        expect(calls.at(-1)).toEqual(["turnEnded", expect.any(String), "cancelled", undefined]);
+        expect(calls.at(-1)).toEqual(["turnEnded", expect.any(String), "cancelled", undefined, { durationMs: expect.any(Number) }]);
     });
 
     it("closes a request still open when the agent ends the turn, before the turn's end", async () => {
@@ -373,7 +373,7 @@ describe("a session and turns the backend sent", () => {
         expect(calls.filter(([name]) => ["turnEnded", "turnReceived", "turnStarted"].includes(name as string))).toEqual([
             ["turnReceived", "turn-1", "say hi"],
             ["turnStarted", "turn-1", "say hi", { carriesHandoff: false, typed: false }],
-            ["turnEnded", "turn-1", "end_turn", undefined],
+            ["turnEnded", "turn-1", "end_turn", undefined, { durationMs: expect.any(Number) }],
         ]);
         expect(session.snapshot().turns[0]?.id).toBe("turn-1");
     });

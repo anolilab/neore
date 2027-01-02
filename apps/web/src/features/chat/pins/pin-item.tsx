@@ -181,7 +181,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
     return (
         <>
-            <div className="surface-flat group/pin relative flex overflow-hidden rounded-xl">
+            <div className="ph-no-capture surface-flat group/pin relative flex overflow-hidden rounded-xl">
                 <div className="flex w-full flex-col px-3 pt-2.5 pb-2">
                     {pin.kind === "image" && pin.imageIndex !== undefined && messageId !== undefined && (
                         <PinnedImagePreview alt={pin.selectedText} imageIndex={pin.imageIndex} imageKey={pin.imageKey} messageId={messageId} />
@@ -290,7 +290,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
             </div>
 
             <Dialog onOpenChange={setIsEditDialogOpen} open={isEditDialogOpen}>
-                <DialogContent className="max-w-2xl gap-0 p-0">
+                <DialogContent className="ph-no-capture max-w-2xl gap-0 p-0">
                     <DialogHeader className="border-b px-5 py-4">
                         <DialogTitle className="text-base">{pin.selectedText ? t`Edit excerpt` : t`Add excerpt`}</DialogTitle>
                     </DialogHeader>
