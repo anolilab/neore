@@ -168,6 +168,22 @@ describe("a page a person points at", () => {
         expect(contents.attached).toBe(false);
     });
 
+    it("takes the wheel in a tab an agent used before, whose guard would refuse now", async () => {
+        const { contents, driver } = createDriver();
+
+        await driver.begin(
+            () => {
+                throw new Error("The user is pointing at things on the page.");
+            },
+            () => false,
+        );
+        driver.end();
+        await driver.startPointing(() => false);
+        await driver.wheel(0, 100, undefined);
+
+        expect(contents.commands).toContain("Input.dispatchMouseEvent");
+    });
+
     it("scrolls by at most one screen", async () => {
         const { contents, driver } = createDriver();
         const sent: { deltaX: number; deltaY: number }[] = [];

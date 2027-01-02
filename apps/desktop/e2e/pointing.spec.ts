@@ -1,0 +1,263 @@
+/**
+ * Pointing at a page of the browser panel in the real Electron: our view's picker, the page's protocol, the pictures and the hand-over to a
+ * stand-in site. Input is sent to the picker's own page and, for the second layer, straight to the tab's page; that the view takes a real
+ * mouse and that it shows the page through cannot be seen here (see the checklist in the change that added this).
+ */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { ElectronApplication, Page } from "@playwright/test";
+import { _electron as electron, expect, test } from "@playwright/test";
+
+const appDirectory = fileURLToPath(new URL("..", import.meta.url));
+const SITE_PORT = Number(process.env.NEORE_E2E_PORT ?? 4399) + 50;
+const SITE = `http://127.0.0.1:${String(SITE_PORT)}`;
+
+const servers: http.Server[] = [];
+
+const serve = (port: number, answer: (url: string) => string): Promise<string> =>
+    new Promise((resolve) => {
+        const server = http.createServer((request, response) => {
+            response.setHeader("content-type", "text/html");
+            response.end(`<!doctype html><meta charset="utf-8">${answer(request.url ?? "/")}`);
+        });
+
+        servers.push(server);
+        server.listen(port, "127.0.0.1", () => resolve(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}`));
+    });
+
+/** The stand-in site: takes each batch and answers with `window.answer`. */
+const SITE_PAGE = `<title>site</title><textarea></textarea><script>
+    window.batches = [];
+    window.answer = "added";
+    window.neoreNative?.onPageNotes?.(async () => {
+        const batch = await window.neoreNative.takePageNotes();
+        if (!batch) return;
+        window.batches.push(batch);
+        await window.neoreNative.settlePageNotes({ id: batch.id, result: window.answer });
+    });
+</script>`;
+
+/** Every field is red: none of it may be in a picture. */
+const STYLE = `<style>body { margin: 0; background: #fff; height: 2000px } input, [contenteditable] { position: absolute; left: 20px; box-sizing: border-box; width: 200px; height: 30px; border: 0; background: #f00; color: transparent; outline: 0 }
+    button { position: absolute; left: 20px; top: 200px; width: 120px; height: 40px }</style>`;
+
+let web = "";
+
+test.beforeAll(async () => {
+    await serve(SITE_PORT, () => SITE_PAGE);
+
+    const frame = await serve(0, () => `${STYLE}<input style="top: 10px" autocomplete="cc-number" value="4242"><button style="top: 60px; height: 30px">Pay now</button>`);
+    const other = frame.replace("127.0.0.1", "localhost");
+
+    web = await serve(0, () => `<title>Cart</title>${STYLE}
+        <input style="top: 20px" aria-label="City" value="Bern">
+        <input style="top: 60px" type="password" aria-label="Password" value="hunter2">
+        <input style="top: 100px" aria-label="Diary">
+        <div style="top: 140px" contenteditable>words of an editor</div>
+        <button id="order" data-testid="place-order">Place order</button>
+        <iframe src="${other}" style="position: absolute; left: 0; top: 260px; width: 300px; height: 100px; border: 0"></iframe>
+        <script>
+            window.seen = [];
+            for (const type of ["pointerdown", "mousedown", "mouseup", "click", "mousemove", "keydown", "contextmenu"]) {
+                addEventListener(type, () => seen.push(type), true);
+            }
+        </script>`);
+    execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: appDirectory, env: { ...process.env, NEORE_SITE_URL: SITE }, stdio: "inherit" });
+});
+
+test.afterAll(() => {
+    for (const server of servers) {
+        server.close();
+    }
+});
+
+const find = async (app: ElectronApplication, matches: (url: string) => boolean): Promise<Page> => {
+    await expect.poll(() => app.windows().some((page) => matches(page.url())), { timeout: 30_000 }).toBe(true);
+
+    return app.windows().find((page) => matches(page.url())) as Page;
+};
+
+interface Batch {
+    id: string;
+    notes: { note: string; page: { address: string }; picture: { data: Record<number, number>; width: number }; spot: Record<string, unknown> }[];
+}
+
+const batches = (site: Page): Promise<Batch[]> =>
+    site.evaluate(() =>
+        (globalThis as unknown as { batches: Batch[] }).batches.map((batch) => {
+            return { ...batch, notes: batch.notes.map((note) => ({ ...note, picture: { ...note.picture, data: Array.from(note.picture.data as unknown as Uint8Array) } })) };
+        }),
+    ) as unknown as Promise<Batch[]>;
+
+const hasRed = (app: ElectronApplication, bytes: number[]): Promise<boolean> =>
+    app.evaluate(({ nativeImage }, data) => {
+        const dots = nativeImage.createFromBuffer(Buffer.from(data)).toBitmap();
+
+        for (let start = 0; start < dots.length; start += 4) {
+            if ((dots[start + 2] ?? 0) > 200 && (dots[start + 1] ?? 0) < 60 && (dots[start] ?? 0) < 60) {
+                return true;
+            }
+        }
+
+        return false;
+    }, bytes);
+
+/** The tab's page as the main process has it: events straight to it, past our view. */
+const pressInTab = (app: ElectronApplication, url: string): Promise<void> =>
+    app.evaluate(async ({ webContents }, address) => {
+        const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
+
+        for (const type of ["mouseMove", "mouseDown", "mouseUp"] as const) {
+            contents?.sendInputEvent({ button: "left", clickCount: 1, type, x: 60, y: 220 });
+        }
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+        });
+    }, url);
+
+for (const zoom of [1, 1.5]) {
+    test(`points at a page and hands over notes, at ${String(zoom * 100)} %`, async () => {
+        const userData = mkdtempSync(path.join(tmpdir(), "neore-e2e-pointing-"));
+
+        writeFileSync(path.join(userData, "browser.json"), JSON.stringify({ enabled: true }));
+
+        const app = await electron.launch({ args: [".", `--user-data-dir=${userData}`], cwd: appDirectory });
+
+        try {
+            const site = await find(app, (url) => url.startsWith(SITE));
+
+            // Room for the whole test page beside the site, also at 150 %.
+            await app.evaluate(({ BrowserWindow }) => {
+                BrowserWindow.getAllWindows()[0]?.setContentSize(1400, 900);
+            });
+
+            await app.evaluate(({ Menu }) => {
+                Menu.getApplicationMenu()
+                    ?.items.flatMap((item) => item.submenu?.items ?? [])
+                    .find((item) => item.label === "Browser Panel")
+                    ?.click();
+            });
+
+            const controls = await find(app, (url) => url.endsWith("/browser-window/browser.html"));
+            const address = controls.locator("#address");
+
+            await address.fill(`${web}/`);
+            await address.press("Enter");
+
+            const page = await find(app, (url) => url === `${web}/`);
+
+            await page.waitForLoadState();
+            await app.evaluate(({ webContents }, { factor, url }) => {
+                webContents
+                    .getAllWebContents()
+                    .find((contents) => contents.getURL() === url)
+                    ?.setZoomFactor(factor);
+            }, { factor: zoom, url: `${web}/` });
+
+            // The page does show its fields.
+            const shot = await page.screenshot();
+
+            await expect(hasRed(app, [...shot])).resolves.toBe(true);
+
+            await controls.locator("#point").click();
+
+            const picker = await find(app, (url) => url.endsWith("/browser-window/picker.html"));
+
+            await picker.waitForLoadState();
+            await expect(controls.locator("#pointing")).toBeVisible();
+
+            /** A place of the page on our view. */
+            const at = (x: number, y: number): { x: number; y: number } => ({ x: x * zoom, y: y * zoom });
+            const button = at(70, 220);
+
+            await picker.mouse.move(button.x, button.y);
+            await expect(picker.locator("#label")).toHaveText("button “Place order”");
+
+            await picker.mouse.click(button.x, button.y);
+            await expect(picker.locator("#card")).toBeVisible();
+            await expect(picker.locator("#card-words")).toContainText("button “Place order”");
+            await picker.locator("#note").fill("Too close to the edge");
+            await picker.locator("#add").click();
+            await expect(picker.locator("#card")).toBeHidden();
+
+            // A box over the fields: none of them is in its picture.
+            const from = at(5, 5);
+            const to = at(260, 180);
+
+            await picker.mouse.move(from.x, from.y);
+            await picker.mouse.down();
+            await picker.mouse.move(to.x, to.y, { steps: 4 });
+            await picker.mouse.up();
+            await expect(picker.locator("#card")).toBeVisible();
+            await picker.locator("#note").fill("The fields");
+            await picker.locator("#add").click();
+            await expect(picker.locator("#card")).toBeHidden();
+
+            // In a frame of another site, which has a process of its own.
+            const pay = at(60, 335);
+
+            await picker.mouse.click(pay.x, pay.y);
+            await expect(picker.locator("#card-words")).toContainText("Pay now");
+            await expect(picker.locator("#card-words")).toContainText("In a frame of http://localhost");
+            await picker.locator("#note").fill("In the frame");
+            await picker.locator("#add").click();
+            await expect(picker.locator("#notes li")).toHaveCount(3);
+
+            await expect(picker.locator("#card")).toBeHidden();
+
+            // The wheel still scrolls the page.
+            await picker.mouse.move(100, 100);
+            await picker.mouse.wheel(0, 300);
+            await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+
+            // The page got nothing of all of it, not even what is sent straight to it.
+            await page.evaluate(() => scrollTo(0, 0));
+            await pressInTab(app, `${web}/`);
+            expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toEqual([]);
+
+            // Refused: the notes come back to the panel.
+            await site.evaluate(() => {
+                (globalThis as unknown as { answer: string }).answer = "wrong-mode";
+            });
+            await picker.locator("#hand-over").click();
+            await expect(controls.locator("#notes-message")).toContainText("images or videos");
+            await expect(controls.locator("#notes-count")).toHaveText("3 notes wait");
+            await expect(controls.locator("#pointing")).toBeHidden();
+
+            // With pointing over, the page gets its mouse back.
+            await pressInTab(app, `${web}/`);
+            expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toContain("mousedown");
+
+            await site.evaluate(() => {
+                (globalThis as unknown as { answer: string }).answer = "added";
+            });
+            await controls.locator("#notes-hand-over").click();
+            await expect(controls.locator("#notes-waiting")).toBeHidden();
+
+            const [, taken] = await batches(site);
+
+            expect(taken?.notes.map(({ note }) => note)).toEqual(["Too close to the edge", "The fields", "In the frame"]);
+            expect(taken?.notes[0]?.spot).toMatchObject({ id: "order", kind: "element", name: "Place order", tag: "button", testId: "place-order" });
+            expect(taken?.notes[1]?.spot).toMatchObject({ kind: "area" });
+            expect(taken?.notes[2]?.spot).toMatchObject({ frameSite: expect.stringContaining("http://localhost"), name: "Pay now" });
+            expect(taken?.notes[0]?.page.address).toBe(`${web}/`);
+
+            for (const [index, { picture }] of (taken?.notes ?? []).entries()) {
+                // eslint-disable-next-line no-await-in-loop -- one after the other
+                await expect(hasRed(app, Object.values(picture.data)), `picture ${String(index)}`).resolves.toBe(false);
+            }
+
+            expect(JSON.stringify(taken?.notes.map(({ spot }) => spot))).not.toMatch(/Bern|hunter2|words of an editor|4242/u);
+        } finally {
+            await app.close();
+            rmSync(userData, { force: true, recursive: true });
+        }
+    });
+}

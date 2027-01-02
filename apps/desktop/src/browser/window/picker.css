@@ -108,6 +108,8 @@ body {
     padding: 10px;
     position: fixed;
     width: min(320px, calc(100vw - 16px));
+    /* The strip of notes lies along the bottom, where a card may open too. */
+    z-index: 1;
 }
 
 #card h1 {
