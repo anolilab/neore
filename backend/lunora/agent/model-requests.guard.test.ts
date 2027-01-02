@@ -39,8 +39,8 @@ const code = (text: string): string =>
 const NOT_A_MODEL_REQUEST = new Set(["worker-dispatch"]);
 
 /**
- * The claim scopes of model requests, by the constant that names them: one named `…_DISPATCH_SCOPE`, or one whose doc comment carries
- * `model-request-scope` in a comment above it (a fold's or a hand-over's claim, whose names say what the claim is for, not that it is a dispatch).
+ * The claim scopes of model requests, by the constant that names them: one named `…_DISPATCH_SCOPE`, or one with a `model-request-scope`
+ * comment above it (a fold's or a hand-over's claim, whose names say what the claim is for, not that it is a dispatch).
  */
 const declaredScopes = (): { name: string; scope: string }[] =>
     sources().flatMap(({ text }) => {
