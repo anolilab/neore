@@ -14,6 +14,7 @@ import { claimFence, releaseClaim } from "../lib/claim-once";
 import { inBatches, rowsByIds } from "../lib/id-batches";
 import { isThreadLocked } from "../lib/thread-lock";
 import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
+import { scheduleFileReleases } from "./file-release";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
@@ -792,11 +793,12 @@ export const isUnusedFileDue = (file: RefcountedFile, now: number): boolean =>
 const REFCOUNT_ATTEMPTS = 4;
 
 /**
- * Moves one file's count by one, written only while it is still the number that was read: `chatFiles` is `.global()`, so the read and the write are
- * not one transaction, and a count worked out from an old read would lose what another writer did meanwhile. On a miss the file is read again.
+ * Moves one file's count by `by` (a release takes off as many as the messages that named the file), written only while it is still the number
+ * that was read: `chatFiles` is `.global()`, so the read and the write are not one transaction, and a count worked out from an old read would
+ * lose what another writer did meanwhile. On a miss the file is read again. A release never takes the count below zero.
  * Returns whether the count moved; false means it kept changing, or the file is gone (or, for a count added, marked for deletion).
  */
-const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"chatFiles">, by: 1 | -1): Promise<boolean> => {
+const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"chatFiles">, by: number): Promise<boolean> => {
     let current: Doc<"chatFiles"> | null = file;
 
     for (let attempt = 0; attempt < REFCOUNT_ATTEMPTS && current !== null; attempt += 1) {
@@ -812,7 +814,7 @@ const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"cha
             return false;
         }
 
-        const change = refcountChange(current, current.refcount + by);
+        const change = refcountChange(current, Math.max(0, current.refcount + by));
         // A count that is added clears `unreferencedSince`; `null` removes a column that takes none.
         const patch = {
             refcount: change.refcount,
@@ -871,21 +873,41 @@ export const changeRefcount = async (
     }
 
     for (const fileId of released) {
-        const file = files.get(fileId);
+        await releaseRefcount(context, fileId, files.get(fileId), 1);
+    }
+};
 
-        if (file === undefined) {
-            console.error(`File ${fileId} not found when decrementing refcount`);
+/** Takes `by` off one file's count. Never throws: a release that cannot be made is logged and leaves the count too high, never too low. */
+const releaseRefcount = async (
+    context: Pick<MutationContext, "db">,
+    fileId: Id<"chatFiles">,
+    file: Doc<"chatFiles"> | undefined,
+    by: number,
+): Promise<void> => {
+    if (file === undefined) {
+        console.error(`File ${fileId} not found when decrementing refcount`);
 
-            continue;
+        return;
+    }
+
+    try {
+        if (!(await moveRefcount(context, file, -by))) {
+            console.error(`File ${fileId} kept changing when its count was decremented; the count stays too high`);
         }
+    } catch (error) {
+        console.error(`File ${fileId} could not be released; the count stays too high:`, error);
+    }
+};
 
-        try {
-            if (!(await moveRefcount(context, file, -1))) {
-                console.error(`File ${fileId} kept changing when its count was decremented; the count stays too high`);
-            }
-        } catch (error) {
-            console.error(`File ${fileId} could not be released; the count stays too high:`, error);
-        }
+/**
+ * Takes each file's amount off its count: what the claimed messages of one job named, folded into one conditional write for each file
+ * (`agent/file-release.ts`). Reads the rows a batch at a time; costs one read a batch and two D1 statements a file, and never throws.
+ */
+export const releaseRefcounts = async (context: Pick<MutationContext, "db">, amounts: ReadonlyMap<Id<"chatFiles">, number>): Promise<void> => {
+    const files = await rowsByIds([...amounts.keys()], async (batch) => await context.db.chatFiles.findMany({ where: { _id: { in: batch } } }));
+
+    for (const [fileId, by] of amounts) {
+        await releaseRefcount(context, fileId, files.get(fileId), by);
     }
 };
 
@@ -939,20 +961,19 @@ export const countMessageFiles = async (
     await linkChatFiles(context, threadId, added);
 };
 
-/** Releases the files a message no longer names: after the row that named them is written. */
+/**
+ * Releases the files a message no longer names, by a job that runs once the mutation has committed (`agent/file-release.ts`): a later step
+ * of the same mutation that throws takes the row back and the job with it, so the count is never lower than the rows that name the file.
+ */
 export const releaseMessageFiles = async (context: MutationContext, previous: Id<"chatFiles">[], next: Id<"chatFiles">[]): Promise<void> => {
-    const nextSet = new Set(next);
+    const dropped = [...new Set(previous)].filter((fileId) => !next.includes(fileId));
 
-    await changeRefcount(
-        context,
-        previous.filter((fileId) => !nextSet.has(fileId)),
-        [],
-    );
+    await scheduleFileReleases(context, [{ fileIds: dropped, key: `edit:${context.newId()}` }]);
 };
 
 /**
- * Counts, then releases, the files of a message (see {@link countMessageFiles} and {@link releaseMessageFiles}), for a writer that has no row
- * write between them: a new row counts, a deleted one releases. A writer that changes a row counts, writes it, then releases.
+ * Counts, then schedules the release of, the files of a message (see {@link countMessageFiles} and {@link releaseMessageFiles}), for a writer that
+ * has no row write between them: a new row counts. A writer that changes a row counts, writes it, then releases. A delete is `deleteMessages`.
  */
 export const changeMessageFiles = async (
     context: MutationContext,

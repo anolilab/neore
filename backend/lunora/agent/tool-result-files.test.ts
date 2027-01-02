@@ -8,6 +8,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fileReleaseFunctions } from "../../test/file-release-functions";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { storeFile } from "./client/files";
@@ -83,7 +84,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
-    harness = lunoraTest(schema as never);
+    harness = lunoraTest(schema as never, { functions: await fileReleaseFunctions() });
     threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { title: "T", userId: OWNER }));
 });
 
@@ -112,6 +113,7 @@ describe("tool-result files", () => {
         // An image tool returns the signed URL; the key inside it counts too.
         await saveToolResult({ imageUrl: file.url });
         await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId }));
+        await harness.scheduler.runPending();
 
         expect(await fileRow(file.fileId)).toMatchObject({ refcount: 0 });
 
@@ -129,6 +131,7 @@ describe("tool-result files", () => {
             async (ctx: any) =>
                 await ctx.runMutation(_deleteAllForUserIdAsync, { messagesCursor: null, threadInProgress: null, threadsCursor: null, userId: OWNER }),
         );
+        await harness.scheduler.runPending();
 
         expect(await fileRow(file.fileId)).toMatchObject({ refcount: 0 });
 
@@ -293,6 +296,7 @@ describe("inline media in a tool result", () => {
         expect(await fileRow(row.fileIds[0])).toMatchObject({ refcount: 1 });
 
         await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId }));
+        await harness.scheduler.runPending();
 
         expect(await fileRow(row.fileIds[0])).toMatchObject({ refcount: 0 });
     });

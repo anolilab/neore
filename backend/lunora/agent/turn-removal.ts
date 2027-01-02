@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { syncActiveAgent } from "./agent-switch";
 import { parentOf } from "./branch-rows";
 import { BRANCH_ROOT } from "./branch-tree";
-import { deleteMessage } from "./messages";
+import { deleteMessages } from "./messages";
 import { patchThread } from "./table-writes";
 
 /**
@@ -39,10 +39,7 @@ export const removeTurnRows = async (
         }
     }
 
-    // One at a time: a delete releases file references read-modify-write.
-    for (const row of removed) {
-        await deleteMessage(ctx, row);
-    }
+    await deleteMessages(ctx, [...removed]);
 
     const thread = await ctx.db.get("threads", threadId);
 
