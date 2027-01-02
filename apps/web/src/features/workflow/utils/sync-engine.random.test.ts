@@ -11,7 +11,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 
 import { redoWorkflow, startHistoryRecording, undoWorkflow, useHistoryStore, withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
-import { dropHeldDrafts, readHeldDraft, writeHeldDraft } from "./held-draft";
+import { dropHeldDrafts } from "./held-draft";
+import { readHeldDraft, writeHeldDraft } from "./held-draft-store";
 import { Lefts } from "./left-save";
 import type { Arrival } from "./sync-engine";
 import type { TestEditor } from "./sync-test-kit";

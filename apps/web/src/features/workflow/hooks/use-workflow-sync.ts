@@ -12,7 +12,7 @@ import { acquireUnloadGuard } from "@/lib/unload-guard";
 import { withoutHistory } from "../stores/history-store";
 import { useSyncStore } from "../stores/sync-store";
 import { useWorkflowStore } from "../stores/workflow-store";
-import { openDraftSession, readHeldDraft, writeHeldDraft } from "../utils/held-draft";
+import { openDraftSession, readHeldDraft, writeHeldDraft } from "../utils/held-draft-store";
 import type { FlushResult } from "../utils/sync-engine";
 import { SyncEngine } from "../utils/sync-engine";
 import type { LoadedFrom, WorkflowRead } from "./workflow-arrival";

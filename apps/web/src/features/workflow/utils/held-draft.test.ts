@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dropHeldDrafts, openDraftSession, readHeldDraft, writeHeldDraft } from "./held-draft";
+import { dropHeldDrafts } from "./held-draft";
+import { openDraftSession, readHeldDraft, writeHeldDraft } from "./held-draft-store";
 import type { HeldStep } from "./sync-engine";
 import { step } from "./sync-test-kit";
 
