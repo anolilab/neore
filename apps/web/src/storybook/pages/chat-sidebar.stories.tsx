@@ -13,7 +13,7 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
-import { chatFixtures, pageOf, thread, THREAD_IDS, THREADS } from "@/storybook/fixtures/chat";
+import { assistantMessage, chatFixtures, pageOf, thread, THREAD_IDS, THREADS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { sharedFixtures } from "@/storybook/fixtures/shared";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -1258,6 +1258,87 @@ export const ContextBoxOnComputer: Story = {
         await expect(box.getByText("~/Projects/launch")).toBeVisible();
     },
 };
+
+/** The computer chat of {@link ContextBoxOnComputer}, with an agent that tells of the agents it starts itself. */
+const helperFixtures = (state: "done" | "running") => [
+    ...contextFixtures({ host: true }),
+    lunora(api.acp.handoff.getHandoffWork, null),
+    lunora(api.acp.functions.getThreadCapabilities, null),
+    lunora(api.acp.secret_requests.getHostSecretRequest, null),
+    lunora(api.acp.functions.getHostSession, {
+        _id: "acp_session_1",
+        agentKey: "claude-code",
+        agentLabel: "Claude Code",
+        capabilities: { groups: { subagents: { ownChildren: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 },
+        createdAt: ago(HOUR),
+        deviceId: "device_nova",
+        folderLabel: "~/Projects/launch",
+        ...(state === "running" && { liveStreamId: "stream_live" }),
+        status: state === "running" ? "busy" : "idle",
+        threadId: THREAD_IDS.main,
+    } as never),
+    ...(state === "running"
+        ? [
+              lunora(api.chat.streaming.getStreamBody, {
+                  hostActivity: {
+                      helpers: {
+                          rows: [
+                              { id: "a", status: "running", title: "Check the currencies against the payment provider" },
+                              { durationMs: 21_000, id: "b", status: "done", title: "Find unused helpers" },
+                          ],
+                          running: 1,
+                          total: 2,
+                      },
+                      tools: [],
+                  },
+                  reasoning: "",
+                  status: "streaming",
+                  text: "",
+              } as never),
+          ]
+        : [
+              lunora(api.chat.functions.getThreadUIMessages, () =>
+                  pageOf([
+                      userMessage("Round invoices once, at the end, and check every currency.", 0),
+                      assistantMessage("Totals are rounded once, at the end.", 1, {
+                          hostHelpers: {
+                              done: 1,
+                              failed: 1,
+                              stopped: 0,
+                              times: [
+                                  { durationMs: 58_000, result: "done" },
+                                  { durationMs: 21_000, result: "failed" },
+                              ],
+                              unfinished: 0,
+                          },
+                      }),
+                  ]),
+              ),
+          ]),
+];
+
+const helperStory = (state: "done" | "running", expected: string[]): Story => {
+    return {
+        parameters: {
+            // As `ContextBoxOnComputer`: axe checks the box alone.
+            a11y: { context: { include: ['[data-slot="thread-context"]'] } },
+            msw: { handlers: { lunora: lunoraHandlers(...helperFixtures(state)) } },
+        },
+        play: async ({ canvasElement }) => {
+            const box = within(await openContext(canvasElement));
+
+            for (const text of expected) {
+                await expect(await box.findByText(text, undefined, PAGE_WAIT)).toBeVisible();
+            }
+        },
+    };
+};
+
+/** While the turn runs, each agent it started is named with its state, the running ones first. */
+export const ContextBoxHelpersRunning: Story = helperStory("running", ["Helper agents · 1 running", "Running", "Done, 21 sec"]);
+
+/** Afterwards: how many, how they came out and how long they ran, with no name. */
+export const ContextBoxHelpersDone: Story = helperStory("done", ["2 helpers · 1 done, 1 failed", "Done, 58 sec", "Failed, 21 sec"]);
 
 /** Chats shared with teammates: the shared icon and up to two faces with a "+n" beside the time; the rest of the list shows none. */
 const SHARED_IDS = {

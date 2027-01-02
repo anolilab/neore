@@ -148,6 +148,12 @@ export interface TurnEndEvent {
     /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known. */
     durationMs?: number;
     error?: string;
+
+    /**
+     * Whether all the agent's own children sent is in what was posted (`children.ts`). Absent where nobody can say: the turn
+     * was not ended by its session. The counts of a turn's children are kept only for `whole`.
+     */
+    helperEvents?: "lost" | "whole";
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
     /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
@@ -271,7 +277,7 @@ export type HostEvent =
     | SteerEvent
     | (HostSessionInfo & { kind: "session_open" })
     | TurnEndEvent
-    | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
+    | { durationMs?: number; kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
     | { id: string; kind: "child_tool"; spawnId: string; status: string; title: string; toolKind: string }
     | { field: "reasoning" | "text"; kind: "child_text"; spawnId: string; text: string }
     | { exit?: TerminalExit; exitOfTitle?: boolean; id: string; kind: "tool_output"; output: string }
@@ -370,6 +376,8 @@ export interface SessionObserver {
     checkpoint?: (sessionId: string, turnId: string, event: CheckpointEvent) => void;
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
+    /** The turn's own children are closed, before its end is told: whether all they sent was handed over. */
+    childrenClosed?: (sessionId: string, turnId: string, isWhole: boolean) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
     forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
     /** The turn runs on a model server the person linked the agent to; `isWaiting` while it waits for that server. Said at least once per such turn. */
@@ -602,6 +610,11 @@ export const childHostEvents = (spawnId: string, event: ChildEvent): HostEvent[]
         return pieces;
     }
 
+    // No words, only that the child was heard after its end: an older backend takes it as empty text.
+    if (event.kind === "resumed") {
+        return [{ field: "text", kind: "child_text", spawnId: id, text: "" }];
+    }
+
     if (event.kind === "tool") {
         return [
             {
@@ -615,14 +628,15 @@ export const childHostEvents = (spawnId: string, event: ChildEvent): HostEvent[]
         ];
     }
 
+    const timed = event.durationMs === undefined ? {} : { durationMs: event.durationMs };
     const text =
         event.text === undefined
             ? undefined
             : cutToWire(event.text, MAX_CHILD_END_CHARS, (cut) => {
-                  return { kind: "child_end", spawnId: id, status: event.status, text: cut };
+                  return { kind: "child_end", spawnId: id, status: event.status, text: cut, ...timed };
               });
 
-    return [{ kind: "child_end", spawnId: id, status: event.status, ...(text !== undefined && text !== "" && { text }) }];
+    return [{ kind: "child_end", spawnId: id, status: event.status, ...timed, ...(text !== undefined && text !== "" && { text }) }];
 };
 
 /** The files a turn may list, and the paths in them (`backend/lunora/acp/validators.ts`). */
@@ -666,7 +680,7 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
     error?: string,
-    { askingMode, dropped, durationMs, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "stop" | "summary" | "usageLimit"> = {},
+    { askingMode, dropped, durationMs, helperEvents, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "helperEvents" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
@@ -675,6 +689,7 @@ export const turnEndEvent = (
         ...(askingMode !== undefined && { askingMode }),
         ...(dropped === true && { dropped }),
         ...(durationMs !== undefined && { durationMs }),
+        ...(helperEvents !== undefined && { helperEvents }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };

@@ -1764,6 +1764,10 @@ msgstr "Não é possível contatar {device} agora. O comando terminará pouco de
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "Não é possível contatar {device}, então nada foi parado."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, one {# concluído} other {# concluídos}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{done} de {total} entradas processadas"
@@ -1816,6 +1820,7 @@ msgstr "{editorNames} está editando esta página. Se vocês dois alterarem a me
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, one {+# linha a mais} other {+# linhas a mais}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, one {# com falha} other {# com falha}}"
@@ -2321,6 +2326,7 @@ msgstr "{more, plural, one {Mais # ficheiro. Escreva mais do seu caminho.} other
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, one {Mais # ferramenta não está listada.} other {Mais # ferramentas não estão listadas.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {mais #} other {mais #}}"
@@ -2787,6 +2793,10 @@ msgstr "{rowsNeeded, plural, one {Precisamos de # linha adicional para colar tud
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, one {# deles pode ser executado sozinho mais tarde, por exemplo um script ou uma configuração.} other {# deles podem ser executados sozinhos mais tarde, por exemplo scripts ou configurações.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, one {Agentes auxiliares · # em execução} other {Agentes auxiliares · # em execução}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2888,6 +2898,10 @@ msgstr "{stateLabel} Parar modo de voz mãos-livres"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "{STEP} linhas para cima"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, one {# interrompido} other {# interrompidos}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3004,6 +3018,10 @@ msgstr "{toSet, plural, one {# ficheiro não diz quando se aplica} other {# fich
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, one {# comentário} other {# comentários}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, one {# agente auxiliar} other {# agentes auxiliares}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, one {# issue} other {# issues}}"
@@ -3044,6 +3062,7 @@ msgstr "{totalReplies} em {activeDays} no último ano, {totalCost} gastos."
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# aprovação, mas não se sabe para qual commit.} other {# aprovações, mas não se sabe para qual commit.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, one {# não concluído} other {# não concluídos}}"
@@ -16487,6 +16506,7 @@ msgstr "Não usar suas instruções padrão neste projeto"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16513,6 +16533,10 @@ msgstr "Feito automaticamente"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "Concluído em {device}"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "Concluído, {duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19142,6 +19166,7 @@ msgstr "Reprovado"
 msgid "failed"
 msgstr "falhou"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19980,6 +20005,10 @@ msgstr "Falha ao enviar o arquivo. Tente novamente."
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "Falha ao enviar os arquivos. Tente novamente."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "Falhou, {duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22875,6 +22904,14 @@ msgstr "Me ajude a escrever um e-mail profissional para meu gerente"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "Ajude a IA a entender você melhor compartilhando algumas informações sobre você. Essas informações são usadas para personalizar as respostas em todas as tarefas."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "Agente auxiliar"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "Agentes auxiliares"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -40237,6 +40274,7 @@ msgstr "Executar fluxo de trabalho"
 msgid "Run your workflow to see execution history here."
 msgstr "Execute seu fluxo de trabalho para ver o histórico de execuções aqui."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -45161,6 +45199,7 @@ msgstr "Parar o que “{name}” deixou em execução?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx

@@ -1248,3 +1248,11 @@ export const dropHelperTranscripts = defineMigration({
         return providerMetadata === document.providerMetadata ? undefined : { ...document, providerMetadata };
     },
 });
+
+/** The same additive change for the agent's own helpers: an optional `durationMs` on the stored `child_end` event and `helperEvents` on `turn_end`. Nothing is rewritten. */
+export const addHelperDurationToHostEventChunks = defineMigration({
+    id: "add-helper-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

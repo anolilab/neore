@@ -1514,6 +1514,213 @@ describe("a host turn", () => {
         }
     });
 
+    it("tells a turn's helpers by name while it runs and by counts and times after, for the chat's owner alone", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+        const stranger = await insertUser();
+        const spawn = (id: string, status: string) => {
+            return { id, kind: "tool", status, title: `Check SECRET-${id}`, toolKind: "think" };
+        };
+        const said = (spawnId: string) => {
+            return { field: "text", kind: "child_text", spawnId, text: "SECRET-WORDS" };
+        };
+        const ended = (spawnId: string, status: string, durationMs?: unknown) => {
+            return { kind: "child_end", spawnId, status, ...(durationMs !== undefined && { durationMs }) };
+        };
+        // Seventeen helpers in one turn: every one is counted.
+        const rest = Array.from({ length: 14 }, (_, index) => `x${String(index)}`);
+        const running = [
+            START("one"),
+            spawn("a", "in_progress"),
+            said("a"),
+            spawn("b", "in_progress"),
+            said("b"),
+            spawn("c", "in_progress"),
+            { id: "c1", kind: "child_tool", spawnId: "c", status: "completed", title: "cat SECRET-FILE", toolKind: "execute" },
+            spawn("a", "completed"),
+            ended("a", "completed", 58_000),
+            ...rest.flatMap((id) => [spawn(id, "in_progress"), said(id), spawn(id, "completed"), ended(id, "completed")]),
+        ];
+
+        await turn(device, threadId, "t1", 0, running);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader }),
+        );
+
+        const stream = await streamFor("t1");
+        const bodyFor = async (userId: string) =>
+            (await as(userId).query(streaming.getStreamBody as never, { streamId: stream?._id } as never)) as Record<string, any>;
+        const body = await bodyFor(ownerId);
+        const live = body.hostActivity.helpers;
+
+        // The running ones first, the counts of all of them, and a bounded number of rows.
+        expect(live).toMatchObject({ running: 2, total: 17 });
+        expect(live.rows).toHaveLength(17);
+        expect(live.rows.slice(0, 3)).toStrictEqual([
+            { id: "b", status: "running", title: "Check SECRET-b" },
+            { id: "c", status: "running", title: "Check SECRET-c" },
+            { durationMs: 58_000, id: "a", status: "done", title: "Check SECRET-a" },
+        ]);
+
+        const granted = await bodyFor(reader);
+
+        expect(granted.hostActivity).toBeUndefined();
+        expect(JSON.stringify(granted)).not.toContain("SECRET");
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { isPublic: true }));
+
+        expect(JSON.stringify(await bodyFor(stranger))).not.toContain("SECRET");
+
+        // `b` failed, `c` is closed by the computer at the turn's end without its call having ended, and a bad time costs only the time.
+        const finish = [
+            spawn("b", "failed"),
+            ended("b", "failed", -4),
+            ended("c", "completed"),
+            TEXT("Done."),
+            { helperEvents: "whole", kind: "turn_end", reason: "finished" },
+        ];
+
+        const closed = finish.slice(0, -1);
+
+        await expect(turn(device, threadId, "t1", running.length, closed)).resolves.toMatchObject({ status: 200 });
+
+        const closing = await bodyFor(ownerId);
+
+        expect(closing.hostActivity.helpers).toMatchObject({ running: 1, total: 17 });
+        expect(closing.hostActivity.helpers.rows[0]).toStrictEqual({ id: "c", status: "running", title: "Check SECRET-c" });
+
+        await expect(turn(device, threadId, "t1", running.length + closed.length, finish.slice(-1))).resolves.toMatchObject({ status: 200 });
+
+        const repliesOf = async (userId: string) => {
+            const { page } = (await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
+                page: Record<string, any>[];
+            };
+
+            return page.filter((message) => message.role === "assistant");
+        };
+        const owned = await repliesOf(ownerId);
+        const counts = { done: 15, failed: 1, stopped: 0, times: [{ durationMs: 58_000, result: "done" }], unfinished: 1 };
+
+        expect(owned.map((message) => message.hostHelpers)).toStrictEqual([counts]);
+
+        const [saved] = await assistantRepliesOf(threadId);
+
+        expect(saved?.providerMetadata.neore.hostHelpers).toStrictEqual(counts);
+        // The owner's read of the reply holds no name, title, word or command of a helper.
+        expect(JSON.stringify(owned)).not.toContain("SECRET");
+
+        const firstLoad = async (userId: string) => await as(userId).query(composite.getThreadWithData as never, { threadId } as never);
+
+        expect(JSON.stringify(await firstLoad(ownerId))).toContain("hostHelpers");
+
+        for (const read of [await repliesOf(reader), await firstLoad(reader)]) {
+            expect(JSON.stringify(read)).not.toContain("hostHelpers");
+            expect(JSON.stringify(read)).not.toContain("durationMs");
+        }
+    });
+
+    it("names a helper with no state where none is known: left in the background, or heard again after its end", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const call = (id: string, status: string) => {
+            return { id, kind: "tool", status, title: `Task ${id}`, toolKind: "think" };
+        };
+        const heard = (spawnId: string, text: string) => {
+            return { field: "text", kind: "child_text", spawnId, text };
+        };
+        const events = [
+            START("one"),
+            call("a", "completed"),
+            heard("a", "launched, and still at it"),
+            call("b", "completed"),
+            heard("b", "words"),
+            { durationMs: 2000, kind: "child_end", spawnId: "b", status: "completed" },
+            heard("b", ""),
+        ];
+
+        await expect(turn(device, threadId, "t1", 0, events)).resolves.toMatchObject({ status: 200 });
+
+        const stream = await streamFor("t1");
+        const body = (await as(ownerId).query(streaming.getStreamBody as never, { streamId: stream?._id } as never)) as Record<string, any>;
+
+        expect(body.hostActivity.helpers).toStrictEqual({
+            rows: [
+                { id: "a", title: "Task a" },
+                { id: "b", title: "Task b" },
+            ],
+            running: 0,
+            total: 2,
+        });
+
+        await turn(device, threadId, "t1", events.length, [TEXT("Done."), { helperEvents: "whole", kind: "turn_end", reason: "finished" }]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        expect(reply?.providerMetadata.neore.hostHelpers).toStrictEqual({ untold: true });
+    });
+
+    it("marks a turn whose helpers ran and are not told, and counts them only on the computer's word", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const events = [
+            START(),
+            { id: "a", kind: "tool", status: "completed", title: "Task", toolKind: "think" },
+            { field: "text", kind: "child_text", spawnId: "a", text: "words" },
+            { kind: "child_end", spawnId: "a", status: "completed" },
+        ];
+        const ended = { kind: "turn_end", reason: "finished" };
+        const ends = [
+            // Output the computer dropped while the backend was out of reach, and a restart.
+            { ...ended, dropped: true, helperEvents: "whole" },
+            { helperEvents: "whole", kind: "turn_end", reason: "interrupted" },
+            // A helper's event lost on the computer, and an app that says nothing of it.
+            { ...ended, helperEvents: "lost" },
+            ended,
+            // The whole turn.
+            { ...ended, helperEvents: "whole" },
+        ];
+
+        for (const [index, end] of ends.entries()) {
+            await turn(device, threadId, `t${String(index)}`, 0, [...events, TEXT("Done."), end]);
+        }
+
+        const replies = await assistantRepliesOf(threadId);
+        const untold = { untold: true };
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostHelpers)).toStrictEqual([
+            untold,
+            untold,
+            untold,
+            untold,
+            { done: 1, failed: 0, stopped: 0, times: [], unfinished: 0 },
+        ]);
+        // A loss of a helper's says nothing against the turn's own steps.
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps !== undefined)).toStrictEqual([false, false, true, true, true]);
+    });
+
+    it("saves the mark on a turn the web stopped with only helpers to show, and none on one with no helper", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const call = { id: "a", kind: "tool", status: "in_progress", title: "Task", toolKind: "think" };
+        const stop = async () => await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+        await turn(device, threadId, "t1", 0, [START("one"), call, { field: "text", kind: "child_text", spawnId: "a", text: "words" }]);
+        await stop();
+        await turn(device, threadId, "t2", 0, [START("two"), call, TEXT("Hm")]);
+        await stop();
+
+        const { page } = (await as(ownerId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
+            page: Record<string, any>[];
+        };
+        const replies = page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
+
+        expect(replies.map((message) => message.hostHelpers)).toStrictEqual([{ untold: true }, undefined]);
+    });
+
     it("keeps no counts on a turn the web stopped: what the computer had not posted yet is refused", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

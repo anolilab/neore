@@ -619,6 +619,21 @@ export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"
 /** Where a gateway token stands in the ledger: not yet stored at the gateway, given out, or refused (`schema.ts#acpGatewayTokens`). */
 export const vGatewayTokenState = v.union(v.literal("pending"), v.literal("active"), v.literal("revoked"));
 
+/** The agent's own helpers as a running turn's stream body lists them (`lib/activity.ts`). */
+export const vHostActivityHelpers = v.object({
+    rows: v.array(
+        v.object({
+            durationMs: v.optional(v.number()),
+            id: v.string().max(128),
+            // Absent where it is not known: one left running in the background, or heard again after its end.
+            status: v.optional(v.union(v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("stopped"))),
+            title: v.optional(v.string().max(500)),
+        }),
+    ),
+    running: v.number(),
+    total: v.number(),
+});
+
 /** A turn's length as its computer may send it (`turn_end.durationMs`): whole milliseconds, up to the longest a turn may run. */
 export const isTurnDuration = (value: unknown): value is number =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= HOST_TURN_MAX_MS;
@@ -920,6 +935,8 @@ export const vHostEvent = v.union(
         toolKind: v.string().max(64),
     }),
     v.object({
+        // How long the helper ran, as its computer timed it. The route drops one that is no such length (`http.ts`), and an older desktop app sends none.
+        durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid helper length" })),
         kind: v.literal("child_end"),
         spawnId: v.string().max(128),
         status: v.union(v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
@@ -949,6 +966,8 @@ export const vHostEvent = v.union(
         // (`http.ts`), and an older desktop app sends none.
         durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid turn length" })),
         error: v.optional(v.string().max(1000)),
+        // Whether all the agent's own helpers sent is in the turn's events, as its computer knows it: helper counts are kept only for `whole`.
+        helperEvents: v.optional(v.union(v.literal("lost"), v.literal("whole"))),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
         // Of a run nobody was there for: what the computer counted in its own record. Numbers only: the names of the files stay there.
