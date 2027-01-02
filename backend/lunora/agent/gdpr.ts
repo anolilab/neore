@@ -14,8 +14,7 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { cutText } from "../lib/cut-text";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
-import { patchRow } from "../lib/patch";
-import { countedWorkflowFileIds } from "../workflow/images";
+import { emptyCountedGraph } from "./projects";
 import { changeRefcount, ensureChatFileMetadata } from "./files";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
@@ -741,17 +740,16 @@ export const eraseProjectsForUser = async (ctx: MutationCtx, userId: string): Pr
     return await eraseProjectRuleFilesForUser(ctx, userId);
 };
 
-/** A workflow with no nodes: what a project's workflow becomes once its chat files are released. */
-const EMPTY_WORKFLOW = { edges: [], nodes: [] };
-
 /** The projects one round releases, so a large account stays inside one mutation. The next round picks up the rest. */
 const PROJECTS_RELEASED_PER_ROUND = 20;
 
 /**
  * The chat files the user's projects hold (image nodes and reference media), released while the owner still holds their grants: a file
  * is counted only while the owner holds a grant for it (`workflow/images.ts#countedWorkflowFileIds`), so this runs before
- * `eraseChatFileAccessForUser`. Once it does, nothing is counted and the release is a no-op. A project whose files are released has its
- * workflow emptied in the same write, so a retried round releases nothing twice. The project rows go in `eraseProjectsForUser`.
+ * `eraseChatFileAccessForUser`. Once it does, nothing is counted and the release is a no-op. A project's workflow is emptied first, in a
+ * write guarded on the revision read, and only the files that write found are released (`emptyCountedGraph`): a round run again finds an
+ * empty graph and releases nothing twice, and a save that landed meanwhile keeps its own release. A release that fails after the write, or a
+ * project whose saves kept getting in, is not tried again: its files stay counted too long. The project rows go in `eraseProjectsForUser`.
  */
 export const releaseProjectImagesForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     let cursor: string | null = null;
@@ -766,14 +764,13 @@ export const releaseProjectImagesForUser = async (ctx: MutationCtx, userId: stri
         };
 
         for (const project of page.page) {
-            const { previous } = await countedWorkflowFileIds(ctx.db, userId, project.workflowContent, undefined);
+            const counted = await emptyCountedGraph(ctx, project);
 
-            if (previous.length === 0) {
+            if (counted === null || counted.length === 0) {
                 continue;
             }
 
-            await changeRefcount(ctx, previous, []);
-            await patchRow(ctx.db, "projects", project, { workflowContent: EMPTY_WORKFLOW, workflowRevision: (project.workflowRevision ?? 0) + 1 });
+            await changeRefcount(ctx, counted, []);
 
             released += 1;
 

@@ -491,6 +491,32 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   last row naming it (`isStorageKeyNamed`: every page of the hash from the primary; past the page cap the object is
   kept). No new row names an old key, so once none does, none will. Readers parse both forms (`chatFileKeyHash`).
 
+### File counts are never too low
+
+- `chatFiles.refcount` says who uses a stored file, and the unused-file sweep deletes a file at 0 (`isUnusedFileDue`). `chatFiles` and `projects`
+  are `.global()`: a throw does not undo what was written, while a shard row a mutation wrote does come back when it throws later. So too high
+  is allowed and too low is not, and every writer follows one order: **count before the row that names the file is written, release after
+  the row that named it is gone or changed**. `changeRefcount` counts first and never throws from a release (the count stays high).
+- A release must be due from the stored rows, so a retry releases once: a graph is emptied in a write guarded on its revision
+  (`projects.ts#emptyCountedGraph`), and only the files that write found are released. A delete (`deleteProject`) and an erasure step
+  (`releaseProjectImagesForUser`) do it; a save does the same by writing the new graph (`workflow/write-graph.ts`). A write that lost the
+  guard releases nothing, and a release that fails is not made again, so the file stays counted too long. The trade: the graph is emptied
+  just before the row is deleted, so a delete that fails between the two leaves a live workflow with an empty graph (its files still counted).
+  The erasure step costs 26 D1 statements for one project with ten files, and a round takes up to 20 projects.
+- Shard rows. A message row is in the shard's transaction and its counts are not. A message update counts, writes the row, then releases
+  (`countMessageFiles`, `releaseMessageFiles`), so a failed row write releases nothing; a delete releases after the row is gone. Limit: a
+  release made before a LATER throw in the same mutation (the rest of `addMessagesHandler` or `updateMessage`, the thread delete pages,
+  `deleteByIds`) stays while the rows come back, and a retry of a delete releases again. No table is needed to fix it: a scheduled job that
+  takes `claimOnce("file-release", <message id>)` before it releases runs after the commit and at most once. Not built: five paged writers
+  and tests that pin the count right after a delete.
+- Not counted, so a file they alone name can go after its last other user: a saved version (`workflowVersions.content`), the graph of a run
+  (`workflowExecutions`), and a file a graph named before its owner held a grant for (`chatFileAccess`): when the grant arrives nobody counts
+  it, and a save that then drops the node releases a count it never added. Each needs a record of what was counted (a column or a table).
+- Too high is not corrected anywhere. A recount reads every stored message (per shard, in `shardSweeps()`) and every graph (one pass over
+  `projects`), so it costs a paged scan of both plus one read per distinct file. It may only lower a count that was above the rows it found in two
+  passes a day apart with the same value, written with `patchIf` on that value: a count is added before its row is written, so one pass alone
+  would take off a count that is in flight.
+
 ### Archived flag on thread vectors
 
 - Vectorize metadata on `embeddings-1024` only (metadata index in `alchemy.run.ts`). Lunora's vector sync writes it
