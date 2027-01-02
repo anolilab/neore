@@ -4,6 +4,7 @@
  * dies on the way is retried with the SAME request id and finds the first try, never a second turn. What the turn
  * is doing is read from the stream like any other viewer's, not from this answer.
  */
+import { pullRequestOfLines } from "./pull-request-lines";
 import { withUnlockProofBody } from "./unlock-proofs";
 
 /** The backend's refusals, by the `error` field of the answer. */
@@ -104,6 +105,8 @@ export interface HostSendInput {
     requestId: string;
     /** Adds the text to the turn that runs instead of starting one (the agent takes it at its next step); refused as `turn_not_running` when none does. */
     steer?: boolean;
+    /** Strangers wrote some of the text. A text that holds lines of a pull request is sent with it whether the caller says so or not; it says so for one that no longer shows it. */
+    taint?: "web";
     text: string;
     threadId: string;
     /** The person typed all of the text. Left out whenever the app put any of it there, or cannot tell: only then may other agents of theirs read it. */
@@ -121,9 +124,10 @@ export const postHostMessage = async (
 
     try {
         const token = await options.token();
+        const isTainted = input.taint !== undefined || pullRequestOfLines(input.text) !== undefined;
         const response = await options.fetch(new URL("/hosts/send", options.backendUrl).href, {
             // A locked chat takes the message only with its live passcode proof, as /chat/start does.
-            body: JSON.stringify(withUnlockProofBody(input, input.threadId)),
+            body: JSON.stringify(withUnlockProofBody({ ...input, ...(isTainted && { taint: "web" }) }, input.threadId)),
             headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
             method: "POST",
             signal: controller.signal,

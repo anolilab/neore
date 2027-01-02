@@ -16,8 +16,8 @@ import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { formatQuote, quoteExcerpt } from "@/features/chat/core/utils/quote-selection";
 import { scrollToMessage } from "@/features/chat/core/utils/scroll-to-message";
 
-import { plainTextToHtml } from "../plain-text";
 import { endOfText, repaintChipWith } from "./block-chip";
+import { composerContent } from "./prompt-chip";
 
 /** A pasted quote past the composer's long-paste limits is not made a chip, whose excerpt would hide most of it. */
 const MAX_PASTED_QUOTE_CHARS = 500;
@@ -292,7 +292,7 @@ export const quoteRestoreDraft = (editor: Editor | null, quote: { messageId: str
     // copies it into the editor. Bring the editor up to the draft first, so the quote is added to what the user sees
     // rather than to stale editor content that would then replace the newer text.
     if (editor.getText({ blockSeparator: "\n" }) !== draft) {
-        editor.commands.setContent(plainTextToHtml(draft), { emitUpdate: false });
+        editor.commands.setContent(composerContent(draft), { emitUpdate: false });
     }
 
     insertQuoteChip(editor, quote);

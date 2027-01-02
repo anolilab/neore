@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Lokale Modelle können nicht nach diesen Zeilen gefragt werden. Wähle ein anderes Modell, um sie zu senden."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Nach Zeilen fragen"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "Mehr zitierte Zeilen passen nicht in eine Nachricht. Sende zuerst die, die schon darin sind."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · Modell: {modelFilter}"
@@ -7312,6 +7324,10 @@ msgstr "Nebenfrage stellen"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Zu Zeilen {lines} fragen"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "Nach Zeilen von {path} fragen"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -36236,6 +36252,10 @@ msgstr "Shift+Enter drücken zum Senden"
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "Drücke das auf der Seite in ein paar Sekunden noch einmal. Direkt nachdem du getippt hast, werden Antworten einer Seite zurückgehalten."
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "Drücke auf die erste und dann auf die letzte Zeile und wähle den Chat, in dem du fragen möchtest. Die Zeilen kommen in dessen Nachrichtenfeld, gesendet wird noch nichts."
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "Vortagesschluss"
@@ -49832,6 +49852,10 @@ msgstr "Diese Kommentare sind zu lang, um sie als eine Nachricht zu senden. Entf
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "Diese Anweisungen sind {length} Zeichen lang, länger als die {INSTRUCTIONS_MAX}, die eine Aufgabe fassen kann. Kürze sie, um die Aufgabe zu speichern."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "Diese Zeilen werden nach der Antwort als eigene Nachricht gesendet."
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

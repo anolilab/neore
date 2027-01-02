@@ -211,6 +211,7 @@ const useSendQueuedPrompt = () => {
                 clientMessageId: prompt.id,
                 draftFrom: prompt.draftFrom,
                 keepWhenInProgress: true,
+                linesOf: prompt.linesOf,
                 ...overrides,
             }).then((outcome) => {
                 // An earlier send of this message, whose answer was lost, is still being taken in: sent again it could be saved beside the
