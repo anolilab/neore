@@ -3,6 +3,7 @@
  * delete is made up.
  */
 import { lunoraTest } from "@lunora/testing";
+import { LunoraError } from "lunorash/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
@@ -18,11 +19,18 @@ let harness: Harness;
 let embeddingIds: string[];
 /** How many of the next deletes fail. */
 let failures = 0;
+/** What a failing delete throws. */
+let failure: Error;
+/** What scheduling a retry throws, when it does. */
+let scheduleFailure: Error | undefined;
 /** The wait asked for by each retry. */
 let delays: number[];
 
 beforeEach(async () => {
     delays = [];
+    failures = 0;
+    failure = new Error("the shard is busy");
+    scheduleFailure = undefined;
     harness = lunoraTest(schema as never);
     embeddingIds = (await harness.run(
         async (ctx: any) =>
@@ -53,13 +61,17 @@ const actionCtx = (): any => {
             if (failures > 0) {
                 failures -= 1;
 
-                throw new Error("the shard is busy");
+                throw failure;
             }
 
             return await harness.run(async (ctx: any) => await ctx.runMutation(deleteBatch, args));
         },
         scheduler: {
             runAfter: async (delay: number, reference: unknown, args: Record<string, unknown>) => {
+                if (scheduleFailure) {
+                    throw scheduleFailure;
+                }
+
                 delays.push(delay);
 
                 await harness.run(async (ctx: any) => await ctx.scheduler.runAfter(delay, reference, args));
@@ -86,8 +98,6 @@ const drain = async (): Promise<void> => {
 
 describe("deleteEmbeddingsBatch", () => {
     it("schedules nothing when the delete works", async () => {
-        failures = 0;
-
         await act({ embeddingIds });
 
         expect(await rows()).toStrictEqual([]);
@@ -95,12 +105,38 @@ describe("deleteEmbeddingsBatch", () => {
     });
 
     it("treats ids that are already gone as deleted", async () => {
-        failures = 0;
+        await act({ embeddingIds: embeddingIds.slice(0, 1) });
+
         await act({ embeddingIds });
+        await act({ embeddingIds });
+
+        expect(await rows()).toStrictEqual([]);
+        expect(harness.scheduler.list()).toStrictEqual([]);
+    });
+
+    it("does not retry a delete that refuses the ids", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        failures = 1;
+        failure = new LunoraError("BATCH_LIMIT_EXCEEDED", "too many rows for one mutation");
 
         await act({ embeddingIds });
 
         expect(harness.scheduler.list()).toStrictEqual([]);
+        expect(error).toHaveBeenCalledExactlyOnceWith("[knowledge/deleteEmbeddings] Giving up, up to 2 embeddings are left:", failure);
+    });
+
+    it("logs both errors when the retry cannot be scheduled", async () => {
+        failures = 1;
+        scheduleFailure = new Error("the scheduler is down");
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        await act({ embeddingIds });
+
+        expect(error).toHaveBeenCalledExactlyOnceWith("[knowledge/deleteEmbeddings] Giving up, up to 2 embeddings are left:", {
+            cause: scheduleFailure,
+            error: failure,
+        });
     });
 
     it("tries the same batch again after a failure, then stops", async () => {
@@ -127,6 +163,6 @@ describe("deleteEmbeddingsBatch", () => {
         expect(delays).toStrictEqual([...EMBEDDING_DELETE_RETRY_DELAYS_MS]);
         expect(harness.scheduler.list()).toHaveLength(EMBEDDING_DELETE_RETRY_DELAYS_MS.length);
         expect(await rows()).toHaveLength(2);
-        expect(error).toHaveBeenCalledExactlyOnceWith("[knowledge/deleteEmbeddings] Giving up, 2 embeddings are left:", expect.any(Error));
+        expect(error).toHaveBeenCalledExactlyOnceWith("[knowledge/deleteEmbeddings] Giving up, up to 2 embeddings are left:", expect.any(Error));
     });
 });
