@@ -1,6 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import { MAX_REFERENCE_AUDIO_BYTES, MAX_REFERENCE_VIDEO_BYTES, referenceMediaLimitFor, referenceMediaTypeOf } from "@neore/backend/document-limits";
+import {
+    chatAttachmentLimit,
+    MAX_REFERENCE_AUDIO_BYTES,
+    MAX_REFERENCE_VIDEO_BYTES,
+    referenceMediaLimitFor,
+    referenceMediaTypeOf,
+} from "@neore/backend/document-limits";
+import { attachmentContentType } from "@neore/client-runtime";
 import { CircleNotchIcon, FileIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import type { Node, NodeProps } from "@xyflow/react";
@@ -84,6 +91,14 @@ const FileNodeComponent = (props: NodeProps<Node<FileNodeData>>) => {
                 setUploadError(
                     t`Video can be at most ${String(MAX_REFERENCE_VIDEO_BYTES / MEGABYTE)} MB and audio at most ${String(MAX_REFERENCE_AUDIO_BYTES / MEGABYTE)} MB.`,
                 );
+
+                return;
+            }
+
+            // The server takes a larger document from some people, for a chat message: a node keeps the chat's ordinary cap.
+            if (!referenceType && file.size > chatAttachmentLimit(attachmentContentType(file)).maxBytes) {
+                setPendingFile(null);
+                setUploadError(t`This file could not be uploaded. Check its type and size, then try again.`);
 
                 return;
             }

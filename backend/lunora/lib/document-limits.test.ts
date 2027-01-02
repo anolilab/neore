@@ -3,13 +3,17 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { isExtractable } from "../agent/extraction";
+import { CHAT_UPLOAD_ALLOWED_MIME } from "./chat-upload";
 import {
     chatAttachmentLimit,
+    chatUploadLimit,
     exceedsDocumentLimit,
     isDocumentMimeType,
     MARKDOWN_EXTRACTION_MAX_BYTES,
     MAX_EXTRACTION_DOCUMENT_BYTES,
     MAX_EXTRACTION_DOCUMENT_MEGABYTES,
+    MAX_JOB_DOCUMENT_BYTES,
 } from "./document-limits";
 
 describe("document limits", () => {
@@ -59,5 +63,28 @@ describe("chat attachment limits", () => {
 
     it("gives documents exactly the extraction cap", () => {
         expect(chatAttachmentLimit("application/pdf").maxBytes).toBe(MAX_EXTRACTION_DOCUMENT_BYTES);
+    });
+});
+
+describe("chatUploadLimit", () => {
+    it("is the chat's ordinary limit where large documents are not read", () => {
+        for (const type of CHAT_UPLOAD_ALLOWED_MIME) {
+            expect(chatUploadLimit(type, false)).toStrictEqual(chatAttachmentLimit(type));
+        }
+    });
+
+    it("widens exactly the chat's document types that the reader reads", () => {
+        for (const type of CHAT_UPLOAD_ALLOWED_MIME) {
+            const widened = chatUploadLimit(type, true).maxBytes === MAX_JOB_DOCUMENT_BYTES;
+
+            expect([type, widened]).toStrictEqual([type, chatAttachmentLimit(type).isDocument && isExtractable(type)]);
+        }
+    });
+
+    it("names the reader service's own cap", () => {
+        const constants = readFileSync(join(import.meta.dirname, "../../../services/document-jobs/src/constants.ts"), "utf8");
+
+        expect(constants).toContain("export const MAX_JOB_BYTES = 2 * 1024 * 1024 * 1024;");
+        expect(MAX_JOB_DOCUMENT_BYTES).toBe(2 * 1024 * 1024 * 1024);
     });
 });
