@@ -94,9 +94,13 @@ export type AcpCommand =
           kind: "commit";
           message: string;
           paths: string[];
+          /** The plan of several commits this is one of; the core judged its shape. */
+          planToken?: string;
           /** Set by the core when the call named the thread's worktree and the core found it registered. */
           worktree?: { id: string; path: string };
       }
+      /** Reads how the files stand for several commits (`commit.ts#planCommit`): commits nothing. */
+      | { folderId: string; folderLabel: string; folderPath: string; kind: "commitPlan"; paths: string[]; worktree?: { id: string; path: string } }
       /** Plans, captures or deletes the branch that carries a session's work to another computer (`handoff/`); the core judged every id. */
       | (HandoffRequest & { kind: "handoff" })
       | {
@@ -133,7 +137,7 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
+      | { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; keyWords?: boolean; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;
@@ -640,7 +644,8 @@ export class HostCommands {
         const receipt: Receipt = {
             expiresAt: call.expiresAt,
             ...(isReplayable(command) && { held: signed }),
-            ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
+            // A plan is answered with what it read: one cut off before that has nothing to answer with.
+            ...((command.kind === "setConfig" || command.kind === "commitPlan") && { refusal: INTERRUPTED }),
             ...(command.kind === "send" && command.steerTurnId !== undefined && { refusal: STEER_INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),

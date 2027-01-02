@@ -521,12 +521,13 @@ impl DeviceState {
         self.jobs.revoke();
     }
 
-    /// The commands started as servers that still run, each with its chat.
-    pub fn shell_servers(&self) -> Vec<(String, String)> {
+    /// The servers still running and the commands still running that wake their chat, each with its chat and whether it
+    /// is one of the latter.
+    pub fn shell_servers(&self) -> Vec<(String, String, bool)> {
         self.jobs.servers()
     }
 
-    /// The backend's word, brought by the app's page, that these servers' chats are still there.
+    /// The backend's word, brought by the app's page, that these commands' chats are still there.
     pub fn keep_shell_servers(&self, ids: &[String]) {
         self.jobs.keep_servers(ids);
     }
@@ -1725,6 +1726,11 @@ impl DeviceState {
 
             run["description"] = json!(described + shell_jobs::RUN_NOTE);
             run["inputSchema"]["properties"]["background"] = json!({ "type": "boolean" });
+
+            for (name, input) in shell_jobs::wake_inputs() {
+                run["inputSchema"]["properties"][name] = input;
+            }
+
             tools.extend(shell_jobs::tools());
         }
 
@@ -1805,6 +1811,8 @@ impl DeviceState {
                 "protocol": crate::envelope::BACKEND_PROTOCOL_VERSION,
                 // The pairs the user approved for coding agents, so the web and the phone can offer them.
                 "acpOffers": self.acp_offers(),
+                // The app starts Codex with web search off for what nobody typed; the backend hands such a run to no app that does not say so.
+                "codexSearchOff": true,
                 // Whether the person lets the backend send this computer's agents account guidance with a prompt.
                 "acpContext": self.settings().acp_context,
                 // Whether the person lets their other devices check and start a coding agent's sign-in here.

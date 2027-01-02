@@ -227,6 +227,16 @@ const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, too
     }
 
     const requested = stop.data?.requested === true;
+    // Ended, and the reply about it waits: stopping now only calls that reply off.
+    const isWaiting = call?.jobEnded === true;
+    let running = t`Still running in the background on ${device}`;
+
+    if (isWaiting) {
+        running = t`The command on ${device} ended. The assistant replies here when the chat is free.`;
+    } else if (call?.jobWakes === true) {
+        running = t`Still running in the background on ${device}. The assistant replies here when it ends.`;
+    }
+
     let problem: string | undefined;
 
     if (stop.isError) {
@@ -240,10 +250,10 @@ const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, too
     return (
         <div className="text-muted-foreground flex flex-wrap items-center gap-2 px-3 pb-3 text-xs">
             <span aria-live="polite" role="status">
-                {requested ? t`Stopping the background command…` : t`Still running in the background on ${device}`}
+                {requested ? t`Stopping the background command…` : running}
             </span>
             <Button disabled={stop.isPending} onClick={() => stop.mutate({ toolCallId })} size="sm" type="button" variant="outline">
-                {t`Stop command`}
+                {isWaiting ? t`Cancel reply` : t`Stop command`}
             </Button>
             {problem !== undefined && (
                 <span className="text-destructive" role="alert">

@@ -27,6 +27,7 @@ import { useChatActions, useChatThread } from "@/features/chat/core/context/chat
 import type { HandoffTarget } from "@/features/chat/handoff/handoff-plan";
 import { HANDOFF_FLAG, handoffTargetsOf } from "@/features/chat/handoff/handoff-plan";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
+import { switchRefusalText } from "@/features/chat/host/switch-refusal";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
@@ -219,7 +220,7 @@ const OwnUsageLimitOffer: FC = () => {
                 await navigate({ params: { threadId: result.forkedThreadId }, search: {}, to: "/chat/$threadId" });
             }
         } catch (error) {
-            showError(error instanceof Error ? error : t`Could not switch the agent. Please try again.`);
+            showError(switchRefusalText(error, i18n) ?? (error instanceof Error ? error : t`Could not switch the agent. Please try again.`));
         }
     };
 

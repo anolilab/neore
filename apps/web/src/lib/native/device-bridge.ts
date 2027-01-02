@@ -12,6 +12,7 @@ import type {
     NativeHostSpec,
     NativeImportedMcpServer,
     NativeMcpImportRequest,
+    NativeShellServer,
     NativeSigned,
     UnlistenFunction,
 } from "./bridge";
@@ -133,12 +134,30 @@ export const stopNativeShellJobs = async (): Promise<void> => {
     }
 };
 
-/** The commands this computer runs as servers in the background, each with its chat. None outside the shell and in one too old to say. */
-export const getNativeShellServers = async (): Promise<{ id: string; threadId: string }[]> => {
+/** The commands this computer runs as servers in the background, and those that wake their chat, each with its chat. None outside the shell and in one too old to say. */
+export const getNativeShellServers = async (): Promise<NativeShellServer[]> => {
     try {
         return (await getDeviceBridge()?.shellServers?.()) ?? [];
     } catch {
         return [];
+    }
+};
+
+/** The signed ends of background commands that wake their chat. None outside the shell and in one that cannot wake a chat. */
+export const getNativeShellWakeReports = async (): Promise<(NativeSigned & { jobId: string })[]> => {
+    try {
+        return (await getDeviceBridge()?.shellWakeReports?.()) ?? [];
+    } catch {
+        return [];
+    }
+};
+
+/** The backend took this command's end. One not settled is reported again with the next beat. */
+export const settleNativeShellWakeReport = async (jobId: string): Promise<void> => {
+    try {
+        await getDeviceBridge()?.settleShellWakeReport?.(jobId);
+    } catch {
+        // Reported again; the backend answers that it has it.
     }
 };
 

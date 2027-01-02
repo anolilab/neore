@@ -47,6 +47,7 @@ import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoa
 import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vKnowledgeIngestProgress } from "./knowledge/schema";
 import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
 import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
@@ -1545,12 +1546,16 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // When a command that wakes its chat ended, set when its report had to wait for the chat to be free.
+        jobEndedAt: v.optional(v.number()),
         // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
         // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
         jobExpiresAt: v.optional(v.number()),
         jobId: v.optional(v.string()),
         // When somebody asked to stop it, whether or not the computer has heard of it.
         jobStopAskedAt: v.optional(v.number()),
+        // The chat is still owed a woken turn for this command's end (`devices/lib/wake.ts`).
+        jobWake: v.optional(v.boolean()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1576,6 +1581,12 @@ export const schema = defineSchema({
         toolName: v.string(),
         truncated: v.optional(v.boolean()),
         userId: v.string(),
+        // How the command ended, for the woken turn while it is on its way: kept here, never in a job's arguments, which request logs keep.
+        wakeEnd: v.optional(v.object({ exitCode: v.optional(v.number()), output: v.string(), reason: v.optional(v.string()), truncated: v.boolean() })),
+        // Until when a woken turn holds the chat (`devices/lib/wake-lease.ts`).
+        wakeLeaseUntil: v.optional(v.number()),
+        // The round charged for the woken turn and not yet spent: the daily limits it came from and when their windows end.
+        wakeRefund: v.optional(v.object({ keys: v.array(v.string()), windowEnds: v.array(v.number()) })),
     })
         .shardBy("userId")
         .index("by_deviceId_status", ["deviceId", "status"])
@@ -1583,6 +1594,7 @@ export const schema = defineSchema({
         .index("by_userId_createdAt", ["userId", "createdAt"])
         .index("by_threadId_status", ["threadId", "status"])
         .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
+        .index("by_userId_threadId_wakeLease", ["userId", "threadId", "wakeLeaseUntil"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
 
@@ -1661,6 +1673,9 @@ export const schema = defineSchema({
         appVersion: v.optional(v.string()),
         // Set while the signed manifest says the app takes a restore of one block (`acpBlockUndo`). Read through `isBlockUndoCapable`.
         blockUndo: v.optional(v.boolean()),
+        // The computer's app starts Codex for a run nobody is there for with web search off, from the signed manifest. No protocol number: one that
+        // merged out of order would make an older app look capable (`acp/lib/origin.ts#isCodexHeldBack`).
+        codexSearchOff: v.optional(v.boolean()),
         // The computer's own switch for sharing account guidance with its agents, from the signed manifest (`acpContext`);
         // unset until a build that reports it has sent one. Read through `isContextCapable`, never on its own.
         contextPush: v.optional(v.boolean()),
@@ -2520,8 +2535,27 @@ export const schema = defineSchema({
         collectionId: v.optional(v.id("knowledgeCollections")),
         createdAt: v.number(),
         error: v.optional(v.string()),
+        // Where a document job is in its batches: the next passage to index, and what the passages before it leave for the ones after.
+        ingestCursor: v.optional(
+            v.object({
+                chunkCount: v.number(),
+                chunkInSlice: v.number(),
+                headingAtSliceStart: v.optional(v.string()),
+                slice: v.number(),
+                sliceCount: v.number(),
+                // Tables of the slices before this one, so an appended table keeps the number it has in the document.
+                tablesBefore: v.number(),
+            }),
+        ),
         // Digest of what the last ingest read (bytes, parser version, settings): the same digest with chunks in place skips the ingest.
         ingestDigest: v.optional(v.string()),
+        // The file id the document-jobs Worker writes under (`knowledge:<userId>:<rowId>`), stored once: a move can change the row's owner.
+        ingestFileRef: v.optional(v.string()),
+        // Set on a file a document job reads (`knowledge/job-state.ts`); such a row is never written by the parser. Never cleared.
+        ingestJobId: v.optional(v.string()),
+        // What the job's pages and index batches are read and cut with, fixed when it starts.
+        ingestPinned: v.optional(v.object({ headings: v.boolean(), pages: v.boolean(), parserVersion: v.number() })),
+        ingestProgress: v.optional(vKnowledgeIngestProgress),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
@@ -2543,6 +2577,19 @@ export const schema = defineSchema({
         .index("by_userId_collectionId", ["userId", "collectionId"])
         .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
+
+    knowledgeUploadReservations: defineTable({
+        // The size the TUS create declared: counted against the quota until a finalize or the reap removes the row.
+        bytes: v.number(),
+        createdAt: v.number(),
+        // The create found the document-jobs path open (`KNOWLEDGE_JOBS_FLAG`, binding, secret). The finalize reads it here, never the flag again.
+        jobs: v.optional(v.boolean()),
+        uploadId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_uploadId", ["userId", "uploadId"])
+        .index("by_createdAt", ["createdAt"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
     // They are notes, not instructions: scrubbed when written, framed as data when shown to a model.
@@ -5327,6 +5374,9 @@ export const schema = defineSchema({
         // The current queue cycle's token; unset when the task is at rest.
         activeCycle: v.optional(v.string()),
         attemptCount: v.number(),
+        // Made with an API key (`true`) or by the person in the app (`false`): its runs' prompts say so (`chat/lib/attached-text.ts#TaskAuthor`). Unset for
+        // one the agent proposed or from before this.
+        byKey: v.optional(v.boolean()),
         // Set exactly while `precheck` is, so the cap on what looks at sources counts these tasks by index (`tasks/watchers.ts`).
         checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
@@ -6378,6 +6428,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // An API key made or edited it: its runs' prompts count as a key's words (`chat/lib/attached-text.ts#TaskAuthor`). Never unset.
+        byKey: v.optional(v.literal(true)),
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
         // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only

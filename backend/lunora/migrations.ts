@@ -1,5 +1,6 @@
 import { defineMigration } from "lunorash/server";
 
+import { withoutNeoreKeys } from "./agent/owner-notes";
 import { typedTextColumn } from "./agent/shared";
 import { isAppWrittenByText, isAppWrittenInThread, needsThreadTags } from "./chat/lib/app-written-prompts";
 import { appWrittenTextPart } from "./chat/lib/attached-text";
@@ -1225,6 +1226,27 @@ export const addTurnDurationToHostEventChunks = defineMigration({
     table: "persistentChunks",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
+});
+
+/**
+ * A coding agent's reply stored what the agent's own helpers wrote, thought and ran under `providerMetadata.neore.subagentTranscripts`, which no screen showed
+ * and which can hold commands from a person's computer. New replies do not carry it (`acp/lib/reply.ts`) and reads drop it; this removes it from the stored ones: that one key, and
+ * nothing else of the row. It reads every message of a shard, whatever its chat (archived, trashed, a branch, a copy), and rewrites only a row that holds the
+ * key, so no other chat's live query is woken. A rewrite fires the `messages` update triggers, which change nothing for a reply.
+ *
+ * `deploy.yml` runs it after the deploy that stops the writes. A run resumes from each shard's saved cursor, and a second run finds nothing. It cannot be
+ * undone, so it has no `down`, and it names its key itself: a key added to what reads drop (`RETIRED_REPLY_KEYS`) must not be deleted by it.
+ */
+export const dropHelperTranscripts = defineMigration({
+    batchSize: 32,
+    id: "drop-helper-transcripts",
+    table: "messages",
+    up: (document) => {
+        const providerMetadata = withoutNeoreKeys(document.providerMetadata, ["subagentTranscripts"]);
+
+        // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+        return providerMetadata === document.providerMetadata ? undefined : { ...document, providerMetadata };
+    },
 });
 
 /** A checkpoint gained the optional `undoneBlocks`. A row from before has none, so nothing is rewritten: the migration only records the new shape. */

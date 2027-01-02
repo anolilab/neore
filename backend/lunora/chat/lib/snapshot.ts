@@ -11,7 +11,7 @@
 import { sha256Hex } from "../../lib/crypto";
 import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
 import { STORAGE_REF_PREFIX } from "../../lib/storage-ref";
-import { isStoredAttachmentText } from "./attached-text";
+import { isCommandOutputPart, isStoredAttachmentText } from "./attached-text";
 import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
 import { appendPart, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
@@ -180,7 +180,8 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
         case "text": {
             const text = typeof part.text === "string" ? part.text : "";
 
-            if (text.trim().length === 0 || MEDIA_GENERATING_MARKERS.has(text.trim())) {
+            // A command's report is a computer's output: left out as a tool's output is, and no owner's words.
+            if (isCommandOutputPart(part) || text.trim().length === 0 || MEDIA_GENERATING_MARKERS.has(text.trim())) {
                 return undefined;
             }
 

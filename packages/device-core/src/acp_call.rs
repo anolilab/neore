@@ -134,9 +134,22 @@ pub enum AcpCommand {
         message: String,
         /// The files the chat changed, as relative paths ([`crate::acp_commit::paths`]); the desktop stages these and nothing else.
         paths: Vec<String>,
+        /// The plan this commit is one of ([`Self::CommitPlan`]): the desktop makes it only while the files are as that plan found them.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan_token: Option<String>,
         /// The thread's worktree, when the call named one and the core found it registered with its folder's switch on
         /// ([`crate::acp_worktree::consent_for_id`]). The commit then runs there, never in `folder_path`, which is only the
         /// repository that worktree belongs to.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<CommitWorktree>,
+    },
+    /// Reads how the chat's files stand, for several commits made from them one by one: the desktop runs the checks of a commit,
+    /// keeps what it found and answers a token and one state for each of `paths`. Commits and pushes nothing.
+    CommitPlan {
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        paths: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
     },
@@ -239,6 +252,10 @@ pub enum AcpCommand {
         /// (`apps/desktop/src/acp/origin-guard.ts`).
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         hold_to_asking: bool,
+        /// The prompt brings words an API key wrote, under the person's name (their resend, their "Continue", a handoff of the chat): an agent that takes none of a
+        /// key's takes none of this either, and only the computer knows which agent it is (`apps/desktop/src/acp/origin-guard.ts`).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        key_words: bool,
         /// The text is the app's own "Continue" and names nothing: it is taken as the prompt before it was, so the agent is not started again for it.
         /// Never with `as_written`, which wins.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -870,9 +887,15 @@ impl DeviceState {
             return Err(reason.into());
         }
 
-        if ["context", "holdToAsking", "keepStanding", "steer"]
-            .iter()
-            .any(|key| call.input.get(key).is_some())
+        if [
+            "context",
+            "holdToAsking",
+            "keepStanding",
+            "keyWords",
+            "steer",
+        ]
+        .iter()
+        .any(|key| call.input.get(key).is_some())
         {
             return Err("what nobody typed is a prompt and nothing beside it".into());
         }
@@ -953,6 +976,7 @@ impl DeviceState {
                                 == Some(true),
                             keep_standing: !as_written
                                 && input.get("keepStanding").and_then(Value::as_bool) == Some(true),
+                            key_words: input.get("keyWords").and_then(Value::as_bool) == Some(true),
                             session_id,
                             steer_report,
                             steer_turn_id,
@@ -2218,9 +2242,62 @@ mod tests {
                 folder_path: "/home/me/neore".into(),
                 message: "fix: one thing\n\nWhy.".into(),
                 paths: vec!["src/a.ts".into(), "README.md".into()],
+                plan_token: None,
                 worktree: None,
             })
         );
+    }
+
+    #[test]
+    fn a_plan_of_a_commit_needs_no_message_and_a_commit_of_it_names_a_whole_token() {
+        let (state, _dir, _) = state("commit-plan");
+        let token = "0123456789abcdef".repeat(2);
+
+        let plan = state
+            .acp_prepare(&call(
+                "acp_commit",
+                json!({ "folderId": "f1", "paths": ["a.txt"], "plan": true }),
+            ))
+            .unwrap();
+
+        assert_eq!(
+            plan.command,
+            Some(AcpCommand::CommitPlan {
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                paths: vec!["a.txt".into()],
+                worktree: None,
+            })
+        );
+
+        let mut input = commit_input("f1", "fix: x");
+
+        input["planToken"] = json!(token);
+
+        let commit = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+        assert!(matches!(
+            commit.command,
+            Some(AcpCommand::Commit { plan_token: Some(ref named), .. }) if *named == token
+        ));
+
+        for (key, value) in [
+            ("plan", json!(false)),
+            ("plan", json!("true")),
+            ("planToken", json!("")),
+            ("planToken", json!("0123")),
+            ("planToken", json!(token.to_uppercase())),
+            ("planToken", json!(7)),
+        ] {
+            let mut input = commit_input("f1", "fix: x");
+
+            input[key] = value.clone();
+
+            let refused = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+            assert_eq!(refused.command, None, "{key}: {value}");
+        }
     }
 
     #[test]
@@ -2291,6 +2368,26 @@ mod tests {
                 "x"
             )
             .is_err());
+    }
+
+    #[test]
+    fn a_plan_of_the_most_files_is_signed_whole_as_the_call_s_one_line() {
+        let (state, _dir, _) = state("commit-plan-sign");
+        let paths: Vec<String> = (0..crate::acp_commit::PATHS_MAX)
+            .map(|index| format!("f{index}"))
+            .collect();
+        let plan = call(
+            "acp_commit",
+            json!({ "folderId": "f1", "paths": paths, "plan": true }),
+        );
+        // The longest answer: every file renamed from one far down the list.
+        let states = vec!["R199"; crate::acp_commit::PATHS_MAX].join(",");
+        let line = format!("plan\t{}\t{states}", "0a".repeat(16));
+
+        let signed = result_of(&state.acp_sign_detail(&plan, &line).unwrap());
+
+        assert_eq!(signed["status"], "completed");
+        assert_eq!(signed["output"], line.as_str());
     }
 
     fn restore_input(dry_run: bool) -> Value {
@@ -2786,6 +2883,7 @@ mod tests {
                 as_written: false,
                 context: Some(context),
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2808,6 +2906,7 @@ mod tests {
                 as_written: false,
                 context: Some(longest),
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2881,6 +2980,7 @@ mod tests {
                         as_written: false,
                         context: None,
                         hold_to_asking: false,
+                        key_words: false,
                         keep_standing: false,
                         session_id: "s1".into(),
                         steer_report: false,
@@ -2898,6 +2998,7 @@ mod tests {
                 as_written: false,
                 context: None,
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2982,6 +3083,30 @@ mod tests {
     }
 
     #[test]
+    fn a_send_says_that_it_brings_a_keys_words() {
+        let (state, _dir, _) = state("key-words");
+
+        for (given, expected) in [
+            (json!(true), true),
+            (json!("true"), false),
+            (json!(null), false),
+        ] {
+            let input =
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "keyWords": given });
+            let command = state
+                .acp_prepare(&call("acp_send", input))
+                .unwrap()
+                .command
+                .unwrap();
+
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("keyWords"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
     fn what_a_send_keeps_is_signed_with_its_text_and_its_chat() {
         let (state, _dir, _) = state("keep-signed");
         let signed = call(
@@ -3024,6 +3149,7 @@ mod tests {
                 as_written: false,
                 context: None,
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -3141,6 +3267,7 @@ mod tests {
             crate::envelope::BACKEND_PROTOCOL_VERSION
         );
         assert_eq!(manifest["acpContext"], false);
+        assert_eq!(manifest["codexSearchOff"], true);
         assert!(!state.settings_view().acp_context);
 
         state
@@ -3821,8 +3948,11 @@ mod tests {
         keeping["keepStanding"] = json!(true);
         let mut held = send_to("s1");
         held["holdToAsking"] = json!(true);
+        let mut words = send_to("s1");
+        words["keyWords"] = json!(true);
 
         assert!(refusal("acp_send", held).is_some());
+        assert!(refusal("acp_send", words).is_some());
         assert!(refusal("acp_send", keeping).is_some());
         assert!(refusal("acp_send", steer).is_some());
         assert!(refusal("acp_send", guided).is_some());
@@ -5226,6 +5356,7 @@ mod tests {
                 input: json!({ "agentKey": "claude" }),
                 issued_at: 0,
                 shell_jobs: false,
+                shell_wake: false,
                 kind: "call".into(),
                 nonce: "n".into(),
                 origin: None,

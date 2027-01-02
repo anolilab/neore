@@ -7,6 +7,7 @@
  * re-renders this checkbox and nothing else — the row around it stays memoized.
  */
 import { useLingui } from "@lingui/react/macro";
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import type { FC } from "react";
@@ -31,7 +32,8 @@ const MessageSelectCheckbox: FC<MessageSelectCheckboxProps> = ({ disabled, messa
     const isSelected = useForwardSelectionStore((state) => Object.hasOwn(state.selected, messageId));
     const toggle = useForwardSelectionStore((state) => state.toggle);
 
-    if (!isSelectMode) {
+    // A command's report is never forwarded (`select-messages-item.tsx`).
+    if (!isSelectMode || isCommandReportMessage(message)) {
         return null;
     }
 

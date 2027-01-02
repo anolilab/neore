@@ -582,9 +582,19 @@ export declare class DeviceCore {
   reapIdleServers(): Promise<boolean>
   /** Shell commands left running in the background. */
   runningShellJobs(): number
-  /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+  /**
+   * The shell commands started as servers that still run, and those still running that wake their chat (`wake`):
+   * `[{ id, threadId, wake? }]`, JSON.
+   */
   shellServers(): string
-  /** These servers' chats are still there, so they may go on without a read. Never past their longest life. */
+  /**
+   * The ends of background commands that wake their chat, not yet taken by the backend, each signed for it under the
+   * `job_end` domain: `[{ jobId, payload, signature }]`, JSON.
+   */
+  shellWakeReports(): string
+  /** The backend took the end of this command: it is not reported again. */
+  settleShellWakeReport(jobId: string): void
+  /** These commands' chats are still there, so they may go on without a read. Never past their longest life. */
   keepShellServers(ids: Array<string>): void
   /**
    * Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits

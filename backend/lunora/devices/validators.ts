@@ -184,8 +184,12 @@ export const vDeviceCallView = v.object({
 export const vDeviceCallStatusView = v.object({
     _id: v.string(),
     deviceName: v.string(),
+    // The command ended, and the reply about it waits for the chat to be free.
+    jobEnded: v.optional(v.boolean()),
     // Set while the call's command may still run in the background.
     jobExpiresAt: v.optional(v.number()),
+    // Its end wakes the chat.
+    jobWakes: v.optional(v.boolean()),
     phase: v.optional(vDeviceCallPhase),
     status: vDeviceCallStatus,
     toolName: v.string(),

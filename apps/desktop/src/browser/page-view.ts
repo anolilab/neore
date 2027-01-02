@@ -2,7 +2,7 @@
  * One tab's page: a `WebContentsView` in its profile's session. The page is hostile: sandboxed, no preload, no Node, and every
  * navigation it starts goes through `address.ts`. What it says about itself (title, address, an error) goes to the panel as text.
  */
-import type { Certificate, Input, WebContents, WebPreferences } from "electron";
+import type { Certificate, WebContents, WebPreferences } from "electron";
 import { WebContentsView } from "electron";
 
 import { guarded } from "../guarded.js";
@@ -12,6 +12,7 @@ import type { CertificateGuard } from "./certificate-warning.js";
 import { routeCertificates, TabFamily } from "./certificate-warning.js";
 import type { GoAction } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
+import { isCommand, isPointKey } from "./keys.js";
 import { PERSON_PROFILE } from "./profile.js";
 import type { OpenQuestion, SiteAnswer } from "./questions.js";
 import { pageText, Questions } from "./questions.js";
@@ -47,7 +48,7 @@ export interface PageState {
     url: string;
 }
 
-export type PageShortcut = "close-tab" | "find" | "focus-address" | "reload";
+export type PageShortcut = "close-tab" | "find" | "focus-address" | "point" | "reload";
 
 export interface PageEvents {
     /** Whether a page may open another one: as a tab of its own, or `"here"`, in its place (an agent works in one tab). */
@@ -85,9 +86,6 @@ export interface PageView {
 const SILENT: PageEvents = { mayOpen: () => false, onAccessLost: () => {}, onChange: () => {}, onClosed: () => {}, onOpened: (page) => page.close(), onShortcut: () => {} };
 
 const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { f: "find", l: "focus-address", r: "reload", w: "close-tab" };
-
-/** Whether only the platform's command key (⌘, or Ctrl elsewhere) is held with a key. */
-export const isCommand = (input: Input): boolean => !input.alt && !input.shift && (process.platform === "darwin" ? input.meta : input.control);
 
 /** The parts of a page's state that are not in its contents. */
 interface Notes {
@@ -260,7 +258,8 @@ const watch = (contents: WebContents, { events, family, profile, questions }: Ta
         events().onClosed();
     });
     contents.on("before-input-event", (event, input) => {
-        const shortcut = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
+        const plain = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
+        const shortcut = isPointKey(input) ? "point" : plain;
 
         // Taken from the page and from the app menu, whose Close would hide the whole window.
         if (shortcut !== undefined && input.type === "keyDown") {

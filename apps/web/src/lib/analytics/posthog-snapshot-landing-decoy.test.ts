@@ -10,14 +10,6 @@ import { flushPendingCaptures, recordLandingPageview, setMeasurementConsent } fr
 import { everythingStoredOrSent, openPage, startPostHog } from "@/lib/analytics/posthog-snapshot-test-kit";
 import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "6e".repeat(32);
 const SEARCH = searchOf(spellingNamed("a plain decoy after a path with a letter of the segment encoded"), TOKEN);
 const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=[^&]*redacted[^&]*$/u;

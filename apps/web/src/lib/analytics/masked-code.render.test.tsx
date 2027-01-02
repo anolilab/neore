@@ -3,6 +3,7 @@
  * it is drawn with one word in its data, and no element outside `ph-no-capture` may hold that word. A new place goes into the list below; the rows
  * of messages (queue, search palette) are checked where they are drawn.
  */
+import PageContextChip from "@neore/chat-ui/chat/page-context-chip";
 import { composeDiffComments } from "@neore/client-runtime";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,9 +15,11 @@ import { CompareChanges } from "@/features/chat/fan-out/compare-changes";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import HostQuoteChips from "@/features/chat/host/host-quote-chips";
+import PinItem from "@/features/chat/pins/pin-item";
 import SearchResults from "@/features/chat/search/search-results";
 import HostChanges from "@/features/chat/thread/host-changes";
 import ReviewFollowUp from "@/features/chat/thread/review-follow-up";
+import AskAboutFileDialog from "@/features/develop/components/ask-about-file-dialog";
 import Conversation from "@/features/develop/components/conversation";
 import FilesTab from "@/features/develop/components/files-tab";
 import HostMarkdown from "@/features/develop/components/host-markdown";
@@ -100,6 +103,11 @@ vi.mock("@/lib/lunora/crpc", () => {
             },
         };
     };
+    const changing = {
+        mutationOptions: () => {
+            return {};
+        },
+    };
     const path = "src/secretword.ts";
 
     return {
@@ -114,6 +122,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                     },
                 },
                 chat: {
+                    pins: { functions: { deletePin: changing, updatePinNote: changing, updatePinSelectedText: changing } },
                     agent_patch: { getAgentPatch: answering({ patch: `--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,1 @@\n-const secretword = 1;\n+b\n` }) },
                     streaming: { getActiveStreamForThread: none },
                 },
@@ -376,6 +385,41 @@ const PLACES: Place[] = [
         ),
         name: "the chip of lines asked about",
         press: `${PATH}:1`,
+    },
+    {
+        draw: () => (
+            <HostQuoteChips
+                onEditPrompt={() => {}}
+                onRemove={() => {}}
+                quotes={[{ id: "q", messageId: "m1", text: `(from a message with code or review comments):\n${SECRET}` }]}
+            />
+        ),
+        name: "the chip of a selection from a masked message",
+    },
+    {
+        draw: () => (
+            <PageContextChip info={{ excerptRanges: [{ end: 12, start: 0 }], kind: "page", title: SECRET, url: "https://example.com/" }} text={`"${SECRET}"`} />
+        ),
+        name: "the page that lines of a pull request are sent with",
+        press: "Show attached content",
+    },
+    {
+        draw: () => (
+            <AskAboutFileDialog
+                asking={{ ask: () => {}, quote: () => "", targets: [] }}
+                error={null}
+                isOpening={false}
+                onOpenChange={() => {}}
+                open
+                patch={PATCH}
+                path={PATH}
+            />
+        ),
+        name: "the dialog that chooses lines of a pull request",
+    },
+    {
+        draw: () => <PinItem pin={{ _id: "p1", createdAt: 0, messageId: "m1", messageRole: "user", selectedText: `const ${SECRET} = 1;` }} />,
+        name: "a pin, which can be a part of a message with code",
     },
     { draw: () => <SearchResults asked="const" onLeaveUp={() => {}} onOpened={() => {}} query="const" />, name: "a found message that holds lines of a diff" },
     { draw: () => <HostMarkdown text={`Use \`${SECRET}\`.`} />, name: "a text from the host" },

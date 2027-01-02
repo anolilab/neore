@@ -71,6 +71,8 @@ interface HostDiffViewerProps {
     found?: FoundLine;
     /** One of several diffs in a row, whose surroundings explain the keys and lead on from its ends (`handleReviewPartKey`). */
     isPart?: boolean;
+    /** Lines are only chosen here, to ask about them: nothing can be commented, and a second press without Shift chooses up to there. */
+    isSelectOnly?: boolean;
     patch: string;
     /** The search of the dialog the diff is alone in. */
     search?: DialogSearch;
@@ -110,6 +112,7 @@ interface DiffFileViewProps {
     fileIndex: number;
     /** The line a search went to, by position. */
     foundAt: number | undefined;
+    isSelectOnly: boolean;
     isSideBySide: boolean;
     messageId: string;
     /** The selection, when it is in this file; every other file gets `undefined`, so selecting lines draws only this file again. */
@@ -120,426 +123,440 @@ interface DiffFileViewProps {
     tokens: ReadonlyMap<string, DiffLineTokens>;
 }
 
-const DiffFileView = memo(({ commented, file, fileIndex, foundAt, isSideBySide, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
-    const { t } = useLingui();
-    const mine = selection?.file === fileIndex ? selection : undefined;
-    const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
-    const elements = useRef(new Map<number, HTMLDivElement>());
-    const focusedLine = useRef<number | undefined>(undefined);
-    // Named by its place as well: a patch can hold the same file twice.
-    const linesBox = boxKey(threadId, messageId, `lines-${String(fileIndex)}`, file.path);
-    const fileBox = boxKey(threadId, messageId, `file-${String(fileIndex)}`, file.path);
-    const boxLines = useUnfinishedCommentsStore((state) => state.boxes[linesBox]?.lines);
-    // What is selected, commented, being commented or searched for is shown as the patch has it.
-    const kept = useMemo(
-        () =>
-            new Set([
-                ...file.lines.flatMap((line, index) => (commented.has(`${file.path}\u{0}${line.id}`) ? [index] : [])),
-                ...(boxLines ? positionsBetween(file, boxLines) : []),
-                ...(mine ? positionsBetween(file, mine) : []),
-                ...(foundAt === undefined ? [] : [foundAt]),
-            ]),
-        [boxLines, commented, file, foundAt, mine],
-    );
-    const quiet = useQuietDiff({ isSideBySide, kept, lines: file.lines, pairs, path: file.path });
-    const { changed, rows } = quiet;
-    const order = useMemo(() => readingOrder(file, rows), [file, rows]);
-    const starts = useMemo(() => hunkStarts(rows), [rows]);
-    const [lastStop, setStop] = useState(() => order[0] ?? 0);
-    const [lastFound, setLastFound] = useState(foundAt);
+const DiffFileView = memo(
+    ({ commented, file, fileIndex, foundAt, isSelectOnly, isSideBySide, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
+        const { t } = useLingui();
+        const mine = selection?.file === fileIndex ? selection : undefined;
+        const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
+        const elements = useRef(new Map<number, HTMLDivElement>());
+        const focusedLine = useRef<number | undefined>(undefined);
+        // Named by its place as well: a patch can hold the same file twice.
+        const linesBox = boxKey(threadId, messageId, `lines-${String(fileIndex)}`, file.path);
+        const fileBox = boxKey(threadId, messageId, `file-${String(fileIndex)}`, file.path);
+        const boxLines = useUnfinishedCommentsStore((state) => state.boxes[linesBox]?.lines);
+        // What is selected, commented, being commented or searched for is shown as the patch has it.
+        const kept = useMemo(
+            () =>
+                new Set([
+                    ...file.lines.flatMap((line, index) => (commented.has(`${file.path}\u{0}${line.id}`) ? [index] : [])),
+                    ...(boxLines ? positionsBetween(file, boxLines) : []),
+                    ...(mine ? positionsBetween(file, mine) : []),
+                    ...(foundAt === undefined ? [] : [foundAt]),
+                ]),
+            [boxLines, commented, file, foundAt, mine],
+        );
+        const quiet = useQuietDiff({ isSideBySide, kept, lines: file.lines, pairs, path: file.path });
+        const { changed, rows } = quiet;
+        const order = useMemo(() => readingOrder(file, rows), [file, rows]);
+        const starts = useMemo(() => hunkStarts(rows), [rows]);
+        const [lastStop, setStop] = useState(() => order[0] ?? 0);
+        const [lastFound, setLastFound] = useState(foundAt);
 
-    // The list goes on from the line a search went to, however the search is closed.
-    if (foundAt !== lastFound) {
-        setLastFound(foundAt);
-        setStop(foundAt ?? lastStop);
-    }
-
-    // The line can be hidden since.
-    const stop = order.includes(lastStop) ? lastStop : (order[0] ?? 0);
-    const foldedText = useFoldedText();
-    const isFileBoxOpen = useUnfinishedCommentsStore((state) => state.boxes[fileBox] !== undefined);
-    const { close, open } = useUnfinishedCommentsStore.getState();
-    const fileFormOpener = useRef<HTMLButtonElement>(null);
-
-    const closeFileForm = (): void => {
-        close(fileBox);
-        fileFormOpener.current?.focus();
-    };
-    const selected = mine ? linesBetween(file, mine) : [];
-    const range = rangeOf(selected);
-    const kindWord: Record<PatchLineKind, string> = { add: t`added`, context: t`unchanged`, header: "", hunk: "", remove: t`removed` };
-    const boxRange = boxLines && rangeOf(linesBetween(file, boxLines));
-    const boxLabelOf = (rangeLabel: string): string => t`Comment on ${revealHidden(file.path).text}, lines ${rangeLabel}`;
-    const isSelectionInBox = mine !== undefined && boxLines?.anchor === mine.anchor && boxLines.head === mine.head;
-    const rangeLabel = range ? describeRange(range, kindWord.remove) : "";
-    const full = useDiffDraftFull(threadId);
-    const lo = mine ? Math.min(mine.anchor, mine.head) : -1;
-    const hi = mine ? Math.max(mine.anchor, mine.head) : -1;
-
-    // The lines are drawn anew in the other view (a window made narrower): the focus goes on to the same line.
-    useLayoutEffect(() => {
-        if (focusedLine.current !== undefined && document.activeElement === document.body) {
-            elements.current.get(focusedLine.current)?.focus({ preventScroll: true });
-        }
-    }, [isSideBySide]);
-
-    const move = (index: number, extend: boolean) => {
-        // Side by side, a selection with its start on the other side is not gone on with: a new one starts at the focused line.
-        const anchor = mine === undefined || (isSideBySide && sideOf(file, mine.anchor) !== sideOf(file, index)) ? stop : mine.anchor;
-
-        // The edge of the anchor's hunk, or of the removed lines: the selection, and the focus with it, stay put.
-        if (extend && !canExtend(file, anchor, index, isSideBySide)) {
-            return;
+        // The list goes on from the line a search went to, however the search is closed.
+        if (foundAt !== lastFound) {
+            setLastFound(foundAt);
+            setStop(foundAt ?? lastStop);
         }
 
-        setStop(index);
-        elements.current.get(index)?.focus();
+        // The line can be hidden since.
+        const stop = order.includes(lastStop) ? lastStop : (order[0] ?? 0);
+        const foldedText = useFoldedText();
+        const isFileBoxOpen = useUnfinishedCommentsStore((state) => state.boxes[fileBox] !== undefined);
+        const { close, open } = useUnfinishedCommentsStore.getState();
+        const fileFormOpener = useRef<HTMLButtonElement>(null);
 
-        if (extend) {
-            setSelection({ anchor, file: fileIndex, head: index });
-        }
-    };
+        const closeFileForm = (): void => {
+            close(fileBox);
+            fileFormOpener.current?.focus();
+        };
+        const selected = mine ? linesBetween(file, mine) : [];
+        const range = rangeOf(selected);
+        const kindWord: Record<PatchLineKind, string> = { add: t`added`, context: t`unchanged`, header: "", hunk: "", remove: t`removed` };
+        const boxRange = boxLines && rangeOf(linesBetween(file, boxLines));
+        const boxLabelOf = (rangeLabel: string): string => t`Comment on ${revealHidden(file.path).text}, lines ${rangeLabel}`;
+        const isSelectionInBox = mine !== undefined && boxLines?.anchor === mine.anchor && boxLines.head === mine.head;
+        const rangeLabel = range ? describeRange(range, kindWord.remove) : "";
+        const full = useDiffDraftFull(threadId);
+        const lo = mine ? Math.min(mine.anchor, mine.head) : -1;
+        const hi = mine ? Math.max(mine.anchor, mine.head) : -1;
 
-    // The selection is commented when the focus is inside it; once the focus has left it, the focused line is.
-    const startComment = (index: number) => {
-        const inside = mine !== undefined && index >= lo && index <= hi;
+        // The lines are drawn anew in the other view (a window made narrower): the focus goes on to the same line.
+        useLayoutEffect(() => {
+            if (focusedLine.current !== undefined && document.activeElement === document.body) {
+                elements.current.get(focusedLine.current)?.focus({ preventScroll: true });
+            }
+        }, [isSideBySide]);
 
-        const lines = { anchor: inside ? mine.anchor : index, head: inside ? mine.head : index };
+        const move = (index: number, extend: boolean) => {
+            // Side by side, a selection with its start on the other side is not gone on with: a new one starts at the focused line.
+            const anchor = mine === undefined || (isSideBySide && sideOf(file, mine.anchor) !== sideOf(file, index)) ? stop : mine.anchor;
 
-        setSelection({ ...lines, file: fileIndex });
-        open(linesBox, lines);
-    };
-
-    /** The line on that side of the row a line is in. */
-    const besideOf = (index: number, side: SplitSide): number | undefined => {
-        const row = rows.find((candidate) => linesOfRow(candidate).includes(index));
-
-        return row?.kind === "pair" ? (row[side] ?? undefined) : undefined;
-    };
-
-    const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
-        const shift = event.shiftKey;
-        // A selection goes from line to line as the patch has them, which is not the order on screen where a re-spaced line stands between.
-        const selectable = isSideBySide ? order.filter((line) => sideOf(file, line) === sideOf(file, index)) : order.toSorted((a, b) => a - b);
-        const reach = shift ? selectable : order;
-        let target: number | undefined;
-
-        switch (event.key) {
-            case " ": {
-                event.preventDefault();
-                setSelection({ anchor: index, file: fileIndex, head: index });
-
+            // The edge of the anchor's hunk, or of the removed lines: the selection, and the focus with it, stay put.
+            if (extend && !canExtend(file, anchor, index, isSideBySide)) {
                 return;
             }
-            case "ArrowDown": {
-                target = reach[reach.indexOf(index) + 1];
 
-                break;
-            }
-            case "ArrowLeft":
-            case "ArrowRight": {
-                if (!isSideBySide || shift) {
-                    return;
-                }
-
-                target = besideOf(index, (event.key === "ArrowRight") === (getComputedStyle(event.currentTarget).direction === "rtl") ? "old" : "new");
-
-                break;
-            }
-            case "ArrowUp": {
-                target = reach[reach.indexOf(index) - 1];
-
-                break;
-            }
-            case "c":
-            case "Enter": {
-                event.preventDefault();
-                startComment(index);
-
-                return;
-            }
-            case "End": {
-                target = reach.at(-1);
-
-                break;
-            }
-            case "Home": {
-                [target] = reach;
-
-                break;
-            }
-            default: {
-                if (event.key === "Escape" && mine) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setSelection(undefined);
-
-                    return;
-                }
-
-                return;
-            }
-        }
-
-        event.preventDefault();
-
-        if (target !== undefined) {
-            move(target, shift);
-        }
-    };
-
-    const onClick = (event: MouseEvent<HTMLElement>, index: number) => {
-        const isExtending =
-            event.shiftKey &&
-            mine !== undefined &&
-            (!isSideBySide || sideOf(file, mine.anchor) === sideOf(file, index)) &&
-            canExtend(file, mine.anchor, index, isSideBySide);
-
-        const restore = holdPlace(event.currentTarget);
-
-        // A selected line may bring the one it replaced into view above it: the line that was clicked stays under the pointer.
-        flushSync(() => {
             setStop(index);
-            // Shift-click extends the selection within its hunk and side; anywhere else it starts a new one.
-            setSelection({
-                anchor: isExtending ? mine.anchor : index,
-                file: fileIndex,
-                head: index,
-            });
-        });
-        restore();
-    };
+            elements.current.get(index)?.focus();
 
-    const closeLinesBox = (): void => {
-        close(linesBox);
-        setSelection(undefined);
-        elements.current.get(stop)?.focus();
-    };
-
-    const addLineComment = (text: string): boolean => {
-        // A full draft keeps the box open with the text in it.
-        if (boxRange && !useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, range: boxRange, text })) {
-            return false;
-        }
-
-        closeLinesBox();
-
-        return true;
-    };
-
-    const isSelectedAt = (index: number): boolean => index >= lo && index <= hi;
-    const textClass = isSideBySide ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre";
-
-    /** Shows a hunk that was folded, and goes on at its first line. */
-    const showHunk = (at: number): void => {
-        flushSync(() => quiet.show(at));
-
-        const first = file.lines.findIndex((line, index) => index > at && line.selectable);
-
-        setStop(first);
-        elements.current.get(first)?.focus();
-    };
-
-    const register =
-        (index: number) =>
-        (element: HTMLDivElement | null): void => {
-            if (element) {
-                elements.current.set(index, element);
-            } else {
-                elements.current.delete(index);
+            if (extend) {
+                setSelection({ anchor, file: fileIndex, head: index });
             }
         };
 
-    const drawFolded = (at: number) => {
-        const text = foldedText(file.lines[at]?.text ?? "");
+        // The selection is commented when the focus is inside it; once the focus has left it, the focused line is.
+        const startComment = (index: number) => {
+            const inside = mine !== undefined && index >= lo && index <= hi;
 
-        return (
-            <div
-                aria-label={t`${text} Press Enter to show them.`}
-                aria-selected={false}
-                className="bg-muted/40 text-muted-foreground focus-visible:ring-ring flex cursor-pointer items-center gap-x-2 px-3 py-0.5 font-sans whitespace-normal select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset any-pointer-coarse:min-h-11"
-                key={`folded:${String(at)}`}
-                onClick={() => showHunk(at)}
-                onFocus={() => setStop(at)}
-                onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        showHunk(at);
-                    } else if (event.key !== "c") {
-                        onKeyDown(event, at);
+            if (isSelectOnly) {
+                if (!inside) {
+                    setSelection({ anchor: index, file: fileIndex, head: index });
+                }
+
+                return;
+            }
+
+            const lines = { anchor: inside ? mine.anchor : index, head: inside ? mine.head : index };
+
+            setSelection({ ...lines, file: fileIndex });
+            open(linesBox, lines);
+        };
+
+        /** The line on that side of the row a line is in. */
+        const besideOf = (index: number, side: SplitSide): number | undefined => {
+            const row = rows.find((candidate) => linesOfRow(candidate).includes(index));
+
+            return row?.kind === "pair" ? (row[side] ?? undefined) : undefined;
+        };
+
+        const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
+            const shift = event.shiftKey;
+            // A selection goes from line to line as the patch has them, which is not the order on screen where a re-spaced line stands between.
+            const selectable = isSideBySide ? order.filter((line) => sideOf(file, line) === sideOf(file, index)) : order.toSorted((a, b) => a - b);
+            const reach = shift ? selectable : order;
+            let target: number | undefined;
+
+            switch (event.key) {
+                case " ": {
+                    event.preventDefault();
+                    setSelection({ anchor: index, file: fileIndex, head: index });
+
+                    return;
+                }
+                case "ArrowDown": {
+                    target = reach[reach.indexOf(index) + 1];
+
+                    break;
+                }
+                case "ArrowLeft":
+                case "ArrowRight": {
+                    if (!isSideBySide || shift) {
+                        return;
                     }
-                }}
-                ref={register(at)}
-                role="option"
-                tabIndex={at === stop ? 0 : -1}
-            >
-                <span>{text}</span>
-                <span className="text-foreground font-medium">{t`Show`}</span>
-            </div>
-        );
-    };
 
-    const drawLine = (index: number, side?: SplitSide) => {
-        const line = quiet.lineAt(index);
+                    target = besideOf(index, (event.key === "ArrowRight") === (getComputedStyle(event.currentTarget).direction === "rtl") ? "old" : "new");
 
-        if (!line.selectable) {
+                    break;
+                }
+                case "ArrowUp": {
+                    target = reach[reach.indexOf(index) - 1];
+
+                    break;
+                }
+                case "c":
+                case "Enter": {
+                    event.preventDefault();
+                    startComment(index);
+
+                    return;
+                }
+                case "End": {
+                    target = reach.at(-1);
+
+                    break;
+                }
+                case "Home": {
+                    [target] = reach;
+
+                    break;
+                }
+                default: {
+                    if (event.key === "Escape" && mine) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSelection(undefined);
+
+                        return;
+                    }
+
+                    return;
+                }
+            }
+
+            event.preventDefault();
+
+            if (target !== undefined) {
+                move(target, shift);
+            }
+        };
+
+        const onClick = (event: MouseEvent<HTMLElement>, index: number) => {
+            const isExtending =
+                mine !== undefined &&
+                (event.shiftKey || (isSelectOnly && mine.anchor === mine.head)) &&
+                (!isSideBySide || sideOf(file, mine.anchor) === sideOf(file, index)) &&
+                canExtend(file, mine.anchor, index, isSideBySide);
+
+            const restore = holdPlace(event.currentTarget);
+
+            // A selected line may bring the one it replaced into view above it: the line that was clicked stays under the pointer.
+            flushSync(() => {
+                setStop(index);
+                // Shift-click extends the selection within its hunk and side; anywhere else it starts a new one.
+                setSelection({
+                    anchor: isExtending ? mine.anchor : index,
+                    file: fileIndex,
+                    head: index,
+                });
+            });
+            restore();
+        };
+
+        const closeLinesBox = (): void => {
+            close(linesBox);
+            setSelection(undefined);
+            elements.current.get(stop)?.focus();
+        };
+
+        const addLineComment = (text: string): boolean => {
+            // A full draft keeps the box open with the text in it.
+            if (boxRange && !useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, range: boxRange, text })) {
+                return false;
+            }
+
+            closeLinesBox();
+
+            return true;
+        };
+
+        const isSelectedAt = (index: number): boolean => index >= lo && index <= hi;
+        const textClass = isSideBySide ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre";
+
+        /** Shows a hunk that was folded, and goes on at its first line. */
+        const showHunk = (at: number): void => {
+            flushSync(() => quiet.show(at));
+
+            const first = file.lines.findIndex((line, index) => index > at && line.selectable);
+
+            setStop(first);
+            elements.current.get(first)?.focus();
+        };
+
+        const register =
+            (index: number) =>
+            (element: HTMLDivElement | null): void => {
+                if (element) {
+                    elements.current.set(index, element);
+                } else {
+                    elements.current.delete(index);
+                }
+            };
+
+        const drawFolded = (at: number) => {
+            const text = foldedText(file.lines[at]?.text ?? "");
+
             return (
-                <div className={cn("px-3", textClass, LINE_CLASS[line.kind])} data-side={side} key={line.id} role="presentation">
-                    {line.text}
+                <div
+                    aria-label={t`${text} Press Enter to show them.`}
+                    aria-selected={false}
+                    className="bg-muted/40 text-muted-foreground focus-visible:ring-ring flex cursor-pointer items-center gap-x-2 px-3 py-0.5 font-sans whitespace-normal select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset any-pointer-coarse:min-h-11"
+                    key={`folded:${String(at)}`}
+                    onClick={() => showHunk(at)}
+                    onFocus={() => setStop(at)}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            showHunk(at);
+                        } else if (event.key !== "c") {
+                            onKeyDown(event, at);
+                        }
+                    }}
+                    ref={register(at)}
+                    role="option"
+                    tabIndex={at === stop ? 0 : -1}
+                >
+                    <span>{text}</span>
+                    <span className="text-foreground font-medium">{t`Show`}</span>
                 </div>
             );
-        }
+        };
 
-        const number = line.newNumber ?? line.oldNumber ?? 0;
-        const isSelected = isSelectedAt(index);
+        const drawLine = (index: number, side?: SplitSide) => {
+            const line = quiet.lineAt(index);
 
-        return (
-            <div
-                aria-label={t`Line ${number}, ${kindWord[line.kind]}: ${line.text}`}
-                aria-selected={isSelected}
-                className={cn(
-                    "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                    textClass,
-                    LINE_CLASS[line.kind],
-                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10",
-                    isSelected && isSideBySide && "relative",
-                    // Over the line between the two sides.
-                    commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary! border-l-2!",
-                )}
-                data-line={line.id}
-                data-line-row={index}
-                data-review-hunk={starts.has(index) ? "" : undefined}
-                data-side={side}
-                key={line.id}
-                onBlur={() => {
-                    focusedLine.current = undefined;
-                }}
-                onClick={(event) => onClick(event, index)}
-                onFocus={() => {
-                    focusedLine.current = index;
-                    setStop(index);
-                }}
-                onKeyDown={(event) => onKeyDown(event, index)}
-                ref={register(index)}
-                role="option"
-                tabIndex={index === stop ? 0 : -1}
-            >
-                {isSelected && (
-                    <span
-                        aria-hidden="true"
-                        className={cn(
-                            "bg-primary w-1",
-                            // In view however far the lines are scrolled sideways; it takes the row's padding, so the text does not move.
-                            isSideBySide ? "absolute inset-y-0 start-0" : "sticky start-0 -ms-3 me-2 inline-block h-5 align-top",
-                        )}
-                    />
-                )}
-                <DiffLineContent changed={changed.get(index)} text={line.text} tokens={tokens.get(line.id)} />
-            </div>
-        );
-    };
+            if (!line.selectable) {
+                return (
+                    <div className={cn("px-3", textClass, LINE_CLASS[line.kind])} data-side={side} key={line.id} role="presentation">
+                        {line.text}
+                    </div>
+                );
+            }
 
-    /** An unchanged line on the old side: a click on it is one on the line itself. */
-    const drawCopy = (index: number) => {
-        const line = quiet.lineAt(index);
+            const number = line.newNumber ?? line.oldNumber ?? 0;
+            const isSelected = isSelectedAt(index);
 
-        return (
-            <div
-                aria-hidden
-                className={cn("cursor-pointer px-3", textClass, isSelectedAt(index) && "bg-linear-to-r from-primary/10 to-primary/10")}
-                data-side="old"
-                onClick={(event) => onClick(event, index)}
-            >
-                <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
-            </div>
-        );
-    };
-
-    return (
-        <section
-            aria-label={t`Changes to ${revealHidden(file.path).text}`}
-            className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
-            data-diff-file={file.path}
-            data-file-key={diffFileKey(messageId, fileIndex)}
-            data-review-file=""
-            data-review-file-target=""
-            tabIndex={-1}
-        >
-            <div className="border-border/50 flex flex-wrap items-center justify-between gap-x-2 border-b px-3 py-1">
-                <h3 className="min-w-0 truncate font-mono text-xs font-medium">{revealHidden(file.path).text}</h3>
-                <DiffFileNote path={file.path} />
-                <Button
-                    aria-label={t`Comment on file ${revealHidden(file.path).text}`}
-                    onClick={() => open(fileBox)}
-                    ref={fileFormOpener}
-                    size="xs"
-                    type="button"
-                    variant="ghost"
+            return (
+                <div
+                    aria-label={t`Line ${number}, ${kindWord[line.kind]}: ${line.text}`}
+                    aria-selected={isSelected}
+                    className={cn(
+                        "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                        textClass,
+                        LINE_CLASS[line.kind],
+                        isSelected && "bg-linear-to-r from-primary/10 to-primary/10",
+                        isSelected && isSideBySide && "relative",
+                        // Over the line between the two sides.
+                        commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary! border-l-2!",
+                    )}
+                    data-line={line.id}
+                    data-line-row={index}
+                    data-review-hunk={starts.has(index) ? "" : undefined}
+                    data-side={side}
+                    key={line.id}
+                    onBlur={() => {
+                        focusedLine.current = undefined;
+                    }}
+                    onClick={(event) => onClick(event, index)}
+                    onFocus={() => {
+                        focusedLine.current = index;
+                        setStop(index);
+                    }}
+                    onKeyDown={(event) => onKeyDown(event, index)}
+                    ref={register(index)}
+                    role="option"
+                    tabIndex={index === stop ? 0 : -1}
                 >
-                    <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
-                    <Trans>Comment on file</Trans>
-                </Button>
-            </div>
-            <BlockUndoRows path={file.path} />
-            <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
-            <div data-wrap={isSideBySide ? "" : undefined}>
-                {!quiet.isAll && (
-                    <div
-                        aria-label={t`Lines of ${revealHidden(file.path).text}`}
-                        aria-multiselectable="true"
-                        className="grid overflow-x-auto font-mono text-xs leading-5"
-                        data-copy-side={isSideBySide ? "new" : undefined}
-                        onPointerDown={isSideBySide ? takeCopySide : undefined}
-                        role="listbox"
-                    >
-                        <DiffBlocks className="grid" gutter={1.5} lines={file.lines} rowPlaces={quiet.placesOf(rows)} total={file.lines.length}>
-                            {drawRows({ as: "div", copy: drawCopy, folded: drawFolded, isSideBySide, line: drawLine, rows })}
-                        </DiffBlocks>
+                    {isSelected && (
+                        <span
+                            aria-hidden="true"
+                            className={cn(
+                                "bg-primary w-1",
+                                // In view however far the lines are scrolled sideways; it takes the row's padding, so the text does not move.
+                                isSideBySide ? "absolute inset-y-0 start-0" : "sticky start-0 -ms-3 me-2 inline-block h-5 align-top",
+                            )}
+                        />
+                    )}
+                    <DiffLineContent changed={changed.get(index)} text={line.text} tokens={tokens.get(line.id)} />
+                </div>
+            );
+        };
+
+        /** An unchanged line on the old side: a click on it is one on the line itself. */
+        const drawCopy = (index: number) => {
+            const line = quiet.lineAt(index);
+
+            return (
+                <div
+                    aria-hidden
+                    className={cn("cursor-pointer px-3", textClass, isSelectedAt(index) && "bg-linear-to-r from-primary/10 to-primary/10")}
+                    data-side="old"
+                    onClick={(event) => onClick(event, index)}
+                >
+                    <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
+                </div>
+            );
+        };
+
+        return (
+            <section
+                aria-label={t`Changes to ${revealHidden(file.path).text}`}
+                className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
+                data-diff-file={file.path}
+                data-file-key={diffFileKey(messageId, fileIndex)}
+                data-review-file=""
+                data-review-file-target=""
+                tabIndex={-1}
+            >
+                <div className="border-border/50 flex flex-wrap items-center justify-between gap-x-2 border-b px-3 py-1">
+                    <h3 className="min-w-0 truncate font-mono text-xs font-medium">{revealHidden(file.path).text}</h3>
+                    <DiffFileNote path={file.path} />
+                    {!isSelectOnly && (
+                        <Button
+                            aria-label={t`Comment on file ${revealHidden(file.path).text}`}
+                            onClick={() => open(fileBox)}
+                            ref={fileFormOpener}
+                            size="xs"
+                            type="button"
+                            variant="ghost"
+                        >
+                            <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
+                            <Trans>Comment on file</Trans>
+                        </Button>
+                    )}
+                </div>
+                <BlockUndoRows path={file.path} />
+                <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
+                <div data-wrap={isSideBySide ? "" : undefined}>
+                    {!quiet.isAll && (
+                        <div
+                            aria-label={t`Lines of ${revealHidden(file.path).text}`}
+                            aria-multiselectable="true"
+                            className="grid overflow-x-auto font-mono text-xs leading-5"
+                            data-copy-side={isSideBySide ? "new" : undefined}
+                            onPointerDown={isSideBySide ? takeCopySide : undefined}
+                            role="listbox"
+                        >
+                            <DiffBlocks className="grid" gutter={1.5} lines={file.lines} rowPlaces={quiet.placesOf(rows)} total={file.lines.length}>
+                                {drawRows({ as: "div", copy: drawCopy, folded: drawFolded, isSideBySide, line: drawLine, rows })}
+                            </DiffBlocks>
+                        </div>
+                    )}
+                </div>
+                {mine && range && !isSelectionInBox && (
+                    <div className="border-border flex flex-wrap gap-2 border-t p-2">
+                        {!isSelectOnly && (
+                            <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
+                                <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
+                                {t`Comment on lines ${rangeLabel}`}
+                            </Button>
+                        )}
+                        <AskAboutLines path={file.path} range={range} />
                     </div>
                 )}
-            </div>
-            {mine && range && !isSelectionInBox && (
-                <div className="border-border flex flex-wrap gap-2 border-t p-2">
-                    <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
-                        <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
-                        {t`Comment on lines ${rangeLabel}`}
-                    </Button>
-                    <AskAboutLines path={file.path} range={range} />
-                </div>
-            )}
-            {boxRange && (
-                <div className="border-border border-t">
-                    <DiffCommentForm
-                        box={linesBox}
-                        full={full}
-                        label={boxLabelOf(describeRange(boxRange, kindWord.remove))}
-                        onCancel={closeLinesBox}
-                        onSubmit={addLineComment}
-                    />
-                </div>
-            )}
-            {isFileBoxOpen && (
-                <div className="border-border border-t">
-                    <DiffCommentForm
-                        box={fileBox}
-                        full={full}
-                        label={t`Comment on the whole file ${revealHidden(file.path).text}`}
-                        onCancel={closeFileForm}
-                        onSubmit={(text) => {
-                            const stored = useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, text });
+                {boxRange && (
+                    <div className="border-border border-t">
+                        <DiffCommentForm
+                            box={linesBox}
+                            full={full}
+                            label={boxLabelOf(describeRange(boxRange, kindWord.remove))}
+                            onCancel={closeLinesBox}
+                            onSubmit={addLineComment}
+                        />
+                    </div>
+                )}
+                {isFileBoxOpen && (
+                    <div className="border-border border-t">
+                        <DiffCommentForm
+                            box={fileBox}
+                            full={full}
+                            label={t`Comment on the whole file ${revealHidden(file.path).text}`}
+                            onCancel={closeFileForm}
+                            onSubmit={(text) => {
+                                const stored = useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, text });
 
-                            if (stored) {
-                                closeFileForm();
-                            }
+                                if (stored) {
+                                    closeFileForm();
+                                }
 
-                            return stored;
-                        }}
-                    />
-                </div>
-            )}
-        </section>
-    );
-});
+                                return stored;
+                            }}
+                        />
+                    </div>
+                )}
+            </section>
+        );
+    },
+);
 
 DiffFileView.displayName = "DiffFileView";
 
@@ -695,10 +712,11 @@ const PlainPatch: FC<PatchProps> = ({ diffKey, found, head, isPart, isSideBySide
     );
 };
 
-const CommentableDiff: FC<Omit<PatchProps, "diffKey"> & { messageId: string; threadId: string }> = ({
+const CommentableDiff: FC<Omit<PatchProps, "diffKey"> & { isSelectOnly: boolean; messageId: string; threadId: string }> = ({
     found,
     head,
     isPart,
+    isSelectOnly,
     isSideBySide,
     messageId,
     patch,
@@ -758,6 +776,7 @@ const CommentableDiff: FC<Omit<PatchProps, "diffKey"> & { messageId: string; thr
                         file={file}
                         fileIndex={index}
                         foundAt={foundIn(found, diffFileKey(messageId, index))}
+                        isSelectOnly={isSelectOnly}
                         isSideBySide={isSideBySide}
                         key={`${String(index)}:${file.path}`}
                         messageId={messageId}
@@ -801,7 +820,7 @@ const goToFile = (root: HTMLElement, path: string): number =>
         file?.focus({ preventScroll: true });
     });
 
-const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, diffKey: ownKey = "", focusPath, found, isPart = false, patch, search }) => {
+const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, diffKey: ownKey = "", focusPath, found, isPart = false, isSelectOnly = false, patch, search }) => {
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const isSideBySide = useIsSideBySide(root);
     const line = found ?? search?.found;
@@ -835,6 +854,7 @@ const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, diffKey: ownKey = ""
                         found={line}
                         head={head}
                         isPart={isPart}
+                        isSelectOnly={isSelectOnly}
                         isSideBySide={isSideBySide}
                         messageId={comment.messageId}
                         patch={patch}

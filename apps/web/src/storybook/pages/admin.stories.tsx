@@ -15,6 +15,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { PHONE } from "@/storybook/play";
 
 // The route loads, then its data; with four browser projects running at once that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -46,6 +47,9 @@ export const Dashboard: Story = {
         await expect(await canvas.findByText("Recent Registrations", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
+
+/** The tables are wider than a phone and scroll by themselves; with no link in one, it is a Tab stop. */
+export const DashboardPhone: Story = { ...Dashboard, ...PHONE };
 
 export const Users: Story = {
     args: { levels: [LAYOUT, { path: "users", route: AdminUsersRoute }], url: "/admin/users" },

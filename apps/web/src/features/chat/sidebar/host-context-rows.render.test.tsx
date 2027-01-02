@@ -17,7 +17,7 @@ const chat = vi.hoisted(() => {
     return { editing: null as string | null, messages: [] as unknown[] };
 });
 const sidebar = vi.hoisted(() => {
-    return { setState: vi.fn() };
+    return { isMobile: false, setState: vi.fn() };
 });
 const setTab = vi.hoisted(() => vi.fn());
 const shell = vi.hoisted(() => {
@@ -199,6 +199,7 @@ const asOwner = (session: unknown = SESSION) => {
 const boxText = () => screen.getByRole("region", { name: "Context" }).textContent ?? "";
 
 beforeEach(() => {
+    sidebar.isMobile = false;
     server.clear();
     server.set("devices", []);
     server.set("issues", []);
@@ -379,8 +380,22 @@ describe("the Side questions row", () => {
         await user.click(screen.getByRole("button", { name: "Question 4?" }));
 
         expect(setTab).toHaveBeenCalledWith("aside");
-        expect(sidebar.setState).toHaveBeenCalledWith({ isMobileOpen: true, isOpen: true });
+        // Not the sheet of a phone as well, which would come up once the window is narrow.
+        expect(sidebar.setState).toHaveBeenCalledWith({ isOpen: true });
         await waitFor(() => expect(screen.getByRole("listitem", { name: "The fourth question" }).matches(":focus")).toBe(true));
+    });
+});
+
+describe("a side question on a phone", () => {
+    it("opens the sheet, and leaves the column of a wide window as it was", async () => {
+        sidebar.isMobile = true;
+        ask(1);
+        asOwner();
+        renderPanel(HOST_THREAD);
+
+        await userEvent.setup().click(await screen.findByRole("button", { name: "Question 1?" }));
+
+        expect(sidebar.setState).toHaveBeenLastCalledWith({ isMobileOpen: true });
     });
 });
 

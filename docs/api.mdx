@@ -55,7 +55,9 @@ To stop a run that is stuck or no longer wanted, call `POST /api/v1/threads/{thr
 
 ## Chats on your computers
 
-A key with `computer_chats:write` can start a coding agent on a paired computer and send messages to a chat there; `computer_chats:read` lists the computers and reads what became of the runs a key started. Neither is part of any key unless you tick it, and it works only on a computer where you turned on **Starts from API keys** in the desktop app. [Starts from API keys](/docs/devices#starts-from-api-keys) says what that means for the chat: above all, every request of the agent waits for you at that computer.
+A key with `computer_chats:write` can start a coding agent on a paired computer and send messages to a chat there; `computer_chats:read` lists the computers and reads what became of the runs a key started. Neither is part of any key unless you tick it, and it works only on a computer where you turned on **Starts from API keys** in the desktop app. [Starts from API keys](/docs/devices#starts-from-api-keys) says what that means for the chat: above all, every request of the agent waits for you at that computer, and [some commands it runs without asking](/docs/devices#what-runs-without-asking).
+
+**Codex takes no message from an API key**, neither a new chat nor a message into one: it reads files on the computer without asking, and the key would get them back in the reply. Use another agent, or type the message in the app.
 
 | Request | What it does |
 | --- | --- |
@@ -81,7 +83,7 @@ Nothing waits for a computer that is not there. These refusals mean nothing was 
 | `client_message_id_reused` (422) | That `clientMessageId` was already used for another request |
 | `rate_limited` (429) | Too many starts or messages in a short time: try again in a minute |
 | `invalid_request` (400) | Among others: the prompt names a slash command or a skill of the agent (`error.details.reason` is `names_command`). It must not [begin with `/`, or name a skill as `$name` for Codex](/docs/devices#starts-from-api-keys) |
-| `forbidden` (403) | Your organization or the project does not allow it, or other people can use the chat; `error.details.reason` says which |
+| `forbidden` (403) | Your organization or the project does not allow it, other people can use the chat, or the agent is Codex (`key_codex_refused`); `error.details.reason` says which |
 | `not_found` (404) | No such computer, a folder not approved for that agent, a locked chat, or a chat that does not run on a computer |
 
 A run that left no whole answer ends in `error`, and its `code` says whether you can send the message again. A stop ends only that run: what you typed on the computer behind it goes on.
@@ -93,13 +95,14 @@ A run that left no whole answer ends in `error`, and its `code` says whether you
 | `project_untrusted` | The agent never got it, because files of the project that tell coding agents to run something are not as you trusted them, or could not all be looked at. Look at it under **Coding agents** in the Neore window on that computer, then send it again |
 | `names_command` | The agent never got it, because it names a slash command or a skill. Put it in other words |
 | `agent_outdated` | The agent never got it, because its version takes the names of agents and files in a message for your own word. Update the agent on that computer |
+| `key_codex_refused` | The agent never got it, because it is Codex, which takes no message from an API key. Use another agent, or type the message in the app |
 | `agent_mode_left` | The agent left that mode while it worked, so it was stopped |
 | `already_sent` | The agent did get the message, but the Neore app on that computer stopped right then, so nobody knows how far the agent came. Do not send it again: look at the chat and the files first |
 | `refusal`, `max_tokens`, `max_turn_requests` | The agent declined, or stopped at a limit |
 | `lost` | The agent finished, but its answer did not arrive |
 | `usage_limit`, `failed`, `interrupted`, `timeout`, `revoked` | The run broke off |
 
-After any code but those of the first five rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
+After any code but those of the first six rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
 
 Starts and messages count against the same limits as those you make in the app, and against the key's own. What `threads:read` returns for a chat on a computer has not changed: its messages, like those of any chat.
 

@@ -289,7 +289,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
         <>
             {/* Selection Toolbar */}
             {hasSelection && (
-                <div className="bg-primary/10 border-primary/20 mb-4 flex items-center justify-between rounded-lg border p-3">
+                <div className="bg-primary/5 border-primary/20 mb-4 flex items-center justify-between rounded-lg border p-3">
                     <div className="flex items-center gap-2">
                         <span className="text-sm font-medium">
                             <Plural one="# prompt selected" other="# prompts selected" value={selectedCount} />

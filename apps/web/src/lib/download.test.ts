@@ -42,6 +42,20 @@ describe("chat export", () => {
         expect(text).not.toContain(String.raw`\n`);
     });
 
+    it("never exports a command's report as something the user said", async () => {
+        const report = {
+            _creationTime: 4,
+            message: { content: [{ providerOptions: { neore: { commandOutput: true } }, text: "[Background command ended]", type: "text" }], role: "user" },
+            text: "[Background command ended]",
+        } as unknown as Doc<"messages">;
+
+        const blob = await exported("txt", [report]);
+
+        await expect(blob.text()).resolves.toContain("Command Report: [Background command ended]");
+        expect(formatAsMarkdown(thread, [report])).toContain("> **Command Report**\n> [Background command ended]");
+        expect(formatAsMarkdown(thread, [report])).not.toContain("### User");
+    });
+
     it("exports a tool result's output, not a placeholder", async () => {
         const blob = await exported("txt");
         const text = await blob.text();
