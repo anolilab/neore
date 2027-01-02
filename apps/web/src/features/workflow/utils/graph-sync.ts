@@ -17,6 +17,8 @@ export interface SyncGraph {
 
 /** The graph as the server has it: steps with their `rev`, and the revision it is at. */
 export interface Base extends SyncGraph {
+    /** Wires the last save put and the server dropped (a step of them is gone there): not put again until something arrives that changes the base. */
+    dropped?: ReadonlySet<string>;
     revision: number;
     /** The view the server has: this tab sends its own when it differs, and never takes one in. */
     viewport?: { x: number; y: number; zoom: number };
@@ -29,6 +31,8 @@ export type ConflictKind = "edited" | "group" | "removed";
 export interface Conflict {
     id: string;
     kind: ConflictKind;
+    /** Wires of this step that they removed while the step waits for a choice: the person's copy keeps them, and "use theirs" drops them. */
+    removedEdges?: string[];
     theirs: SavedNode | null;
 }
 
@@ -100,16 +104,18 @@ const URL_FIELD_NAME = /urls?$/iu;
 
 const SIGNATURE_PARAMETERS = ["bucket", "exp", "method", "sig"] as const;
 
+const WEB_ADDRESS = /^https?:\/\//iu;
+
 /** An address our storage signed (`?exp=…&method=GET&bucket=…&sig=…`) without those four parameters; anything else, and every other parameter, stays. */
 const withoutSignature = (text: string): string => {
-    if (!/^https?:\/\//iu.test(text) || !text.includes("?")) {
+    if (!WEB_ADDRESS.test(text) || !text.includes("?")) {
         return text;
     }
 
     try {
         const url = new URL(text);
 
-        if (!SIGNATURE_PARAMETERS.every((name) => url.searchParams.has(name))) {
+        if (SIGNATURE_PARAMETERS.some((name) => !url.searchParams.has(name))) {
             return text;
         }
 
@@ -117,7 +123,7 @@ const withoutSignature = (text: string): string => {
             url.searchParams.delete(name);
         }
 
-        return url.toString();
+        return url.href;
     } catch {
         return text;
     }
@@ -267,7 +273,13 @@ export const diffGraphs = (base: Base, local: SyncGraph, held: ReadonlySet<strin
         // A wire to a step that is not on the canvas is not drawn and cannot be saved: the server would drop it at every try.
         const joins = nodeIds.has(edge.source) && nodeIds.has(edge.target);
 
-        if (joins && (before === undefined || !sameEdge(before, edge)) && !held.has(edge.source) && !held.has(edge.target)) {
+        if (
+            joins &&
+            (before === undefined || !sameEdge(before, edge)) &&
+            !held.has(edge.source) &&
+            !held.has(edge.target) &&
+            base.dropped?.has(edge.id) !== true
+        ) {
             putEdges.push(edge);
         }
     }
@@ -377,22 +389,24 @@ const adoptSent = (base: Base, arrival: Arrival, unanswered: ReadonlyArray<Sent>
     const wiresGone = new Set<string>();
 
     for (const { changes } of unanswered) {
-        for (const node of changes.putNodes ?? []) {
+        const { putEdges = [], putNodes = [], removeEdges = [], removeNodes = [] } = changes;
+
+        for (const node of putNodes) {
             puts.set(node.id, node);
             gone.delete(node.id);
         }
 
-        for (const { id } of changes.removeNodes ?? []) {
+        for (const { id } of removeNodes) {
             gone.add(id);
             puts.delete(id);
         }
 
-        for (const edge of changes.putEdges ?? []) {
+        for (const edge of putEdges) {
             wires.set(edge.id, edge);
             wiresGone.delete(edge.id);
         }
 
-        for (const id of changes.removeEdges ?? []) {
+        for (const id of removeEdges) {
             wiresGone.add(id);
             wires.delete(id);
         }
@@ -468,7 +482,9 @@ export const reconcile = (
     const restored = new Set<string>();
     const nextNodes = new Map<string, SavedNode>();
     const conflict = (id: string, kind: ConflictKind, theirs: SavedNode | null): void => {
-        conflicts.set(id, { id, kind, theirs });
+        const removedEdges = held.get(id)?.removedEdges;
+
+        conflicts.set(id, { id, kind, theirs, ...(removedEdges !== undefined && { removedEdges }) });
     };
 
     for (const remote of arrival.nodes) {
@@ -568,8 +584,19 @@ export const reconcile = (
     for (const before of base.edges) {
         const mine = localEdges.get(before.id);
 
-        if (!remoteEdges.has(before.id) && mine !== undefined && sameEdge(mine, before) && !touchesStaying(before)) {
-            removeEdgeIds.add(before.id);
+        if (!remoteEdges.has(before.id) && mine !== undefined && sameEdge(mine, before)) {
+            if (touchesStaying(before)) {
+                // The wire stays on the person's canvas with its step, and is remembered as removed there.
+                for (const end of [before.source, before.target]) {
+                    const waiting = conflicts.get(end);
+
+                    if (waiting !== undefined && !(waiting.removedEdges ?? []).includes(before.id)) {
+                        conflicts.set(end, { ...waiting, removedEdges: [...(waiting.removedEdges ?? []), before.id] });
+                    }
+                }
+            } else {
+                removeEdgeIds.add(before.id);
+            }
         }
     }
 
@@ -651,14 +678,14 @@ export const acknowledge = (
         },
         result.revision,
     );
-    // A wire the server dropped (a step of it is gone there) is not sent again at once: it stays in the base until what removed the step arrives.
-    const dropped = (sent.putEdges ?? []).filter((edge) => result.droppedEdges.includes(edge.id));
+    // A wire the server dropped (a step of it is gone there) is not in the graph it has, and is not sent again at once: the next thing that arrives says why.
+    const dropped = new Set((sent.putEdges ?? []).filter((edge) => result.droppedEdges.includes(edge.id)).map((edge) => edge.id));
     // A step the server refused stays as this tab last knew it, whatever the merge did to it on the way (a member of a removed group is stamped with the new
     // revision there): the step as it now stands is taken in as an arrival below, and is newer than this.
     const original = byId(base.nodes);
     const next: Base = {
         viewport: sent.viewport ?? base.viewport,
-        edges: [...taken.content.edges, ...dropped],
+        edges: taken.content.edges.filter((edge) => !dropped.has(edge.id)),
         nodes: keepingObjects(base.nodes, taken.content.nodes).map((node) => (refusedIds.has(node.id) ? (original.get(node.id) ?? node) : node)),
         revision: Math.max(base.revision, result.revision),
     };
@@ -683,7 +710,7 @@ export const acknowledge = (
         }
     }
 
-    return merged;
+    return dropped.size === 0 ? merged : { ...merged, base: { ...merged.base, dropped } };
 };
 
 export { type WorkflowEdge as SavedEdge, type WorkflowNode as SavedNode, type WorkflowPatch, type WorkflowPatchResult } from "@neore/backend/agent/validators";

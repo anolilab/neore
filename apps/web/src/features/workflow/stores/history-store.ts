@@ -15,10 +15,23 @@ interface OwnChange<T> {
     id: string;
 }
 
+interface Point {
+    x: number;
+    y: number;
+}
+
+/** A step of an undo step, with where it was drawn on the canvas before and after (its group may be gone when it comes back). */
+interface OwnNodeChange extends OwnChange<WorkflowNode> {
+    drawnAfter?: Point;
+    drawnBefore?: Point;
+}
+
 /** What one undo step is: only what the person's own edit changed. What arrived from elsewhere in between is never part of it. */
 export interface OwnChanges {
+    /** Wires of somebody else that went with a step this undo step took away, brought back when it puts the step back. */
+    cascaded?: WorkflowEdge[];
     edges: OwnChange<WorkflowEdge>[];
-    nodes: OwnChange<WorkflowNode>[];
+    nodes: OwnNodeChange[];
 }
 
 /**
@@ -238,8 +251,32 @@ const changesBetween = <T extends { id: string }>(before: T[], after: T[], same:
     return changed;
 };
 
+/** Where a step is drawn: its own place plus those of the groups it is in. */
+const drawnAt = (node: WorkflowNode, nodes: ReadonlyArray<WorkflowNode>): Point => {
+    const byId = new Map(nodes.map((item) => [item.id, item] as const));
+    const seen = new Set([node.id]);
+    let { x, y } = node.position;
+
+    for (let parent = node.parentId === undefined ? undefined : byId.get(node.parentId); parent !== undefined && !seen.has(parent.id);) {
+        seen.add(parent.id);
+        x += parent.position.x;
+        y += parent.position.y;
+        parent = parent.parentId === undefined ? undefined : byId.get(parent.parentId);
+    }
+
+    return { x, y };
+};
+
 const ownChangesBetween = (before: WorkflowContent, after: WorkflowContent): OwnChanges => {
-    return { edges: changesBetween(before.edges, after.edges, sameWire), nodes: changesBetween(before.nodes, after.nodes, sameNode) };
+    const nodes = changesBetween(before.nodes, after.nodes, sameNode).map((change): OwnNodeChange => {
+        return {
+            ...change,
+            ...(change.after !== null && { drawnAfter: drawnAt(change.after, after.nodes) }),
+            ...(change.before !== null && { drawnBefore: drawnAt(change.before, before.nodes) }),
+        };
+    });
+
+    return { edges: changesBetween(before.edges, after.edges, sameWire), nodes };
 };
 
 const commit = (): void => {
@@ -277,23 +314,56 @@ export const flushPendingHistory = (): void => {
     commit();
 };
 
+/**
+ * The baseline after something from elsewhere was taken in: the whole graph as it is now, unless an edit is still going on (a drag), in which case only
+ * what the outside change touched is put into it, so the edit in progress is still the person's own at the next commit.
+ */
+const baselineAfter = (
+    baseline: { content: WorkflowContent; key: string } | undefined,
+    before: WorkflowContent,
+    after: { content: WorkflowContent; key: string },
+) => {
+    if (baseline === undefined || recorder.timer === undefined) {
+        return after;
+    }
+
+    const outside = ownChangesBetween(before, after.content);
+    const touchedNodes = new Map(outside.nodes.map((change) => [change.id, change.after] as const));
+    const touchedEdges = new Map(outside.edges.map((change) => [change.id, change.after] as const));
+    const nodes = [
+        ...baseline.content.nodes.flatMap((node) => (touchedNodes.has(node.id) ? [] : [node])),
+        ...[...touchedNodes.values()].filter((node): node is WorkflowNode => node !== null),
+    ];
+    const edges = [
+        ...baseline.content.edges.flatMap((edge) => (touchedEdges.has(edge.id) ? [] : [edge])),
+        ...[...touchedEdges.values()].filter((edge): edge is WorkflowEdge => edge !== null),
+    ];
+    const content = { edges, nodes };
+
+    return { content, key: JSON.stringify(content) };
+};
+
 /** Runs a store write that must not become an undo step: loads, remote applies, and history restores. */
 export const withoutHistory = (apply: () => void): void => {
     // A local edit still inside the debounce window becomes its own step before the external write.
     flushPendingHistory();
+
+    const before = currentGraph().content;
+
     recorder.isApplyingExternal = true;
 
     try {
         apply();
     } finally {
         recorder.isApplyingExternal = false;
-        recorder.baseline = currentGraph();
+        recorder.baseline = baselineAfter(recorder.baseline, before, currentGraph());
     }
 };
 
 /**
  * Puts each item of an undo step back as it was before (`undo`) or as it was after (`redo`), where the canvas still has it as the step left it.
- * An item somebody else changed since is left as it is. Says which were left.
+ * An item somebody else changed since is left as it is. Says which were left. A group that somebody put a step into is not taken apart, a step
+ * whose group is gone comes back where it was drawn, and the wires of somebody else that went with a step come back with it.
  */
 const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "undo"): string[] => {
     if (changes === undefined) {
@@ -306,11 +376,13 @@ const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "u
     const edges = new Map(canvas.edges.map((edge) => [edge.id, edge] as const));
     const skipped: string[] = [];
     const upserts: WorkflowNode[] = [];
-    const removeNodeIds: string[] = [];
+    const removeNodeIds = new Set<string>();
     const edgeUpserts: WorkflowEdge[] = [];
     const removeEdgeIds: string[] = [];
     const from = <T>(change: OwnChange<T>): T | null => (direction === "undo" ? change.after : change.before);
     const to = <T>(change: OwnChange<T>): T | null => (direction === "undo" ? change.before : change.after);
+    const drawnTo = (change: OwnNodeChange): Point | undefined => (direction === "undo" ? change.drawnBefore : change.drawnAfter);
+    const drawn = new Map<string, Point | undefined>();
 
     for (const change of changes.nodes) {
         const target = to(change);
@@ -318,11 +390,37 @@ const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "u
         if (!sameNode(nodes.get(change.id) ?? null, from(change))) {
             skipped.push(change.id);
         } else if (target === null) {
-            removeNodeIds.push(change.id);
+            removeNodeIds.add(change.id);
         } else {
             upserts.push(target);
+            drawn.set(change.id, drawnTo(change));
         }
     }
+
+    // A group is not taken apart while a step of somebody else is in it: what would be left of the step has no group to be drawn in.
+    const staying = new Set(upserts.filter((node) => node.parentId !== undefined).map((node) => `${node.id}\u{0}${node.parentId}`));
+
+    for (const id of removeNodeIds) {
+        const others = canvas.nodes.filter((node) => node.parentId === id && !removeNodeIds.has(node.id) && upserts.every((put) => put.id !== node.id));
+
+        if (others.length > 0 && !staying.has(id)) {
+            removeNodeIds.delete(id);
+            skipped.push(id);
+        }
+    }
+
+    // A step that comes back into a group that is not there any more is drawn where it was, not somewhere in the old group's frame.
+    const present = new Set([...canvas.nodes.map((node) => node.id).filter((id) => !removeNodeIds.has(id)), ...upserts.map((node) => node.id)]);
+    const placed = upserts.map((node) => {
+        if (node.parentId === undefined || present.has(node.parentId)) {
+            return node;
+        }
+
+        const rest = Object.fromEntries(Object.entries(node).filter(([key]) => key !== "parentId"));
+        const at = drawn.get(node.id);
+
+        return (at === undefined ? rest : { ...rest, position: at }) as unknown as WorkflowNode;
+    });
 
     for (const change of changes.edges) {
         const target = to(change);
@@ -336,8 +434,19 @@ const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "u
         }
     }
 
+    // Wires of somebody else that go with a step taken away are kept on the step's undo step, and come back with it.
+    const own = new Set(changes.edges.map((change) => change.id));
+    const lost = canvas.edges.filter((edge) => !own.has(edge.id) && (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)));
+    const returning = (changes.cascaded ?? []).filter((edge) => !edges.has(edge.id) && present.has(edge.source) && present.has(edge.target));
+
+    if (removeNodeIds.size > 0) {
+        // The undo step itself remembers them: it is the record of what the person's edit took with it.
+        // eslint-disable-next-line no-param-reassign
+        changes.cascaded = [...(changes.cascaded ?? []).filter((edge) => lost.every((other) => other.id !== edge.id)), ...lost];
+    }
+
     withoutHistory(() => {
-        state.applyRemote({ edges: edgeUpserts as never, nodes: upserts as never, removeEdgeIds, removeNodeIds });
+        state.applyRemote({ edges: [...edgeUpserts, ...returning] as never, nodes: placed as never, removeEdgeIds, removeNodeIds: [...removeNodeIds] });
         state.setDirty(true);
     });
 

@@ -6,15 +6,31 @@
  * When the dust has settled both editors and the server hold the same graph, and every edit of either is in it, unless a conflict over that step was
  * shown, the other saw the edit before it changed the step, or its author undid it. Nothing else passes.
  */
+/* eslint-disable no-param-reassign, sonarjs/no-nested-conditional, unicorn/no-unreadable-for-of-expression -- a harness: players are records it keeps changing, and a trace line names what it did */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as firstHistory from "../stores/history-store";
+import { redoWorkflow, startHistoryRecording, undoWorkflow, useHistoryStore, withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import { dropHeldDrafts, readHeldDraft, writeHeldDraft } from "./held-draft";
 import { Lefts } from "./left-save";
 import type { Arrival } from "./sync-engine";
 import type { TestEditor } from "./sync-test-kit";
 import { closeEditors, FakeServer, freshModules, openEditor, step, wire } from "./sync-test-kit";
+
+/** Step ids the store makes are numbered from one for each seed, so a run is the same run each time. */
+const numbering = vi.hoisted(() => {
+    return { count: 0 };
+});
+
+vi.mock("nanoid", () => {
+    return {
+        nanoid: () => {
+            numbering.count += 1;
+
+            return `s${String(numbering.count)}`;
+        },
+    };
+});
 
 vi.mock("@lingui/core/macro", () => {
     return {
@@ -37,6 +53,8 @@ const random = (seed: number): (() => number) => {
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
+const firstHistory = { redoWorkflow, startHistoryRecording, undoWorkflow, useHistoryStore, withoutHistory };
+
 type HistoryModule = typeof firstHistory;
 
 interface Edit {
@@ -49,20 +67,22 @@ interface Player {
     history: HistoryModule;
     /** Pushes that have not reached this editor yet. */
     inbox: Arrival[];
+    /** What this editor last did to each step: a label it wrote, or its removal. */
+    last: Map<string, Edit>;
     lefts: Lefts;
     name: string;
     /** Whether the network is there for this editor. */
     online: boolean;
     /** Where the statuses have been read up to. */
     read: number;
-    /** What this editor last did to each step: a label it wrote, or its removal. */
-    last: Map<string, Edit>;
+    /** Steps this editor put back with undo or redo after they were gone: on purpose, whoever removed them. */
+    revived: Set<string>;
     /** The labels this editor saw on its own canvas just before it changed a step: what it knew of the others' work. */
     saw: Map<string, Set<string | null>>;
     /** Steps this editor was shown a conflict for. */
     shown: Set<string>;
-    store: typeof useWorkflowStore;
     stopHistory: () => void;
+    store: typeof useWorkflowStore;
     /** Steps and wires this editor took back or did again with undo and redo since it last changed them. */
     undone: Set<string>;
     /** What this editor last did to each wire it made or removed. */
@@ -87,7 +107,16 @@ const shapeOf = (
     };
 };
 
-const canvasShape = (store: typeof useWorkflowStore) => shapeOf(store.getState().nodes as never, store.getState().edges as never);
+/** The canvas as it is drawn: a wire to a step that is not there is not drawn, and is not saved. */
+const canvasShape = (store: typeof useWorkflowStore) => {
+    const { edges, nodes } = store.getState();
+    const ids = new Set(nodes.map((node) => node.id));
+
+    return shapeOf(
+        nodes as never,
+        edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
+    );
+};
 
 const serverShape = (server: FakeServer) => shapeOf(server.nodes as never, server.edges);
 
@@ -118,15 +147,19 @@ describe("two editors and a server, at random", () => {
     });
 
     afterAll(() => {
-        if (COUNT >= 40) {
-            expect(totals.saves).toBeGreaterThan(500);
-            expect(totals.conflicts).toBeGreaterThan(20);
-            expect(totals.refused).toBeGreaterThan(20);
-            expect(totals.undone).toBeGreaterThan(20);
+        if (COUNT < 40) {
+            return;
         }
+
+        expect(totals.saves).toBeGreaterThan(500);
+        expect(totals.conflicts).toBeGreaterThan(20);
+        expect(totals.refused).toBeGreaterThan(20);
+        expect(totals.undone).toBeGreaterThan(20);
     });
 
     it.each(SEEDS)("ends with the same graph in both and on the server, and no edit lost without a word (seed %i)", { timeout: 60_000 }, async (seed) => {
+        numbering.count = 0;
+
         const next = random(seed);
         const pick = <T>(items: ReadonlyArray<T>): T | undefined => items[Math.floor(next() * items.length)];
         const server = new FakeServer({
@@ -183,8 +216,8 @@ describe("two editors and a server, at random", () => {
                 listen: false,
                 name: player.name,
                 quiet: player.history.withoutHistory,
-                onHeld: (projectId, held) => {
-                    writeHeldDraft(USER, projectId, held);
+                onHeld: (projectId, held, chosen) => {
+                    writeHeldDraft(USER, projectId, held, chosen);
                 },
                 userId: USER,
             });
@@ -206,6 +239,7 @@ describe("two editors and a server, at random", () => {
                 store: modules.store,
                 stopHistory: () => undefined,
                 undone: new Set(),
+                revived: new Set(),
                 wires: new Map(),
             };
 
@@ -252,7 +286,12 @@ describe("two editors and a server, at random", () => {
             const before = new Map(player.store.getState().nodes.map((node) => [node.id, labelOf(player.store, node.id)] as const));
             const wiresBefore = new Set(player.store.getState().edges.map((edge) => edge.id));
 
-            void (direction === "undo" ? player.history.undoWorkflow() : player.history.redoWorkflow());
+            if (direction === "undo") {
+                player.history.undoWorkflow();
+            } else {
+                player.history.redoWorkflow();
+            }
+
             note(
                 `    history of ${player.name}: ${String(player.history.useHistoryStore.getState().entries.length)} entries at ${String(player.history.useHistoryStore.getState().currentIndex)}`,
             );
@@ -260,6 +299,10 @@ describe("two editors and a server, at random", () => {
             const after = new Map(player.store.getState().nodes.map((node) => [node.id, labelOf(player.store, node.id)] as const));
 
             for (const id of new Set([...before.keys(), ...after.keys()])) {
+                if (!before.has(id) && after.has(id)) {
+                    player.revived.add(id);
+                }
+
                 if (before.get(id) !== after.get(id)) {
                     player.undone.add(id);
                     totals.undone += 1;
@@ -273,16 +316,23 @@ describe("two editors and a server, at random", () => {
             }
 
             for (const id of wiresBefore) {
-                if (!player.store.getState().edges.some((edge) => edge.id === id)) {
+                if (player.store.getState().edges.every((edge) => edge.id !== id)) {
                     player.undone.add(id);
                 }
             }
         };
-        const reload = async (player: Player): Promise<void> => {
-            // A page waits for a slow save before it closes.
-            for (const release of holds.splice(0)) {
+        const releaseAll = (): void => {
+            const pending = [...holds];
+
+            holds.length = 0;
+
+            for (const release of pending) {
                 release();
             }
+        };
+        const reload = async (player: Player): Promise<void> => {
+            // A page waits for a slow save before it closes.
+            releaseAll();
 
             await vi.advanceTimersByTimeAsync(50);
 
@@ -492,9 +542,7 @@ describe("two editors and a server, at random", () => {
             server.lostAnswers = 0;
             server.throttle = { retryAfterMs: 0, times: 0 };
 
-            for (const release of holds.splice(0)) {
-                release();
-            }
+            releaseAll();
 
             for (const player of players) {
                 player.online = true;
@@ -552,23 +600,38 @@ describe("two editors and a server, at random", () => {
                 })
                 .filter(Boolean)
                 .join("\n");
+        const wireHistory = (id: string): string =>
+            server.saves
+                .map((save, order) => {
+                    const put = save.patch?.putEdges?.some((edge) => edge.id === id);
+                    const removed = save.patch?.removeEdges?.includes(id);
+                    const dropped = save.result?.droppedEdges.includes(id);
+                    const kept = save.result?.keptEdges.includes(id);
+
+                    return put || removed || dropped || kept
+                        ? `  wire save ${String(order)} by ${save.by ?? "?"} at rev ${String(save.result?.revision)}: ${put ? "put " : ""}${removed ? "remove " : ""}${dropped ? "DROPPED " : ""}${kept ? "KEPT" : ""}`
+                        : "";
+                })
+                .filter(Boolean)
+                .join("\n");
         const judge = (): void => {
             for (const player of players) {
                 const canvas = canvasShape(player.store).nodes;
                 const theServer = serverShape(server).nodes;
                 const differing = [...canvas.filter((line) => !theServer.includes(line)), ...theServer.filter((line) => !canvas.includes(line))].map(
-                    (line) => line.split("|")[0]!,
+                    (line) => line.split("|", 1)[0]!,
                 );
 
-                if (differing.length > 0 || canvasShape(player.store).edges.join() !== serverShape(server).edges.join()) {
+                if (differing.length > 0 || canvasShape(player.store).edges.join(",") !== serverShape(server).edges.join(",")) {
                     expect.fail(
-                        `${player.name} and the server differ:\n  ${player.name}: ${canvas.filter((line) => !theServer.includes(line)).join(" ; ")}\n  server: ${theServer.filter((line) => !canvas.includes(line)).join(" ; ")}\n  wires ${player.name}: ${canvasShape(player.store).edges.join(" ")}\n  wires server: ${serverShape(server).edges.join(" ")}\n${[...new Set(differing)].map((id) => history(id)).join("\n")}`,
+                        `${player.name} and the server differ:\n  ${player.name}: ${canvas.filter((line) => !theServer.includes(line)).join(" ; ")}\n  server: ${theServer.filter((line) => !canvas.includes(line)).join(" ; ")}\n  wires ${player.name}: ${canvasShape(player.store).edges.join(" ")}\n  wires server: ${serverShape(server).edges.join(" ")}\n${[...new Set(differing)].map((id) => history(id)).join("\n")}\n${[...new Set([...canvasShape(player.store).edges, ...serverShape(server).edges].filter((line) => !canvasShape(player.store).edges.includes(line) || !serverShape(server).edges.includes(line)).map((line) => line.split(":", 1)[0]!))].map((id) => wireHistory(id)).join("\n")}`,
                     );
                 }
             }
 
             expect(canvasShape(players[0]!.store)).toEqual(serverShape(server));
             expect(canvasShape(players[1]!.store)).toEqual(serverShape(server));
+
             for (const player of players) {
                 const last = player.editor.statuses.at(-1);
 
@@ -578,6 +641,7 @@ describe("two editors and a server, at random", () => {
                     );
                 }
             }
+
             expect(players.flatMap((player) => [...player.shown]).filter((id) => id === "img")).toEqual([]);
 
             const labelsOnServer = new Map(server.nodes.map((node) => [node.id, (node.data as { label?: string }).label] as const));
@@ -593,8 +657,8 @@ describe("two editors and a server, at random", () => {
                     // tells a second send from a new step. It is only a step this tab sent as new more than once.
                     const sentAsNew = server.saves.filter((save) => save.patch?.putNodes?.some((node) => node.id === id && node.rev === undefined)).length > 1;
 
-                    // The other took back its own removal of the step, which puts the step there again on purpose.
-                    const takenBack = label === null && others.some((other) => other.undone.has(id) && other.last.get(id)?.label === null);
+                    // The other put the step back with undo, which brings it there again on purpose.
+                    const takenBack = label === null && others.some((other) => other.revived.has(id));
 
                     if (player.undone.has(id) || shownAnywhere(id) || written || takenBack || (label === null && sentAsNew)) {
                         continue;

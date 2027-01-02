@@ -8,7 +8,7 @@ import { forgetLefts } from "../utils/left-save";
 import { FakeServer, step, wire } from "../utils/sync-test-kit";
 
 const { patch, state } = vi.hoisted(() => {
-    return { patch: vi.fn(), state: { guards: 0, isNative: false, read: undefined as (() => unknown) | undefined } };
+    return { patch: vi.fn(), state: { guards: 0, isNative: false, read: undefined as (() => unknown) | undefined, user: "u1" } };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -45,7 +45,7 @@ vi.mock("@/lib/unload-guard", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: { user: { id: "u1" } } };
+            return { data: { user: { id: state.user } } };
         },
     };
 });
@@ -95,8 +95,8 @@ const readOf = (server: FakeServer) => {
     return { workflowContent: { edges, nodes, viewport }, workflowRevision: revision };
 };
 
-const loadedOf = (server: FakeServer, projectId = "workflow-1") => {
-    return { projectId, read: readOf(server) };
+const loadedOf = (server: FakeServer, projectId = "workflow-1", userId = "u1") => {
+    return { projectId, read: readOf(server), userId };
 };
 
 const labelOn = (server: FakeServer, id: string): unknown => (server.nodes.find((node) => node.id === id)?.data as { label?: unknown } | undefined)?.label;
@@ -136,6 +136,7 @@ describe("the workflow sync hook", () => {
         state.read = () => readOf(server);
         state.guards = 0;
         state.isNative = false;
+        state.user = "u1";
         useSyncStore.getState().reset();
         globalThis.localStorage.clear();
         open(server);
@@ -320,6 +321,35 @@ describe("the workflow sync hook", () => {
 
         expect(labels()).toEqual(["alpha", "theirs"]);
         expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toBeNull();
+    });
+
+    it("does not give one account's kept step to the next account that opens the same workflow on the page", async () => {
+        const { rerender: rerenderFirst, unmount: leaveFirst } = renderHook(() => useWorkflowSync("workflow-1", current, loaded));
+
+        say("b", "mine, not decided");
+        server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
+        current = readOf(server);
+        rerenderFirst();
+        leaveFirst();
+
+        // Another account signs in on the same page, without it being reloaded.
+        state.user = "u2";
+        open(server);
+        renderHook(() => useWorkflowSync("workflow-1", readOf(server), loadedOf(server, "workflow-1", "u2")));
+
+        expect(labels()).toEqual(["alpha", "theirs"]);
+        expect(useSyncStore.getState().status.conflicts).toEqual([]);
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u2:workflow-1")).toBeNull();
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toContain("mine, not decided");
+    });
+
+    it("does not start from a graph another account loaded", async () => {
+        state.user = "u2";
+        renderHook(() => useWorkflowSync("workflow-1", current, loaded));
+        say("a", "typed by the second account");
+        await pause(5000);
+
+        expect(patch).not.toHaveBeenCalled();
     });
 
     it("finds nothing to send when nothing changed", async () => {

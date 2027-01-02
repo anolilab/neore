@@ -2,6 +2,7 @@
  * A server for tests of the editor's save, and editors to put in front of it. The server keeps a graph as the real one does: a save goes through
  * the real `mergePatch` (or `replaceGraph`, for a tab that sends whole graphs), with the checks `write-graph.ts` makes around it.
  */
+/* eslint-disable no-param-reassign -- the kit's editors share one fake server that they tell who is saving and how many requests are out */
 import { MAX_PATCH_ITEMS, MAX_PATCH_LAG, mergePatch, replaceGraph, withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { vi } from "vitest";
 
@@ -53,13 +54,13 @@ export class FakeServer {
     /** Whether a link to a stored file is signed anew on every read, as the server does: `?exp=..&method=GET&bucket=..&sig=..`. */
     signLinks = false;
 
-    private signatures = 0;
-
     /** Runs once, right after a save is taken and before its answer: another tab's save landing in between. */
     afterNextSave: (() => void) | undefined;
 
     /** Saves the server refuses because the account saves too often, and how long it says to wait. */
     throttle = { retryAfterMs: 0, times: 0 };
+
+    private signatures = 0;
 
     private held: Promise<void> | undefined;
 
@@ -131,11 +132,15 @@ export class FakeServer {
 
         if (this.signLinks) {
             // The server keeps a reference to the file, not its signed address.
-            for (const node of patch.putNodes ?? []) {
+            const puts = patch.putNodes ?? [];
+
+            for (const node of puts) {
                 const data = node.data as { imageUrl?: unknown };
 
                 if (typeof data.imageUrl === "string") {
-                    data.imageUrl = data.imageUrl.split("?")[0];
+                    const [bare] = data.imageUrl.split("?", 1);
+
+                    data.imageUrl = bare;
                 }
             }
         }
@@ -223,8 +228,8 @@ export class FakeServer {
         return {
             ...node,
             data: {
-                ...node.data,
-                imageUrl: `${data.imageUrl.split("?")[0]}?exp=${String(1_900_000_000 + this.signatures)}&method=GET&bucket=b&sig=s${String(this.signatures)}`,
+                ...(node.data as { label?: unknown }),
+                imageUrl: `${data.imageUrl.split("?", 1)[0]}?exp=${String(1_900_000_000 + this.signatures)}&method=GET&bucket=b&sig=s${String(this.signatures)}`,
             },
         };
     }
@@ -332,7 +337,7 @@ export const openEditor = (
     } = {},
 ): TestEditor => {
     const statuses: SyncStatus[] = [];
-    const { listen = true, name: _name, ...engineOptions } = options;
+    const { listen = true, ...engineOptions } = options;
     const engine = new SyncEngine({
         onStatus: (status) => {
             statuses.push(status);

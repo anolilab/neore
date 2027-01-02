@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { SavedNode } from "./graph-sync";
 import { MAX_ITEMS } from "./graph-sync";
+import { forgetLefts } from "./left-save";
+import type { HeldStep } from "./sync-engine";
 import { closeEditors, FakeServer, freshStore, nodesOf, openEditor, step, typeInto, wire } from "./sync-test-kit";
 
 const labelsOfCanvas = (store: typeof useWorkflowStore): unknown[] => nodesOf(store).map((node) => node.label);
@@ -315,6 +317,140 @@ describe("a step changed in both tabs", () => {
         expect(labelOn(server, "b")).toBe("theirs");
         expect(editor.statuses.at(-1)?.conflicts.map((conflict) => conflict.id)).toEqual(["b"]);
         expect(editor.store.getState().isDirty).toBe(true);
+    });
+});
+
+describe("what waits for a choice", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        closeEditors();
+        vi.useRealTimers();
+    });
+
+    it("is kept as the person has it now, not as it was when the conflict appeared: typing on in the step after it, then leaving", async () => {
+        const server = new FakeServer(graph());
+        let kept: HeldStep[] = [];
+        const editor = openEditor(server, useWorkflowStore, {
+            onHeld: (_project, held) => {
+                kept = held;
+            },
+        });
+
+        typeInto(editor.store, "b", "mine");
+        server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
+
+        expect(kept.map((item) => (item.mine?.data as { label: string }).label)).toEqual(["mine"]);
+
+        typeInto(editor.store, "b", "mine, and more");
+        await pause();
+
+        expect(kept.map((item) => (item.mine?.data as { label: string }).label)).toEqual(["mine, and more"]);
+
+        typeInto(editor.store, "b", "mine, and even more");
+        editor.engine.dispose();
+
+        expect(kept.map((item) => (item.mine?.data as { label: string }).label)).toEqual(["mine, and even more"]);
+    });
+
+    it("keeps the wires of the step with it: after a reload, 'keep mine' on a step the other tab removed brings its wires back too", async () => {
+        const server = new FakeServer(graph());
+        let kept: HeldStep[] = [];
+        const editor = openEditor(server, useWorkflowStore, {
+            onHeld: (_project, held) => {
+                kept = held;
+            },
+        });
+
+        typeInto(editor.store, "b", "edited");
+        server.removeStep("b");
+
+        expect(kept.map((item) => item.id)).toEqual(["b"]);
+
+        editor.engine.dispose();
+        forgetLefts();
+
+        const again = openEditor(server, await freshStore());
+
+        again.engine.restoreHeld(kept);
+        again.engine.resolve("b", "mine");
+        await pause();
+
+        expect(labelOn(server, "b")).toBe("edited");
+        expect(server.edges.map((edge) => edge.id)).toEqual(["w1"]);
+    });
+
+    it("'use theirs' takes the wires as they have them: a wire they removed does not come back", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "b", "mine");
+        server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
+        server.savePatch(server.revision, { removeEdges: ["w1"] });
+
+        expect(editor.store.getState().edges.map((edge) => edge.id)).toEqual(["w1"]);
+
+        editor.engine.resolve("b", "theirs");
+        await pause();
+
+        expect(editor.store.getState().edges).toEqual([]);
+        expect(server.edges).toEqual([]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+});
+
+describe("a group removed in the other tab", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        closeEditors();
+        vi.useRealTimers();
+    });
+
+    const grouped = () => {
+        const group = step("g", "Group", { position: { x: 0, y: 0 }, type: "group" });
+
+        return {
+            edges: [],
+            nodes: [group, step("a", "alpha", { parentId: "g", position: { x: 10, y: 10 } }), step("b", "beta", { parentId: "g", position: { x: 20, y: 60 } })],
+        };
+    };
+
+    it("does not delete the step the other tab edited meanwhile: deleting the group is a conflict over that step", async () => {
+        const server = new FakeServer(grouped());
+        const first = openEditor(server, useWorkflowStore);
+        const second = openEditor(server, await freshStore(), { listen: false });
+
+        typeInto(first.store, "a", "edited in the group");
+        await pause();
+
+        // The second tab has not been told, and deletes the group with what is in it.
+        second.store.getState().deleteNode("g");
+        await pause(10_000);
+
+        expect(labelOn(server, "a")).toBe("edited in the group");
+        expect(second.statuses.at(-1)?.conflicts.map((conflict) => conflict.id)).toEqual(["a"]);
+        expect(second.store.getState().nodes.map((node) => node.id)).toContain("a");
+    });
+
+    it("does not show old text as saved when the other tab edited a step of a group that is taken apart here", async () => {
+        const server = new FakeServer(grouped());
+        const first = openEditor(server, useWorkflowStore);
+        const second = openEditor(server, await freshStore(), { listen: false });
+
+        typeInto(first.store, "a", "edited in the group");
+        await pause();
+
+        second.store.getState().ungroupNode("g");
+        await pause(10_000);
+
+        expect(labelOn(server, "a")).toBe("edited in the group");
+        expect(second.statuses.at(-1)?.conflicts.map((conflict) => conflict.id)).toEqual(["a"]);
+        expect(second.store.getState().isDirty).toBe(true);
     });
 });
 

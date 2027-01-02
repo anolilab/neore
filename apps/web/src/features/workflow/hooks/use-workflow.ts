@@ -6,6 +6,7 @@ import { withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -26,6 +27,8 @@ import type { LoadedFrom } from "./workflow-arrival";
 export const useWorkflow = (projectId: string | undefined) => {
     const crpc = useCRPC();
     const { isAuthenticated, isLoading: authLoading } = useLunoraAuth();
+    const { data: session } = useAuthSession();
+    const userId = session?.user?.id;
     const loadContent = useWorkflowStore((state) => state.loadContent);
     const setProjectId = useWorkflowStore((state) => state.setProjectId);
     const resetExecution = useWorkflowStore((state) => state.resetExecution);
@@ -39,16 +42,27 @@ export const useWorkflow = (projectId: string | undefined) => {
     );
 
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
+    const loadedUserIdRef = useRef<string | undefined>(undefined);
     // The graph the canvas was loaded from: the save engine starts from it, whatever the query holds by the time the engine is made.
     const [loaded, setLoaded] = useState<LoadedFrom | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
     // save) are merged by useWorkflowSync, which keeps what is unsaved.
     useEffect(() => {
-        if (!(workflow && projectId) || loadedProjectIdRef.current === projectId) {
+        if (!(workflow && projectId) || userId === undefined) {
             return;
         }
 
+        // Another account signed in on this page: what the first one loaded is dropped, and the graph is loaded again for the second.
+        if (loadedUserIdRef.current !== undefined && loadedUserIdRef.current !== userId) {
+            loadedProjectIdRef.current = undefined;
+        }
+
+        if (loadedProjectIdRef.current === projectId) {
+            return;
+        }
+
+        loadedUserIdRef.current = userId;
         loadedProjectIdRef.current = projectId;
         setProjectId(projectId);
         // The run shown belongs to the workflow that was open before.
@@ -59,9 +73,9 @@ export const useWorkflow = (projectId: string | undefined) => {
         // The canvas holds no `rev`: the save engine keeps them (`utils/graph-sync.ts`), so a copy of a step never carries its original's.
         const content = (workflow.workflowContent ?? null) as WorkflowContent | null;
 
-        setLoaded({ projectId, read: workflow });
+        setLoaded({ projectId, read: workflow, userId });
         withoutHistory(() => loadContent(content === null ? null : withoutRevs(content as never)));
-    }, [workflow, projectId, loadContent, resetExecution, setProjectId]);
+    }, [workflow, projectId, userId, loadContent, resetExecution, setProjectId]);
 
     return {
         isLoading: authLoading || isLoading,

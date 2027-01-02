@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/max-nested-calls -- two versions of one step are read against the stored one, and the conflicts counted in the same line */
 import { describe, expect, it, vi } from "vitest";
 
 import type { Base, SavedNode } from "./graph-sync";
@@ -315,19 +316,19 @@ describe("the answer to a save", () => {
         expect(acked.conflicts.get("a")).toMatchObject({ kind: "group" });
     });
 
-    it("keeps a wire the server dropped in the base, so it is not sent again before what removed its step arrives", () => {
+    it("does not put again a wire the server dropped until something arrives, and then does when both its steps are there", () => {
         const sent = { putEdges: [wire("w2", "a", "c")] };
-        const acked = acknowledge(
-            stored,
-            sent,
-            { droppedEdges: ["w2"], keptEdges: [], refused: [], revision: 1, status: "merged" },
-            { edges: [...stored.edges, wire("w2", "a", "c")], nodes: stored.nodes },
-        );
+        const canvas = { edges: [...stored.edges, wire("w2", "a", "c")], nodes: [...stored.nodes, withRev(step("c", "C"), 2)] };
+        const acked = acknowledge(stored, sent, { droppedEdges: ["w2"], keptEdges: [], refused: [], revision: 1, status: "merged" }, canvas);
 
-        expect(acked.base.edges.map((edge) => edge.id)).toContain("w2");
-        const canvas = { edges: [...stored.edges, wire("w2", "a", "c")], nodes: stored.nodes };
+        // The server does not have it, so the base does not either; but it is not sent again at once.
+        expect(acked.base.edges.map((edge) => edge.id)).not.toContain("w2");
+        expect(diffGraphs(acked.base, canvas).putEdges).toBeUndefined();
 
-        expect(isEmptyPatch(diffGraphs(acked.base, canvas))).toBe(true);
+        // What arrives next has the step back: the wire is missing there, and goes again.
+        const arrived = reconcile(acked.base, canvas, { edges: stored.edges, nodes: [...stored.nodes, withRev(step("c", "C"), 2)], revision: 2 });
+
+        expect(diffGraphs(arrived.base, canvas).putEdges?.map((edge) => edge.id)).toEqual(["w2"]);
     });
 
     it("can draw a step out of a group where it is drawn", () => {

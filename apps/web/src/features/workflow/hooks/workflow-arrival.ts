@@ -10,6 +10,8 @@ export interface WorkflowRead {
 export interface LoadedFrom {
     projectId: string;
     read: WorkflowRead;
+    /** Whose it was read for: what an account loaded is not started from by the next one. */
+    userId: string | undefined;
 }
 
 /** The graph, the revision it is at and the view saved with it, from an answer of `getWorkflow` that was asked for revisions. */

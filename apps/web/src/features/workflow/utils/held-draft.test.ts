@@ -21,7 +21,7 @@ describe("the steps kept for a choice", () => {
     it("are removed when none are left, and at sign-out for that account only", () => {
         writeHeldDraft("u1", "p1", held);
         writeHeldDraft("u2", "p1", held);
-        writeHeldDraft("u1", "p1", []);
+        writeHeldDraft("u1", "p1", [], ["a"]);
 
         expect(readHeldDraft("u1", "p1")).toEqual([]);
 
@@ -42,6 +42,42 @@ describe("the steps kept for a choice", () => {
         expect(readHeldDraft("u1", "p1")).toEqual([]);
 
         globalThis.localStorage.setItem("neore-workflow-held:u1:p1", "not json");
+
+        expect(readHeldDraft("u1", "p1")).toEqual([]);
+    });
+
+    it("are merged by step: two tabs that hold different steps keep each other's, and a step chosen is taken out by the tab that chose it", () => {
+        const other: HeldStep = { id: "b", kind: "removed", mine: null, theirs: step("b", "theirs") };
+
+        writeHeldDraft("u1", "p1", held);
+        writeHeldDraft("u1", "p1", [other]);
+
+        expect(readHeldDraft("u1", "p1").map((item) => item.id)).toEqual(["a", "b"]);
+
+        writeHeldDraft("u1", "p1", [], ["a"]);
+
+        expect(readHeldDraft("u1", "p1").map((item) => item.id)).toEqual(["b"]);
+
+        // A step both tabs hold is the newer tab's version.
+        writeHeldDraft("u1", "p1", [{ ...other, theirs: step("b", "newer") }]);
+
+        expect(readHeldDraft("u1", "p1")).toEqual([{ ...other, theirs: step("b", "newer") }]);
+    });
+
+    it("do not leave an older version behind when the device is full: the older one would be offered later as if it were the latest", () => {
+        writeHeldDraft("u1", "p1", held);
+
+        const full = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem");
+
+        Storage.prototype.setItem = () => {
+            throw new Error("quota");
+        };
+
+        expect(writeHeldDraft("u1", "p1", [{ ...held[0]!, mine: step("a", "typed on") }])).toBe(false);
+
+        if (full) {
+            Object.defineProperty(Storage.prototype, "setItem", full);
+        }
 
         expect(readHeldDraft("u1", "p1")).toEqual([]);
     });

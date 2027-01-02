@@ -22,18 +22,42 @@ export const readHeldDraft = (userId: string, projectId: string): HeldStep[] => 
     }
 };
 
-/** Keeps the steps waiting for a choice, or nothing when there are none. Says whether it could: blocked or full storage keeps nothing. */
-export const writeHeldDraft = (userId: string, projectId: string, held: ReadonlyArray<HeldStep>): boolean => {
+/**
+ * Keeps the steps waiting for a choice, merged by step into what is there: a tab that holds other steps than this one keeps its own, and only the
+ * steps named in `chosen` (ones this tab had kept and the person has since chosen) are taken out. Says whether it could: blocked or full storage
+ * keeps nothing new, and the older version is removed rather than left to be offered later as if it were the latest.
+ */
+export const writeHeldDraft = (userId: string, projectId: string, held: ReadonlyArray<HeldStep>, chosen: ReadonlyArray<string> = []): boolean => {
+    const key = keyOf(userId, projectId);
+
     try {
-        if (held.length === 0) {
-            globalThis.localStorage.removeItem(keyOf(userId, projectId));
+        const mine = new Set([...held.map((item) => item.id), ...chosen]);
+        const next = [...readHeldDraft(userId, projectId).filter((item) => !mine.has(item.id)), ...held];
+
+        if (next.length === 0) {
+            globalThis.localStorage.removeItem(key);
         } else {
-            globalThis.localStorage.setItem(keyOf(userId, projectId), JSON.stringify(held));
+            globalThis.localStorage.setItem(key, JSON.stringify(next));
         }
 
         return true;
     } catch {
+        try {
+            globalThis.localStorage.removeItem(key);
+        } catch {
+            // Blocked storage holds nothing to remove.
+        }
+
         return held.length === 0;
+    }
+};
+
+/** Removes what this device keeps of one workflow's steps waiting for a choice: the workflow is gone. */
+export const dropHeldDraft = (userId: string, projectId: string): void => {
+    try {
+        globalThis.localStorage.removeItem(keyOf(userId, projectId));
+    } catch {
+        // Blocked storage holds nothing to remove.
     }
 };
 

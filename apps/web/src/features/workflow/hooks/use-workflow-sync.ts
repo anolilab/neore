@@ -40,7 +40,8 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
     const textsRef = useRef({ kept: () => {}, left: () => {} });
     const status = useSyncStore((state) => state.status.phase);
     const isDirty = useWorkflowStore((state) => state.isDirty);
-    const isLoaded = loaded?.projectId === projectId && userId !== undefined;
+    // What was loaded for another account is not started from: the page may have been signed in to another one meanwhile.
+    const isLoaded = loaded?.projectId === projectId && userId !== undefined && loaded?.userId === userId;
     const isHolding = isDirty || status !== "saved";
 
     // Written in an effect, not during render: React can replay or discard a render, and a ref write from one that never commits would leak.
@@ -69,9 +70,9 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
 
         const id = projectId as Id<"projects">;
         const engine = new SyncEngine({
-            onHeld: (heldProject, steps) => {
+            onHeld: (heldProject, steps, chosen) => {
                 // What waits for a choice is kept on this device, so leaving the page or reloading does not lose it.
-                if (!writeHeldDraft(userId, heldProject, steps)) {
+                if (!writeHeldDraft(userId, heldProject, steps, chosen)) {
                     textsRef.current.kept();
                 }
             },
@@ -82,6 +83,7 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
             projectId,
             quiet: withoutHistory,
             store: useWorkflowStore,
+            userId,
             transport: {
                 reload: async () => arrivalOf(await reloadRef.current(id)),
                 savePatch: async (baseRevision, changes) => await patchRef.current({ baseRevision, changes, projectId: id }),
@@ -116,6 +118,7 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
     // A tab that is hidden or closed sends what is left (the browser may not wait for it), and the network going or coming back is told to the engine.
     useEffect(() => {
         const send = (): void => {
+            engineRef.current?.keepHeld();
             void engineRef.current?.flush();
         };
         const goOnline = (): void => {

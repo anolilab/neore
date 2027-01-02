@@ -23,7 +23,7 @@ import {
     sameStep,
     stable,
 } from "./graph-sync";
-import type { Lefts } from "./left-save";
+import type { LeftState, Lefts } from "./left-save";
 import { pageLefts } from "./left-save";
 import { stripResolvedImageUrl } from "./resolved-image";
 
@@ -69,6 +69,8 @@ export type FlushResult = { ok: true } | { ok: false; reason: FlushFailure };
 
 /** A step waiting for the person's choice, with the version they have, as it is kept so that it survives leaving the page. */
 export interface HeldStep {
+    /** The wires of the step as the person has them, so "keep mine" after a reload brings them back too. */
+    edges?: SavedEdge[];
     id: string;
     kind: Conflict["kind"];
     /** The step as the person has it, `null` when they removed it. */
@@ -86,7 +88,7 @@ export interface SyncOptions {
     minIntervalMs?: number;
     now?: () => number;
     /** The steps waiting for a choice changed (also after the page was left). */
-    onHeld?: (projectId: string, held: HeldStep[]) => void;
+    onHeld?: (projectId: string, held: HeldStep[], chosen: string[]) => void;
     /** Called when a save of a workflow that was left can never be made (an answer no try mends). */
     onLeftFailed?: (projectId: string) => void;
     onStatus?: (status: SyncStatus) => void;
@@ -148,6 +150,12 @@ export class SyncEngine {
     private frozen: { graph: SyncGraph; viewport: Viewport } | undefined;
 
     private held = new Map<string, Conflict>();
+
+    /** Whether the canvas changed while steps waited for a choice, so what is kept for them is not the latest. */
+    private heldChanged = false;
+
+    /** The steps whose draft this engine has written, so one that is chosen is taken out of it. */
+    private published = new Set<string>();
 
     /** The save that is out now, until its answer comes. */
     private inFlight: Sent | undefined;
@@ -232,7 +240,13 @@ export class SyncEngine {
 
     /** Something changed on the canvas: saves after the pause. Not while a try is waiting its turn, which sends everything then. */
     touch(): void {
-        if (this.closed || this.applying || this.retryTimer !== undefined || this.base === undefined) {
+        if (this.closed || this.applying) {
+            return;
+        }
+
+        this.heldChanged ||= this.held.size > 0;
+
+        if (this.retryTimer !== undefined || this.base === undefined) {
             return;
         }
 
@@ -242,6 +256,7 @@ export class SyncEngine {
         clearTimeout(this.saveTimer);
         this.saveTimer = setTimeout(() => {
             this.saveTimer = undefined;
+            this.keepHeld();
             void this.run(false);
         }, wait);
 
@@ -325,7 +340,11 @@ export class SyncEngine {
         this.held = held;
 
         if (choice === "theirs") {
-            this.applyToCanvas(conflict.theirs === null ? { ...nothing, removeNodeIds: [id] } : { ...nothing, nodes: [conflict.theirs] });
+            this.applyToCanvas(
+                conflict.theirs === null
+                    ? { ...nothing, removeNodeIds: [id] }
+                    : { ...nothing, nodes: [conflict.theirs], removeEdgeIds: conflict.removedEdges ?? [] },
+            );
         } else if (conflict.kind === "removed") {
             this.applyToCanvas({ ...nothing, removeNodeIds: [id] });
         } else if (conflict.kind === "group") {
@@ -354,22 +373,34 @@ export class SyncEngine {
         }
 
         const held = new Map(this.held);
-        const local = new Set(this.local().nodes.map((node) => node.id));
+        const local = this.local();
+        const localNodes = new Map(local.nodes.map((node) => [node.id, node] as const));
+        const localEdges = new Set(local.edges.map((edge) => edge.id));
 
         for (const item of items) {
             const now = base.nodes.find((node) => node.id === item.id) ?? null;
             const agrees = item.mine === null ? now === null : now !== null && sameStep(now, item.mine);
+            const here = localNodes.get(item.id);
+            // This tab has its own version of the step (another tab's draft was read): it finds the conflict itself when it saves.
+            const differs = here !== undefined && now !== null && !sameStep(here, now) && (item.mine === null || !sameStep(here, item.mine));
 
-            if (held.has(item.id) || agrees || (item.kind === "removed" && now === null)) {
+            if (held.has(item.id) || agrees || differs || (item.kind === "removed" && now === null)) {
                 continue;
             }
 
             held.set(item.id, { id: item.id, kind: item.kind, theirs: now });
 
-            // A step the person removed is shown as the server has it, until they choose; any other is put back as they had it.
+            // A step the person removed is shown as the server has it, until they choose; any other is put back as they had it, with its wires.
             if (item.kind !== "removed" && item.mine !== null) {
-                this.applyToCanvas({ edges: [], nodes: [item.mine], removeEdgeIds: [], removeNodeIds: [] });
-            } else if (item.kind !== "removed" && local.has(item.id)) {
+                const ends = new Set([...localNodes.keys(), item.id]);
+
+                this.applyToCanvas({
+                    edges: (item.edges ?? []).filter((edge) => !localEdges.has(edge.id) && ends.has(edge.source) && ends.has(edge.target)),
+                    nodes: [item.mine],
+                    removeEdgeIds: [],
+                    removeNodeIds: [],
+                });
+            } else if (item.kind !== "removed" && here !== undefined) {
                 this.applyToCanvas({ edges: [], nodes: [], removeEdgeIds: [], removeNodeIds: [item.id] });
             }
         }
@@ -394,6 +425,7 @@ export class SyncEngine {
         this.saveTimer = undefined;
         this.frozen = { graph, viewport: store.getState().viewport };
         this.closed = true;
+        this.keepHeld();
 
         const unsent = this.base !== undefined && !isEmptyPatch(this.unsent(this.base));
 
@@ -401,6 +433,13 @@ export class SyncEngine {
             // Kept per workflow until it gets there: opening the workflow again takes it back.
             this.lefts.keep(this.options.userId, projectId, this);
             void this.run(true);
+        }
+    }
+
+    /** What is waiting for a choice is handed to whoever keeps it again, if the person changed those steps since (the page is going away, or a pause went by). */
+    keepHeld(): void {
+        if (this.heldChanged) {
+            this.publishHeld();
         }
     }
 
@@ -442,19 +481,24 @@ export class SyncEngine {
 
     /** What is waiting for a choice, with the steps as the person has them, for whoever keeps it. */
     private publishHeld(): void {
-        const nodes = new Map(this.local().nodes.map((node) => [node.id, node] as const));
+        const local = this.local();
+        const nodes = new Map(local.nodes.map((node) => [node.id, node] as const));
 
-        this.options.onHeld?.(
-            this.options.projectId,
-            [...this.held.values()].map((conflict) => {
-                return {
-                    id: conflict.id,
-                    kind: conflict.kind,
-                    mine: conflict.kind === "removed" ? null : (nodes.get(conflict.id) ?? null),
-                    theirs: conflict.theirs,
-                };
-            }),
-        );
+        this.heldChanged = false;
+
+        const held = [...this.held.values()].map((conflict): HeldStep => {
+            return {
+                edges: local.edges.filter((edge) => edge.source === conflict.id || edge.target === conflict.id),
+                id: conflict.id,
+                kind: conflict.kind,
+                mine: conflict.kind === "removed" ? null : (nodes.get(conflict.id) ?? null),
+                theirs: conflict.theirs,
+            };
+        });
+        const chosen = [...this.published].filter((id) => !this.held.has(id));
+
+        this.published = new Set(this.held.keys());
+        this.options.onHeld?.(this.options.projectId, held, chosen);
     }
 
     /** Merges an arrival into the canvas and the base. */
@@ -739,8 +783,8 @@ export class SyncEngine {
 
             this.commit(acked.base, acked.changes, acked.conflicts);
 
-            // A refusal brought a step whose group this tab has never seen: the graph is read again, so the group comes with it.
-            if (this.base !== undefined && hasDanglingParent(this.base) && reloads < MAX_RELOADS) {
+            // A refusal brought a step whose group this tab has never seen, or the server dropped a wire: the graph is read again, so what is missing comes with it.
+            if (this.base !== undefined && (hasDanglingParent(this.base) || (this.base.dropped?.size ?? 0) > 0) && reloads < MAX_RELOADS) {
                 reloads += 1;
                 await this.reloaded();
             }
