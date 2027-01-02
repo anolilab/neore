@@ -12964,6 +12964,12 @@
             "ref": "projects"
           }
         },
+        "relayRttMs": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "revokedAt": {
           "kind": "number",
           "nullable": false,
