@@ -32,6 +32,7 @@ const en = {
     show: "Show the secret",
     taken: "Another secret here already goes to that place.",
     unconfirmed: "Could not confirm the secret was saved. Saving it again is safe.",
+    weak: "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat.",
     where: "Where it goes",
 };
 
@@ -68,6 +69,7 @@ const de: SecretText = {
     show: "Geheimnis anzeigen",
     taken: "Ein anderes Geheimnis hier geht schon dorthin.",
     unconfirmed: "Es konnte nicht bestätigt werden, dass das Geheimnis gespeichert wurde. Erneut speichern schadet nicht.",
+    weak: "Das ist zu kurz oder zu leicht zu erraten, daher wurde nichts gespeichert. Neben einem Wort wie Bearer oder einem Benutzernamen braucht ein Geheimnis mindestens 8 Zeichen, nicht nur Ziffern und nicht wenige, die sich wiederholen.",
     where: "Wohin es geht",
 };
 
@@ -102,6 +104,7 @@ const es: SecretText = {
     show: "Mostrar el secreto",
     taken: "Otro secreto de aquí ya va a ese sitio.",
     unconfirmed: "No se pudo confirmar que el secreto se guardara. Guardarlo otra vez es seguro.",
+    weak: "Es demasiado corto o demasiado fácil de adivinar, así que no se guardó nada. Además de una palabra como Bearer o un nombre de usuario, un secreto necesita al menos 8 caracteres, que no sean solo cifras ni unos pocos que se repiten.",
     where: "Adónde va",
 };
 
@@ -136,6 +139,7 @@ const fr: SecretText = {
     show: "Afficher le secret",
     taken: "Un autre secret ici va déjà à cet endroit.",
     unconfirmed: "Impossible de confirmer l’enregistrement du secret. L’enregistrer à nouveau est sans risque.",
+    weak: "C’est trop court ou trop facile à deviner, donc rien n’a été enregistré. En plus d’un mot comme Bearer ou d’un nom d’utilisateur, un secret doit compter au moins 8 caractères, pas seulement des chiffres ni quelques caractères qui se répètent.",
     where: "Où il va",
 };
 
@@ -170,6 +174,7 @@ const it: SecretText = {
     show: "Mostra il segreto",
     taken: "Un altro segreto qui va già in quel posto.",
     unconfirmed: "Impossibile confermare il salvataggio del segreto. Salvarlo di nuovo è sicuro.",
+    weak: "È troppo corto o troppo facile da indovinare, quindi non è stato salvato nulla. Oltre a una parola come Bearer o a un nome utente, un segreto deve avere almeno 8 caratteri, non solo cifre e non pochi caratteri che si ripetono.",
     where: "Dove va",
 };
 
@@ -204,6 +209,7 @@ const ja: SecretText = {
     show: "シークレットを表示",
     taken: "ここにある別のシークレットがすでにその場所を使います。",
     unconfirmed: "シークレットの保存を確認できませんでした。もう一度保存しても問題ありません。",
+    weak: "短すぎるか推測されやすいため、何も保存されませんでした。Bearer のような語やユーザー名を除いて、シークレットには 8 文字以上が必要です。数字だけのものや、少ない文字の繰り返しは使えません。",
     where: "保存先",
 };
 
@@ -238,6 +244,7 @@ const pl: SecretText = {
     show: "Pokaż sekret",
     taken: "Inny sekret tutaj trafia już w to miejsce.",
     unconfirmed: "Nie udało się potwierdzić zapisu sekretu. Można go bezpiecznie zapisać ponownie.",
+    weak: "To jest za krótkie lub zbyt łatwe do odgadnięcia, więc nic nie zapisano. Oprócz słowa takiego jak Bearer lub nazwy użytkownika sekret musi mieć co najmniej 8 znaków, nie same cyfry i nie kilka powtarzających się znaków.",
     where: "Dokąd trafia",
 };
 
@@ -272,6 +279,7 @@ const pt: SecretText = {
     show: "Mostrar o segredo",
     taken: "Outro segredo aqui já vai para esse lugar.",
     unconfirmed: "Não foi possível confirmar que o segredo foi guardado. Guardá-lo de novo é seguro.",
+    weak: "É curto demais ou fácil demais de adivinhar, por isso nada foi salvo. Além de uma palavra como Bearer ou de um nome de usuário, um segredo precisa de pelo menos 8 caracteres, não só dígitos nem alguns poucos que se repetem.",
     where: "Para onde vai",
 };
 
@@ -306,6 +314,7 @@ const zh: SecretText = {
     show: "显示密钥",
     taken: "此处已有另一个密钥使用该位置。",
     unconfirmed: "无法确认密钥是否已保存。可以放心地再次保存。",
+    weak: "内容太短或太容易被猜到，因此未保存任何内容。除 Bearer 之类的词或用户名外，密钥至少需要 8 个字符，且不能只有数字，也不能是少数几个重复的字符。",
     where: "保存位置",
 };
 

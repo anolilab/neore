@@ -159,7 +159,7 @@ export const deleteSessionsOfThread = internalMutation
         await clearMovePlansOf(ctx, page);
 
         for (const session of page) {
-            await deleteSessionRow(ctx, session, Date.now());
+            await deleteSessionRow(ctx, session, ctx.now);
         }
 
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.

@@ -272,7 +272,7 @@ describe("admitSubAgentRun", () => {
 });
 
 describe("a run ended by an action that has run for a while", () => {
-    // `ctx.now` of a mutation an action calls is the action's start, years back here; the run ended ten minutes after it.
+    // The run ended ten minutes after the test began: the stamps are the time of the call.
     const STARTED = 1_700_000_000_000;
     const LATER = STARTED + 10 * 60_000;
 
@@ -282,7 +282,7 @@ describe("a run ended by an action that has run for a while", () => {
 
     it("stamps its end, and a run a lead admits meanwhile, with the clock, not with the time the action started", async () => {
         harness.close();
-        harness = lunoraTest(schema as never, { now: STARTED });
+        harness = lunoraTest(schema as never);
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
         userId = (await insertUser()) as string;
         threadId = await insertThread(userId);

@@ -84,8 +84,7 @@ export const sweepRetiredMemoryVectors = internalMutation
 
         const place = parsePlace(existing?.result);
 
-        // repo-rule-disable-next-line date-now-in-transaction -- the lease is written with the wall clock by the walk's steps, so it is read against it
-        if (place.leaseUntil !== undefined && place.leaseUntil > Date.now()) {
+        if (place.leaseUntil !== undefined && place.leaseUntil > ctx.now) {
             return null;
         }
 

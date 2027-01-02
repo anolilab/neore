@@ -174,7 +174,7 @@ const detail = {
 const stubResizeObserver = () => {
     vi.stubGlobal(
         "ResizeObserver",
-        /* eslint-disable class-methods-use-this, @stylistic/lines-between-class-members */
+        /* eslint-disable class-methods-use-this, @stylistic/lines-between-class-members -- the stub only has to be constructible; its methods do nothing and need no receiver */
         class {
             disconnect() {}
             observe() {}

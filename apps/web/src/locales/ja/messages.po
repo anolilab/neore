@@ -50800,6 +50800,11 @@ msgstr "自分の変更を含まない新しいバージョンです。今保存
 msgid "This is too long: up to {valueMax} characters."
 msgstr "長すぎます。{valueMax} 文字以内にしてください。"
 
+#: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
+msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
+msgstr "短すぎるか推測されやすいため、何も保存されませんでした。Bearer のような語やユーザー名を除いて、シークレットには 8 文字以上が必要です。数字だけのものや、少ない文字の繰り返しは使えません。"
+
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "短すぎます。{minLength}文字以上にしてください。"

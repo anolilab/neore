@@ -17,8 +17,9 @@ const CardTitleLevelContext = React.createContext<HeadingLevel | undefined>(unde
  * A card WITHOUT a title still opens a level, so a titled card nested in an
  * untitled one skips a level — wrap such content in `HeadingLevelProvider`
  * with the outer level instead.
+ *
+ * `plain` draws no surface: a section that groups a heading with its own boxes, which keeps the card's heading outline.
  */
-/** `plain` draws no surface: a section that groups a heading with its own boxes, which keeps the card's heading outline. */
 const Card = ({
     children,
     className,

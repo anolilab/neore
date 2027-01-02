@@ -358,7 +358,7 @@ export const inheritPasscodeHandler = async (ctx: MutationCtx, args: { sourceThr
         throw new LunoraError("INTERNAL", "The locked chat's passcode is missing; the branch was not created.");
     }
 
-    const now = Date.now();
+    const { now } = ctx;
 
     const ownerId = target.userId ?? source.userId;
 

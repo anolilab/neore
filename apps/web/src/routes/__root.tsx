@@ -573,7 +573,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
 
         const metaTags = [
             {
-                // eslint-disable-next-line unicorn/text-encoding-identifier-case
+                // eslint-disable-next-line unicorn/text-encoding-identifier-case -- `utf-8` is the name HTML uses for the charset, not the `utf8` of Node
                 charSet: "utf-8",
             },
             {

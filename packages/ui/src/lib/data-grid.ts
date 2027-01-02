@@ -14,7 +14,7 @@ import type { DataGridFeatures } from "@ui/lib/data-grid-features";
 import type { CellOptions, CellPosition, Direction, FileCellData, RowHeightValue } from "@ui/types/data-grid";
 import type * as React from "react";
 
-/**
+/*
  * Re-exported from the library rather than reimplemented.
  *
  * This module used to define its own `flexRender` that simply CALLED the

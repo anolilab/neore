@@ -311,8 +311,7 @@ const MoveBody: FC<BodyProps> = ({ onClose, onRetry, remoteAllowEnds: remoteAllo
                 acknowledgePlan({ callId: planned, threadId: typedThreadId });
             }
         },
-        // The cleanup reads the latest id through the ref; it runs once, on unmount.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the cleanup runs once, on unmount, and reads the latest call id through the ref; the query client, `crpc` and `mutate` are stable, and the dialog belongs to one thread
         [],
     );
 
@@ -356,8 +355,7 @@ const MoveBody: FC<BodyProps> = ({ onClose, onRetry, remoteAllowEnds: remoteAllo
         return () => {
             clearTimeout(timer);
         };
-        // `readSessionNow` is rebuilt each render and reads only stable values.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `readSessionNow` is rebuilt each render and reads only stable values (the query client, `crpc`, the thread id)
     }, [resumes, started]);
 
     useEffect(() => {
@@ -378,7 +376,7 @@ const MoveBody: FC<BodyProps> = ({ onClose, onRetry, remoteAllowEnds: remoteAllo
             document.removeEventListener("visibilitychange", resume);
             globalThis.removeEventListener("online", resume);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `readSessionNow` is rebuilt each render and reads only stable values; `inProgress` is the one thing the handler reads that changes
     }, [inProgress]);
 
     const stage = moveStageOf({ facts, graceOver: graceOver || watching, staleFailure: failedAtApply && !sawActive && !graceOver });

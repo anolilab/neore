@@ -40,7 +40,7 @@ export const createLidAwake = ({ dataDirectory, env = process.env, log, onChange
         }
     };
 
-    restore();
+    void restore();
 
     const isOnMains = platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
 

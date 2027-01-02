@@ -175,7 +175,7 @@ export const isThreadSharedWithOthers = internalQuery
             return false;
         }
 
-        return thread.isPublic === true || (await threadSharedWithOthers(ctx, thread, thread.userId ?? "", Date.now()));
+        return thread.isPublic === true || (await threadSharedWithOthers(ctx, thread, thread.userId ?? "", ctx.now));
     });
 
 /**

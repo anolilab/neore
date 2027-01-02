@@ -392,7 +392,7 @@ export const markThreadSearchRefused = internalMutation
         const thread = (await ctx.db.get("threads", args.threadId)) as Doc<"threads"> | null;
 
         if (thread) {
-            await patchRow(ctx.db, "threads", thread, { searchRefusedAt: Date.now() });
+            await patchRow(ctx.db, "threads", thread, { searchRefusedAt: ctx.now });
         }
 
         return null;
@@ -415,7 +415,7 @@ export const claimThreadSearch = internalMutation
             return { claimed: false, heldUntil: null };
         }
 
-        const now = Date.now();
+        const { now } = ctx;
 
         if (thread.searchClaim !== undefined && claimHolds(thread.searchClaim, args.texts, now)) {
             return { claimed: false, heldUntil: thread.searchClaim.expiresAt };
