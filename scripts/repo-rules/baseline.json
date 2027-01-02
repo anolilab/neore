@@ -39,7 +39,6 @@
         "packages/ui/src/utils/save-from-url.ts": 1
     },
     "endless-mutation-loop": {},
-    "eslint-disable-without-reason": {},
     "fire-event-for-user-input": {
         "apps/web/src/components/command-palette.render.test.tsx": 1,
         "apps/web/src/components/settings/settings-link.render.test.tsx": 3,
