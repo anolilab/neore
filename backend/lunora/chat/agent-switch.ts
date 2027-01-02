@@ -290,7 +290,7 @@ export const switchThreadAgentHandler = async (
         ...(args.handoff?.text && { hasHandoff: true }),
         // The row now ends the path the thread displays.
         ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),
-        updatedAt: Date.now(),
+        updatedAt: ctx.now,
     });
 
     ctx.log.event("chat.agent_switch", {

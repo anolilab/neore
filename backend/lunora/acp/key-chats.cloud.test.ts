@@ -39,6 +39,7 @@ const {
 const { saveEditedSiblingHandler } = await import("../agent/branches");
 const { addMessagesHandler, cloneMessageBatch } = await import("../agent/messages");
 const { insertThread, insertThreadRelationship } = await import("../agent/table-writes");
+const { processConversationBatch } = await import("../chat-import/steps");
 const { saveCopy } = await import("../chat/copy-shared-chat");
 const { appWrittenTextPart, outsideAgentTextPart } = await import("../chat/lib/attached-text");
 const { patchRow } = await import("../lib/patch");
@@ -316,6 +317,82 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         await switchTo(threadId, agent(OFFERS[0]!));
         await patchNewest(threadId, LOADED);
         await settle();
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it for an agent the chat comes back to after more sessions of another than are read, until the person writes", async () => {
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const threadId = await moved(await cloudChat(KEY_PROMPT));
+
+        await expect(newestSession(threadId)).resolves.toMatchObject({ originPrompted: true });
+        await patchNewest(threadId, LOADED);
+        await report({ acpOffers: [...OFFERS, CODEX] });
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+
+        const { _creationTime, _id, ...another } = await newestSession(threadId);
+
+        await run(async (ctx) => {
+            for (let opened = 0; opened < 50; opened += 1) {
+                await ctx.db.insert("acpSessions", { ...another, hostSessionId: `later-${String(opened)}`, status: "ended" });
+            }
+        });
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it where what came after the key's prompt is too long to read through, whatever the session says", async () => {
+        const threadId = await moved(await cloudChat("Look around"));
+
+        await say(threadId, KEY_PROMPT);
+
+        for (let sent = 0; sent < 16; sent += 1) {
+            await run(
+                async (ctx) =>
+                    await addMessagesHandler(ctx, {
+                        messages: [{ message: { content: "x".repeat(300_000), role: "assistant" }, status: "success" }],
+                        threadId,
+                        userId: state.ownerId,
+                    } as never),
+            );
+        }
+
+        await expect(newestSession(threadId)).resolves.not.toHaveProperty("originPrompted");
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it where the cloud chat was imported, since an export does not say which prompts a key wrote", async () => {
+        await internally(processConversationBatch, {
+            conversations: [
+                {
+                    messages: [
+                        { content: "Fix the build", role: "user" },
+                        { content: "Done.", role: "assistant" },
+                    ],
+                    title: "Imported build",
+                },
+            ],
+            provider: "neore",
+            userId: state.ownerId,
+        });
+
+        const [imported] = await rows("threads", { title: "Imported build" });
+
+        await patch("threads", imported!._id as string, { model: MODEL.model });
+
+        const ofBranch = await moved(await branchOf(imported!._id as string));
+        const threadId = await moved(imported!._id as string);
+
+        await expect(isHeld(ofBranch)).resolves.toBe(true);
         await expect(isHeld(threadId)).resolves.toBe(true);
         await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
         await expect(isHeld(threadId)).resolves.toBe(false);

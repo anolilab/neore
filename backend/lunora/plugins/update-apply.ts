@@ -88,8 +88,7 @@ export const beginUpdate = internalMutation
             install.generation,
             {
                 generation,
-                // repo-rule-disable-next-line date-now-in-transaction -- a lease is written and read on the wall clock: a mutation composed from an action inherits the action's start time
-                leaseUntil: Date.now() + LEASE_MS,
+                leaseUntil: ctx.now + LEASE_MS,
                 status: "updating",
                 targetVersion: args.targetVersion,
                 updatedAt: ctx.now,
@@ -100,8 +99,7 @@ export const beginUpdate = internalMutation
 
         await releaseWhileMerging(ctx, args.userId, async () => {
             await ctx.db.patchIf("pluginInstalls", args.installId as Id<"pluginInstalls">, {
-                // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-                patch: { leaseUntil: Date.now(), status: "installed", targetVersion: install.targetVersion ?? install.version, updatedAt: ctx.now },
+                patch: { leaseUntil: ctx.now, status: "installed", targetVersion: install.targetVersion ?? install.version, updatedAt: ctx.now },
                 where: { generation },
             });
         });
@@ -276,8 +274,7 @@ export const finishUpdate = internalMutation
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
             contentHash: args.contentHash,
             // Released: a finished update holds nothing, and a merge waits only on a live lease.
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            leaseUntil: Date.now(),
+            leaseUntil: ctx.now,
             partial: args.partial,
             status: "installed",
             updatedAt: ctx.now,
@@ -420,8 +417,7 @@ export const failUpdate = internalMutation
         }
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
-            // repo-rule-disable-next-line date-now-in-transaction -- releases the lease as of now, on the clock the lease is read against
-            leaseUntil: Date.now(),
+            leaseUntil: ctx.now,
             partial,
             status: "installed",
             // Back at its old version: the failed target no longer shows as pending (same as the value repair writes).

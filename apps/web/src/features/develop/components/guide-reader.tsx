@@ -473,7 +473,7 @@ const GuideReader = ({
         return {
             label,
             run: () => {
-                advance(index);
+                void advance(index);
             },
         };
     };
@@ -574,7 +574,7 @@ const GuideReader = ({
                                                             <Button
                                                                 className={TOUCH}
                                                                 onClick={() => {
-                                                                    saveMark(item.id as string, false);
+                                                                    void saveMark(item.id as string, false);
                                                                 }}
                                                                 size="sm"
                                                                 type="button"

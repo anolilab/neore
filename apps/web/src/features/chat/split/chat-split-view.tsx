@@ -330,8 +330,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
         return () => {
             cancelled = true;
         };
-        // Once: later changes of the route are handled below, after the saved layout is in.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once: later changes of the route are handled below, after the saved layout is in
     }, []);
 
     // A saved layout read after the view started without it (a retry, once storage recovers) replaces the layout: the route's chat

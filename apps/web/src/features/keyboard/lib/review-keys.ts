@@ -180,7 +180,7 @@ const toggleViewed = (elements: ReadonlyArray<HTMLElement>, current: number, vie
  * Taken even where it leads nowhere: a shortcut a person bound to the same letter must not run as well. React listens on the document, as the
  * shortcut manager does, so stopping the propagation alone would not keep the key from it.
  */
-const takeKey = (event: KeyboardEvent<HTMLElement>): void => {
+export const takeKey = (event: KeyboardEvent<HTMLElement>): void => {
     event.preventDefault();
     event.stopPropagation();
     event.nativeEvent.stopImmediatePropagation();

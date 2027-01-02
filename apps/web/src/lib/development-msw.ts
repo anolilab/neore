@@ -26,10 +26,9 @@ export const startMockedGateway = async (): Promise<void> => {
     }
 
     const { scenario } = JSON.parse(raw) as MockedGatewayConfig;
-    // Dev-only dependency, reached only behind `import.meta.env.DEV`.
-    // eslint-disable-next-line import/no-extraneous-dependencies
+    // eslint-disable-next-line import/no-extraneous-dependencies -- a dev-only dependency, reached only behind `import.meta.env.DEV`
     const { http, HttpResponse } = await import("msw");
-    // eslint-disable-next-line import/no-extraneous-dependencies
+    // eslint-disable-next-line import/no-extraneous-dependencies -- the same dev-only dependency
     const { setupWorker } = await import("msw/browser");
 
     const handlers = {

@@ -15,7 +15,7 @@ export const dateNowInTransaction = {
     files: isBackend,
     id: "date-now-in-transaction",
     message:
-        "A query or mutation reads the time from `ctx.now`. `Date.now()` ignores an injected clock and gives one transaction two clocks. A mutation or query that an action calls with `ctx.runMutation` or `ctx.runQuery` inherits the action's start time in `ctx.now`: a stamp or an age check there reads the clock, with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.",
+        "A query or mutation reads the time from `ctx.now`: `Date.now()` ignores an injected clock and gives one transaction two clocks. A mutation or query that an action calls gets its own `ctx.now`, read when the call begins (`@lunora/codegen` alpha.528 or later; `lib/shard-clock.guard.test.ts`). Only a read AFTER slow work inside the same mutation, such as a hash or a lease that may run out meanwhile, needs the wall clock: keep `Date.now()` there with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.",
     needs: "Date",
 };
 
