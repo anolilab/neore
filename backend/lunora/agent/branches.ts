@@ -715,8 +715,7 @@ export const saveEditedSibling = internalMutation
         const row = notOwn === true ? await ctx.db.get("messages", saved) : null;
 
         if (row !== null) {
-            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
-            await markOthersWords(ctx, row.threadId as Id<"threads">, Date.now());
+            await markOthersWords(ctx, row.threadId as Id<"threads">, ctx.now);
         }
 
         return saved;

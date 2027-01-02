@@ -64,8 +64,7 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
         currentContext.current = context;
     }, [context]);
 
-    // The ref is how the read learns of a switch: it is deliberately not part of the key, which already names the organization.
-    // eslint-disable-next-line @tanstack/query/exhaustive-deps
+    // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the ref is how the read learns of a switch; it is deliberately not part of the key, which already names the organization
     return useQuery({
         enabled: userId !== undefined,
         queryFn: async (): Promise<SharedRead> => {

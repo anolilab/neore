@@ -22,8 +22,10 @@ interface RequestChannelState<T> {
 }
 
 export interface RequestChannel<T> {
-    /** Delivers any pending request now, then every later one; returns the unsubscribe function. */
-    /** `accepts` leaves a request this consumer should not take pending for another consumer. */
+    /**
+     * Delivers any pending request now, then every later one; returns the unsubscribe function. `accepts` leaves a request this consumer
+     * should not take pending for another consumer.
+     */
     consume: (handler: (payload: T) => void, accepts?: (payload: T) => boolean) => () => void;
     request: (payload: T) => void;
     store: UseBoundStore<StoreApi<RequestChannelState<T>>>;

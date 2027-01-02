@@ -16,7 +16,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { followupDispatchInFlight } from "../agent/followup-suggestions";
+import { modelRequestInFlight } from "../agent/model-requests";
 import { beginThreadDelete, removeThreadRelationship } from "../agent/threads";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
@@ -294,8 +294,8 @@ export const deleteAnnouncedChat = internalMutation
             return "kept";
         }
 
-        // The delete refuses while a suggestion is being written for the chat: the next sweep tries again.
-        if (await followupDispatchInFlight(ctx, threadId)) {
+        // The delete refuses while a model request is being sent for the chat: the next sweep tries again.
+        if ((await modelRequestInFlight(ctx, threadId)) !== null) {
             return "later";
         }
 

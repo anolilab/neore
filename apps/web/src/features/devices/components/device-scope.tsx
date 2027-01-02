@@ -11,14 +11,14 @@ import { toast } from "sonner";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-/**
- * Where one device's tools are offered: any chat, or only threads of the chosen projects. The server decides
- * (and re-checks at call time); this only edits the setting, which applies from the next turn.
- */
 /** Same set of ids, in any order; `undefined` is "any chat". */
 const sameScope = (a: string[] | undefined, b: string[] | undefined): boolean =>
     a === undefined || b === undefined ? a === b : a.length === b.length && a.every((id) => b.includes(id));
 
+/**
+ * Where one device's tools are offered: any chat, or only threads of the chosen projects. The server decides
+ * (and re-checks at call time); this only edits the setting, which applies from the next turn.
+ */
 const DeviceScope: FC<{ deviceId: string; projectIds?: string[] }> = ({ deviceId, projectIds: stored }) => {
     const { t } = useLingui();
     const crpc = useCRPC();

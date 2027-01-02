@@ -35,7 +35,6 @@ export const pinClock = (at: number = STORY_NOW): void => {
         }
     }
 
-    // Replacing the page's clock is the point of this helper.
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- replacing the page's clock is the point of this helper
     globalThis.Date = StoryDate as DateConstructor;
 };

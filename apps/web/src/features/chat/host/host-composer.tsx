@@ -732,8 +732,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             starting,
             type: "observed",
         });
-        // `dispatch` writes the machine and the store only; the observation is what decides.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `dispatch` writes the machine (through its ref) and the store only; the observed values named here decide when to look
     }, [loaded, liveStreamId, sessionLiveStreamId, endStreamId, endedReason, starting]);
 
     // A wait for an event that may never come ends after a deadline.
@@ -745,7 +744,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const timer = setTimeout(dispatch, WAIT_DEADLINE_MS, { type: "timed-out" });
 
         return () => clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `dispatch` reads the machine through `machineRef` and the queue from the store when it runs; the timer only follows the phase it waits in
     }, [phase]);
 
     // Lock requests made for this composer are aborted when it unmounts or moves to another thread; the signal also names the
@@ -980,8 +979,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             },
             () => send({ own: isHeadOwn, prompt: headText, typed: isHeadTyped }, headId),
         );
-        // `send` and `mayDrain` read the machine and the store when they run; the head and the gates decide when to look.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `send` and `mayDrain` read the machine (`machineRef`), the gates (`gatesRef`) and the store when they run; the head and the gates named here decide when to look
     }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
 
     /** A message typed now goes behind the queue while a turn runs, and is sent at once otherwise. */

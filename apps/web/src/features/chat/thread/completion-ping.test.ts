@@ -31,8 +31,7 @@ describe(playCompletionPing, () => {
 
         vi.stubGlobal(
             "AudioContext",
-            // The ping calls it with `new`, which an arrow function cannot take.
-            // eslint-disable-next-line func-names, prefer-arrow-callback
+            // eslint-disable-next-line func-names, prefer-arrow-callback -- the ping calls it with `new`, which an arrow function cannot take
             vi.fn(function () {
                 return context;
             }),
