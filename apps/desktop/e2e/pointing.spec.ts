@@ -478,7 +478,7 @@ test("a page gets no window of its own while pointed at, and no key after an end
         await go(controls, url);
         await find(app, (candidate) => candidate === url);
 
-        const picker = await pointAt();
+        const first = await pointAt();
 
         // A window of its own would take the front, and the keys would be its field's.
         await inPage(app, url, "window.open('/popup'); 1");
@@ -487,8 +487,8 @@ test("a page gets no window of its own while pointed at, and no key after an end
         await expect(controls.locator("#pointing")).toBeVisible();
         await expect(pickerHasKeyboard(app)).resolves.toBe(true);
 
-        await picker.mouse.click(70, 100);
-        await picker.locator("#note").fill("Half a ");
+        await first.mouse.click(70, 100);
+        await first.locator("#note").fill("Half a ");
 
         // The page's server asks for a name and a password: the panel asks, and pointing ends with a note half written.
         await inPage(app, url, "fetch('/secret'); 1");

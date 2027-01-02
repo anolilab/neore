@@ -38,7 +38,7 @@ export const takeKeyboardBack = (find: () => { picker: Pick<WebContents, "focus"
  * choose, it is for nothing in them either.
  */
 export const handBackKeyboard = (
-    window: Window & Pick<BrowserWindow, "webContents">,
+    window: Pick<BrowserWindow, "webContents"> & Window,
     picker: Pick<WebContents, "isCrashed" | "isFocused">,
     controls: Pick<WebContents, "focus" | "send">,
     isChosen: boolean,
@@ -48,7 +48,9 @@ export const handBackKeyboard = (
     }
 
     // One whose process is gone cannot say that it had it: it did, unless the app beside it does.
-    if (!picker.isFocused() && !(picker.isCrashed() && !window.webContents.isFocused())) {
+    const hadIt = picker.isFocused() || (picker.isCrashed() && !window.webContents.isFocused());
+
+    if (!hadIt) {
         return;
     }
 

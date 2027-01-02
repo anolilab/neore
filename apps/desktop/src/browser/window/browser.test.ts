@@ -26,7 +26,7 @@ const api = new Proxy(
         },
         view: async () => view,
     },
-    { get: (known, name) => (name in known ? known[name as keyof typeof known] : vi.fn(async () => {})) },
+    { get: (known, name) => Reflect.get(known, name) ?? vi.fn(async () => {}) },
 );
 
 const text = (): string => document.querySelector("#pointing-text")?.textContent ?? "";
@@ -37,7 +37,7 @@ describe("the panel's controls while a page is pointed at", () => {
         vi.stubGlobal(
             "ResizeObserver",
             class {
-                observe = vi.fn();
+                public observe = vi.fn();
             },
         );
         document.documentElement.innerHTML = html;
