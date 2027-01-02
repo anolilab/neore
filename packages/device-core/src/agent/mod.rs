@@ -72,6 +72,7 @@ mod locks;
 mod loop_guard;
 mod openai;
 mod provider;
+mod repair;
 mod replay;
 mod secrets;
 mod toolkit;
