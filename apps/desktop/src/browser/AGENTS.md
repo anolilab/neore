@@ -33,8 +33,10 @@ A web browser docked in the main window. Off until the person switches it on in 
     - Whose a page is comes from `site` (`page-view.ts`), never from its address alone: a page fills an `about:blank` window with what it likes.
     - A connection that is open serves every page of the profile without the event: `hidesUntrusted` in the request hook decides who may use an accepted address, and taking it back closes the connections (`distrust`).
     - Accepting or taking back drops the site's camera, microphone and logins: they were given to another server. Its other tabs end when it had a camera or microphone, or the row to stop them would go while they run.
-- **The site has no channel to the panel**, and a page in a tab has none to anything. Only the controls page (`window/`, own preload,
-  own in-memory session that loads its own files alone) reaches `BROWSER_CHANNEL`; every handler checks `isOwnFrame`.
+- **Who may speak to the panel.** Only the controls page (`window/`) reaches `BROWSER_CHANNEL` and only the picker (`window/picker.*`) reaches
+  `PICKER_CHANNEL`: two local pages with their own preloads, in one in-memory session that loads its own files alone, each handler checking
+  `isOwnFrame`. The site may say that it listens, take the notes the person handed over and answer with one fixed word (`main.ts`, main
+  window only); it steers nothing. A page in a tab has no channel to anything.
 - **One rule file decides what may load**: `address.ts`, on parsed URLs. A page from the internet reaches nothing on this computer or
   its network, as a request, a frame or a worker, judged for the tab's page AND the origin that asks (a frame from the internet inside a
   local page is not the local page). The request hook does not see everything: a shared or service
@@ -49,6 +51,16 @@ A web browser docked in the main window. Off until the person switches it on in 
   opened, the profile chosen by the person. Only rows a browser would send to that exact site are selected (`cookieHosts`); another site's
   are never read or decrypted. Values stay in this process: no error, log or window carries one, and errors are our own words
   (`CookieImportError`), never the cause's. The copy of the store waits in a 0700 folder and is deleted before the function returns.
+- **Pointing at a page** (`pointing/`, `window/picker.*`; reasoning and what is not proven: `docs/agents/desktop-browser.md`, "Pointing at a page"):
+    - The picker lies over the tab's page and takes the mouse, keys and wheel; the page also drops its own mouse events meanwhile
+      (`before-mouse-event`), our own wheel excepted. Nothing is drawn by the page or put into it.
+    - A picture is taken with `everyField` on every try, covered before it is cut. No note is kept without its picture.
+    - Words are an allow-list (`spot.ts`), bounded, never a value or an address; no name or text of what is, holds or names a field.
+    - A driver is made for the person's own tab only for pointing, and **no agent call reaches that tab or its driver** (`agent/agent-panel.ts`,
+      `panel.peekAgent`; tested in `panel.test.ts`). One `PageDriver` per page, shared: a second one would take the first one's messages.
+    - Agents' calls on a pointed tab are refused before the driver attaches, one under way is waited for (`AgentBrowser.point`), and the
+      driver is let go of before they are taken again. A late `end()` or `detach()` of an agent's call does not let go while pointing is on.
+    - Notes are in memory only and no log line holds one; a pairing, an unpair, a cleared profile and the panel switched off drop them.
 - **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,panel_call,engine/panel}.rs`): its own switch in
   the device window, off by default and off again with the panel, a pairing or an unpair. Every call is a signed device call and asks every time.
     - **Two questions per call.** `describe` words what it WOULD do from the page as it is now (`AgentBrowser`), the person agrees to those

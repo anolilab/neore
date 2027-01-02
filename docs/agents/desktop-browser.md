@@ -174,6 +174,28 @@ answer is cut off its end at 64 KiB (`sign_result`), which a long page in a scri
 - **The video** is made in the player's window by Chromium's encoder (VP8) and put in a WebM file of our own making (`webm.ts`): a media recorder would take as
   long as the video lasts and leave out its length, and the player could not jump in it. It leaves the app only where the person saves it.
 
+## Pointing at a page
+
+A person clicks a thing on a page, writes a note, and puts the notes in the message box. One picture and one allow-listed set of words per note.
+
+- **Our own view over the page**, not the protocol's highlighter (`Overlay`): that one draws in the page's surface, runs per frame process and has
+  no place for a note. The view is see-through only where nothing is drawn, takes all input, and is a second local page with its own sender check.
+- **Second layer.** Should the view let something through, the page drops its own mouse events while pointing (`before-mouse-event` with
+  `preventDefault`, Electron 45). Our wheel turn is sent through the protocol and is let through by a flag. Keys are not dropped: the view holds
+  the keyboard. Not known: that the view takes a real mouse and shows the page through on a real screen of each system.
+- **Why `everyField` and not "the person worked here".** A driver forgets that at every navigation (to `contents.isFocused()`, which is false
+  while our view has the keyboard), and the picture is tried again after one. `everyField` holds on every try.
+- **A place inside a frame** of another site is looked up in that frame's own session, if the frame lies upright and unscaled; otherwise the frame
+  is the element and its site is named. Same-site frames the hit test enters by itself.
+- **What is left in a picture:** anything the page writes as plain text, a secret included. The person sees the picture before it goes and again in
+  the message box.
+- **To the site.** The shell holds the batch, sends an event without content, and the page takes it once and answers one fixed word. Without an
+  answer in 30 seconds, or a refusal, the notes stay. The button shows only while a document of the main window subscribed, so a site without
+  this half shows no button.
+- The site turns each note into an ordinary attachment that carries the words (`page-note.ts` there) and sends them as `pageContext`, which the
+  backend already wraps as untrusted and counts as web taint. A coding agent gets the words as quote lines and no picture: nothing on that way
+  carries one.
+
 ## Checked in a real Electron
 
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
@@ -188,6 +210,10 @@ while the person holds the tab. The core's side of it (signature, prompt, switch
 
 `e2e/certificate.spec.ts`: the warning, its safe default and the mark in the address row; the page with its script, socket and worker; none of them for another untrusted server, for the
 site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question; a page that keeps sending a tab there; a blank window filled by such a page.
+
+`e2e/pointing.spec.ts` (at 100 % and 150 %): the label under the pointer, a picture over filled and password fields and a frame of another site with
+no trace of them, that frame's element named, the wheel, no mouse event in the page, also one sent straight to it, and a batch a stand-in site
+refused coming back.
 
 `e2e/agent-recording.spec.ts`: the colours of a recording's pictures where secrets were, in a frame of another site as well; the player; the saved video, read back by
 Chromium with its length and a jump in it.
