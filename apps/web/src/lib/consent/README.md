@@ -23,7 +23,7 @@ Cookie and analytics consent for the web app, on c15t 3.
 
 ## When PostHog learns the choice
 
-- **PostHog does not start before the choice is known** (`whenMeasurementConsentKnown` in `lib/analytics/posthog-client.ts`).
+- **PostHog does not start before the choice is known** (`whenMeasurementConsentSettled` in `lib/analytics/posthog-client.ts`).
   It keeps a consent of its own and acts on it from `init` on. Events and errors wait in memory meanwhile.
 - c15t answers "not granted" for everyone until it has read the stored choice and resolved the policy.
   `PostHogConsentSync` (`src/providers/posthog-consent-sync.tsx`) forwards none of that: forwarded, it would drop what was

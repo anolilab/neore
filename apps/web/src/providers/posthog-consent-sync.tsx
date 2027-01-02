@@ -15,7 +15,7 @@ interface PostHogConsentSyncProps {
 }
 
 /**
- * Apply the consent permissions to PostHog, and with the first of them let it start (`whenMeasurementConsentKnown`).
+ * Apply the consent permissions to PostHog, and with the first of them let it start (`whenMeasurementConsentSettled`).
  *
  * Mounted inside the live `<ConsentProvider>` of `lib/consent/consent-island.tsx`. c15t 3's callbacks no longer fire at
  * startup, so this follows the snapshot instead: the first state it forwards, and every change after it.
