@@ -21,7 +21,6 @@ import {
     seedToken,
     secondOrganization,
     setup,
-    setupAt,
     state,
     teardown,
     tokenRow,
@@ -295,14 +294,13 @@ describe("who gets a token", () => {
 });
 
 describe("a token minted by an action that has run for a while", () => {
-    // `ctx.now` of a mutation an action calls is the action's start, years back here; the wall clock is ten minutes on. A stamp or an age
-    // check in such a mutation reads the wall clock.
+    // The wall clock is ten minutes on from where the harness began: a stamp or an age check in a mutation an action calls is the time of the call.
     const STARTED = 1_700_000_000_000;
     const LATER = STARTED + 10 * 60_000;
 
     it("stamps a minted token and its revoke with the clock, not with the time the action started", async () => {
         teardown();
-        await setupAt(STARTED);
+        await setup();
         await registerModules();
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 

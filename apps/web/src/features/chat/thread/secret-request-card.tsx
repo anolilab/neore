@@ -276,11 +276,19 @@ const SecretRequestCard: FC<SecretRequestCardProps> = ({ input, isBusy, isOpen, 
                 return;
             }
 
-            if (code === "SECRET_FORMAT_INVALID") {
-                // The server names the refused field by its index in the request.
-                const refusedIndex = (error as { data?: { field?: unknown } }).data?.field;
-                const refusedLabel = typeof refusedIndex === "number" ? fields[refusedIndex]?.label : undefined;
+            // The server names the refused field by its index in the request.
+            const refusedIndex = (error as { data?: { field?: unknown } }).data?.field;
+            const refusedLabel = typeof refusedIndex === "number" ? fields[refusedIndex]?.label : undefined;
 
+            if (code === "SECRET_HEADER_WEAK") {
+                const weakText = t`This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat.`;
+
+                setSaveError(several && refusedLabel ? `${refusedLabel}: ${weakText}` : weakText);
+
+                return;
+            }
+
+            if (code === "SECRET_FORMAT_INVALID") {
                 setSaveError(
                     refusedLabel
                         ? t`${refusedLabel} does not have the format this request asks for, so nothing was saved. Enter it again.`

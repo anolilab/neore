@@ -109,8 +109,7 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
             <span className="sr-only" role="status">
                 {announcement(done, total, current?.content)}
             </span>
-            {/* A styled list loses its list semantics in some browsers, so the role is said out loud. */}
-            {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
+            {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- a styled list loses its list semantics in some browsers, so the role is said out loud */}
             <ul className="flex flex-col gap-1.5" data-quotable="" role="list">
                 {entries.map((entry, index) => (
                     // Entries carry no id and the plan is replaced whole: position and text together name an entry.
@@ -273,7 +272,7 @@ const HostToolCall: FC<{ onHold: (id: string) => void; tool: HostToolRow }> = me
                     }}
                     ref={outputRef}
                     role="region"
-                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the scrolling output region must be reachable by keyboard
                     tabIndex={0}
                 >
                     {output}

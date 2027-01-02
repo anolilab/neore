@@ -521,8 +521,7 @@ export const sweepMemoryVectorScope = internalMutation
             return null;
         }
 
-        // repo-rule-disable-next-line date-now-in-transaction -- the lease is written with the wall clock by the walk's steps, so it is read against it
-        const now = Date.now();
+        const { now } = ctx;
         let existing = await claimRow(ctx, SCOPE_CLAIM, userId);
 
         // A walk that finished before its time was kept: walked again once, so its end is known.

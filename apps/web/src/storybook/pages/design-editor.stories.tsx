@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
@@ -145,6 +146,11 @@ export const Editor: Story = {
         view.scrollTo(view.scrollWidth, view.scrollHeight);
         await waitFor(() => expect([isInside("right"), isInside("bottom")]).toEqual([true, true]));
 
+        // Stories share `localStorage`: the draft another story left in this chat (search's "An unsent thought") is brought back once its chunk has
+        // loaded, which `lunoraIdle` does not see. The box is emptied after that, so the keys below land in an empty one.
+        await waitFor(() => expect(useBoundDraftStore.getState().owners).toContain(THREAD_IDS.main), PAGE_WAIT);
+        useChatUIStore.setState({ attachedReferences: [], composerAttachments: [], composerText: "" });
+
         await userEvent.click(panel.getByRole("button", { name: "Add Text" }));
         await expect(await panel.findByRole("spinbutton", { name: "X position" })).toBeVisible();
 
@@ -152,8 +158,7 @@ export const Editor: Story = {
 
         await userEvent.click(box);
         await userEvent.keyboard("Nice{Backspace}");
-        // Another story may have left its words before these: the stories of a chat share what was typed in it.
-        await waitFor(() => expect(box).toHaveTextContent(/Nic$/u));
+        await waitFor(() => expect(box).toHaveTextContent(/^Nic$/u));
         await expect(panel.getByRole("spinbutton", { name: "X position" })).toBeVisible();
         await closeEdited(panel);
     },

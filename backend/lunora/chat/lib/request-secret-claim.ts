@@ -15,6 +15,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { isWeakHeaderSecret, MIN_SECRET_CHARS } from "../../lib/header-secret";
 import type { SecretFormat, SecretUse } from "../tools/request-secret-constants";
 import {
     asTypedSecret,
@@ -25,6 +26,7 @@ import {
     SECRET_FORMAT_INVALID,
     REFS_ANSWER_PREFIX,
     SECRET_HEADER_VALUE_FORBIDDEN_RE,
+    SECRET_HEADER_WEAK,
     SECRET_LABEL_MAX,
     SECRET_SERVER_MOVED,
     secretFormatProblem,
@@ -161,6 +163,17 @@ export const withServerUrl = async (ctx: Pick<MutationCtx, "db">, ownerId: strin
     return { ...use, url };
 };
 
+/** Refuses a header's value a coding agent could read off the server's answers, or guess. Says the rule, never the value. `field`: its place on a card. */
+export const assertStrongHeaderSecret = (value: string, field?: number): void => {
+    if (isWeakHeaderSecret(value)) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            `The value is too short or too easy to guess. Besides a word like Bearer or a user name it needs at least ${MIN_SECRET_CHARS} characters, not only digits and not a few that repeat`,
+            { data: { code: SECRET_HEADER_WEAK, ...(field !== undefined && { field }) } },
+        );
+    }
+};
+
 /**
  * The values the person gave, each held against its own field of the request and bound to the address of the server it names: every one is checked before any
  * is kept. Shared with a coding agent's request on a computer (`acp/secret-requests.ts`), which keeps none of them but saves each where it goes.
@@ -201,6 +214,10 @@ export const prepareSecretAnswers = async (
 
         if (field.use.kind === "mcp_header" && SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value)) {
             throw new LunoraError("BAD_REQUEST", "A header value cannot contain a line break, a control character or a character above U+00FF");
+        }
+
+        if (field.use.kind === "mcp_header") {
+            assertStrongHeaderSecret(value, index);
         }
 
         prepared.push({ field, use: await withServerUrl(ctx, ownerId, field.use, fieldUrl), value });

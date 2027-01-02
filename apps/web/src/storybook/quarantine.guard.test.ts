@@ -126,8 +126,7 @@ const droppedStories = (file: string, source: string): string[] => {
         const results: string[] = [];
         let seenReturn = false;
         const returned = (expression: ts.Expression): void => {
-            // Mutual recursion with `effectiveTags`, which is declared after this.
-            // eslint-disable-next-line @typescript-eslint/no-use-before-define
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- mutual recursion with `effectiveTags`, which is declared after this
             const tags = effectiveTags(expression, new Set([...seen, factory]));
 
             if (tags) {
