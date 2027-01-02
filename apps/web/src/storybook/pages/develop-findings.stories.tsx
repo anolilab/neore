@@ -150,12 +150,13 @@ export const ThreadDismissedAndClosed: Story = {
 
         const inRow = await actionsOf(canvas, "Does this need an eviction");
 
-        await userEvent.click(await inRow.findByRole("button", { name: /Dismiss…/u }));
-        await expect(await canvas.findByText("Your reason is posted as a reply and the thread is closed.")).toBeVisible();
+        await userEvent.click(await inRow.findByRole("button", { name: /Dismiss…/u }, PAGE_WAIT));
+        await expect(await canvas.findByText("Your reason is posted as a reply and the thread is closed.", undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByText("This is not a problem here.")).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: "Dismiss it" }));
 
-        await expect(await canvas.findByText(/Undoing opens the thread again/u)).toBeVisible();
+        // The reply and the close are two calls to the host, one after the other.
+        await expect(await canvas.findByText(/Undoing opens the thread again/u, undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -169,12 +170,12 @@ export const ResolveFailedAfterReply: Story = {
 
         const inRow = await actionsOf(canvas, "Does this need an eviction");
 
-        await userEvent.click(await inRow.findByRole("button", { name: /Dismiss…/u }));
-        await userEvent.click(canvas.getByRole("button", { name: "Dismiss it" }));
+        await userEvent.click(await inRow.findByRole("button", { name: /Dismiss…/u }, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Dismiss it" }, PAGE_WAIT));
 
         await waitFor(async () => await expect(await canvas.findByText("Your reason is posted, the thread is still open.")).toBeVisible(), PAGE_WAIT);
         await expect(canvas.getAllByRole("button", { name: "Close the thread" })).toHaveLength(1);
-        await expect(canvas.queryByText("Why is this not to be fixed here?")).toBeNull();
+        await waitFor(() => expect(canvas.queryByText("Why is this not to be fixed here?")).toBeNull(), PAGE_WAIT);
     },
 };
 
