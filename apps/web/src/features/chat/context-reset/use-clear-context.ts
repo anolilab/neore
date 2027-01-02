@@ -20,9 +20,9 @@ const clearing = new Set<string>();
 
 /**
  * Starts a fresh model context in the thread (`/clear`): the transcript stays, and nothing before the new divider is sent.
- * One implementation for `/clear` in the composer and in the slash menu.
+ * One implementation for `/clear` in the composer and in the slash menu. `clear` resolves to whether the context was cleared, so a
+ * caller keeps the typed command when it was not.
  */
-/** Resolves to whether the context was cleared, so a caller keeps the typed command when it was not. */
 const useClearContext = (threadId: string | undefined): { clear: () => Promise<boolean>; isClearing: boolean } => {
     const { t } = useLingui();
     // Offline, the default network mode would pause the call and run it on reconnect, long after the chat moved on.

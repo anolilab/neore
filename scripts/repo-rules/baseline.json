@@ -17,27 +17,6 @@
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1
     },
-    "detached-jsdoc": {
-        "apps/web/eslint.config.js": 1,
-        "apps/web/src/features/chat/context-reset/use-clear-context.ts": 1,
-        "apps/web/src/features/chat/core/context/chat-context-types.ts": 1,
-        "apps/web/src/features/chat/core/hooks/use-comparison-refusal-message.ts": 1,
-        "apps/web/src/features/chat/core/stores/request-channel-store.ts": 1,
-        "apps/web/src/features/chat/split/chat-split-view.stories.tsx": 1,
-        "apps/web/src/features/chat/split/tab-strip-focus.ts": 1,
-        "apps/web/src/features/chat/thread-list/stores/thread-list-ui-store.ts": 1,
-        "apps/web/src/features/chat/thread/find/thread-find-bar.tsx": 1,
-        "apps/web/src/features/develop/components/work-on-pull-request.tsx": 1,
-        "apps/web/src/features/devices/components/device-scope.tsx": 1,
-        "apps/web/src/features/projects/lib/rule-file-import.ts": 1,
-        "apps/web/src/features/settings/components/personalization/memory-item.tsx": 1,
-        "apps/web/src/features/tasks/components/tasks-page.tsx": 1,
-        "apps/web/src/storybook/pages/chat.stories.tsx": 1,
-        "packages/chat-ui/src/chat/message-content.tsx": 1,
-        "packages/ui/src/components/card.tsx": 1,
-        "packages/ui/src/lib/data-grid.ts": 1,
-        "packages/ui/src/utils/save-from-url.ts": 1
-    },
     "endless-mutation-loop": {},
     "fire-event-for-user-input": {
         "apps/web/src/components/command-palette.render.test.tsx": 1,

@@ -1348,8 +1348,10 @@ export const NewChatInProject: Story = {
     },
 };
 
-/** One paired computer that is online and offers a coding agent in a folder, and one that is offline. */
-/** Computed when MSW answers, so the online one's heartbeat is fresh whenever the menu is opened (the clock keeps moving). */
+/**
+ * One paired computer that is online and offers a coding agent in a folder, and one that is offline. Computed when MSW answers, so the online
+ * one's heartbeat is fresh whenever the menu is opened (the clock keeps moving).
+ */
 const pairedComputers = () =>
     [
         {

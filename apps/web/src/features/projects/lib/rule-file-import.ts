@@ -406,7 +406,6 @@ const ID_FORM_OPENING = /^(\s*id):/iu;
  */
 export const unreservedTitle = (title: string): string => (isRuleTitleReserved(title) ? title.replace(ID_FORM_OPENING, "$1-") : title);
 
-/** Whether an imported file said nothing of when it applies: a draft the person must finish before it saves. */
 /** The patterns typed one per line, as a save takes them. */
 export const patternsOf = (patterns: string): string[] =>
     patterns
@@ -414,6 +413,7 @@ export const patternsOf = (patterns: string): string[] =>
         .map((pattern) => pattern.trim())
         .filter(Boolean);
 
+/** Whether an imported file said nothing of when it applies: a draft the person must finish before it saves. */
 export const needsMode = (file: Pick<ImportedRuleFile, "description" | "mode">): boolean => file.mode === "auto" && file.description.trim() === "";
 
 /** What an import read: each rule file with the path it came from, and the paths past the room (`skipped`). */

@@ -147,10 +147,10 @@ const initialState: ThreadListUIState = {
 const resolveSetStateAction = <T>(action: SetStateAction<T>, currentValue: T): T =>
     typeof action === "function" ? (action as (previous: T) => T)(currentValue) : action;
 
-/** The saved section filter lives in this browser; a browser that refuses storage just starts from the default each time. */
 /** Set once the saved section choice has been read back (`onRehydrateStorage`). */
 const sectionFilterHydration = { done: false };
 
+/** The saved section filter lives in this browser; a browser that refuses storage just starts from the default each time. */
 const sectionFilterStorage = {
     getItem: (name: string): string | null => {
         try {
