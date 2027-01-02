@@ -141,5 +141,5 @@ export const fakeBucket = () => {
         resumeMultipartUpload: (key: string, uploadId: string) => multipart(key, uploadId),
     };
 
-    return { bucket: bucket as unknown as R2UploadBucket, objects };
+    return { bucket: bucket as unknown as R2UploadBucket, objects, uploads };
 };

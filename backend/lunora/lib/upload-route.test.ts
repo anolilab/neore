@@ -516,7 +516,7 @@ describe(handleUploadRequest, () => {
             };
 
             // Everything under the caller's staging and state prefixes is old enough to go.
-            expect(await purgeStagedUploads({ delete: storage.delete, list } as never, ALICE, Date.now())).toBeGreaterThan(0);
+            expect(await purgeStagedUploads({ delete: storage.delete, download: storage.download, list } as never, ALICE, Date.now())).toBeGreaterThan(0);
             expect(objects.has(key)).toBe(true);
         });
 
