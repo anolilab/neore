@@ -6,6 +6,14 @@
  * behind. So what must not be in the way is looked for over several drawn frames, not once.
  */
 
+import { FIELDS, PLAIN_INPUTS } from "./covers.js";
+
+/** The fields of a document as a selector: the list that covers pictures (`covers.ts`), so the words of a place and its picture cannot disagree. */
+const FIELD_SELECTOR = [...FIELDS].map((kind) => (kind === "input" ? `input:not(${[...PLAIN_INPUTS].map((type) => `[type=${type}]`).join(", ")})` : kind)).join(", ");
+
+/** Whether the page shows dots in place of what a node holds. */
+const DOTTED = `const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));`;
+
 // eslint-disable-next-line no-secrets/no-secrets -- a script, not a credential
 const HELPERS = `
     const isFrame = (node) => ["embed", "fencedframe", "frame", "iframe", "object"].includes(node?.localName);
@@ -55,7 +63,7 @@ export const CHOOSE_OPTION = `function (wanted) {
 }`;
 
 /** Whether the page shows dots in place of what the field holds. The browser hides that from the accessibility tree for a password field only. */
-export const HAS_DOTS = `function () { return !["", "none"].includes(getComputedStyle(this).getPropertyValue("-webkit-text-security")); }`;
+export const HAS_DOTS = `function () {${DOTTED} return isDotted(this); }`;
 
 /** Waits until the page was drawn again, twice: once for what is under way, once with what just changed. */
 export const DRAWN = `async function () {${HELPERS}
@@ -167,8 +175,8 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
         const holds = (box) => box.left <= left + 1 && box.top <= top + 1 && box.right >= left + width - 1 && box.bottom >= top + height - 1;
         while (!holds(element.getBoundingClientRect()) && parentOf(element)) { element = parentOf(element); }
     }
-    const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));
-    const isField = (node) => node.matches("input:not([type=button], [type=hidden], [type=image], [type=reset], [type=submit]), select, textarea") || node.isContentEditable === true;
+    ${DOTTED}
+    const isField = (node) => node.matches("${FIELD_SELECTOR}") || node.isContentEditable === true;
     // The element, those around it, and those that name it.
     const labels = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => element.getRootNode().getElementById?.(id)).filter(Boolean);
     let isPrivate = element.ownerDocument.designMode === "on" || labels.some((label) => isField(label) || label.querySelector("input, select, textarea, [contenteditable]"));
