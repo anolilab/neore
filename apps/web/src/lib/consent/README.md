@@ -38,9 +38,10 @@ Cookie and analytics consent for the web app, on c15t 3.
   `SETTLE_WAIT_MS`, and is then treated as having refused.
 - If the island cannot be loaded, PostHog starts as for a visitor who has not agreed: cookieless, with its flags. It keeps that
   refusal under a key of its own and everything else in memory (`UNREAD_CHOICE_OPTIONS` in `analytics-provider.tsx`), so the
-  consent and identity it stored for a visitor who accepted are neither acted on nor overwritten. A sign-out there, and a
-  withdrawal once the island has arrived, remove what is stored all the same (`setStoredStateOutOfReach` in `posthog-client.ts`):
-  the client itself only reaches its memory. The island is loaded again
+  consent and identity it stored for a visitor who accepted are neither acted on nor overwritten. The client there only
+  reaches its memory, so the app removes what is stored itself (`setStoredStateOutOfReach` in `posthog-client.ts`): the identity
+  at a sign-out or the end of the session, and at a withdrawal once the island has arrived, which also turns the stored yes into
+  a refusal. The island is loaded again
   when the window is back online, or when the settings button is pressed; should it arrive, its answer applies to that page,
   which keeps its one-page identity until the next load.
 

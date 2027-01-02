@@ -69,7 +69,14 @@ const posthogStored = () => {
 const network = { isReachable: false };
 
 /** A page load: fresh modules and a fresh PostHog, with the consent code held back until `arrive`. */
-const loadPage = async ({ isChunkBlocked = false }: { isChunkBlocked?: boolean } = {}): Promise<Page> => {
+const loadPage = async ({
+    beforeStart,
+    isChunkBlocked = false,
+}: {
+    /** Runs at mount, before PostHog can have started. */
+    beforeStart?: (modules: Page["modules"]) => void;
+    isChunkBlocked?: boolean;
+} = {}): Promise<Page> => {
     vi.resetModules();
 
     const calls: string[] = [];
@@ -152,6 +159,11 @@ const loadPage = async ({ isChunkBlocked = false }: { isChunkBlocked?: boolean }
             <ConsentHost baseDelay={1} load={load} />
         </AnalyticsProvider>,
     );
+
+    if (beforeStart) {
+        expect(calls).toStrictEqual([]);
+        act(() => beforeStart(modules));
+    }
 
     await act(async () => {
         await modules.loadPostHog();
@@ -348,6 +360,8 @@ describe("PostHog and a consent code that has not arrived", () => {
         await vi.waitFor(() => expect(page.calls).toContain("init"));
         act(() => page.modules.setAnalyticsIdentity(ACCOUNT));
         await passTime();
+        // The server reads the cookie.
+        expect(posthogStored().cookie).toHaveLength(1);
 
         return page;
     };
@@ -369,6 +383,47 @@ describe("PostHog and a consent code that has not arrived", () => {
         expect(posthogStored()).toMatchObject(nothingOfTheIdentity);
         // PostHog's own consent belongs to the browser, as after `reset()` on any page.
         expect(posthogStored().consent).toBe("1");
+        page.unmount();
+    });
+
+    it("removes the stored identity when the account's session ends on a blocked page before PostHog has started", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await visitAndChoose("Accept All", ACCOUNT);
+
+        expect(posthogStored().cookie).toHaveLength(1);
+
+        const page = await loadPage({
+            beforeStart: (modules) => {
+                modules.setAnalyticsIdentity(ACCOUNT);
+                modules.setAnalyticsIdentity({});
+            },
+            isChunkBlocked: true,
+        });
+
+        await vi.waitFor(() => expect(page.calls).toContain("init"));
+        await passTime();
+
+        expect(posthogStored()).toMatchObject(nothingOfTheIdentity);
+        page.unmount();
+    });
+
+    it("keeps a stored refusal as it is when the code arrives late and says no", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await visitAndChoose("Reject All");
+
+        expect(posthogStored().consent).toBe("0");
+
+        const page = await loadPage({ isChunkBlocked: true });
+
+        await vi.waitFor(() => expect(page.calls).toContain("init"));
+        network.isReachable = true;
+        await act(async () => {
+            globalThis.dispatchEvent(new Event("online"));
+        });
+        await passTime();
+
+        // Another tab reads this store as it runs: without the refusal it would stop counting cookieless.
+        expect(posthogStored().consent).toBe("0");
         page.unmount();
     });
 
@@ -405,7 +460,8 @@ describe("PostHog and a consent code that has not arrived", () => {
         await user.click(await screen.findByRole("button", { name: "Reject All" }));
         await passTime();
 
-        expect(posthogStored()).toStrictEqual({ consent: null, ...nothingOfTheIdentity });
+        // The refusal `opt_out_capturing` would have stored, and no identity.
+        expect(posthogStored()).toStrictEqual({ consent: "0", ...nothingOfTheIdentity });
         page.unmount();
     });
 });

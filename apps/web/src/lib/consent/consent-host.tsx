@@ -72,7 +72,7 @@ const ConsentHost = ({ baseDelay, load = loadIsland, ...islandProps }: ConsentHo
             });
     }, [baseDelay, load]);
 
-    // Apart from the listeners below, which come back after a crash: loading again on our own would loop on a library that always throws.
+    // Not in the effect below: that one runs again after a crash, and loading there would loop on a library that always throws.
     useEffect(() => {
         start();
     }, [start]);

@@ -302,7 +302,7 @@ describe(ConsentHost, () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "warn").mockImplementation(() => {});
 
-        return render(
+        render(
             <>
                 <p>the page</p>
                 <ConsentPreferences />

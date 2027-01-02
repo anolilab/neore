@@ -172,7 +172,7 @@ const clearStorageKeys = (storage: Storage, prefix: string): void => {
     }
 };
 
-/** The `ph_<token>_…` or consent cookie `name`, on this host and every parent domain it may have been set on. */
+/** Expires the cookie `name` on this host and every parent domain it may have been set on. */
 const expireCookie = (name: string): void => {
     if (!globalThis.document) {
         return;
@@ -214,17 +214,20 @@ const removeStoredIdentity = (token: string): void => {
     expireCookie(`${prefix}posthog`);
 };
 
-/** Removes the consent posthog-js stored for itself (`_storageKey` in its `consent`), in either place it may keep it. */
-const removeStoredConsent = (token: string): void => {
+/**
+ * Turns a yes that posthog-js stored for itself into the refusal its opt-out would have written (`_storageKey` in its `consent`, in
+ * localStorage as the app leaves it). A stored refusal stays: another tab reads it as it runs, and counts cookieless by it.
+ */
+const withdrawStoredConsent = (token: string): void => {
     const key = `__ph_opt_in_out_${token}`;
 
     try {
-        globalThis.localStorage.removeItem(key);
+        if (globalThis.localStorage.getItem(key) === "1") {
+            globalThis.localStorage.setItem(key, "0");
+        }
     } catch {
         // Storage blocked: nothing was persisted there either.
     }
-
-    expireCookie(key);
 };
 
 /**
@@ -290,7 +293,7 @@ export const setMeasurementConsent = (granted: boolean): void => {
 
         // A withdrawal on a page that started without the stored choice: an earlier yes and its identity go at once.
         if (storedState.isOutOfReach && token) {
-            removeStoredConsent(token);
+            withdrawStoredConsent(token);
             removeStoredIdentity(token);
         }
 
@@ -574,7 +577,8 @@ const departIdentity = (): void => {
     identityState.current = undefined;
 };
 
-const resetState: { pending: boolean } = { pending: false };
+/** `isAccountGone`: the session published an account and then stopped, which a client that is not running yet cannot act on. */
+const resetState: { isAccountGone: boolean; pending: boolean } = { isAccountGone: false, pending: false };
 
 /**
  * Forget the PostHog identity stored for `token` without loading `posthog-js`: a sign-out while its chunk is still
@@ -624,11 +628,6 @@ const syncIdentity = (posthog: PostHog): void => {
 
     if (isReset) {
         resetKeepingConsent(posthog);
-    }
-
-    // The account this page had applied signed out, or another took its place.
-    if (isReset && applied.userId !== undefined) {
-        forgetOutOfReachIdentity();
     }
 
     // After a reset, which clears super properties.
@@ -757,6 +756,11 @@ const finishStartup = (): void => {
         resetState.pending = false;
     }
 
+    // Not with `resetState.pending`: a session that never answered sets that too, and who is signed in then keeps what is stored.
+    if (resetState.isAccountGone) {
+        forgetOutOfReachIdentity();
+    }
+
     sendKeptSignOuts(client);
     syncIdentity(client);
     startup.isStarted = true;
@@ -863,6 +867,8 @@ export const setAnalyticsIdentity = (identity: AnalyticsIdentity): void => {
 
         // The server rendered the page's flags for the account that left: the next one's come only from PostHog.
         changeBootstrapFlags(undefined);
+        resetState.isAccountGone = true;
+        forgetOutOfReachIdentity();
     }
 
     identityState.departedUserId = undefined;
