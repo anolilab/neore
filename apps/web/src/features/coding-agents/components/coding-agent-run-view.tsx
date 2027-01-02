@@ -61,8 +61,7 @@ const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
             <pre className="bg-muted/40 grid max-h-96 overflow-auto rounded-md p-2 font-mono text-xs leading-5">
                 <DiffBlocks className="grid" gutter={0.5} lines={visible}>
                     {visible.map((line, index) => (
-                        // Lines have no identity beyond their position in an immutable diff.
-                        // eslint-disable-next-line react-x/no-array-index-key
+                        // eslint-disable-next-line react-x/no-array-index-key -- lines have no identity beyond their position in an immutable diff
                         <div className={cn("px-1 whitespace-pre", DIFF_LINE_CLASS[line.kind], line.kind === "file" && index > 0 && "mt-2")} key={index}>
                             {line.text ? <DiffLineContent text={line.text} tokens={tokens[index]} /> : " "}
                         </div>
@@ -107,8 +106,7 @@ const RunLog: FC<{ isLive: boolean; log: string }> = ({ isLive, log }) => {
             }}
             ref={ref}
             role="log"
-            // Scrollable region must be reachable by keyboard.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard
             tabIndex={0}
         >
             {log || t`Waiting for output…`}

@@ -5,7 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Connection, Edge } from "@xyflow/react";
 import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { nanoid } from "nanoid";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { WorkflowCollabProvider } from "../../contexts";
 import { useCanvasAriaLabels } from "../../hooks/use-canvas-aria-labels";
@@ -17,6 +17,7 @@ import { useWorkflowStore } from "../../stores/workflow-store";
 import type { WorkflowEdge, WorkflowNode, WorkflowNodeType } from "../../types";
 import NODE_CONFIGS from "../../types";
 import { canConnectFrom, hasFrameEdgeInto } from "../../utils/frame-connection";
+import { onShowStep } from "../../utils/show-step";
 import CollaboratorCursors from "../collab/collaborator-cursors";
 import { edgeTypes } from "../edges";
 import { nodeTypes } from "../nodes";
@@ -60,7 +61,16 @@ const WorkflowCanvasInner = ({
     onStartEditingNode,
     onStopEditingNode,
 }: WorkflowCanvasProps) => {
-    const { getIntersectingNodes, screenToFlowPosition } = useReactFlow();
+    const { fitView, getIntersectingNodes, screenToFlowPosition } = useReactFlow();
+
+    // A step named by the notice of conflicts above the canvas is brought into view.
+    useEffect(
+        () =>
+            onShowStep((id) => {
+                void fitView({ duration: 300, maxZoom: 1, nodes: [{ id }], padding: 0.6 });
+            }),
+        [fitView],
+    );
     const { cutLineRef, onPointerDownCapture } = useEdgeCut();
     const { i18n, t } = useLingui();
     const ariaLabelConfig = useCanvasAriaLabels();

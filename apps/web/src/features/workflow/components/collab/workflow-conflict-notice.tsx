@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
+import { useEffect, useRef } from "react";
 
 import type { ConflictKind } from "../../utils/graph-sync";
 
@@ -15,6 +16,9 @@ export interface ConflictRow {
 interface WorkflowConflictNoticeProps {
     conflicts: ReadonlyArray<ConflictRow>;
     onChoose: (id: string, choice: "mine" | "theirs") => void;
+    /** The last choice was made: where the focus goes, since the row it was on is gone (the step on the canvas, say). */
+    onSettled?: (id: string) => void;
+    /** Selects the step and brings it into view. */
     onShow?: (id: string) => void;
 }
 
@@ -22,8 +26,37 @@ interface WorkflowConflictNoticeProps {
  * Steps changed in two places at once. Nothing is lost: the canvas keeps the person's version and the other is held back until they choose,
  * while everything else goes on being saved. The live region stays on the page when there is nothing to say, so what is added to it is read.
  */
-const WorkflowConflictNotice: FC<WorkflowConflictNoticeProps> = ({ conflicts, onChoose, onShow }) => {
+const WorkflowConflictNotice: FC<WorkflowConflictNoticeProps> = ({ conflicts, onChoose, onSettled, onShow }) => {
     const { t } = useLingui();
+    const listRef = useRef<HTMLUListElement>(null);
+    // The row that was answered and the one next to it: the focus was on a button that is gone when the row is.
+    const answered = useRef<{ id: string; next: string | undefined } | undefined>(undefined);
+
+    useEffect(() => {
+        const last = answered.current;
+
+        if (last === undefined || conflicts.some((row) => row.id === last.id)) {
+            return;
+        }
+
+        answered.current = undefined;
+
+        const target =
+            last.next === undefined ? null : listRef.current?.querySelector<HTMLElement>(`[data-conflict="${CSS.escape(last.next)}"] [data-choice="mine"]`);
+
+        if (target) {
+            target.focus();
+        } else {
+            onSettled?.(last.id);
+        }
+    }, [conflicts, onSettled]);
+
+    const choose = (id: string, choice: "mine" | "theirs"): void => {
+        const index = conflicts.findIndex((row) => row.id === id);
+
+        answered.current = { id, next: (conflicts[index + 1] ?? conflicts[index - 1])?.id };
+        onChoose(id, choice);
+    };
 
     const sentence = ({ kind, label, theirsRemoved }: ConflictRow): string => {
         if (kind === "removed") {
@@ -40,9 +73,13 @@ const WorkflowConflictNotice: FC<WorkflowConflictNoticeProps> = ({ conflicts, on
     return (
         <div aria-live="polite" role="status">
             {conflicts.length > 0 && (
-                <ul aria-label={t`Steps changed in two places`} className="border-border/50 bg-muted/40 flex flex-col gap-1.5 border-b px-4 py-2 text-sm">
+                <ul
+                    aria-label={t`Steps changed in two places`}
+                    className="border-border/50 bg-muted/40 flex max-h-[40vh] flex-col gap-1.5 overflow-y-auto border-b px-4 py-2 text-sm"
+                    ref={listRef}
+                >
                     {conflicts.map((row) => (
-                        <li className="flex flex-wrap items-center gap-2" key={row.id}>
+                        <li className="flex flex-wrap items-center gap-2" data-conflict={row.id} key={row.id}>
                             <p className="min-w-0 flex-1">
                                 {sentence(row)} <span className="text-muted-foreground">{t`Nothing is lost until you choose.`}</span>
                             </p>
@@ -61,8 +98,9 @@ const WorkflowConflictNotice: FC<WorkflowConflictNoticeProps> = ({ conflicts, on
                             <Button
                                 aria-label={t`Keep mine, for “${row.label}”`}
                                 className="max-md:min-h-11"
+                                data-choice="mine"
                                 onClick={() => {
-                                    onChoose(row.id, "mine");
+                                    choose(row.id, "mine");
                                 }}
                                 size="sm"
                                 variant="outline"
@@ -72,8 +110,9 @@ const WorkflowConflictNotice: FC<WorkflowConflictNoticeProps> = ({ conflicts, on
                             <Button
                                 aria-label={t`Use theirs, for “${row.label}”`}
                                 className="max-md:min-h-11"
+                                data-choice="theirs"
                                 onClick={() => {
-                                    onChoose(row.id, "theirs");
+                                    choose(row.id, "theirs");
                                 }}
                                 size="sm"
                                 variant="outline"

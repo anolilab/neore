@@ -79,6 +79,21 @@ export const OnAPhone: Story = {
     },
 };
 
+/** Many steps at once: the list keeps to part of the page and scrolls, and a choice leaves the focus on the next row. */
+export const ManySteps: Story = {
+    args: {
+        conflicts: Array.from({ length: 14 }, (_unused, index) => {
+            return { id: `step-${String(index)}`, kind: "edited" as const, label: `Step number ${String(index + 1)}`, theirsRemoved: false };
+        }),
+    },
+    play: async ({ canvas }) => {
+        const list = canvas.getByRole("list", { name: "Steps changed in two places" });
+
+        await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+        await expect(list.clientHeight).toBeLessThanOrEqual(globalThis.innerHeight * 0.4 + 1);
+    },
+};
+
 /** Nothing to choose: the live region is there, empty. */
 export const Nothing: Story = {
     args: { conflicts: [] },

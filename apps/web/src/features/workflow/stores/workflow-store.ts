@@ -84,8 +84,6 @@ interface WorkflowState {
      * not an edit: the workflow is not marked as changed, and what was changed here and not saved stays unsaved.
      */
     applyRemote: (changes: Changes) => void;
-    /** Restores a history snapshot as a local edit, so it autosaves. */
-    applySnapshot: (content: Pick<WorkflowContent, "edges" | "nodes">) => void;
 
     // Interaction mode
     canvasMode: "select" | "pan";
@@ -225,7 +223,6 @@ export const useWorkflowStore = create<WorkflowState>()(
                     selectedNodeId: state.selectedNodeId !== null && !ids.has(state.selectedNodeId) ? null : state.selectedNodeId,
                 });
             },
-            applySnapshot: ({ edges, nodes }) => set({ edges, isDirty: true, nodes: groupsOf(nodes) }),
             canvasMode: "select",
             copiedEdges: [],
             copiedNodes: [],

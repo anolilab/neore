@@ -32,7 +32,7 @@ const AttachSecretDialog = ({ onOpenChange, onSaved }: AttachSecretDialogProps) 
     const [value, setValue] = useState("");
     const [error, setError] = useState<string | null>(null);
     const { refetch, servers } = useSecretServers(destination.kind === MCP_DESTINATION);
-    const { isPending, save } = useSaveSecret(servers);
+    const { isPending, save, weakText } = useSaveSecret(servers);
     const canSave = !isPending && fitsDestination(value, destination, servers);
 
     const submit = async (event: FormEvent): Promise<void> => {
@@ -55,6 +55,8 @@ const AttachSecretDialog = ({ onOpenChange, onSaved }: AttachSecretDialogProps) 
         } else if (result.failed === "moved") {
             setError(t`This server's address changed. Check the server and try again.`);
             void refetch();
+        } else if (result.failed === "weak") {
+            setError(weakText);
         } else {
             setError(t`The secret could not be saved. Type it again and retry.`);
         }

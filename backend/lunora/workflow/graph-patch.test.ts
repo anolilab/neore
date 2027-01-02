@@ -117,6 +117,27 @@ describe("mergePatch", () => {
     });
 });
 
+describe("mergePatch: the view", () => {
+    it("takes the view a save names, without counting it as a change of the graph", () => {
+        const viewport = { x: 5, y: 6, zoom: 2 };
+        const merged = mergePatch({ ...stored(), viewport: { x: 0, y: 0, zoom: 1 } }, { viewport }, 1);
+
+        expect(merged.content.viewport).toEqual(viewport);
+        expect(merged.changed).toBe(false);
+        expect(merged.viewportChanged).toBe(true);
+    });
+
+    it("keeps the stored view when a save names none, or the same one", () => {
+        const viewport = { x: 0, y: 0, zoom: 1 };
+        const none = mergePatch({ ...stored(), viewport }, { putNodes: [step("a", { data: { label: "A2" }, rev: 0 })] }, 1);
+        const same = mergePatch({ ...stored(), viewport }, { viewport: { ...viewport } }, 1);
+
+        expect(none.content.viewport).toEqual(viewport);
+        expect(none.viewportChanged).toBe(false);
+        expect(same.viewportChanged).toBe(false);
+    });
+});
+
 describe("replaceGraph", () => {
     it("gives a step its new rev only when its content changed", () => {
         const before = mergePatch(stored(), { putNodes: [step("a", { data: { label: "A1" }, rev: 0 })] }, 1).content;
@@ -487,7 +508,7 @@ const contentOf = (node: WorkflowNode | undefined) => JSON.stringify(node && wit
 const patchFrom = (view: WorkflowContent, random: () => number, counter: { value: number }): WorkflowPatch => {
     const pick = <T>(items: T[]): T | undefined => items[Math.floor(random() * items.length)];
     const groups = view.nodes.filter((node) => node.type === "group");
-    const patch: Required<WorkflowPatch> = { moveNodes: [], putEdges: [], putNodes: [], removeEdges: [], removeNodes: [] };
+    const patch: Required<Omit<WorkflowPatch, "viewport">> = { moveNodes: [], putEdges: [], putNodes: [], removeEdges: [], removeNodes: [] };
     const changes = 1 + Math.floor(random() * 4);
 
     for (let change = 0; change < changes; change += 1) {

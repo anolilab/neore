@@ -943,7 +943,7 @@ export const ownerRequestOpenFor = internalQuery
     .query(async ({ args, ctx: context }) => {
         const thread = await context.db.get("threads", args.threadId);
 
-        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, Date.now()));
+        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, context.now));
     });
 
 export const getThreadTemporaryStatus = liteAuthQuery

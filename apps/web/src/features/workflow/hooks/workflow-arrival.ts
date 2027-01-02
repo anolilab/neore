@@ -6,9 +6,15 @@ export interface WorkflowRead {
     workflowRevision?: number;
 }
 
-/** The graph and the revision it is at, from an answer of `getWorkflow` that was asked for revisions. */
-export const arrivalOf = (workflow: WorkflowRead): Arrival => {
-    const content = (workflow.workflowContent ?? {}) as Partial<Pick<Arrival, "edges" | "nodes">>;
+/** What the canvas was loaded from, and for which workflow. */
+export interface LoadedFrom {
+    projectId: string;
+    read: WorkflowRead;
+}
 
-    return { edges: content.edges ?? [], nodes: content.nodes ?? [], revision: workflow.workflowRevision ?? 0 };
+/** The graph, the revision it is at and the view saved with it, from an answer of `getWorkflow` that was asked for revisions. */
+export const arrivalOf = (workflow: WorkflowRead): Arrival => {
+    const content = (workflow.workflowContent ?? {}) as Partial<Pick<Arrival, "edges" | "nodes" | "viewport">>;
+
+    return { edges: content.edges ?? [], nodes: content.nodes ?? [], revision: workflow.workflowRevision ?? 0, viewport: content.viewport };
 };

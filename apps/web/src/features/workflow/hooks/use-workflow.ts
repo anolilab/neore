@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -13,6 +13,7 @@ import { withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
 import { announceRunFinished, requestRunNotificationPermission } from "../utils/run-notification";
+import type { LoadedFrom } from "./workflow-arrival";
 
 // `projectId`/`executionId` reach these hooks as plain strings from the
 // `/workflow/$workflowId` route param and from the workflow store (which only
@@ -38,6 +39,8 @@ export const useWorkflow = (projectId: string | undefined) => {
     );
 
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
+    // The graph the canvas was loaded from: the save engine starts from it, whatever the query holds by the time the engine is made.
+    const [loaded, setLoaded] = useState<LoadedFrom | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
     // save) are merged by useWorkflowSync, which keeps what is unsaved.
@@ -56,11 +59,13 @@ export const useWorkflow = (projectId: string | undefined) => {
         // The canvas holds no `rev`: the save engine keeps them (`utils/graph-sync.ts`), so a copy of a step never carries its original's.
         const content = (workflow.workflowContent ?? null) as WorkflowContent | null;
 
+        setLoaded({ projectId, read: workflow });
         withoutHistory(() => loadContent(content === null ? null : withoutRevs(content as never)));
     }, [workflow, projectId, loadContent, resetExecution, setProjectId]);
 
     return {
         isLoading: authLoading || isLoading,
+        loaded,
         workflow,
     };
 };

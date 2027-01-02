@@ -6,29 +6,38 @@
  * says so; the canvas stays as it is, and what arrives from elsewhere is merged into it, never over it (`reconcile`). A step changed on both
  * sides waits for the person's choice and is left out of the saves, so everything else goes on being saved.
  */
-import { getErrorCode } from "@lunora/react";
+import { getErrorCode, getRetryAfterMs, isRateLimitedError } from "@lunora/react";
 
 import type { useWorkflowStore } from "../stores/workflow-store";
-import type { WorkflowContent } from "../types";
 import type { Base, Changes, Conflict, SavedEdge, SavedNode, SyncGraph, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
-import { acknowledge, baseOf, diffGraphs, firstChunk, isEmptyChange, isEmptyPatch, outOfGroup, reconcile, stable } from "./graph-sync";
+import { acknowledge, baseOf, diffGraphs, firstChunk, isEmptyChange, isEmptyPatch, outOfGroup, reconcile, sameStep, stable } from "./graph-sync";
+import type { LeftState } from "./left-save";
+import { dropLeft, keepLeft, takeBackLeft } from "./left-save";
 import { stripResolvedImageUrl } from "./resolved-image";
 
-/** What the server has: the graph and the revision it is at (`0` for a workflow saved before revisions). */
+export interface Viewport {
+    x: number;
+    y: number;
+    zoom: number;
+}
+
+/** What the server has: the graph and the revision it is at (`0` for a workflow saved before revisions), and the view saved with it. */
 export interface Arrival extends SyncGraph {
     revision: number;
+    viewport?: Viewport;
 }
 
 export interface SyncTransport {
     /** The graph as the server has it now, read again (for a save that found the tab too far behind). */
     reload: () => Promise<Arrival>;
     savePatch: (baseRevision: number, changes: WorkflowPatch) => Promise<WorkflowPatchResult>;
-    /** For a tab that has not switched to patches: the whole graph, as tabs did before. */
-    saveWhole: (content: WorkflowContent) => Promise<unknown>;
 }
 
-/** Where the save stands, for the person. `retrying` carries when the next try is; `failed` is a save that no retry will mend. */
-export type SyncPhase = "failed" | "pending" | "retrying" | "saved" | "saving";
+/**
+ * Where the save stands, for the person. `retrying` carries when the next try is; `offline` waits for the network; `failed` is a save that
+ * no retry will mend.
+ */
+export type SyncPhase = "failed" | "offline" | "pending" | "retrying" | "saved" | "saving";
 
 export interface SyncStatus {
     attempt: number;
@@ -38,13 +47,34 @@ export interface SyncStatus {
     retryAt: number | null;
 }
 
-export type FlushResult = { ok: true } | { ok: false; reason: "conflict" | "failed" | "stopped" };
+/**
+ * Why a save did not get through: `failed` is tried again, `refused` never is, `limited` waits for the server's rate limit, `offline` for the
+ * network, `conflict` for the person's choice, `stopped` is a page that was left.
+ */
+export type FlushFailure = "conflict" | "failed" | "limited" | "offline" | "refused" | "stopped";
+
+export type FlushResult = { ok: true } | { ok: false; reason: FlushFailure };
+
+/** A step waiting for the person's choice, with the version they have, as it is kept so that it survives leaving the page. */
+export interface HeldStep {
+    id: string;
+    kind: Conflict["kind"];
+    /** The step as the person has it, `null` when they removed it. */
+    mine: SavedNode | null;
+    theirs: SavedNode | null;
+}
 
 export interface SyncOptions {
     debounceMs?: number;
-    /** `patch` sends what changed; `whole` is the save of tabs before patches, kept while the switch is off. */
-    mode: "patch" | "whole";
+    /** Whether the network is there. Offline, nothing is sent: a call made then is parked until it comes back, and the page would say "saving" for ever. */
+    isOnline?: () => boolean;
+    /** The shortest time between two saves made by autosave: a free account may save 20 times a minute. */
+    minIntervalMs?: number;
     now?: () => number;
+    /** The steps waiting for a choice changed (also after the page was left). */
+    onHeld?: (projectId: string, held: HeldStep[]) => void;
+    /** Called when a save of a workflow that was left can never be made (an answer no try mends). */
+    onLeftFailed?: (projectId: string) => void;
     onStatus?: (status: SyncStatus) => void;
     projectId: string;
     /** Runs a store write that must not become an undo step. */
@@ -56,15 +86,16 @@ export interface SyncOptions {
 }
 
 const DEFAULT_DEBOUNCE_MS = 1500;
+const DEFAULT_MIN_INTERVAL_MS = 4000;
 const DEFAULT_RETRY_FIRST_MS = 1000;
 const DEFAULT_RETRY_MAX_MS = 30_000;
-/** A save of a workflow that was left is tried again this often before it is given up. */
-const LEFT_BEHIND_ATTEMPTS = 6;
 const MAX_LOOPS = 200;
 const MAX_RELOADS = 3;
 
 /** Codes of a save that no later try mends: the same request gets the same answer. */
 const FINAL_CODES: ReadonlySet<string> = new Set(["FORBIDDEN", "NOT_FOUND", "PAYLOAD_TOO_LARGE", "UNAUTHORIZED"]);
+
+const isBrowserOnline = (): boolean => globalThis.navigator?.onLine !== false;
 
 const noop = (apply: () => void): void => {
     apply();
@@ -82,34 +113,33 @@ const normalized = (arrival: Arrival): Arrival => {
     };
 };
 
-/** A graph as text for telling whether it changed: without `rev`s, which the canvas never has. */
-const keyOf = (graph: SyncGraph): string =>
-    stable({
-        edges: graph.edges,
-        nodes: graph.nodes.map((node) => ((node as { rev?: number }).rev === undefined ? node : { ...node, rev: undefined })),
-    });
+const sameView = (a: Viewport | undefined, b: Viewport | undefined): boolean => a?.x === b?.x && a?.y === b?.y && a?.zoom === b?.zoom;
 
 export class SyncEngine {
+    private abandoned = false;
+
+    private applying = false;
+
+    private attempt = 0;
+
     private base: Base | undefined;
 
     private closed = false;
 
-    private frozen: SyncGraph | undefined;
+    private frozen: { graph: SyncGraph; viewport: Viewport } | undefined;
 
     private held = new Map<string, Conflict>();
 
-    private lastKey: string | undefined;
+    private lastSentAt = -Infinity;
+
+    private limitedUntil = 0;
 
     private loop: Promise<FlushResult> | undefined;
 
-    private readonly options: Required<Pick<SyncOptions, "debounceMs" | "now" | "quiet" | "retryFirstMs" | "retryMaxMs">> & SyncOptions;
+    private readonly options: Required<Pick<SyncOptions, "debounceMs" | "isOnline" | "minIntervalMs" | "now" | "quiet" | "retryFirstMs" | "retryMaxMs">> &
+        SyncOptions;
 
     private phase: SyncPhase = "saved";
-
-    private attempt = 0;
-
-    /** Set while a graph taken in is written to the canvas: that write is not an edit, and does not start a save. */
-    private applying = false;
 
     private retryAt: number | null = null;
 
@@ -124,6 +154,8 @@ export class SyncEngine {
     constructor(options: SyncOptions) {
         this.options = {
             debounceMs: DEFAULT_DEBOUNCE_MS,
+            isOnline: isBrowserOnline,
+            minIntervalMs: DEFAULT_MIN_INTERVAL_MS,
             now: Date.now,
             quiet: noop,
             retryFirstMs: DEFAULT_RETRY_FIRST_MS,
@@ -136,14 +168,23 @@ export class SyncEngine {
         return this.options.projectId;
     }
 
-    /** Begins with the graph the canvas was loaded from. Changes made on the canvas since are found by the first save. */
+    /**
+     * Begins with the graph the canvas was loaded from. Changes made on the canvas since are found by the first save. A workflow that was left
+     * with changes that had not gone through is taken back as it was left (its canvas, its base, what waited for a choice), and the graph the
+     * server has now is then merged into it, as it is for a tab that was asleep.
+     */
     start(arrival: Arrival): void {
-        const { store, mode } = this.options;
+        const { projectId, store } = this.options;
+        const left = takeBackLeft(projectId);
 
-        if (mode === "patch") {
-            this.base = baseOf(normalized(arrival), arrival.revision);
-        } else {
-            this.lastKey = keyOf(arrival);
+        this.base = baseOf(normalized(arrival), arrival.revision, arrival.viewport);
+
+        if (left !== undefined) {
+            this.base = left.base;
+            this.held = new Map(left.held);
+            this.applyToCanvas({ edges: left.graph.edges, nodes: left.graph.nodes, removeEdgeIds: [], removeNodeIds: [] }, true);
+            this.publishHeld();
+            this.report("pending");
         }
 
         this.stop = store.subscribe(
@@ -161,15 +202,18 @@ export class SyncEngine {
 
     /** Something changed on the canvas: saves after the pause. Not while a try is waiting its turn, which sends everything then. */
     touch(): void {
-        if (this.closed || this.applying || this.retryTimer !== undefined || (this.base === undefined && this.options.mode === "patch")) {
+        if (this.closed || this.applying || this.retryTimer !== undefined || this.base === undefined) {
             return;
         }
+
+        const { debounceMs, minIntervalMs, now } = this.options;
+        const wait = Math.max(debounceMs, this.lastSentAt + minIntervalMs - now(), this.limitedUntil - now());
 
         clearTimeout(this.saveTimer);
         this.saveTimer = setTimeout(() => {
             this.saveTimer = undefined;
-            void this.run();
-        }, this.options.debounceMs);
+            void this.run(false);
+        }, wait);
 
         if (this.phase === "saved") {
             this.report("pending");
@@ -178,13 +222,7 @@ export class SyncEngine {
 
     /** Takes in the graph the server has now: another tab's save, or the answer to this one coming back. */
     receive(arrival: Arrival): void {
-        if (this.closed) {
-            return;
-        }
-
-        if (this.options.mode === "whole") {
-            this.receiveWhole(arrival);
-
+        if (this.abandoned) {
             return;
         }
 
@@ -206,14 +244,37 @@ export class SyncEngine {
         this.take(arrival, false);
     }
 
+    /** The network went or came back. */
+    setOnline(online: boolean): void {
+        if (this.abandoned) {
+            return;
+        }
+
+        if (online) {
+            void this.run(true);
+        } else if (this.loop !== undefined || this.phase !== "saved") {
+            this.report("offline");
+        }
+    }
+
     /** Saves everything now, and says whether it all got there. Every way of saving goes through here. */
     async flush(): Promise<FlushResult> {
-        if (this.closed && this.frozen === undefined) {
+        if (this.closed) {
             return { ok: false, reason: "stopped" };
         }
 
         clearTimeout(this.saveTimer);
         this.saveTimer = undefined;
+
+        if (!this.options.isOnline()) {
+            this.report("offline");
+
+            return { ok: false, reason: "offline" };
+        }
+
+        if (this.limitedUntil > this.options.now()) {
+            return { ok: false, reason: "limited" };
+        }
 
         return await this.run(true);
     }
@@ -245,9 +306,48 @@ export class SyncEngine {
             }
         }
 
+        this.publishHeld();
         this.settle();
         this.report();
         void this.run(true);
+    }
+
+    /**
+     * Steps that were waiting for a choice when the workflow was last left, offered again: what the person had is put back on the canvas, and
+     * each is a conflict with the step as the server has it now. One the server has since come to agree with needs no choice.
+     */
+    restoreHeld(items: ReadonlyArray<HeldStep>): void {
+        const { base } = this;
+
+        if (base === undefined || this.closed) {
+            return;
+        }
+
+        const held = new Map(this.held);
+        const local = new Set(this.local().nodes.map((node) => node.id));
+
+        for (const item of items) {
+            const now = base.nodes.find((node) => node.id === item.id) ?? null;
+            const agrees = item.mine === null ? now === null : now !== null && sameStep(now, item.mine);
+
+            if (held.has(item.id) || agrees || (item.kind === "removed" && now === null)) {
+                continue;
+            }
+
+            held.set(item.id, { id: item.id, kind: item.kind, theirs: now });
+
+            // A step the person removed is shown as the server has it, until they choose; any other is put back as they had it.
+            if (item.kind !== "removed" && item.mine !== null) {
+                this.applyToCanvas({ edges: [], nodes: [item.mine], removeEdgeIds: [], removeNodeIds: [] });
+            } else if (item.kind !== "removed" && local.has(item.id)) {
+                this.applyToCanvas({ edges: [], nodes: [], removeEdgeIds: [], removeNodeIds: [item.id] });
+            }
+        }
+
+        this.held = held;
+        this.publishHeld();
+        this.settle();
+        this.report();
     }
 
     /** The page is left, or another workflow opened: what is unsaved is sent from a copy, and the canvas is no longer touched. */
@@ -256,55 +356,48 @@ export class SyncEngine {
             return;
         }
 
-        const { mode, store, transport } = this.options;
+        const { projectId, store } = this.options;
+        const graph = this.local();
 
         this.stop?.();
         clearTimeout(this.saveTimer);
         this.saveTimer = undefined;
-
-        if (mode === "whole") {
-            // The canvas is the next workflow's from here on: what is unsaved goes from a copy, after any save that is on its way.
-            const content = store.getState().getContent();
-            const unsaved = store.getState().isDirty;
-            const ahead = this.loop ?? Promise.resolve({ ok: true });
-            const sendAfter = async (): Promise<void> => {
-                await ahead.catch(() => undefined);
-                this.sendLeft(async () => await transport.saveWhole(content), 0);
-            };
-
-            clearTimeout(this.retryTimer);
-            this.retryTimer = undefined;
-            this.closed = true;
-
-            if (unsaved || this.loop !== undefined) {
-                void sendAfter();
-            }
-
-            return;
-        }
-
-        const graph = this.local();
-
-        this.frozen = graph;
-
-        const unsaved = this.base !== undefined && !isEmptyPatch(this.unsent(this.base));
-
+        this.frozen = { graph, viewport: store.getState().viewport };
         this.closed = true;
 
-        if (unsaved || this.loop !== undefined) {
+        const unsent = this.base !== undefined && !isEmptyPatch(this.unsent(this.base));
+
+        if (unsent || this.loop !== undefined || this.held.size > 0) {
+            // Kept per workflow until it gets there: opening the workflow again takes it back.
+            keepLeft(projectId, this);
             void this.run(true);
         }
+    }
+
+    /** Another engine takes this one's place (the workflow is open again): everything it holds goes with it, and it stops. */
+    abandon(): LeftState | undefined {
+        const { base, frozen } = this;
+
+        this.abandoned = true;
+        clearTimeout(this.saveTimer);
+        clearTimeout(this.retryTimer);
+
+        return base === undefined || frozen === undefined ? undefined : { base, graph: frozen.graph, held: new Map(this.held) };
     }
 
     /** The graph as the canvas has it, or as it was when the page was left. */
     private local(): SyncGraph {
         if (this.frozen) {
-            return this.frozen;
+            return this.frozen.graph;
         }
 
         const { edges, nodes } = this.options.store.getState().getContent();
 
         return { edges: edges as unknown as SavedEdge[], nodes: nodes as unknown as SavedNode[] };
+    }
+
+    private viewport(): Viewport {
+        return this.frozen?.viewport ?? this.options.store.getState().viewport;
     }
 
     private report(phase: SyncPhase = this.phase): void {
@@ -315,29 +408,24 @@ export class SyncEngine {
         }
     }
 
-    private receiveWhole(arrival: Arrival): void {
-        const { store, quiet } = this.options;
-        const bare = {
-            edges: arrival.edges,
-            nodes: arrival.nodes.map((node) => {
-                return { ...node, rev: undefined };
+    /** What is waiting for a choice, with the steps as the person has them, for whoever keeps it. */
+    private publishHeld(): void {
+        const nodes = new Map(this.local().nodes.map((node) => [node.id, node] as const));
+
+        this.options.onHeld?.(
+            this.options.projectId,
+            [...this.held.values()].map((conflict) => {
+                return {
+                    id: conflict.id,
+                    kind: conflict.kind,
+                    mine: conflict.kind === "removed" ? null : (nodes.get(conflict.id) ?? null),
+                    theirs: conflict.theirs,
+                };
             }),
-        } as unknown as WorkflowContent;
-        const key = keyOf(normalized({ ...arrival, nodes: bare.nodes as unknown as SavedNode[] }));
-
-        // A tab that sends whole graphs takes nothing in while it has unsaved changes or a save on its way: its next save replaces the graph.
-        if (this.lastKey === undefined || key === this.lastKey || store.getState().isDirty || this.loop !== undefined) {
-            this.lastKey ??= key;
-
-            return;
-        }
-
-        quiet(() => {
-            store.getState().loadContent({ ...bare, viewport: store.getState().viewport });
-        });
-        this.lastKey = key;
+        );
     }
 
+    /** Merges an arrival into the canvas and the base. */
     private take(arrival: Arrival, compare: boolean): void {
         const { base } = this;
 
@@ -351,6 +439,12 @@ export class SyncEngine {
     }
 
     private commit(base: Base, changes: Changes, conflicts: Map<string, Conflict>): void {
+        let changed = conflicts.size !== this.held.size;
+
+        for (const id of conflicts.keys()) {
+            changed ||= !this.held.has(id);
+        }
+
         this.base = base;
         this.held = conflicts;
 
@@ -358,8 +452,31 @@ export class SyncEngine {
             this.applyToCanvas(changes);
         }
 
+        if (changed) {
+            this.publishHeld();
+        }
+
         this.settle();
         this.report();
+    }
+
+    private applyToCanvas(changes: Changes, replaceAll = false): void {
+        this.applying = true;
+
+        try {
+            this.options.quiet(() => {
+                const state = this.options.store.getState();
+
+                if (replaceAll) {
+                    state.loadContent({ edges: changes.edges, nodes: changes.nodes, viewport: state.viewport } as never);
+                    state.setDirty(true);
+                } else {
+                    state.applyRemote(changes);
+                }
+            });
+        } finally {
+            this.applying = false;
+        }
     }
 
     /** What the canvas has that `base` has not, leaving out the steps that wait for a choice. */
@@ -367,18 +484,6 @@ export class SyncEngine {
         const waiting = new Set(this.held.keys());
 
         return diffGraphs(base, this.local(), waiting);
-    }
-
-    private applyToCanvas(changes: Changes): void {
-        this.applying = true;
-
-        try {
-            this.options.quiet(() => {
-                this.options.store.getState().applyRemote(changes);
-            });
-        } finally {
-            this.applying = false;
-        }
     }
 
     /** The workflow counts as saved only when nothing is left to send and nothing waits for a choice. */
@@ -400,12 +505,29 @@ export class SyncEngine {
         }
     }
 
-    private run(now = false): Promise<FlushResult> {
+    private run(now: boolean): Promise<FlushResult> {
+        if (this.abandoned) {
+            return Promise.resolve({ ok: false, reason: "stopped" });
+        }
+
         if (this.loop !== undefined) {
             // A save is under way: it goes on until nothing is left, so this waits for it and then looks again.
-            const running = this.loop;
+            return this.loop.then(async (result) => (result.ok && now ? await this.run(true) : result));
+        }
 
-            return running.then(async (result) => (result.ok && now ? await this.run(true) : result));
+        if (!this.options.isOnline()) {
+            this.report("offline");
+
+            if (this.closed) {
+                // A workflow that was left has no page to hear the network come back: it looks again.
+                clearTimeout(this.retryTimer);
+                this.retryTimer = setTimeout(() => {
+                    this.retryTimer = undefined;
+                    void this.run(true);
+                }, this.options.retryMaxMs);
+            }
+
+            return Promise.resolve({ ok: false, reason: "offline" });
         }
 
         if (now) {
@@ -415,8 +537,7 @@ export class SyncEngine {
             return Promise.resolve({ ok: false, reason: "failed" });
         }
 
-        const work = this.options.mode === "patch" ? this.savePatches() : this.saveWhole();
-        const running = work.finally(() => {
+        const running = this.savePatches(now).finally(() => {
             this.loop = undefined;
 
             if (this.phase === "saving") {
@@ -437,15 +558,31 @@ export class SyncEngine {
 
         this.stashed = undefined;
 
-        if (arrival !== undefined && this.options.mode === "patch") {
+        if (arrival !== undefined && !this.abandoned) {
             this.take(arrival, false);
         } else {
             this.settle();
         }
+
+        this.endLeft();
+    }
+
+    /** A workflow that was left is no longer kept once everything of it is saved. */
+    private endLeft(): void {
+        if (this.closed && !this.abandoned && this.held.size === 0 && this.base !== undefined && isEmptyPatch(this.unsent(this.base))) {
+            dropLeft(this.options.projectId, this);
+        }
+    }
+
+    /** How long to wait before trying again: the server's own wait when it is rate limiting, else a growing one. */
+    private waitAfter(error: unknown, attempt: number): number {
+        const backoff = Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** (attempt - 1));
+
+        return isRateLimitedError(error) ? Math.max(backoff, getRetryAfterMs(error) ?? 0) : backoff;
     }
 
     private failed(error: unknown): FlushResult {
-        if (this.closed && this.options.mode === "whole") {
+        if (this.abandoned) {
             return { ok: false, reason: "stopped" };
         }
 
@@ -455,18 +592,21 @@ export class SyncEngine {
             this.retryAt = null;
             this.report("failed");
 
-            return { ok: false, reason: "failed" };
+            if (this.closed) {
+                dropLeft(this.options.projectId, this);
+                this.options.onLeftFailed?.(this.options.projectId);
+            }
+
+            return { ok: false, reason: "refused" };
         }
 
         this.attempt += 1;
 
-        if (this.closed && this.attempt > LEFT_BEHIND_ATTEMPTS) {
-            return { ok: false, reason: "failed" };
-        }
-
-        const wait = Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** (this.attempt - 1));
+        const wait = this.waitAfter(error, this.attempt);
+        const limited = isRateLimitedError(error);
 
         this.retryAt = this.options.now() + wait;
+        this.limitedUntil = limited ? this.retryAt : 0;
         clearTimeout(this.retryTimer);
         this.retryTimer = setTimeout(() => {
             this.retryTimer = undefined;
@@ -474,56 +614,16 @@ export class SyncEngine {
         }, wait);
         this.report("retrying");
 
-        return { ok: false, reason: "failed" };
+        return { ok: false, reason: limited ? "limited" : "failed" };
     }
 
-    private succeeded(): void {
-        this.attempt = 0;
-        this.retryAt = null;
-    }
-
-    private async saveWhole(): Promise<FlushResult> {
-        const { store, transport } = this.options;
-
-        // A page that was left is saved from the copy `dispose` took: the canvas is the next workflow's by now.
-        for (let round = 0; round < MAX_LOOPS && !this.closed; round += 1) {
-            const content = store.getState().getContent();
-            const key = keyOf(content as unknown as SyncGraph);
-
-            if (key === this.lastKey) {
-                break;
-            }
-
-            this.report("saving");
-
-            try {
-                await transport.saveWhole(content);
-            } catch (error) {
-                return this.failed(error);
-            }
-
-            this.succeeded();
-            this.lastKey = key;
-        }
-
-        if (this.closed) {
-            return { ok: true };
-        }
-
-        const now = store.getState().getContent() as unknown as SyncGraph;
-
-        store.getState().setDirty(keyOf(now) !== this.lastKey);
-        this.report(store.getState().isDirty ? "pending" : "saved");
-
-        return { ok: true };
-    }
-
-    private async savePatches(): Promise<FlushResult> {
+    /** Autosave sends one part and leaves the rest to the next pause; a flush goes on until nothing is left. */
+    private async savePatches(untilClean: boolean): Promise<FlushResult> {
         const { transport } = this.options;
         let reloads = 0;
         let last: string | undefined;
 
-        for (let round = 0; round < MAX_LOOPS; round += 1) {
+        for (let round = 0; round < MAX_LOOPS && !this.abandoned; round += 1) {
             const { base } = this;
 
             if (base === undefined) {
@@ -533,12 +633,15 @@ export class SyncEngine {
             const patch = this.unsent(base);
 
             if (isEmptyPatch(patch)) {
-                this.succeeded();
+                this.attempt = 0;
+                this.retryAt = null;
+                this.limitedUntil = 0;
 
                 return this.held.size > 0 ? { ok: false, reason: "conflict" } : { ok: true };
             }
 
-            const chunk = firstChunk(patch, base);
+            const view = this.viewport();
+            const chunk: WorkflowPatch = { ...firstChunk(patch, base), ...(!sameView(base.viewport, view) && { viewport: view }) };
             const signature = `${base.revision}:${stable(chunk)}`;
 
             // The same save twice in a row changed nothing (the server keeps dropping something): it is not sent again at once.
@@ -548,6 +651,7 @@ export class SyncEngine {
 
             last = signature;
             this.report("saving");
+            this.lastSentAt = this.options.now();
 
             let result: WorkflowPatchResult;
 
@@ -563,7 +667,9 @@ export class SyncEngine {
                 return this.failed(error);
             }
 
-            this.succeeded();
+            this.attempt = 0;
+            this.retryAt = null;
+            this.limitedUntil = 0;
 
             if (result.status === "behind") {
                 reloads += 1;
@@ -586,12 +692,20 @@ export class SyncEngine {
                 this.stashed = undefined;
                 this.take(arrival, false);
             }
+
+            if (!untilClean) {
+                if (this.base !== undefined && !isEmptyPatch(this.unsent(this.base))) {
+                    this.touch();
+                }
+
+                return { ok: true };
+            }
         }
 
-        return this.failed(new Error("The save did not finish"));
+        return this.abandoned ? { ok: false, reason: "stopped" } : this.failed(new Error("The save did not finish"));
     }
 
-    /** Reads the graph again and merges it the way a graph taken anew is: by what differs, since the revisions no longer line up. */
+    /** Reads the graph again and merges it the way a graph taken anew is: by its revs, since the revisions no longer line up. */
     private async reloaded(): Promise<void> {
         try {
             const fresh = await this.options.transport.reload();
@@ -600,19 +714,5 @@ export class SyncEngine {
         } catch {
             // The next round sends the same save and fails the same way, which is reported.
         }
-    }
-
-    /** A save of a workflow that was left, tried again a few times. */
-    private sendLeft(send: () => Promise<unknown>, tries: number): void {
-        send().catch(() => {
-            if (tries + 1 < LEFT_BEHIND_ATTEMPTS) {
-                setTimeout(
-                    () => {
-                        this.sendLeft(send, tries + 1);
-                    },
-                    Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** tries),
-                );
-            }
-        });
     }
 }

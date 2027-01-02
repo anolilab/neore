@@ -160,6 +160,62 @@ describe("an arrival", () => {
     });
 });
 
+describe("an arrival that removes what this tab changed", () => {
+    const grouped = base(
+        [
+            withRev(step("g", "G", { position: { x: 1000, y: 500 }, type: "group" }), 1),
+            withRev(step("m", "M", { parentId: "g", position: { x: 20, y: 30 } }), 1),
+            withRev(step("x", "X"), 1),
+        ],
+        [wire("w", "m", "x")],
+        1,
+    );
+
+    it("keeps the wires of a step that stays on the canvas as a conflict, so 'keep mine' sends them again", () => {
+        const local = { edges: grouped.edges, nodes: [grouped.nodes[0]!, said(grouped.nodes[1]!, "mine"), grouped.nodes[2]!] };
+        const merged = reconcile(grouped, local, { edges: [], nodes: [grouped.nodes[0]!, grouped.nodes[2]!], revision: 2 });
+
+        expect(merged.conflicts.get("m")).toMatchObject({ kind: "edited", theirs: null });
+        expect(merged.changes.removeEdgeIds).toEqual([]);
+
+        const later = diffGraphs(merged.base, local);
+
+        expect(later.putEdges?.map((edge) => edge.id)).toEqual(["w"]);
+    });
+
+    it("draws a member of a group that is removed elsewhere where it is drawn, before the group leaves the canvas", () => {
+        const local = { edges: [], nodes: [grouped.nodes[0]!, said(grouped.nodes[1]!, "mine"), grouped.nodes[2]!] };
+        const theirs = withRev({ ...step("m", "M"), position: { x: 1020, y: 530 } }, 2);
+        const merged = reconcile(grouped, local, { edges: [], nodes: [theirs, grouped.nodes[2]!], revision: 2 });
+
+        expect(merged.conflicts.get("m")).toMatchObject({ kind: "edited" });
+        expect(merged.changes.removeNodeIds).toEqual(["g"]);
+        expect(merged.changes.nodes).toEqual([expect.objectContaining({ data: { label: "mine" }, id: "m", position: { x: 1020, y: 530 } })]);
+        expect(merged.changes.nodes[0]).not.toHaveProperty("parentId");
+    });
+});
+
+describe("a step this tab sent that comes back newly signed", () => {
+    const signed = (label: string, signature: string): SavedNode =>
+        step("a", label, { data: { imageUrl: `https://files.example/storage/k?sig=${signature}`, label } });
+
+    it("is not a conflict with oneself: the same step differing only in the signature of its links is the same step", () => {
+        const stored = base([withRev(signed("A", "1"), 1)], [], 1);
+        const mine = signed("A2", "1");
+        const echoed = withRev(signed("A2", "2"), 2);
+        const merged = reconcile(stored, { edges: [], nodes: [mine] }, { edges: [], nodes: [echoed], revision: 2 });
+
+        expect(merged.conflicts.size).toBe(0);
+    });
+
+    it("is still a conflict when the step differs in more than a signature", () => {
+        const stored = base([withRev(signed("A", "1"), 1)], [], 1);
+        const merged = reconcile(stored, { edges: [], nodes: [signed("A2", "1")] }, { edges: [], nodes: [withRev(signed("A3", "2"), 2)], revision: 2 });
+
+        expect(merged.conflicts.size).toBe(1);
+    });
+});
+
 describe("the answer to a save", () => {
     const stored = base([withRev(step("a", "A"), 1), withRev(step("b", "B"), 1)], [wire("w", "a", "b")], 1);
 

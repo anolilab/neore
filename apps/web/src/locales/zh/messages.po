@@ -36,6 +36,18 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "A workflow you left could not be saved, and its last changes are lost."
+msgstr "你离开的工作流无法保存，其最后的更改已丢失。"
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "Another workflow was opened while the file was imported, so it was not used."
+msgstr "导入文件时打开了另一个工作流，因此未使用该文件。"
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "Another workflow was opened while this one was generated, so the result was not used."
+msgstr "生成过程中打开了另一个工作流，因此未使用生成结果。"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "Choose which version to keep of the steps changed in two places, then run."
 msgstr "请选择保留在两处都被更改的步骤的哪个版本，然后运行。"
@@ -54,6 +66,10 @@ msgid "Not saved"
 msgstr "未保存"
 
 #: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, offline"
+msgstr "未保存，已离线"
+
+#: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "未保存，正在重试"
 
@@ -69,6 +85,22 @@ msgstr "显示步骤"
 msgid "Steps changed in two places"
 msgstr "两处都被更改的步骤"
 
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "The canvas was replaced by the generated workflow."
+msgstr "画布已被生成的工作流替换。"
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "The canvas was replaced by the imported workflow."
+msgstr "画布已被导入的工作流替换。"
+
+#: src/features/workflow/components/template-picker.tsx
+msgid "The canvas was replaced by the template."
+msgstr "画布已被模板替换。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved and was not started. Your changes are still on this page."
+msgstr "无法保存工作流，因此未启动。你的更改仍在此页面上。"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "The workflow could not be saved, so it was not started. It is tried again."
 msgstr "无法保存工作流，因此未启动。将会重试。"
@@ -82,6 +114,14 @@ msgstr "无法保存工作流。将在 {0} 重试。"
 msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
 msgstr "无法保存工作流。你的更改仍在此页面上；点击“保存”可重试。"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow was not started."
+msgstr "工作流未启动。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
+msgstr "短时间内保存次数过多，因此未启动工作流。你的更改已保留，稍后会保存；请届时再运行。"
+
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "Use theirs"
 msgstr "使用对方的"
@@ -91,9 +131,25 @@ msgstr "使用对方的"
 msgid "Use theirs, for “{0}”"
 msgstr "使用对方的（“{0}”）"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
+msgstr "你已离线，因此无法保存工作流，也未启动。恢复联网后会自动保存。"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "You are offline. Your changes are on this page and are saved when you are back online."
+msgstr "你已离线。你的更改保留在此页面上，恢复联网后会保存。"
+
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "You removed “{label}”, but it was changed somewhere else."
 msgstr "你删除了“{label}”，但它在其他地方被更改了。"
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "你的某个步骤版本无法保存在此设备上。请在离开此页面前做出选择。"
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, other {有 # 个步骤或连线保持原样，因为其他人在此之后更改过。}}"
 
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "“{label}” was also changed somewhere else."

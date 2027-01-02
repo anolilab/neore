@@ -8,10 +8,12 @@ import { useCallback, useState } from "react";
 import { uploadChatAttachment } from "@/features/chat/core/adapters/lunora-attachment-adapter";
 import { saveBlob } from "@/lib/download";
 import { useLunora } from "@/lib/lunora/crpc";
-import { showError } from "@/lib/toast";
+import { showError, showInfo } from "@/lib/toast";
 import { createJsZip, loadJsZip } from "@/lib/zip";
 
+import { undoWorkflow } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
+import { onSameWorkflow } from "../utils/same-project";
 import type { WorkflowBundleErrorCode } from "../utils/workflow-bundle";
 import { downloadBundleSource, exportWorkflowBundle, importWorkflowBundle, readWorkflowBundle, WorkflowBundleError } from "../utils/workflow-bundle";
 
@@ -66,10 +68,21 @@ export const useWorkflowTransfer = () => {
             setIsTransferring(true);
 
             try {
-                const bundle = await readWorkflowBundle(file, { loadZip: loadJsZip });
-                const { content, skipped } = await importWorkflowBundle(bundle, (assetFile) => uploadChatAttachment(lunora, assetFile));
+                const { isSame, result } = await onSameWorkflow(async () => {
+                    const bundle = await readWorkflowBundle(file, { loadZip: loadJsZip });
+
+                    return await importWorkflowBundle(bundle, (assetFile) => uploadChatAttachment(lunora, assetFile));
+                });
+                const { content, skipped } = result;
+
+                if (!isSame) {
+                    showError(t`Another workflow was opened while the file was imported, so it was not used.`);
+
+                    return;
+                }
 
                 useWorkflowStore.getState().importContent(content);
+                showInfo(t`The canvas was replaced by the imported workflow.`, { action: { label: t`Undo`, onClick: undoWorkflow } });
 
                 if (skipped > 0) {
                     showError(

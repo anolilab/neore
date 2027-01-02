@@ -53,6 +53,40 @@ describe("steps changed in two places", () => {
         ]);
     });
 
+    it("keeps the focus where the next row is after a choice, and hands it to the canvas after the last", async () => {
+        const user = userEvent.setup();
+        const onSettled = vi.fn();
+        const onChoose = vi.fn();
+        const rows: ConflictRow[] = [edited, { ...edited, id: "c", label: "Cover image" }];
+        const view = render(<WorkflowConflictNotice conflicts={rows} onChoose={onChoose} onSettled={onSettled} />);
+
+        await user.click(screen.getByRole("button", { name: "Keep mine, for “Write the summary”" }));
+        view.rerender(<WorkflowConflictNotice conflicts={[rows[1]!]} onChoose={onChoose} onSettled={onSettled} />);
+
+        // Where the focus is, is what is under test: there is no role that says it.
+        // eslint-disable-next-line testing-library/no-node-access -- the focused element is read from the document
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep mine, for “Cover image”" }));
+        expect(onSettled).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "Use theirs, for “Cover image”" }));
+        view.rerender(<WorkflowConflictNotice conflicts={[]} onChoose={onChoose} onSettled={onSettled} />);
+
+        expect(onSettled).toHaveBeenCalledWith("c");
+    });
+
+    it("limits its height and scrolls, so many steps do not push the canvas out of the page", () => {
+        show(
+            Array.from({ length: 12 }, (_unused, index) => {
+                return { ...edited, id: `s${String(index)}`, label: `Step ${String(index)}` };
+            }),
+        );
+
+        const list = screen.getByRole("list", { name: "Steps changed in two places" });
+
+        expect(list.className).toContain("max-h-[40vh]");
+        expect(list.className).toContain("overflow-y-auto");
+    });
+
     it("can be answered with the keyboard alone", async () => {
         const user = userEvent.setup();
         const { onChoose, onShow } = show([edited]);

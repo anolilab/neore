@@ -38,7 +38,7 @@ const show = (isDirty: boolean) => {
     return onSave;
 };
 
-const say = (status: { attempt: number; phase: "failed" | "pending" | "retrying" | "saved" | "saving"; retryAt: number | null }): void => {
+const say = (status: { attempt: number; phase: "failed" | "offline" | "pending" | "retrying" | "saved" | "saving"; retryAt: number | null }): void => {
     act(() => {
         useSyncStore.getState().set({ ...status, conflicts: [] });
     });
@@ -71,6 +71,14 @@ describe("the save button", () => {
 
         expect(onSave).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("status").textContent).toBe("Not saved, trying again");
+    });
+
+    it("says it is offline, and lets the person press Save once they are back", () => {
+        show(true);
+        say({ attempt: 0, phase: "offline", retryAt: null });
+
+        expect(screen.getByRole("button", { name: "Not saved, offline" })).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toBe("Not saved, offline");
     });
 
     it("says so when nothing will mend the save, and still lets the person try", () => {

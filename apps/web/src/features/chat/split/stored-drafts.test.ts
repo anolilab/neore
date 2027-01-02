@@ -526,6 +526,17 @@ describe("a released composer", () => {
     });
 });
 
+describe("what the workflow editor kept for a choice", () => {
+    it("goes with the account's drafts at sign-out, and another account's stays", () => {
+        globalThis.localStorage.setItem("neore-workflow-held:user-1:p1", "[]");
+        globalThis.localStorage.setItem("neore-workflow-held:user-2:p1", "[]");
+        dropStoredDrafts("user-1");
+
+        expect(globalThis.localStorage.getItem("neore-workflow-held:user-1:p1")).toBeNull();
+        expect(globalThis.localStorage.getItem("neore-workflow-held:user-2:p1")).toBe("[]");
+    });
+});
+
 describe("after a clear", () => {
     it("keeps saving after a sign-out when the clock is set back, until another clear comes", () => {
         dropStoredDrafts("user-1");

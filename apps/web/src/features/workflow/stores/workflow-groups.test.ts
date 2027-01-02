@@ -98,15 +98,6 @@ describe("a group in the editor", () => {
 
         expect(store().getContent().nodes[0]?.style).toEqual({ width: 300 });
     });
-
-    it("keeps the groups of a graph an undo step brings back", () => {
-        const [group, a, b] = groupWithTwoMembers() as [WorkflowNode, WorkflowNode, WorkflowNode];
-
-        store().applySnapshot({ edges: [], nodes: [a, b, group] });
-
-        expect(ids(store().nodes)).toEqual(["g", "a", "b"]);
-        expect(store().nodes[1]?.parentId).toBe("g");
-    });
 });
 
 describe("undo of a graph with a group", () => {

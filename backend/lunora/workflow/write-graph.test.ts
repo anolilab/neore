@@ -250,6 +250,22 @@ describe("saving a graph from several tabs", () => {
         expect(labelsOf(await nodesOf(projectId))).toEqual(["from tab one", "b", "also from tab two"]);
     });
 
+    it("stores the view a save names and keeps the revision when that is all it changes", async () => {
+        const projectId = await seed({ workflowContent: { ...graph(), viewport: { x: 0, y: 0, zoom: 1 } } });
+        const viewport = { x: 40, y: 10, zoom: 1.5 };
+        const moved = await save(projectId, 0, { viewport });
+        const stored = await row(projectId);
+
+        expect(moved).toMatchObject({ refused: [], revision: 0, status: "merged" });
+        expect(stored).toMatchObject({ workflowContent: { viewport } });
+        expect(stored.workflowRevision ?? 0).toBe(0);
+
+        const both = await save(projectId, 0, { putNodes: [step("a", "edited", { rev: 0 })], viewport: { x: 1, y: 2, zoom: 1 } });
+
+        expect(both.revision).toBe(1);
+        expect(await row(projectId)).toMatchObject({ workflowContent: { viewport: { x: 1, y: 2, zoom: 1 } }, workflowRevision: 1 });
+    });
+
     it("changes nothing when the same save arrives twice", async () => {
         const projectId = await seed();
         const changes = { putNodes: [step("a", "once", { rev: 0 })], removeNodes: [{ id: "c", rev: 0 }] };

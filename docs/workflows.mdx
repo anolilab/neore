@@ -244,14 +244,23 @@ are not saved yet, the arriving change is added to them.
 If both tabs changed the same step, your version stays on the canvas and a message
 above it names the step. Choose **Keep mine** to send your version, or **Use theirs** to
 take the other one. Nothing is lost until you choose, and the rest of the workflow goes
-on being saved. Steps are not locked.
+on being saved. Steps are not locked. If you leave the page, or reload it, while a step
+waits for your choice, your version is kept in this browser and offered again when you
+open the workflow, until you choose or sign out.
 
-If a save fails, for example offline, the save button says it will try again, and does
-so after a growing pause. Your changes stay on the page, **Ctrl+S** tries at once, and
-**Run** starts only once everything is saved.
+If a save fails, the save button says so and tries again after a growing pause. Offline it
+says "Not saved, offline" and saves when you are back. Your changes stay on the page,
+**Ctrl+S** tries at once, and **Run** starts only once everything is saved: it tells you
+why it did not, and only says it is tried again when that is true. Saves are at most a few
+seconds apart, so that an account's save limit is not used up by typing. If you leave a
+workflow while a save has not gone through, it goes on trying, and opening the workflow
+again takes your unsaved changes back. The browser asks before it closes a tab with unsaved
+changes (the desktop app does not).
 
-A tab that was opened before this change, and not reloaded, still saves the whole canvas.
-That save replaces what the other tabs saved meanwhile, so reload such a tab.
+A template, a generated workflow or an imported file replaces the canvas and is saved like
+any other change. A message offers **Undo**, and **Ctrl+Z** does the same. A generated
+workflow or an import that finishes after you opened another workflow is dropped, and you
+are told.
 
 ## Undo and history
 
@@ -261,10 +270,14 @@ each with its time and its number of nodes and wires. Click a step to go back to
 The canvas changes and is saved like any other edit. If you then change something,
 the steps after the one you went back to are dropped.
 
+Undo takes back your own change and nothing else. A step or wire that another tab changed
+since, and a step that arrived from it, stay as they are; if your change touched a step that
+was changed since, that step is left as it is and a message says so.
+
 The panel is titled "Version History", but it is only the list of this tab. It is
 kept in the tab's memory: reload the page or open another workflow and it is empty.
-It is not saved to your account, and there are no named versions. A step that came
-from another tab is not in the list.
+It is not saved to your account, and there are no named versions. What came from
+another tab is not in the list.
 
 A run keeps the workflow as it was when the run started. **Run again from here** on a
 run's page starts from that graph, not from the one on the canvas.

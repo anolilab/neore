@@ -15,7 +15,7 @@ export const FILE_QUOTE_MAX_BYTES = 8 * 1024;
 
 const DRIVE_PATH = /^[A-Za-z]:/u;
 // A control character in a path could forge a line of the prompt.
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- the pattern looks for control characters on purpose
 const CONTROL_CHARACTER = /[\u{0}-\u{1F}]/u;
 const SEPARATOR = /[/\\]/u;
 

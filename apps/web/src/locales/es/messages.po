@@ -36,6 +36,18 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", sin leer"
 
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "A workflow you left could not be saved, and its last changes are lost."
+msgstr "Un flujo de trabajo que dejaste no se pudo guardar, y sus últimos cambios se han perdido."
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "Another workflow was opened while the file was imported, so it was not used."
+msgstr "Se abrió otro flujo de trabajo mientras se importaba el archivo, así que no se usó."
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "Another workflow was opened while this one was generated, so the result was not used."
+msgstr "Se abrió otro flujo de trabajo mientras se generaba este, así que no se usó el resultado."
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "Choose which version to keep of the steps changed in two places, then run."
 msgstr "Elige qué versión conservar de los pasos cambiados en dos lugares y luego ejecuta."
@@ -54,6 +66,10 @@ msgid "Not saved"
 msgstr "No guardado"
 
 #: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, offline"
+msgstr "No guardado, sin conexión"
+
+#: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "No guardado, se volverá a intentar"
 
@@ -69,6 +85,22 @@ msgstr "Mostrar paso"
 msgid "Steps changed in two places"
 msgstr "Pasos cambiados en dos lugares"
 
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "The canvas was replaced by the generated workflow."
+msgstr "El lienzo se sustituyó por el flujo de trabajo generado."
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "The canvas was replaced by the imported workflow."
+msgstr "El lienzo se sustituyó por el flujo de trabajo importado."
+
+#: src/features/workflow/components/template-picker.tsx
+msgid "The canvas was replaced by the template."
+msgstr "El lienzo se sustituyó por la plantilla."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved and was not started. Your changes are still on this page."
+msgstr "No se pudo guardar el flujo de trabajo y no se inició. Tus cambios siguen en esta página."
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "The workflow could not be saved, so it was not started. It is tried again."
 msgstr "No se pudo guardar el flujo de trabajo, así que no se inició. Se volverá a intentar."
@@ -82,6 +114,14 @@ msgstr "No se pudo guardar el flujo de trabajo. Nuevo intento a las {0}."
 msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
 msgstr "No se pudo guardar el flujo de trabajo. Tus cambios siguen en esta página; Guardar lo intenta de nuevo."
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow was not started."
+msgstr "El flujo de trabajo no se inició."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
+msgstr "Demasiados guardados en poco tiempo, así que el flujo de trabajo no se inició. Tus cambios se conservan y se guardarán en breve; ejecútalo de nuevo entonces."
+
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "Use theirs"
 msgstr "Usar la suya"
@@ -91,9 +131,25 @@ msgstr "Usar la suya"
 msgid "Use theirs, for “{0}”"
 msgstr "Usar la suya, para “{0}”"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
+msgstr "Estás sin conexión, así que no se pudo guardar el flujo de trabajo y no se inició. Se guardará cuando vuelvas a estar en línea."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "You are offline. Your changes are on this page and are saved when you are back online."
+msgstr "Estás sin conexión. Tus cambios están en esta página y se guardarán cuando vuelvas a estar en línea."
+
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "You removed “{label}”, but it was changed somewhere else."
 msgstr "Eliminaste “{label}”, pero se cambió en otro lugar."
+
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "Your version of a step could not be kept on this device. Choose before you leave this page."
+msgstr "Tu versión de un paso no se pudo conservar en este dispositivo. Elige antes de salir de esta página."
+
+#: src/features/workflow/hooks/use-history-actions.ts
+msgid "{count, plural, one {# step or wire was left as it is, because somebody else changed it since.} other {# steps or wires were left as they are, because somebody else changed them since.}}"
+msgstr "{count, plural, one {# paso o conexión se dejó como está, porque otra persona lo cambió desde entonces.} other {# pasos o conexiones se dejaron como están, porque otra persona los cambió desde entonces.}}"
 
 #: src/features/workflow/components/collab/workflow-conflict-notice.tsx
 msgid "“{label}” was also changed somewhere else."

@@ -18,6 +18,8 @@ export interface SyncGraph {
 /** The graph as the server has it: steps with their `rev`, and the revision it is at. */
 export interface Base extends SyncGraph {
     revision: number;
+    /** The view the server has: this tab sends its own when it differs, and never takes one in. */
+    viewport?: { x: number; y: number; zoom: number };
 }
 
 /** What I did to a step that somebody else also changed: `edited` it, `removed` it, or put it `group`ed into a group that is gone. */
@@ -93,6 +95,46 @@ export const sameStep = (a: SavedNode, b: SavedNode): boolean => {
     return same;
 };
 
+const SIGNED_LINK = /^https?:\/\/[^?#]*\?/u;
+
+/** The value with the signature taken off every link in it: a link is signed anew on every read, so two reads of one step never agree on it. */
+const withoutSignatures = (value: unknown): unknown => {
+    if (typeof value === "string") {
+        return SIGNED_LINK.test(value) ? value.slice(0, value.indexOf("?")) : value;
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item) => withoutSignatures(item));
+    }
+
+    return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutSignatures(inner)])) : value;
+};
+
+const likenessMemo = new WeakMap<object, WeakMap<object, boolean>>();
+
+/** The same step, or the same but for the signature of its links: what a tab sent and what came back of it, read with newly signed links. */
+export const alike = (a: SavedNode, b: SavedNode): boolean => {
+    if (sameStep(a, b)) {
+        return true;
+    }
+
+    const known = likenessMemo.get(a)?.get(b);
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const same = sameContent(withoutSignatures(a) as SavedNode, withoutSignatures(b) as SavedNode);
+
+    if (!likenessMemo.has(a)) {
+        likenessMemo.set(a, new WeakMap());
+    }
+
+    likenessMemo.get(a)?.set(b, same);
+
+    return same;
+};
+
 const samePlace = (a: SavedNode, b: SavedNode): boolean => a.position.x === b.position.x && a.position.y === b.position.y;
 
 const edgeMemo = new WeakMap<object, string>();
@@ -113,8 +155,8 @@ export const sameEdge = (a: SavedEdge, b: SavedEdge): boolean => a === b || edge
 const byId = <T extends { id: string }>(items: ReadonlyArray<T>): Map<string, T> => new Map(items.map((item) => [item.id, item] as const));
 
 /** A base from a graph the server sent: a step with no `rev` reads as `0`. */
-export const baseOf = (graph: SyncGraph, revision: number): Base => {
-    return { edges: graph.edges, nodes: graph.nodes.map((node) => (node.rev === undefined ? { ...node, rev: 0 } : node)), revision };
+export const baseOf = (graph: SyncGraph, revision: number, viewport?: Base["viewport"]): Base => {
+    return { edges: graph.edges, nodes: graph.nodes.map((node) => (node.rev === undefined ? { ...node, rev: 0 } : node)), revision, viewport };
 };
 
 /** How deep a step is in groups, so a group is put before what is in it. */
@@ -319,7 +361,7 @@ export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: 
 
             if (mine === undefined) {
                 upserts.set(id, remote);
-            } else if (!sameStep(mine, remote)) {
+            } else if (!alike(mine, remote)) {
                 conflict(id, "edited", remote);
             }
         } else if (compare ? revOf(remote) !== revOf(before) : revOf(remote) > revOf(before)) {
@@ -333,7 +375,7 @@ export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: 
                 const moved = !samePlace(before, mine) && mine.parentId === before.parentId && remote.parentId === before.parentId;
 
                 upserts.set(id, moved ? { ...remote, position: mine.position } : remote);
-            } else if (!sameStep(mine, remote)) {
+            } else if (!alike(mine, remote)) {
                 conflict(id, "edited", remote);
             }
         } else if (!samePlace(before, remote) && remote.parentId === before.parentId) {
@@ -365,7 +407,17 @@ export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: 
         }
     }
 
+    // A member of a group that leaves the canvas stays where it is drawn, not where the group's place made it: its own place is made absolute first.
+    for (const member of local.nodes) {
+        if (member.parentId !== undefined && removedIds.has(member.parentId) && !removedIds.has(member.id) && !upserts.has(member.id)) {
+            upserts.set(member.id, outOfGroup(member, local.nodes));
+        }
+    }
+
     const present = (id: string): boolean => (localNodes.has(id) && !removedIds.has(id)) || upserts.has(id);
+    // A step in a conflict stays on the canvas as the person has it, with its wires: "keep mine" sends them again.
+    const staying = new Set([...conflicts.keys()].filter((id) => localNodes.has(id) || upserts.has(id)));
+    const touchesStaying = (edge: SavedEdge): boolean => staying.has(edge.source) || staying.has(edge.target);
     const localEdges = byId(local.edges);
     const baseEdges = byId(base.edges);
     const remoteEdges = byId(arrival.edges);
@@ -393,13 +445,13 @@ export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: 
     for (const before of base.edges) {
         const mine = localEdges.get(before.id);
 
-        if (!remoteEdges.has(before.id) && mine !== undefined && sameEdge(mine, before)) {
+        if (!remoteEdges.has(before.id) && mine !== undefined && sameEdge(mine, before) && !touchesStaying(before)) {
             removeEdgeIds.add(before.id);
         }
     }
 
     for (const edge of local.edges) {
-        if (removedIds.has(edge.source) || removedIds.has(edge.target)) {
+        if ((removedIds.has(edge.source) || removedIds.has(edge.target)) && !touchesStaying(edge)) {
             removeEdgeIds.add(edge.id);
         }
     }
@@ -413,6 +465,7 @@ export const reconcile = (base: Base, local: SyncGraph, arrival: Arrival, held: 
                 return next === undefined ? [] : [next];
             }),
             revision: compare ? arrival.revision : Math.max(base.revision, arrival.revision),
+            viewport: base.viewport,
         },
         changes: { edges: [...edgeUpserts.values()], nodes: [...upserts.values()], removeEdgeIds: [...removeEdgeIds], removeNodeIds: [...removedIds] },
         conflicts,
@@ -470,6 +523,7 @@ export const acknowledge = (
     // A wire the server dropped (a step of it is gone there) is not sent again at once: it stays in the base until what removed the step arrives.
     const dropped = (sent.putEdges ?? []).filter((edge) => result.droppedEdges.includes(edge.id));
     const next: Base = {
+        viewport: sent.viewport ?? base.viewport,
         edges: [...taken.content.edges, ...dropped],
         nodes: keepingObjects(base.nodes, taken.content.nodes),
         revision: Math.max(base.revision, result.revision),

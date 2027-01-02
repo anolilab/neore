@@ -194,7 +194,7 @@ export const createMacLid = (folder: string, system: MacSystem = macSystem): Lid
         files = undefined;
         rmSync(running, { force: true });
         rmSync(armed, { force: true });
-        forgetMarker();
+        void forgetMarker();
     };
 
     /** Whether the script still runs and the kernel has sleep switched off: the file the app writes proves neither. */
@@ -320,7 +320,7 @@ export const createMacLid = (folder: string, system: MacSystem = macSystem): Lid
 
             writeFileSync(files.running, "");
             wantedSince ??= Date.now();
-            look(files.armed);
+            void look(files.armed);
 
             if (seen === "holding") {
                 return undefined;

@@ -125,7 +125,7 @@ const detachFromGone = (nodes: Map<string, WorkflowNode>, was: ReadonlyMap<strin
  * move made under another parent than the step has. A step whose group is removed, or put as another kind of step, stays where it is drawn.
  * Limit: a new step (no `rev`) sent again after another tab removed it is added back; nothing stored tells a resend from a new step.
  */
-export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revision: number): GraphMerge => {
+export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revision: number): GraphMerge & { viewportChanged: boolean } => {
     const was = new Map(stored.nodes.map((node) => [node.id, node] as const));
     const nodes = new Map(was);
     const edges = new Map<string, WorkflowEdge>();
@@ -278,13 +278,15 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         }
     }
 
-    const merged = finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated);
+    const viewport = patch.viewport ?? stored.viewport;
+    const merged = finish(stored, [...nodes.values()], [...edges.values()], viewport, repeated);
     const saved = new Map(merged.content.nodes.map((node) => [node.id, node] as const));
     const stays = new Set(merged.content.edges.map((edge) => edge.id));
 
     // What the answer says is of the graph that is saved: a step as it is in it, and a wire kept only if it is there and is not named dropped.
     return {
         ...merged,
+        viewportChanged: canonical(viewport) !== canonical(stored.viewport),
         keptEdges: [...keptEdges].filter((id) => stays.has(id) && !merged.droppedEdges.includes(id)),
         refused: refused.map((refusal) => {
             return { ...refusal, current: refusal.current === null ? null : (saved.get(refusal.id) ?? null) };

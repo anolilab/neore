@@ -22,7 +22,7 @@ const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean =>
  * Whether a chat that this one was moved or branched from held a prompt nobody typed when it was. The divider of a move says so itself
  * (`AgentSwitchPart.originPrompted`), but not one from before cloud chats counted, nor of a prompt that an edit replaced or that is too far up to be handed over.
  * So every version of the chat counts, and one that is gone (an API key can delete a chat) or too long to read through counts as holding one, as does one whose link
- * was taken back when an agent did not fork (`fork-fallback.ts#dropBranchLinks`): it only holds "Continue", until the person writes something.
+ * was taken back when an agent did not fork (`fork-fallback.ts#dropBranchLinks`) and an imported one, whose file names no key: it only holds "Continue", until the person writes something.
  */
 export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<boolean> => {
     const meter: ByteMeter = { limit: MAX_BYTES, used: 0 };
@@ -35,7 +35,13 @@ export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads"
         if (link === null) {
             const first = await ctx.db.messages.findFirst({ orderBy: [{ order: "asc" }, { stepOrder: "asc" }], where: { threadId: current } });
 
-            return first?.copiedFromMessageId !== undefined;
+            if (first?.copiedFromMessageId !== undefined) {
+                return true;
+            }
+
+            const top = await ctx.db.get("threads", current);
+
+            return top?.createdBy?.startsWith("import:") === true;
         }
 
         if (link.branchType === "subagent") {

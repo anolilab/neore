@@ -5,17 +5,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/responsi
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Separator } from "@ui/components/separator";
 
+import { useHistoryActions } from "../hooks/use-history-actions";
 import type { HistoryEntry } from "../stores/history-store";
-import {
-    MAX_HISTORY_ENTRIES,
-    redoWorkflow,
-    restoreWorkflowEntry,
-    undoWorkflow,
-    useCanRedo,
-    useCanUndo,
-    useHistoryEntries,
-    useHistoryStore,
-} from "../stores/history-store";
+import { MAX_HISTORY_ENTRIES, useCanRedo, useCanUndo, useHistoryEntries, useHistoryStore } from "../stores/history-store";
 
 /** `justNow` is the (translated) text for anything under a minute old. */
 const formatTimestamp = (timestamp: number, locale: string, justNow: string): string => {
@@ -87,13 +79,14 @@ const VersionHistory = () => {
     const canRedo = useCanRedo();
     const currentIndex = useHistoryStore((state) => state.currentIndex);
     const { t } = useLingui();
+    const history = useHistoryActions();
 
     return (
         <div className="flex items-center gap-1">
-            <Button aria-label={t`Undo (Ctrl+Z)`} disabled={!canUndo} onClick={undoWorkflow} size="icon" title={t`Undo (Ctrl+Z)`} variant="ghost">
+            <Button aria-label={t`Undo (Ctrl+Z)`} disabled={!canUndo} onClick={history.undo} size="icon" title={t`Undo (Ctrl+Z)`} variant="ghost">
                 <ArrowUUpLeftIcon className="size-4" />
             </Button>
-            <Button aria-label={t`Redo (Ctrl+Shift+Z)`} disabled={!canRedo} onClick={redoWorkflow} size="icon" title={t`Redo (Ctrl+Shift+Z)`} variant="ghost">
+            <Button aria-label={t`Redo (Ctrl+Shift+Z)`} disabled={!canRedo} onClick={history.redo} size="icon" title={t`Redo (Ctrl+Shift+Z)`} variant="ghost">
                 <ArrowUUpRightIcon className="size-4" />
             </Button>
 
@@ -135,7 +128,7 @@ const VersionHistory = () => {
                                         entry={entry}
                                         isCurrent={index === currentIndex}
                                         key={entry.id}
-                                        onRestore={(restored) => restoreWorkflowEntry(restored.id)}
+                                        onRestore={(restored) => history.restore(restored.id)}
                                     />
                                 ))
                             )}

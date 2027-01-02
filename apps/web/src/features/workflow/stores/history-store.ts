@@ -1,15 +1,32 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
-import type { WorkflowContent } from "../types";
+import type { WorkflowContent, WorkflowEdge, WorkflowNode } from "../types";
+import type { SavedEdge, SavedNode } from "../utils/graph-sync";
+import { sameEdge, sameStep } from "../utils/graph-sync";
 import { useWorkflowStore } from "./workflow-store";
 
 export const MAX_HISTORY_ENTRIES = 50;
+
+/** One step or wire the person's own edit changed: as it was before, and as it was after (`null` where it was not there). */
+interface OwnChange<T> {
+    after: T | null;
+    before: T | null;
+    id: string;
+}
+
+/** What one undo step is: only what the person's own edit changed. What arrived from elsewhere in between is never part of it. */
+export interface OwnChanges {
+    edges: OwnChange<WorkflowEdge>[];
+    nodes: OwnChange<WorkflowNode>[];
+}
 
 /**
  * A snapshot of the workflow state at a point in time
  */
 export interface HistoryEntry {
+    /** What the person's edit changed to make this snapshot; none for the first one. */
+    changes?: OwnChanges;
     content: WorkflowContent;
     id: string;
     isAutoSave?: boolean;
@@ -32,7 +49,7 @@ interface HistoryState {
     // Whether we're currently in a history navigation
     isNavigating: boolean;
     // Actions
-    pushEntry: (content: WorkflowContent, label?: string, isAutoSave?: boolean) => void;
+    pushEntry: (content: WorkflowContent, label?: string, isAutoSave?: boolean, changes?: OwnChanges) => void;
     redo: () => HistoryEntry | null;
     restoreEntry: (id: string) => HistoryEntry | undefined;
     setNavigating: (isNavigating: boolean) => void;
@@ -68,7 +85,7 @@ export const useHistoryStore = create<HistoryState>()(
 
             isNavigating: false,
 
-            pushEntry: (content, label, isAutoSave = false) => {
+            pushEntry: (content, label, isAutoSave, changes) => {
                 const { currentIndex, entries, isNavigating } = get();
 
                 // Don't add to history while navigating (restoring)
@@ -77,9 +94,10 @@ export const useHistoryStore = create<HistoryState>()(
                 }
 
                 const newEntry: HistoryEntry = {
+                    changes,
                     content: structuredClone(content),
                     id: `history-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`,
-                    isAutoSave,
+                    isAutoSave: isAutoSave ?? false,
                     label,
                     timestamp: Date.now(),
                 };
@@ -180,6 +198,50 @@ const cancelPendingCommit = (): void => {
     recorder.timer = undefined;
 };
 
+const sameNode = (a: WorkflowNode | null, b: WorkflowNode | null): boolean => {
+    if (a === b) {
+        return true;
+    }
+
+    return (
+        a !== null &&
+        b !== null &&
+        sameStep(a as unknown as SavedNode, b as unknown as SavedNode) &&
+        a.position.x === b.position.x &&
+        a.position.y === b.position.y
+    );
+};
+
+const sameWire = (a: WorkflowEdge | null, b: WorkflowEdge | null): boolean =>
+    a === b || (a !== null && b !== null && sameEdge(a as unknown as SavedEdge, b as unknown as SavedEdge));
+
+/** What differs between two graphs, each item with its two versions. The baseline is reset whenever something from elsewhere is taken in, so the difference is the person's own. */
+const changesBetween = <T extends { id: string }>(before: T[], after: T[], same: (a: T | null, b: T | null) => boolean): OwnChange<T>[] => {
+    const was = new Map(before.map((item) => [item.id, item] as const));
+    const now = new Map(after.map((item) => [item.id, item] as const));
+    const changed: OwnChange<T>[] = [];
+
+    for (const item of after) {
+        const earlier = was.get(item.id) ?? null;
+
+        if (!same(earlier, item)) {
+            changed.push({ after: item, before: earlier, id: item.id });
+        }
+    }
+
+    for (const item of before) {
+        if (!now.has(item.id)) {
+            changed.push({ after: null, before: item, id: item.id });
+        }
+    }
+
+    return changed;
+};
+
+const ownChangesBetween = (before: WorkflowContent, after: WorkflowContent): OwnChanges => {
+    return { edges: changesBetween(before.edges, after.edges, sameWire), nodes: changesBetween(before.nodes, after.nodes, sameNode) };
+};
+
 const commit = (): void => {
     recorder.timer = undefined;
 
@@ -201,7 +263,7 @@ const commit = (): void => {
         pushEntry(recorder.baseline.content);
     }
 
-    pushEntry(next.content);
+    pushEntry(next.content, undefined, false, ownChangesBetween(recorder.baseline?.content ?? next.content, next.content));
     recorder.baseline = next;
 };
 
@@ -229,29 +291,114 @@ export const withoutHistory = (apply: () => void): void => {
     }
 };
 
-const applyEntry = (entry: HistoryEntry | null | undefined): void => {
-    try {
-        if (entry) {
-            withoutHistory(() => useWorkflowStore.getState().applySnapshot(entry.content));
+/**
+ * Puts each item of an undo step back as it was before (`undo`) or as it was after (`redo`), where the canvas still has it as the step left it.
+ * An item somebody else changed since is left as it is. Says which were left.
+ */
+const applyOwnChanges = (changes: OwnChanges | undefined, direction: "redo" | "undo"): string[] => {
+    if (changes === undefined) {
+        return [];
+    }
+
+    const state = useWorkflowStore.getState();
+    const canvas = state.getContent();
+    const nodes = new Map(canvas.nodes.map((node) => [node.id, node] as const));
+    const edges = new Map(canvas.edges.map((edge) => [edge.id, edge] as const));
+    const skipped: string[] = [];
+    const upserts: WorkflowNode[] = [];
+    const removeNodeIds: string[] = [];
+    const edgeUpserts: WorkflowEdge[] = [];
+    const removeEdgeIds: string[] = [];
+    const from = <T>(change: OwnChange<T>): T | null => (direction === "undo" ? change.after : change.before);
+    const to = <T>(change: OwnChange<T>): T | null => (direction === "undo" ? change.before : change.after);
+
+    for (const change of changes.nodes) {
+        const target = to(change);
+
+        if (!sameNode(nodes.get(change.id) ?? null, from(change))) {
+            skipped.push(change.id);
+        } else if (target === null) {
+            removeNodeIds.push(change.id);
+        } else {
+            upserts.push(target);
         }
+    }
+
+    for (const change of changes.edges) {
+        const target = to(change);
+
+        if (!sameWire(edges.get(change.id) ?? null, from(change))) {
+            skipped.push(change.id);
+        } else if (target === null) {
+            removeEdgeIds.push(change.id);
+        } else {
+            edgeUpserts.push(target);
+        }
+    }
+
+    withoutHistory(() => {
+        state.applyRemote({ edges: edgeUpserts as never, nodes: upserts as never, removeEdgeIds, removeNodeIds });
+        state.setDirty(true);
+    });
+
+    return skipped;
+};
+
+/** What an undo, a redo or a jump in the list did: the steps and wires it left as they are, because somebody else changed them since. */
+export interface NavigationOutcome {
+    skipped: string[];
+}
+
+const navigate = (move: () => string[]): NavigationOutcome => {
+    try {
+        return { skipped: move() };
     } finally {
         useHistoryStore.getState().setNavigating(false);
     }
 };
 
-export const undoWorkflow = (): void => {
+export const undoWorkflow = (): NavigationOutcome => {
     flushPendingHistory();
-    applyEntry(useHistoryStore.getState().undo());
+
+    const { currentIndex, entries } = useHistoryStore.getState();
+
+    return navigate(() => (useHistoryStore.getState().undo() ? applyOwnChanges(entries[currentIndex]?.changes, "undo") : []));
 };
 
-export const redoWorkflow = (): void => {
+export const redoWorkflow = (): NavigationOutcome => {
     flushPendingHistory();
-    applyEntry(useHistoryStore.getState().redo());
+
+    return navigate(() => {
+        const entry = useHistoryStore.getState().redo();
+
+        return entry ? applyOwnChanges(entry.changes, "redo") : [];
+    });
 };
 
-export const restoreWorkflowEntry = (id: string): void => {
+export const restoreWorkflowEntry = (id: string): NavigationOutcome => {
     flushPendingHistory();
-    applyEntry(useHistoryStore.getState().restoreEntry(id));
+
+    const { currentIndex, entries } = useHistoryStore.getState();
+    const target = entries.findIndex((entry) => entry.id === id);
+
+    return navigate(() => {
+        if (target === -1 || useHistoryStore.getState().restoreEntry(id) === undefined) {
+            return [];
+        }
+
+        const skipped: string[] = [];
+
+        // Each step between here and there is taken back (or done again) as it would have been by itself.
+        for (let index = currentIndex; index < target; index += 1) {
+            skipped.push(...applyOwnChanges(entries[index]?.changes, "undo"));
+        }
+
+        for (let index = currentIndex - 1; index >= target; index -= 1) {
+            skipped.push(...applyOwnChanges(entries[index]?.changes, "redo"));
+        }
+
+        return skipped;
+    });
 };
 
 /** Records local graph edits as undo steps until the returned function is called. */

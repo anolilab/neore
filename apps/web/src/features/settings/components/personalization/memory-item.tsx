@@ -109,9 +109,9 @@ const useLearnedLabel = (memory: MemoryItemData, learnedOn: string): string => {
 /**
  * Why the memory is there: the user's own words, and a link to the chat they were
  * in, at the message when it still exists. Read each time the row is expanded, so
- * a chat locked, trashed or unshared since shows no link (and, locked, no quote).
+ * a chat locked, trashed or unshared since shows no link (and, locked, no quote). `describedBy` names the memory's text, so each "Open
+ * message" link says which memory it belongs to.
  */
-/** `describedBy` names the memory's text, so each "Open message" link says which memory it belongs to. */
 const MemorySource: FC<{ describedBy: string; memoryId: string }> = ({ describedBy, memoryId }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();

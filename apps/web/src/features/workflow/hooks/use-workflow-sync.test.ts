@@ -4,14 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncStore } from "../stores/sync-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowNode } from "../types";
+import { forgetLefts } from "../utils/left-save";
 import { FakeServer, step, wire } from "../utils/sync-test-kit";
 
-const { patch, state, whole } = vi.hoisted(() => {
-    return {
-        patch: vi.fn(),
-        state: { flag: undefined as boolean | undefined, read: undefined as (() => unknown) | undefined },
-        whole: vi.fn(),
-    };
+const { patch, state } = vi.hoisted(() => {
+    return { patch: vi.fn(), state: { guards: 0, isNative: false, read: undefined as (() => unknown) | undefined } };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -21,9 +18,39 @@ vi.mock("@lingui/core/macro", () => {
         },
     };
 });
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn() };
+});
+vi.mock("@/lib/native/bridge", () => {
+    return { isNativeShell: () => state.isNative };
+});
+vi.mock("@/lib/unload-guard", () => {
+    return {
+        acquireUnloadGuard: () => {
+            state.guards += 1;
+
+            return () => {
+                state.guards -= 1;
+            };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "u1" } } };
+        },
+    };
+});
 vi.mock("@tanstack/react-query", () => {
     return {
-        skipToken: Symbol("skipToken"),
         useMutation: (options: { run: (variables: never) => Promise<unknown> }) => {
             return { mutateAsync: options.run };
         },
@@ -31,9 +58,6 @@ vi.mock("@tanstack/react-query", () => {
             return { fetchQuery: async () => await state.read?.() };
         },
     };
-});
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => state.flag };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return {
@@ -51,11 +75,6 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return { run: patch };
                             },
                         },
-                        updateWorkflowContent: {
-                            mutationOptions: () => {
-                                return { run: whole };
-                            },
-                        },
                     },
                 },
             };
@@ -71,12 +90,18 @@ const graph = () => {
 
 /** What `getWorkflow` answers a tab that asked for revisions. */
 const readOf = (server: FakeServer) => {
-    const { edges, nodes, revision } = server.read();
+    const { edges, nodes, revision, viewport } = server.read();
 
-    return { workflowContent: { edges, nodes }, workflowRevision: revision };
+    return { workflowContent: { edges, nodes, viewport }, workflowRevision: revision };
+};
+
+const loadedOf = (server: FakeServer, projectId = "workflow-1") => {
+    return { projectId, read: readOf(server) };
 };
 
 const labelOn = (server: FakeServer, id: string): unknown => (server.nodes.find((node) => node.id === id)?.data as { label?: unknown } | undefined)?.label;
+
+const labels = (): unknown[] => useWorkflowStore.getState().nodes.map((node) => (node.data as { label: string }).label);
 
 const open = (server: FakeServer, projectId = "workflow-1"): void => {
     const { edges, nodes } = server.read();
@@ -100,36 +125,41 @@ const pause = async (ms: number): Promise<void> => {
 
 describe("the workflow sync hook", () => {
     let server: FakeServer;
+    let loaded: ReturnType<typeof loadedOf>;
+    let current: ReturnType<typeof readOf>;
 
     beforeEach(() => {
         vi.useFakeTimers();
         server = new FakeServer(graph());
         patch.mockReset();
-        whole.mockReset();
         patch.mockImplementation(async ({ baseRevision, changes }: { baseRevision: number; changes: never }) => await server.savePatch(baseRevision, changes));
-        whole.mockImplementation(async ({ workflowContent }: { workflowContent: never }) => {
-            await Promise.resolve(server.saveWhole(workflowContent));
-        });
         state.read = () => readOf(server);
-        state.flag = true;
+        state.guards = 0;
+        state.isNative = false;
         useSyncStore.getState().reset();
+        globalThis.localStorage.clear();
         open(server);
+        loaded = loadedOf(server);
+        current = readOf(server);
     });
 
     afterEach(() => {
+        forgetLefts();
         vi.useRealTimers();
     });
 
-    it("sends only what changed, after the pause, and from the button, Ctrl+S and Run alike", async () => {
-        const { result } = renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
+    it("sends only what changed, after the pause, and from the button, Ctrl+S and Run alike, with the view", async () => {
+        const { result } = renderHook(() => useWorkflowSync("workflow-1", current, loaded));
 
+        act(() => {
+            useWorkflowStore.getState().setViewport({ x: 30, y: 40, zoom: 2 });
+        });
         say("a", "one");
         await pause(1500);
 
         expect(patch).toHaveBeenCalledTimes(1);
-        expect(patch.mock.calls[0]?.[0]).toMatchObject({ baseRevision: 0, projectId: "workflow-1" });
+        expect(patch.mock.calls[0]?.[0]).toMatchObject({ baseRevision: 0, projectId: "workflow-1", changes: { viewport: { x: 30, y: 40, zoom: 2 } } });
         expect(patch.mock.calls[0]?.[0].changes.putNodes).toHaveLength(1);
-        expect(whole).not.toHaveBeenCalled();
 
         say("b", "two");
 
@@ -139,17 +169,18 @@ describe("the workflow sync hook", () => {
 
         expect(labelOn(server, "b")).toBe("two");
         expect(patch).toHaveBeenCalledTimes(2);
+        expect(server.viewport).toEqual({ x: 30, y: 40, zoom: 2 });
     });
 
     it("takes in a change that arrives from another tab, without replacing the canvas", async () => {
-        const { rerender } = renderHook(({ workflow }) => useWorkflowSync("workflow-1", workflow), { initialProps: { workflow: readOf(server) } });
+        const { rerender } = renderHook(({ workflow }) => useWorkflowSync("workflow-1", workflow, loaded), { initialProps: { workflow: current } });
 
         useWorkflowStore.getState().selectNode("a");
         say("a", "mine, unsaved");
         server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
         rerender({ workflow: readOf(server) });
 
-        expect(useWorkflowStore.getState().nodes.map((node) => (node.data as { label: string }).label)).toEqual(["mine, unsaved", "theirs"]);
+        expect(labels()).toEqual(["mine, unsaved", "theirs"]);
         expect(useWorkflowStore.getState().selectedNodeId).toBe("a");
         expect(useWorkflowStore.getState().isDirty).toBe(true);
 
@@ -160,7 +191,7 @@ describe("the workflow sync hook", () => {
     });
 
     it("shows a step changed in both tabs until the person chooses, and keeps saving the rest", async () => {
-        const { rerender, result } = renderHook(({ workflow }) => useWorkflowSync("workflow-1", workflow), { initialProps: { workflow: readOf(server) } });
+        const { rerender, result } = renderHook(({ workflow }) => useWorkflowSync("workflow-1", workflow, loaded), { initialProps: { workflow: current } });
 
         say("b", "mine");
         server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
@@ -183,8 +214,19 @@ describe("the workflow sync hook", () => {
         expect(useSyncStore.getState().status.conflicts).toEqual([]);
     });
 
+    it("starts from the graph the canvas was loaded from, so a query that holds another graph does not make it save the stale canvas", async () => {
+        server.put(step("b", "changed elsewhere", { position: { x: 200, y: 0 } }));
+
+        renderHook(() => useWorkflowSync("workflow-1", readOf(server), loaded));
+        await pause(5000);
+
+        expect(patch).not.toHaveBeenCalled();
+        expect(labels()).toEqual(["alpha", "changed elsewhere"]);
+        expect(useWorkflowStore.getState().isDirty).toBe(false);
+    });
+
     it("sends what is unsaved when the page is left, to the workflow it belongs to, even as another is loaded", async () => {
-        const { unmount } = renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
+        const { unmount } = renderHook(() => useWorkflowSync("workflow-1", current, loaded));
 
         say("a", "left behind");
         unmount();
@@ -199,11 +241,13 @@ describe("the workflow sync hook", () => {
 
     it("lets a save under way when another workflow is opened end on the old one", async () => {
         const other = new FakeServer({ nodes: [step("z", "zeta")] });
-        const { rerender } = renderHook(({ id, workflow }) => useWorkflowSync(id, workflow), { initialProps: { id: "workflow-1", workflow: readOf(server) } });
+        const { rerender } = renderHook(({ id, read, from }) => useWorkflowSync(id, read, from), {
+            initialProps: { from: loaded, id: "workflow-1", read: current },
+        });
 
         say("a", "first workflow");
         // The page leaves the first workflow (its engine is disposed), and only then is the canvas loaded with the second.
-        rerender({ id: "workflow-2", workflow: readOf(other) });
+        rerender({ from: loadedOf(other, "workflow-2"), id: "workflow-2", read: readOf(other) });
         open(other, "workflow-2");
         await pause(1500);
 
@@ -213,55 +257,8 @@ describe("the workflow sync hook", () => {
         expect(useWorkflowStore.getState().nodes.map((node) => node.id)).toEqual(["z"]);
     });
 
-    it("keeps saving whole graphs while the switch is off, and waits for it to be known", async () => {
-        state.flag = undefined;
-
-        const { rerender } = renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
-
-        say("a", "waiting");
-        await pause(1500);
-
-        // The flag service has not answered: nothing is sent yet, and nothing is lost.
-        expect(whole).not.toHaveBeenCalled();
-        expect(patch).not.toHaveBeenCalled();
-
-        await pause(1000);
-        rerender();
-        await pause(1500);
-
-        expect(whole).toHaveBeenCalledTimes(1);
-        expect(patch).not.toHaveBeenCalled();
-        expect(labelOn(server, "a")).toBe("waiting");
-    });
-
-    it("keeps whole-graph saving when the switch is off, takes in another tab's change when clean, and does not load it again after its own save", async () => {
-        state.flag = false;
-
-        const loads = vi.fn(useWorkflowStore.getState().loadContent);
-
-        useWorkflowStore.setState({ loadContent: loads as never });
-
-        const { rerender } = renderHook(({ workflow }) => useWorkflowSync("workflow-1", workflow), { initialProps: { workflow: readOf(server) } });
-
-        loads.mockClear();
-
-        for (const label of ["one", "two", "three"]) {
-            say("a", label);
-            await pause(1500);
-            rerender({ workflow: readOf(server) });
-        }
-
-        expect(whole).toHaveBeenCalledTimes(3);
-        expect(loads).not.toHaveBeenCalled();
-
-        server.put(step("b", "from elsewhere", { position: { x: 200, y: 0 } }));
-        rerender({ workflow: readOf(server) });
-
-        expect(loads).toHaveBeenCalledTimes(1);
-    });
-
     it("shows the save as trying again with a growing delay when it fails", async () => {
-        renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
+        renderHook(() => useWorkflowSync("workflow-1", current, loaded));
         server.failures = 2;
         say("a", "stubborn");
         await pause(1500);
@@ -278,46 +275,57 @@ describe("the workflow sync hook", () => {
         expect(labelOn(server, "a")).toBe("stubborn");
     });
 
-    it("answers a save asked for while the switch is still unknown: at once when nothing is unsaved, and once the engine is there when something is", async () => {
-        state.flag = undefined;
+    it("holds the browser's close warning while something is unsaved, and not in the desktop app", async () => {
+        renderHook(() => useWorkflowSync("workflow-1", current, loaded));
 
-        const { result } = renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
+        expect(state.guards).toBe(0);
 
-        await act(async () => {
-            expect(await result.current.flush()).toEqual({ ok: true });
+        say("a", "unsaved");
+
+        expect(state.guards).toBe(1);
+
+        await pause(2000);
+
+        expect(state.guards).toBe(0);
+
+        state.isNative = true;
+        say("a", "unsaved again");
+
+        expect(state.guards).toBe(0);
+    });
+
+    it("keeps a step waiting for a choice on this device, and offers it again when the workflow is opened again", async () => {
+        const { rerender: rerenderFirst, unmount: leaveFirst } = renderHook(() => useWorkflowSync("workflow-1", current, loaded));
+
+        say("b", "mine, not decided");
+        server.put(step("b", "theirs", { position: { x: 200, y: 0 } }));
+        current = readOf(server);
+        rerenderFirst();
+        leaveFirst();
+
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toContain("mine, not decided");
+
+        // Reloaded: the canvas comes from the server again, and nothing of the left copy is in memory.
+        forgetLefts();
+        open(server);
+
+        const { result: again } = renderHook(() => useWorkflowSync("workflow-1", readOf(server), loadedOf(server)));
+
+        expect(labels()).toEqual(["alpha", "mine, not decided"]);
+        expect(useSyncStore.getState().status.conflicts.map((conflict) => conflict.id)).toEqual(["b"]);
+
+        act(() => {
+            again.current.resolve("b", "theirs");
         });
 
-        say("a", "waiting");
-
-        const pending = result.current.flush();
-
-        await pause(2500);
-
-        expect(await pending).toEqual({ ok: true });
-        expect(labelOn(server, "a")).toBe("waiting");
+        expect(labels()).toEqual(["alpha", "theirs"]);
+        expect(globalThis.localStorage.getItem("neore-workflow-held:u1:workflow-1")).toBeNull();
     });
 
-    it("does not change how a workflow is saved when the switch arrives after the wait", async () => {
-        state.flag = undefined;
-
-        const { rerender } = renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
-
-        await pause(2500);
-
-        state.flag = true;
-        rerender();
-        say("a", "after the wait");
-        await pause(1500);
-
-        expect(whole).toHaveBeenCalledTimes(1);
-        expect(patch).not.toHaveBeenCalled();
-    });
-
-    it("finds no steps to send when nothing changed", async () => {
-        renderHook(() => useWorkflowSync("workflow-1", readOf(server)));
+    it("finds nothing to send when nothing changed", async () => {
+        renderHook(() => useWorkflowSync("workflow-1", current, loaded));
         await pause(5000);
 
         expect(patch).not.toHaveBeenCalled();
-        expect(whole).not.toHaveBeenCalled();
     });
 });

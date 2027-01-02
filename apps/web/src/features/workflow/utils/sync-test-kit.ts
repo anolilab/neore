@@ -8,8 +8,11 @@ import { vi } from "vitest";
 import type { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent, WorkflowNode } from "../types";
 import type { SavedEdge, SavedNode, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
+import { forgetLefts } from "./left-save";
 import type { Arrival, FlushResult, SyncOptions, SyncStatus } from "./sync-engine";
 import { SyncEngine } from "./sync-engine";
+
+type SavedViewport = NonNullable<WorkflowPatch["viewport"]>;
 
 export const step = (id: string, label: string, extra: Record<string, unknown> = {}): SavedNode =>
     ({ data: { label }, id, position: { x: 0, y: 0 }, type: "text", ...extra }) as unknown as SavedNode;
@@ -36,7 +39,16 @@ export class FakeServer {
     failures = 0;
 
     /** What each save that reached the server held, and how. */
-    readonly saves: { kind: "patch" | "whole"; patch?: WorkflowPatch; result?: WorkflowPatchResult }[] = [];
+    readonly saves: { at: number; kind: "patch" | "whole"; patch?: WorkflowPatch; result?: WorkflowPatchResult }[] = [];
+
+    /** The view stored with the graph. */
+    viewport: SavedViewport | undefined;
+
+    /** Runs once, right after a save is taken and before its answer: another tab's save landing in between. */
+    afterNextSave: (() => void) | undefined;
+
+    /** Saves the server refuses because the account saves too often, and how long it says to wait. */
+    throttle = { retryAfterMs: 0, times: 0 };
 
     private readonly listeners = new Set<(arrival: Arrival) => void>();
 
@@ -49,7 +61,7 @@ export class FakeServer {
 
     /** `getWorkflow` with revisions: what a tab reads. */
     read(): Arrival {
-        return clone({ edges: this.edges, nodes: this.nodes, revision: this.revision });
+        return clone({ edges: this.edges, nodes: this.nodes, revision: this.revision, viewport: this.viewport });
     }
 
     /** What a tab that asks for no revisions reads. */
@@ -69,6 +81,7 @@ export class FakeServer {
     /** `saveWorkflowPatch`, with the checks of `writeGraph`. */
     savePatch(baseRevision: number, patch: WorkflowPatch): WorkflowPatchResult {
         this.enter();
+        this.refuseWhenLimited();
 
         for (const items of [patch.moveNodes, patch.putEdges, patch.putNodes, patch.removeEdges, patch.removeNodes]) {
             if ((items?.length ?? 0) > MAX_PATCH_ITEMS) {
@@ -80,7 +93,7 @@ export class FakeServer {
             throw failure("BAD_REQUEST", "A step starts from a later revision than the save does");
         }
 
-        const entry: (typeof this.saves)[number] = { kind: "patch", patch: clone(patch) };
+        const entry: (typeof this.saves)[number] = { at: Date.now(), kind: "patch", patch: clone(patch) };
 
         this.saves.push(entry);
 
@@ -89,7 +102,9 @@ export class FakeServer {
         if (baseRevision > this.revision || this.revision - baseRevision > MAX_PATCH_LAG) {
             result = { droppedEdges: [], keptEdges: [], refused: [], revision: this.revision, status: "behind" };
         } else {
-            const merge = mergePatch({ edges: this.edges, nodes: this.nodes }, clone(patch), this.revision + 1);
+            const merge = mergePatch({ edges: this.edges, nodes: this.nodes, viewport: this.viewport }, clone(patch), this.revision + 1);
+
+            this.viewport = merge.content.viewport;
 
             if (merge.changed) {
                 this.nodes = merge.content.nodes;
@@ -106,6 +121,10 @@ export class FakeServer {
             this.publish();
         }
 
+        const between = this.afterNextSave;
+
+        this.afterNextSave = undefined;
+        between?.();
         this.leave();
 
         return clone(result);
@@ -121,7 +140,7 @@ export class FakeServer {
             this.revision + 1,
         );
 
-        this.saves.push({ kind: "whole" });
+        this.saves.push({ at: Date.now(), kind: "whole" });
 
         if (merge.changed) {
             this.nodes = merge.content.nodes;
@@ -150,6 +169,16 @@ export class FakeServer {
         for (const listener of this.listeners) {
             listener(this.read());
         }
+    }
+
+    private refuseWhenLimited(): void {
+        if (this.throttle.times <= 0) {
+            return;
+        }
+
+        this.throttle.times -= 1;
+
+        throw Object.assign(failure("TOO_MANY_REQUESTS", "Too many saves"), { data: { retryAfterMs: this.throttle.retryAfterMs } });
     }
 
     private enter(): void {
@@ -191,6 +220,8 @@ export const closeEditors = (): void => {
         unsubscribe();
         engine.dispose();
     }
+
+    forgetLefts();
 };
 
 /** A second copy of the store, for a second editor in one test. */
@@ -215,21 +246,23 @@ const attempt = async <T>(call: () => T): Promise<T> => {
 export const openEditor = (
     server: FakeServer,
     store: typeof useWorkflowStore,
-    options: Partial<Pick<SyncOptions, "debounceMs" | "mode" | "projectId" | "retryFirstMs" | "retryMaxMs">> & { listen?: boolean } = {},
+    options: Partial<Pick<SyncOptions, "debounceMs" | "isOnline" | "minIntervalMs" | "onLeftFailed" | "projectId" | "retryFirstMs" | "retryMaxMs">> & {
+        listen?: boolean;
+    } = {},
 ): TestEditor => {
     const statuses: SyncStatus[] = [];
     const { listen = true, ...engineOptions } = options;
     const engine = new SyncEngine({
-        mode: "patch",
         onStatus: (status) => {
             statuses.push(status);
         },
+        // The pacing of autosave is tested by the tests that ask for it; the rest of them save as soon as the pause is over.
+        minIntervalMs: 0,
         projectId: "p1",
         store,
         transport: {
             reload: async () => await attempt(() => server.read()),
             savePatch: async (baseRevision, changes) => await attempt(() => server.savePatch(baseRevision, changes)),
-            saveWhole: async (content) => await attempt(() => server.saveWhole(content)),
         },
         ...engineOptions,
     });

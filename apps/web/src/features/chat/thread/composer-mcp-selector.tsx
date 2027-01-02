@@ -152,10 +152,10 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                         {activeItems.slice(0, MAX_VISIBLE_AVATARS).map((item) => (
                                             <Avatar className="size-4" key={item.key} size="sm">
                                                 {item.icon && <AvatarImage src={item.icon} />}
-                                                <AvatarFallback className="text-[6px]">{getServerInitials(item.name)}</AvatarFallback>
+                                                <AvatarFallback className="text-[0.375rem]">{getServerInitials(item.name)}</AvatarFallback>
                                             </Avatar>
                                         ))}
-                                        {overflowCount > 0 && <AvatarGroupCount className="size-4 text-[7px] ring-1">+{overflowCount}</AvatarGroupCount>}
+                                        {overflowCount > 0 && <AvatarGroupCount className="size-4 text-[0.4375rem] ring-1">+{overflowCount}</AvatarGroupCount>}
                                     </AvatarGroup>
                                     <span className="text-foreground hidden text-xs sm:inline">{allActive ? t`MCP` : `${activeCount}/${totalCount}`}</span>
                                 </Button>
@@ -171,7 +171,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                 <li className="flex items-center gap-1.5 text-xs" key={item.key}>
                                     <Avatar className="size-3.5" size="sm">
                                         {item.icon && <AvatarImage src={item.icon} />}
-                                        <AvatarFallback className="text-[5px]">{getServerInitials(item.name)}</AvatarFallback>
+                                        <AvatarFallback className="text-[0.3125rem]">{getServerInitials(item.name)}</AvatarFallback>
                                     </Avatar>
                                     {item.name}
                                 </li>
@@ -208,7 +208,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                 >
                                     <Avatar className="size-6" size="sm">
                                         {faviconUrl && <AvatarImage src={faviconUrl} />}
-                                        <AvatarFallback className="text-[8px]">{getServerInitials(server.name)}</AvatarFallback>
+                                        <AvatarFallback className="text-[0.5rem]">{getServerInitials(server.name)}</AvatarFallback>
                                     </Avatar>
                                     <div className="flex grow flex-col items-start gap-0.5">
                                         <span className="font-medium">{server.name}</span>
@@ -240,7 +240,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                 >
                                     <Avatar className="size-6" size="sm">
                                         {connector.icon && <AvatarImage src={connector.icon} />}
-                                        <AvatarFallback className="text-[8px]">{getServerInitials(name)}</AvatarFallback>
+                                        <AvatarFallback className="text-[0.5rem]">{getServerInitials(name)}</AvatarFallback>
                                     </Avatar>
                                     <div className="flex grow flex-col items-start gap-0.5">
                                         <span className="font-medium">{name}</span>
