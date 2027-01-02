@@ -213,16 +213,20 @@ describe(uploadFile, () => {
         const send = async (purpose?: "knowledge" | "reference-media", signal?: AbortSignal) =>
             await uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose, signal });
 
-        /** A server whose first chunk is never answered: the upload is cancelled while it is on the way. */
-        const cancelMidChunk = (controller: AbortController) =>
-            stubServer((init) =>
-                init?.method === "PATCH"
+        /** A server whose first chunk is never answered: the upload is cancelled while it is on the way. `deleteStatus` answers the `DELETE`. */
+        const cancelMidChunk = (controller: AbortController, deleteStatus?: number) =>
+            stubServer((init) => {
+                if (init?.method === "DELETE" && deleteStatus !== undefined) {
+                    return Promise.resolve(new Response(null, { status: deleteStatus }));
+                }
+
+                return init?.method === "PATCH"
                     ? new Promise<Response>((_resolve, reject) => {
                           init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
                           controller.abort();
                       })
-                    : undefined,
-            );
+                    : undefined;
+            });
 
         /** A server on which every chunk fails, past the client's retries. */
         const failedUpload = async (purpose: "knowledge" | "reference-media" | undefined, deleteFails = false) => {
@@ -304,18 +308,7 @@ describe(uploadFile, () => {
             [404, 1],
         ])("sends a DELETE answered %i %i time(s) in all", async (status, sent) => {
             const controller = new AbortController();
-            const deletes = stubServer((init) => {
-                if (init?.method === "DELETE") {
-                    return Promise.resolve(new Response(null, { status }));
-                }
-
-                return init?.method === "PATCH"
-                    ? new Promise<Response>((_resolve, reject) => {
-                          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-                          controller.abort();
-                      })
-                    : undefined;
-            });
+            const deletes = cancelMidChunk(controller, status);
 
             vi.useFakeTimers();
 
