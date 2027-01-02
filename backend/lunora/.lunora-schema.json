@@ -62,7 +62,9 @@
     "backfill-thread-host",
     "clear-app-written-typed-text",
     "drop-agent-option-fields",
+    "drop-helper-transcripts",
     "drop-thread-is-group-chat",
+    "one-payment-customer-per-reference",
     "session-options-to-session-state",
     "widen-agent-usage-agents",
     "widen-agent-usage-agents-opencode",
@@ -22512,9 +22514,10 @@
         },
         "by_reference": {
           "fields": [
+            "provider",
             "referenceId"
           ],
-          "unique": false
+          "unique": true
         }
       },
       "memory": false,
@@ -22525,6 +22528,18 @@
     "payment_events": {
       "commitOrdered": false,
       "fields": {
+        "claimToken": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "completedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "processedAt": {
           "kind": "number",
           "nullable": false,
@@ -22602,6 +22617,18 @@
           "optional": false,
           "unique": false,
           "refined": true
+        },
+        "appliedEventIds": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "bookedRefunds": {
           "kind": "array",
@@ -22742,6 +22769,18 @@
     "payment_subscriptions": {
       "commitOrdered": false,
       "fields": {
+        "appliedEventIds": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "cancelAtPeriodEnd": {
           "kind": "boolean",
           "nullable": false,
