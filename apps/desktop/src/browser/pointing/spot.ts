@@ -5,7 +5,7 @@
 import { secretSpans } from "@neore/ai/utils";
 
 import type { SpotFacts } from "../agent/driver.js";
-import { plainAddress, titleOf, wordsOf } from "../agent/snapshot.js";
+import { plainAddress, shortened, titleOf, wordsOf } from "../agent/snapshot.js";
 
 export const SPOT_LIMITS = {
     address: 1500,
@@ -65,7 +65,7 @@ export const spotWords = (facts: SpotFacts, frameSite?: string): SpotWords => {
 export const pageWords = (url: string, title: string): PageWords => {
     const address = plainAddress(url).slice(0, SPOT_LIMITS.address);
     // Without the names of its values, which the finder would take for a secret (`?token=…`): what can hold one is the path.
-    const [path = ""] = address.split("?");
+    const [path = ""] = address.split("?", 1);
 
     return {
         address: secretSpans(path).length === 0 ? address : (URL.parse(url)?.origin ?? ""),
@@ -75,8 +75,8 @@ export const pageWords = (url: string, title: string): PageWords => {
 
 /** The element's kind and name in a few words, for the outline and for a screen reader. */
 export const labelOf = ({ name, role, tag, text }: SpotWords): string => {
-    const kind = role === "" || role === "generic" || role === "none" ? tag : role;
+    const kind = ["", "generic", "none"].includes(role) ? tag : role;
     const words = name === "" ? text : name;
 
-    return words === "" ? kind : `${kind} “${words.length > 60 ? `${words.slice(0, 60)}…` : words}”`;
+    return words === "" ? kind : `${kind} “${shortened(words, 60)}”`;
 };

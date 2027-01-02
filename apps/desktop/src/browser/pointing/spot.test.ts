@@ -35,7 +35,7 @@ describe("the words of a place", () => {
             }
         }
 
-        expect(words.name.length).toBe(SPOT_LIMITS.name);
+        expect(words.name).toHaveLength(SPOT_LIMITS.name);
         expect(words.frameSite).toBeDefined();
     });
 

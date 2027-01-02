@@ -2,8 +2,8 @@
  * The panel as an agent sees it: its own tabs only. The person's tab, and the driver that pointing makes for it (`pointing/`), are never among
  * them, whatever a call names.
  */
-import type { BrowserPanel } from "../panel.js";
 import type { PageView } from "../page-view.js";
+import type { BrowserPanel } from "../panel.js";
 import type { AgentPanel, AgentTab } from "./agent-browser.js";
 
 export const agentPanel = (

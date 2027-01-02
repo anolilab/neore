@@ -418,8 +418,13 @@ export class AgentBrowser {
         this.pointed.add(tab);
 
         const timer: { id?: NodeJS.Timeout } = {};
+        const drained = async (): Promise<boolean> => {
+            await Promise.all(this.underWay.get(tab) ?? []);
+
+            return true;
+        };
         const isDrained = await Promise.race([
-            Promise.all(this.underWay.get(tab) ?? []).then(() => true),
+            drained(),
             new Promise<false>((resolve) => {
                 timer.id = setTimeout(resolve, DRAIN_MS, false);
             }),
@@ -671,6 +676,7 @@ export class AgentBrowser {
     private track(tab: string): () => void {
         const calls = this.underWay.get(tab) ?? new Set<Promise<void>>();
         let end = (): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
         const call = new Promise<void>((resolve) => {
             end = resolve;
         });

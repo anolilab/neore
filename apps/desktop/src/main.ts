@@ -385,6 +385,12 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
 };
 
 /**
+ * Notes on places of a page in the browser panel go to the main window alone. Whether or not the panel is on: capabilities are fixed when the
+ * window is made, and the panel offers pointing only once the page subscribed.
+ */
+const pageNoteCapabilities = (isMain: boolean): string[] => (isMain && existsSync(path.join(__dirname, "browser-window", "picker.html")) ? ["page-notes"] : []);
+
+/**
  * What this build can do, as the site must read it. `device` is listed only when the
  * core loaded AND the local device page is in the build; otherwise the relay would
  * answer "unavailable" to every call. Only the main window advertises `device`: a thread window
@@ -423,13 +429,7 @@ const siteCapabilities = (isMain: boolean): string[] => {
         capabilities.push("system-accent");
     }
 
-    capabilities.push("wake");
-
-    // The main window alone, and whether or not the panel is on: capabilities are fixed when the window is made. The panel offers pointing only
-    // once the page subscribed.
-    if (isMain && existsSync(path.join(__dirname, "browser-window", "picker.html"))) {
-        capabilities.push("page-notes");
-    }
+    capabilities.push("wake", ...pageNoteCapabilities(isMain));
 
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,

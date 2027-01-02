@@ -12,7 +12,7 @@ const FACTS: SpotFacts = { classes: "", id: "order", isPrivate: false, name: "Pl
 const picture = { bytes: 1000 };
 const image = {
     crop: () => image,
-    getSize: () => ({ height: 200, width: 320 }),
+    getSize: () => { return { height: 200, width: 320 }; },
     toBitmap: () => Buffer.alloc(200 * 320 * 4),
     toJPEG: () => Buffer.alloc(picture.bytes),
 };
@@ -26,7 +26,7 @@ const driver: PointDriver = {
     get document() {
         return page.document;
     },
-    glance: async () => ({ name: "Place order", role: "button", tag: "button" }),
+    glance: async () => { return { name: "Place order", role: "button", tag: "button" }; },
     picture: async (options) => {
         done.push(`picture ${String(options?.everyField)}`);
 
@@ -66,7 +66,9 @@ const create = (): Pointing => {
         deliver,
         images,
         onChange: () => {},
-        onOutline: (outline) => outlines.push(outline),
+        onOutline: (outline) => {
+            outlines.push(outline);
+        },
         picker: {
             close: () => {
                 view.isOpen = false;
@@ -140,13 +142,12 @@ describe("pointing at a page", () => {
 
     it("ends without a trace when stopped while it waited", async () => {
         let free = (_value: boolean): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const promise = new Promise<boolean>((resolve) => {
+            free = resolve;
+        });
 
-        agents.mockImplementationOnce(
-            async () =>
-                await new Promise<boolean>((resolve) => {
-                    free = resolve;
-                }),
-        );
+        agents.mockImplementationOnce(async () => await promise);
 
         const made = create();
         const starting = made.start(target());
@@ -212,7 +213,7 @@ describe("pointing at a page", () => {
         const made = await pointing();
 
         await made.pick({ height: 0, width: 0, x: 40, y: 30 });
-        made.save(made.state().card?.id, "   ");
+        made.save(made.state().card?.id, ' '.repeat(3));
         made.save(made.state().card?.id, "x".repeat(PAGE_NOTE_LIMITS.note + 1));
         made.save("another", "Too close");
 
@@ -292,7 +293,7 @@ describe("handing the notes over", () => {
         const batch = made.take();
 
         expect(batch?.notes.map(({ note }) => note)).toEqual(["Wrong colour", "Typo"]);
-        expect(Object.keys(batch?.notes[0] ?? {}).toSorted()).toEqual(["note", "page", "picture", "spot"]);
+        expect(Object.keys(batch?.notes[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(["note", "page", "picture", "spot"]);
         expect(made.take()).toBeUndefined();
         expect(made.state().notes).toHaveLength(2);
     });
@@ -359,7 +360,7 @@ describe("a place the picker names", () => {
         expect(readPlace({ x: 1, y: 2 }, size)).toEqual({ height: 0, width: 0, x: 1, y: 2 });
         expect(readPlace({ height: 10, width: 10, x: 1, y: 2 }, size)).toEqual({ height: 10, width: 10, x: 1, y: 2 });
 
-        for (const value of [undefined, "x", {}, { x: -1, y: 0 }, { x: Number.NaN, y: 0 }, { x: 401, y: 0 }, { height: 700, width: 1, x: 0, y: 0 }]) {
+        for (const value of [undefined, "x", {}, { x: -1, y: 0 }, { x: NaN, y: 0 }, { x: 401, y: 0 }, { height: 700, width: 1, x: 0, y: 0 }]) {
             expect(readPlace(value, size), JSON.stringify(value)).toBeUndefined();
         }
     });

@@ -91,9 +91,20 @@ interface Batch {
 const batches = (site: Page): Promise<Batch[]> =>
     site.evaluate(() =>
         (globalThis as unknown as { batches: Batch[] }).batches.map((batch) => {
-            return { ...batch, notes: batch.notes.map((note) => ({ ...note, picture: { ...note.picture, data: Array.from(note.picture.data as unknown as Uint8Array) } })) };
+            const notes = batch.notes.map((note) => {
+                const data = [...(note.picture.data as unknown as Uint8Array)];
+
+                return { ...note, picture: { ...note.picture, data } };
+            });
+
+            return { ...batch, notes };
         }),
     ) as unknown as Promise<Batch[]>;
+
+/** What the stand-in site says about the next batch. */
+const answerWith = (site: Page, result: string): Promise<unknown> => site.evaluate((word) => Object.assign(globalThis, { answer: word }), result);
+
+const FIELD_VALUES = /Bern|hunter2|words of an editor|4242/u;
 
 const hasRed = (app: ElectronApplication, bytes: number[]): Promise<boolean> =>
     app.evaluate(({ nativeImage }, data) => {
@@ -174,7 +185,9 @@ for (const zoom of [1, 1.5]) {
             await expect(controls.locator("#pointing")).toBeVisible();
 
             /** A place of the page on our view. */
-            const at = (x: number, y: number): { x: number; y: number } => ({ x: x * zoom, y: y * zoom });
+            const at = (x: number, y: number): { x: number; y: number } => {
+                return { x: x * zoom, y: y * zoom };
+            };
             const button = at(70, 220);
 
             await picker.mouse.move(button.x, button.y);
@@ -215,17 +228,15 @@ for (const zoom of [1, 1.5]) {
             // The wheel still scrolls the page.
             await picker.mouse.move(100, 100);
             await picker.mouse.wheel(0, 300);
-            await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
             // The page got nothing of all of it, not even what is sent straight to it.
-            await page.evaluate(() => scrollTo(0, 0));
+            await page.evaluate(() => window.scrollTo(0, 0));
             await pressInTab(app, `${web}/`);
             expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toEqual([]);
 
             // Refused: the notes come back to the panel.
-            await site.evaluate(() => {
-                (globalThis as unknown as { answer: string }).answer = "wrong-mode";
-            });
+            await answerWith(site, "wrong-mode");
             await picker.locator("#hand-over").click();
             await expect(controls.locator("#notes-message")).toContainText("images or videos");
             await expect(controls.locator("#notes-count")).toHaveText("3 notes wait");
@@ -235,9 +246,7 @@ for (const zoom of [1, 1.5]) {
             await pressInTab(app, `${web}/`);
             expect(await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toContain("mousedown");
 
-            await site.evaluate(() => {
-                (globalThis as unknown as { answer: string }).answer = "added";
-            });
+            await answerWith(site, "added");
             await controls.locator("#notes-hand-over").click();
             await expect(controls.locator("#notes-waiting")).toBeHidden();
 
@@ -249,12 +258,14 @@ for (const zoom of [1, 1.5]) {
             expect(taken?.notes[2]?.spot).toMatchObject({ frameSite: expect.stringContaining("http://localhost"), name: "Pay now" });
             expect(taken?.notes[0]?.page.address).toBe(`${web}/`);
 
-            for (const [index, { picture }] of (taken?.notes ?? []).entries()) {
+            const notes = taken?.notes ?? [];
+
+            for (const [index, { picture }] of notes.entries()) {
                 // eslint-disable-next-line no-await-in-loop -- one after the other
                 await expect(hasRed(app, Object.values(picture.data)), `picture ${String(index)}`).resolves.toBe(false);
             }
 
-            expect(JSON.stringify(taken?.notes.map(({ spot }) => spot))).not.toMatch(/Bern|hunter2|words of an editor|4242/u);
+            expect(JSON.stringify(taken?.notes.map(({ spot }) => spot))).not.toMatch(FIELD_VALUES);
         } finally {
             await app.close();
             rmSync(userData, { force: true, recursive: true });

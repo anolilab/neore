@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PageEvents, PageState, PageView } from "./page-view";
-import type { PanelWindow } from "./panel";
 import type { AgentTab } from "./agent/agent-browser";
 import { AgentBrowser, agentProfile } from "./agent/agent-browser";
 import { agentPanel } from "./agent/agent-panel";
+import type { PageEvents, PageState, PageView } from "./page-view";
+import type { PanelWindow } from "./panel";
 import { BrowserPanel, IDLE_TAB_MS, MAX_TABS } from "./panel";
 
 interface FakePage extends PageView {
@@ -333,7 +333,7 @@ describe("the person's tab and an agent", () => {
             given.push(id);
 
             return {
-                driver: { begin: vi.fn(), document: 1, end: vi.fn(), personWorked: vi.fn(), detach: vi.fn() } as unknown as AgentTab["driver"],
+                driver: { begin: vi.fn(), detach: vi.fn(), document: 1, end: vi.fn(), personWorked: vi.fn() } as unknown as AgentTab["driver"],
                 id,
                 isAsking: () => false,
                 isRefused: () => false,
@@ -351,11 +351,11 @@ describe("the person's tab and an agent", () => {
         await browser.point(mine, true);
         browser.hold(mine, true);
 
-        for (const tool of ["browser_read", "browser_act"]) {
-            const answer = await browser.answer({ id: 1, input: { steps: [] }, phase: "describe", threadId: mine, tool });
+        const answers = await Promise.all(
+            ["browser_read", "browser_act"].map(async (tool) => await browser.answer({ id: 1, input: { steps: [] }, phase: "describe", threadId: mine, tool })),
+        );
 
-            expect(answer).toEqual({ error: "No page is open. Open one first." });
-        }
+        expect(answers).toEqual([{ error: "No page is open. Open one first." }, { error: "No page is open. Open one first." }]);
 
         expect(given).not.toContain(mine);
         expect(panel.profileOf(mine)).toBe("person");

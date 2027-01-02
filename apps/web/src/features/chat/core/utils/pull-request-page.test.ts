@@ -1,7 +1,7 @@
 import { quotePullRequestLines } from "@neore/client-runtime";
 import { describe, expect, it } from "vitest";
 
-import { fitsPullRequestPage, MAX_PAGE_CHARS, withPullRequestPage } from "./pull-request-page";
+import { fitsPullRequestPage, MAX_PAGE_CHARS, withPages, withPullRequestPage } from "./pull-request-page";
 
 const URL = "https://github.com/octo/hello/pull/12";
 const quote = (line = "+one") =>
@@ -29,6 +29,17 @@ describe("the page a message with lines of a pull request is sent with", () => {
             pageContext: { text: "+one\nwhy?", title: "Lines of a change", url: URL },
             prompt: "+one\nwhy?",
         });
+    });
+
+    it("is one page with what the draft's attachments bring, and neither is cut", () => {
+        const notes = { text: "Picture 1, on https://shop.example/", title: "Cart", url: "https://shop.example/" };
+
+        expect(withPages(`${quote()}\n\nwhy?`, undefined, notes)).toEqual({
+            pageContext: { text: `${quote()}\n\n${notes.text}`, title: "Lines of a change", url: URL },
+            prompt: "why?",
+        });
+        expect(withPages("why?", undefined, notes)).toEqual({ pageContext: notes, prompt: "why?" });
+        expect(withPages("why?", undefined, undefined)).toEqual({ prompt: "why?" });
     });
 
     it("has room for a few quotes, not for any number", () => {

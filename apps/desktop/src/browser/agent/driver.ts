@@ -164,13 +164,12 @@ export interface SpotFacts {
 const MAX_SPOT_FRAMES = 5;
 
 const boxOfQuads = (quads: number[][]): Box | undefined => {
-    const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0, quad[4] ?? 0, quad[6] ?? 0]);
-    const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[3] ?? 0, quad[5] ?? 0, quad[7] ?? 0]);
-
-    if (xs.length === 0) {
+    if (quads.length === 0) {
         return undefined;
     }
 
+    const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0, quad[4] ?? 0, quad[6] ?? 0]);
+    const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[3] ?? 0, quad[5] ?? 0, quad[7] ?? 0]);
     const x = Math.min(...xs);
     const y = Math.min(...ys);
 
@@ -241,7 +240,7 @@ export class PageDriver {
         // keyboard, which an agent never gives it.
         contents.on("before-mouse-event", (event, { type }) => {
             // While a person points, our view lies over the page and takes the mouse. Should it let something through, the page drops it here.
-            if (this.isPointed && !(this.isWheeling && type === "mouseWheel")) {
+            if (this.isPointed && !(type === "mouseWheel" && this.isWheeling)) {
                 event.preventDefault();
 
                 return;
@@ -596,7 +595,6 @@ export class PageDriver {
         let at = point;
         const owners: Spot["owners"] = [];
         let process: string | undefined;
-        let { origin } = main;
 
         for (let depth = 0; ; depth += 1) {
             const session = this.sessionOf(process);
@@ -619,7 +617,7 @@ export class PageDriver {
                 throw new DriverError(CHANGED);
             }
 
-            origin = document.origin;
+            const { origin } = document;
 
             // A place in a text is a place in the element that holds it.
             // eslint-disable-next-line no-await-in-loop -- as above
@@ -647,7 +645,8 @@ export class PageDriver {
 
     /** Where the element of a spot is now, as the whole page counts it: moved and gone both say the page changed. */
     public async boxOf({ node, owners, process }: Pick<Spot, "node" | "owners" | "process">): Promise<Box> {
-        let { height, width, x, y } = await this.boxIn(node, process);
+        const box = await this.boxIn(node, process);
+        let { x, y } = box;
 
         for (const owner of owners) {
             // eslint-disable-next-line no-await-in-loop -- one frame after the other
@@ -657,7 +656,7 @@ export class PageDriver {
             y += corner.y;
         }
 
-        return { height, width, x, y };
+        return { ...box, x, y };
     }
 
     /** What the outline over a spot is labelled with while the person moves the mouse: nothing of it goes anywhere. */
@@ -752,7 +751,7 @@ export class PageDriver {
             const { node: described } = (await this.send("DOM.describeNode", { backendNodeId: node }, session)) as { node: { frameId?: string } };
             const inner = described.frameId === undefined ? undefined : this.sessions.get(described.frameId);
 
-            if (described.frameId === undefined || inner === undefined) {
+            if (inner === undefined || described.frameId === undefined) {
                 return undefined;
             }
 

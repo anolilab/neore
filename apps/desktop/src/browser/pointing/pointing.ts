@@ -89,8 +89,8 @@ interface Session {
 
 interface Pending {
     batch: PageNoteBatch;
-    isTaken: boolean;
     ids: string[];
+    isTaken: boolean;
     timer: NodeJS.Timeout;
 }
 
@@ -343,7 +343,7 @@ export class Pointing {
         const card = this.session?.card;
         const words = typeof note === "string" ? note.trim() : "";
 
-        if (card === undefined || card.id !== id || words === "" || words.length > PAGE_NOTE_LIMITS.note || this.notes.length >= PAGE_NOTE_LIMITS.notes) {
+        if (words === "" || card === undefined || card.id !== id || words.length > PAGE_NOTE_LIMITS.note || this.notes.length >= PAGE_NOTE_LIMITS.notes) {
             return;
         }
 
@@ -361,10 +361,12 @@ export class Pointing {
     }
 
     public cancel(id: unknown): void {
-        if (this.session?.card?.id === id) {
-            delete (this.session as Session).card;
-            this.options.onChange();
+        if (this.session?.card?.id !== id) {
+            return;
         }
+
+        delete (this.session as Session).card;
+        this.options.onChange();
     }
 
     public remove(id: unknown): void {

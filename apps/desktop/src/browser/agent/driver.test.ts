@@ -17,55 +17,57 @@ vi.mock("./covers.js", async (original) => {
     };
 });
 
-class FakeContents extends EventEmitter {
-    focused = false;
+/** A page's contents as the driver uses them, with a protocol that answers what a picture needs. */
+const createContents = () => {
+    const contents = Object.assign(new EventEmitter(), {
+        attached: false,
+        commands: [] as string[],
+        getZoomFactor: (): number => 1,
+        isDestroyed: (): boolean => false,
+        isFocused: (): boolean => false,
+        /** Runs when a picture is taken, as a page that goes somewhere meanwhile. */
+        onShot: (): void => {},
+        shots: 0,
+    });
+    const answers: Record<string, () => unknown> = {
+        "Page.captureScreenshot": () => {
+            contents.shots += 1;
+            contents.onShot();
 
-    shots = 0;
-
-    /** Runs when a picture is taken, as a page that goes somewhere meanwhile. */
-    onShot: () => void = () => {};
-
-    attached = false;
-
-    commands: string[] = [];
-
-    readonly debugger = {
-        attach: () => {
-            this.attached = true;
+            return { data: "" };
         },
-        detach: () => {
-            this.attached = false;
-        },
-        isAttached: () => this.attached,
-        on: () => {},
-        removeAllListeners: () => {},
-        sendCommand: async (method: string): Promise<unknown> => {
-            this.commands.push(method);
-
-            if (method === "Page.getLayoutMetrics") {
-                return { cssLayoutViewport: { clientHeight: 600, clientWidth: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { clientHeight: 600, clientWidth: 800, scale: 1 } };
-            }
-
-            if (method === "Page.captureScreenshot") {
-                this.shots += 1;
-                this.onShot();
-
-                return { data: "" };
-            }
-
-            return {};
+        "Page.getLayoutMetrics": () => {
+            return {
+                cssLayoutViewport: { clientHeight: 600, clientWidth: 800, pageX: 0, pageY: 0 },
+                cssVisualViewport: { clientHeight: 600, clientWidth: 800, scale: 1 },
+            };
         },
     };
 
-    getZoomFactor = (): number => 1;
+    return Object.assign(contents, {
+        debugger: {
+            attach: (): void => {
+                contents.attached = true;
+            },
+            detach: (): void => {
+                contents.attached = false;
+            },
+            isAttached: (): boolean => contents.attached,
+            on: (): void => {},
+            removeAllListeners: (): void => {},
+            sendCommand: async (method: string, _parameters?: unknown): Promise<unknown> => {
+                contents.commands.push(method);
 
-    isDestroyed = (): boolean => false;
+                return answers[method]?.() ?? {};
+            },
+        },
+    });
+};
 
-    isFocused = (): boolean => this.focused;
-}
+type FakeContents = ReturnType<typeof createContents>;
 
 const createDriver = (): { contents: FakeContents; driver: PageDriver } => {
-    const contents = new FakeContents();
+    const contents = createContents();
 
     return { contents, driver: new PageDriver(contents as unknown as WebContents) };
 };
@@ -192,9 +194,9 @@ describe("a page a person points at", () => {
 
         const send = contents.debugger.sendCommand;
 
-        contents.debugger.sendCommand = async (method: string, parameters?: { deltaX: number; deltaY: number }) => {
-            if (method === "Input.dispatchMouseEvent" && parameters !== undefined) {
-                sent.push(parameters);
+        contents.debugger.sendCommand = async (method: string, parameters?: unknown) => {
+            if (method === "Input.dispatchMouseEvent") {
+                sent.push(parameters as { deltaX: number; deltaY: number });
             }
 
             return await send(method);

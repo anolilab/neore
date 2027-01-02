@@ -17,6 +17,8 @@ const $ = <Found extends Element = HTMLElement>(id: string): Found => {
     return element;
 };
 
+/** Our view, as large as the page it lies over. */
+const view = document.documentElement;
 const surface = $<HTMLElement>("surface");
 const outlineBox = $<HTMLElement>("outline");
 const label = $<HTMLElement>("label");
@@ -33,13 +35,13 @@ const STEP = 10;
 const LONG_STEP = 50;
 
 const now: {
+    /** The cross the keys move. */
+    at?: { x: number; y: number };
     card?: string;
     /** Where a box starts, drawn with the mouse or with Space. */
     from?: { x: number; y: number };
     isKeyboard: boolean;
     notes: number;
-    /** The cross the keys move. */
-    at?: { x: number; y: number };
     outline?: PickerOutline;
 } = { isKeyboard: false, notes: 0 };
 
@@ -66,8 +68,8 @@ const showOutline = (): void => {
 
     const below = outline.box.y + outline.box.height + 4;
 
-    label.style.left = `${String(Math.max(0, Math.min(outline.box.x, innerWidth - label.offsetWidth)))}px`;
-    label.style.top = `${String(below + label.offsetHeight > innerHeight ? Math.max(0, outline.box.y - label.offsetHeight - 4) : below)}px`;
+    label.style.left = `${String(Math.max(0, Math.min(outline.box.x, view.clientWidth - label.offsetWidth)))}px`;
+    label.style.top = `${String(below + label.offsetHeight > view.clientHeight ? Math.max(0, outline.box.y - label.offsetHeight - 4) : below)}px`;
 };
 
 const drawBox = (to: { x: number; y: number }): void => {
@@ -81,16 +83,15 @@ const drawBox = (to: { x: number; y: number }): void => {
 };
 
 /** One message to the main process for each drawn frame at most; of a hover the newest place, of the wheel the sum. */
-const waiting: { hover?: { x: number; y: number }; wheel: { x: number; y: number } } = { wheel: { x: 0, y: 0 } };
-let frame = 0;
+const waiting: { frame: number; hover?: { x: number; y: number }; wheel: { x: number; y: number } } = { frame: 0, wheel: { x: 0, y: 0 } };
 
 const send = (): void => {
-    if (frame !== 0) {
+    if (waiting.frame !== 0) {
         return;
     }
 
-    frame = requestAnimationFrame(() => {
-        frame = 0;
+    waiting.frame = requestAnimationFrame(() => {
+        waiting.frame = 0;
 
         if (waiting.wheel.x !== 0 || waiting.wheel.y !== 0) {
             api.wheel(waiting.wheel.x, waiting.wheel.y);
@@ -106,7 +107,7 @@ const send = (): void => {
 
 const within = (value: number, limit: number): number => Math.max(0, Math.min(limit - 1, value));
 const pointOf = (event: PointerEvent): { x: number; y: number } => {
-    return { x: within(event.clientX, innerWidth), y: within(event.clientY, innerHeight) };
+    return { x: within(event.clientX, view.clientWidth), y: within(event.clientY, view.clientHeight) };
 };
 
 surface.addEventListener("pointerdown", (event) => {
@@ -164,7 +165,7 @@ surface.addEventListener(
         event.preventDefault();
 
         // Lines and pages come from some mice.
-        const unit = [1, 16, innerHeight][event.deltaMode] ?? 1;
+        const unit = [1, 16, view.clientHeight][event.deltaMode] ?? 1;
 
         waiting.wheel.x += event.deltaX * unit;
         waiting.wheel.y += event.deltaY * unit;
@@ -176,8 +177,8 @@ surface.addEventListener(
 surface.addEventListener("contextmenu", (event) => event.preventDefault());
 
 const moveCross = (dx: number, dy: number): void => {
-    const at = now.at ?? { x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) };
-    const next = now.at === undefined ? at : { x: within(at.x + dx, innerWidth), y: within(at.y + dy, innerHeight) };
+    const at = now.at ?? { x: Math.round(view.clientWidth / 2), y: Math.round(view.clientHeight / 2) };
+    const next = now.at === undefined ? at : { x: within(at.x + dx, view.clientWidth), y: within(at.y + dy, view.clientHeight) };
 
     now.at = next;
     now.isKeyboard = true;
@@ -233,11 +234,11 @@ document.addEventListener("keydown", (event) => {
 
     if (now.card !== undefined) {
         api.cancel(now.card);
-    } else if (now.from !== undefined) {
+    } else if (now.from === undefined) {
+        api.done();
+    } else {
         now.from = undefined;
         showOutline();
-    } else {
-        api.done();
     }
 });
 
@@ -253,10 +254,10 @@ const draw = async (canvas: HTMLCanvasElement, { data, height, width }: PickerNo
 const placeCard = (beside: { height: number; width: number; x: number; y: number }): void => {
     const below = beside.y + beside.height + 8;
     const above = beside.y - card.offsetHeight - 8;
-    const top = below + card.offsetHeight <= innerHeight ? below : above;
+    const top = below + card.offsetHeight <= view.clientHeight ? below : above;
 
-    card.style.left = `${String(Math.max(8, Math.min(beside.x, innerWidth - card.offsetWidth - 8)))}px`;
-    card.style.top = `${String(Math.max(8, Math.min(top, innerHeight - card.offsetHeight - 8)))}px`;
+    card.style.left = `${String(Math.max(8, Math.min(beside.x, view.clientWidth - card.offsetWidth - 8)))}px`;
+    card.style.top = `${String(Math.max(8, Math.min(top, view.clientHeight - card.offsetHeight - 8)))}px`;
 };
 
 const showCard = async (state: PickerState): Promise<void> => {
@@ -343,10 +344,12 @@ note.addEventListener("input", () => {
     add.disabled = note.value.trim() === "";
 });
 note.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        card.requestSubmit();
+    if (!(event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
+        return;
     }
+
+    event.preventDefault();
+    card.requestSubmit();
 });
 card.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -381,4 +384,5 @@ api.onOutline((outline) => {
 });
 
 surface.focus();
+// eslint-disable-next-line unicorn/prefer-top-level-await -- bundled as a classic script, which has none
 update();

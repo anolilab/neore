@@ -444,6 +444,7 @@ describe("a person pointing at an agent's tab", () => {
         const browser = await opened();
         const { ok } = await describeCall(browser, "browser_act", { steps: [{ do: "click", ref: 2 }, { do: "scroll" }] });
         let release = (): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -460,11 +461,12 @@ describe("a person pointing at an agent's tab", () => {
         await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
 
         let isPointing = false;
-        const pointing = browser.point("tab-1", true).then((isFree) => {
-            isPointing = isFree;
+        const start = async (): Promise<boolean> => {
+            isPointing = await browser.point("tab-1", true);
 
-            return isFree;
-        });
+            return isPointing;
+        };
+        const pointing = start();
 
         await Promise.resolve();
         expect(isPointing).toBe(false);

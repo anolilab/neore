@@ -15,6 +15,8 @@ const api: BrowserControlsApi = {
     hold: (id, isHeld) => ipcRenderer.invoke(BROWSER_CHANNEL.hold, id, isHeld),
     navigate: (id, text) => ipcRenderer.invoke(BROWSER_CHANNEL.navigate, id, text),
     newTab: () => ipcRenderer.invoke(BROWSER_CHANNEL.newTab),
+    notesDiscard: () => ipcRenderer.invoke(BROWSER_CHANNEL.notesDiscard),
+    notesHandOver: () => ipcRenderer.invoke(BROWSER_CHANNEL.notesHandOver),
     onChanged: (handler) => {
         ipcRenderer.on(BROWSER_EVENT.changed, () => handler());
     },
@@ -24,8 +26,6 @@ const api: BrowserControlsApi = {
     onFocusAddress: (handler) => {
         ipcRenderer.on(BROWSER_EVENT.focusAddress, () => handler());
     },
-    notesDiscard: () => ipcRenderer.invoke(BROWSER_CHANNEL.notesDiscard),
-    notesHandOver: () => ipcRenderer.invoke(BROWSER_CHANNEL.notesHandOver),
     openExternally: (id) => ipcRenderer.invoke(BROWSER_CHANNEL.openExternally, id),
     point: (isOn) => ipcRenderer.invoke(BROWSER_CHANNEL.point, isOn),
     resize: (width, isDone) => ipcRenderer.invoke(BROWSER_CHANNEL.resize, width, isDone),

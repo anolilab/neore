@@ -4,10 +4,10 @@ import type { SiteAnswer } from "../questions";
 
 /** Pointing at the page, as the controls show it. */
 export interface PointingView {
-    /** The button is there and can be pressed: the site takes notes, and the tab shows a page with a web address. */
-    isAvailable: boolean;
     /** On, or on its way. */
     isActive: boolean;
+    /** The button is there and can be pressed: the site takes notes, and the tab shows a page with a web address. */
+    isAvailable: boolean;
     isSending: boolean;
     /** The button is there at all: the site takes notes. */
     isSupported: boolean;
@@ -35,12 +35,12 @@ export interface BrowserControlsApi {
     /** Opens what was typed. `false` when it is not a web address; nothing is sent anywhere then. */
     navigate: (id: string, text: string) => Promise<boolean>;
     newTab: () => Promise<void>;
-    onChanged: (handler: () => void) => void;
-    onFind: (handler: () => void) => void;
-    onFocusAddress: (handler: () => void) => void;
     notesDiscard: () => Promise<void>;
     /** Puts the waiting notes in the message box. */
     notesHandOver: () => Promise<void>;
+    onChanged: (handler: () => void) => void;
+    onFind: (handler: () => void) => void;
+    onFocusAddress: (handler: () => void) => void;
     openExternally: (id: string) => Promise<void>;
     /** Turns pointing at the page on or off. */
     point: (isOn: boolean) => Promise<void>;

@@ -330,8 +330,6 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPointKey }: Panel
     return {
         closePicker,
         controls,
-        openPicker,
-        picker: () => (picker === undefined || pageBox === undefined ? undefined : { contents: picker.webContents, size: pageBox }),
         focusAddress: () => {
             webContents.focus();
             webContents.send(BROWSER_EVENT.focusAddress);
@@ -348,6 +346,8 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPointKey }: Panel
             setSiteRoom(undefined);
             win.webContents.focus();
         },
+        openPicker,
+        picker: () => (picker === undefined || pageBox === undefined ? undefined : { contents: picker.webContents, size: pageBox }),
         show: (layout, page, agentPages) => {
             if (!win.contentView.children.includes(controls)) {
                 win.contentView.addChildView(cover);
@@ -573,12 +573,14 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
     /** Another tab, a closed panel, a crashed page or one that asks something ends pointing. */
     const endPointingIfGone = (): void => {
-        if (pointing.tab !== undefined) {
-            const target = pointTarget();
+        if (pointing.tab === undefined) {
+            return;
+        }
 
-            if (target?.tabId !== pointing.tab || target.page !== pointed) {
-                pointing.stop();
-            }
+        const target = pointTarget();
+
+        if (target?.tabId !== pointing.tab || target.page !== pointed) {
+            pointing.stop();
         }
     };
 
@@ -596,7 +598,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         if (!watched.has(page)) {
             watched.add(page);
             page.contents.on("did-navigate", () => {
-                if (pointing.tab !== undefined && pointed === page) {
+                if (pointed === page && pointing.tab !== undefined) {
                     pointing.navigated();
                 }
             });

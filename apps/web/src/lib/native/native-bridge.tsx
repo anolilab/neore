@@ -12,7 +12,17 @@ import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { trackEvent } from "@/lib/analytics";
 
 import { getNativeDeviceStatus } from "./device-bridge";
-import { completeNativeSignIn, onNativeCompose, onNativeDraft, onNativeFiles, onNativeMenuCommand, onNativeNavigate, onNativeSignIn } from "./shell-inbox";
+import {
+    completeNativeSignIn,
+    onNativeCompose,
+    onNativeDraft,
+    onNativeFiles,
+    onNativeMenuCommand,
+    onNativeNavigate,
+    onNativePageNotes,
+    onNativeSignIn,
+    settleNativePageNotes,
+} from "./shell-inbox";
 import WakeCheck from "./wake-check";
 
 /** Only the desktop shell ever loads it. */
@@ -51,6 +61,7 @@ const requestAttach = async (files: File[], accountId: string | undefined, curre
  *
  * - text from the Quick Composer, a `neore://new?text=` link or a share is sent
  *   as a new chat; files dropped on the dock icon are attached to a new chat;
+ * - notes on places of a page go into the message box of the chat on screen, never sent;
  * - a system-browser sign-in the shell received is exchanged for a session
  *   cookie on this origin, then the page reloads signed in;
  * - a clicked system notification opens the in-app path it named (a chat that waits for an answer, for one);
@@ -83,6 +94,13 @@ const NativeBridge = (): JSX.Element | null => {
     useEffect(() => {
         discardedMessageRef.current = discardedMessage;
     }, [discardedMessage]);
+
+    const isSignedIn = session?.user !== undefined && session.user !== null && session.user.isAnonymous !== true;
+    const isSignedInRef = useRef(isSignedIn);
+
+    useEffect(() => {
+        isSignedInRef.current = isSignedIn;
+    }, [isSignedIn]);
 
     const replacedMessage = t`Files dropped earlier for another account were not attached. Drop them again.`;
     const replacedMessageRef = useRef(replacedMessage);
@@ -156,6 +174,31 @@ const NativeBridge = (): JSX.Element | null => {
                 },
             ),
         [openNewChat],
+    );
+
+    useEffect(
+        () =>
+            onNativePageNotes(
+                (batch, accountId) => {
+                    void (async () => {
+                        // Loaded only now: nothing of the notes weighs on the first load.
+                        const { takeInPageNotes } = await import("@/features/chat/core/utils/page-note-intake");
+                        const answer = await takeInPageNotes(batch, {
+                            accountAtStart: accountId,
+                            currentAccount: () => sessionUserIdRef.current,
+                            isSignedIn: isSignedInRef.current,
+                            openNewChat,
+                            pathname: router.state.location.pathname,
+                        });
+
+                        if (answer !== undefined) {
+                            await settleNativePageNotes(answer);
+                        }
+                    })();
+                },
+                () => sessionUserIdRef.current,
+            ),
+        [openNewChat, router],
     );
 
     useEffect(
