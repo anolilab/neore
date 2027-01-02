@@ -79,6 +79,8 @@ let web = "";
 /** A form with a field that takes the keyboard by itself, and buttons whose names are put together from filled fields elsewhere. */
 let form = "";
 let slowPage = "";
+/** A booking form with a field named like one of the form's own properties: a form answers to the names of its fields. */
+let travel = "";
 
 const placed = (left: number, top: number, width = 200): string => `style="position: absolute; left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px; height: 30px"`;
 
@@ -112,6 +114,10 @@ test.beforeAll(async () => {
                 addEventListener(type, () => seen.push(type), true);
             }
         </script>`));
+    travel = await serve(
+        0,
+        () => `<title>Trip</title><form style="margin: 0"><p ${placed(20, 20)}>Travellers</p><input type="number" name="children" ${placed(20, 80, 100)}><input name="parentNode" ${placed(20, 120, 100)}></form>`,
+    );
     // A page that takes a while, for an agent's call that is still under way.
     slowPage = `${await serve(0, () => "<title>Slow</title>", 3000)}/`;
 
@@ -759,6 +765,38 @@ test("a page that closes the tab takes nothing with it: the keys stay held for w
         await expect(tabs).toHaveCount(1);
         await expect.poll(() => controlsHaveKeyboard(app)).toBe(true);
         await expect(controls.locator("#address")).toHaveValue("");
+    } finally {
+        await done();
+    }
+});
+
+test("a form with a field named children can be pointed at, as the form and what is in it", async () => {
+    const { app, controls, done } = await launch();
+    const url = `${travel}/`;
+
+    try {
+        await go(controls, url);
+        await find(app, (candidate) => candidate === url);
+        await controls.locator("#point").click();
+
+        const picker = await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
+
+        await picker.waitForLoadState();
+
+        // The paragraph in the form, and the form's own field.
+        for (const [top, text] of [
+            [50, "Travellers"],
+            [90, "input"],
+        ] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one card after the other
+            await picker.mouse.click(40, top);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(picker.locator("#card-words")).toContainText(text);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await picker.locator("#cancel").click();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(picker.locator("#card")).toBeHidden();
+        }
     } finally {
         await done();
     }

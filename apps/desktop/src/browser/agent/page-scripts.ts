@@ -153,6 +153,12 @@ export const MEASURE = `(() => {
  */
 export const DESCRIBE = String.raw`function (x, y, width, height) {
     const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
+    // A form answers to the names of its fields, also here: form.children is a field named "children". These read the node itself.
+    const parentNodeOf = Object.getOwnPropertyDescriptor(Node.prototype, "parentNode").get;
+    const childrenOf = (node) => {
+        const owner = node instanceof Element ? Element : node instanceof Document ? Document : DocumentFragment;
+        return Object.getOwnPropertyDescriptor(owner.prototype, "children").get.call(node);
+    };
     let element = this;
     if (width !== undefined) {
         const own = this.getBoundingClientRect();
@@ -195,12 +201,13 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
         // What is put into a slot is named here and stands elsewhere.
         const slotted = node.localName === "slot" ? node.assignedElements({ flatten: true }) : [];
         isNamedFromOutside ||= slotted.some(holdsField) || (isInside(node) && borrows(node));
-        open.push(...node.children, ...slotted, ...(node.shadowRoot?.children ?? []));
+        open.push(...childrenOf(node), ...slotted, ...(node.shadowRoot ? childrenOf(node.shadowRoot) : []));
     }
     const steps = [];
     for (let node = element; node && steps.length < 6; node = parentOf(node)) {
         const id = node.getAttribute("id");
-        const same = [...(node.parentNode?.children ?? [])].filter((other) => other.localName === node.localName);
+        const parent = parentNodeOf.call(node);
+        const same = (parent ? [...childrenOf(parent)] : []).filter((other) => other.localName === node.localName);
         const first = (node.getAttribute("class") ?? "").trim().split(/\s+/)[0];
         const place = same.length > 1 ? ":nth-of-type(" + (same.indexOf(node) + 1) + ")" : "";
         steps.unshift(node.localName + (id ? "#" + id : (first ? "." + first : "") + place));
