@@ -38,6 +38,8 @@ export class FakeServer {
     /** Saves the server refuses because the account saves too often, and how long it says to wait. */
     throttle = { retryAfterMs: 0, times: 0 };
 
+    private held: Promise<void> | undefined;
+
     private readonly listeners = new Set<(arrival: Arrival) => void>();
 
     constructor(
@@ -57,6 +59,25 @@ export class FakeServer {
         this.listeners.add(listener);
 
         return () => this.listeners.delete(listener);
+    }
+
+    /** The next save is slow: it reaches the server only when the returned function is called. */
+    hold(): () => void {
+        let release = (): void => {};
+
+        this.held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        return release;
+    }
+
+    /** Waits out a `hold`, once. */
+    async arrive(): Promise<void> {
+        const { held } = this;
+
+        this.held = undefined;
+        await held;
     }
 
     /** `updateWorkflowContent`. */
@@ -146,7 +167,13 @@ export const openEditor = (
         },
         projectId: server.projectId,
         store,
-        transport: { saveWhole: async (content) => await attempt(() => server.saveWhole(content)) },
+        transport: {
+            saveWhole: async (content) => {
+                await server.arrive();
+
+                return await attempt(() => server.saveWhole(content));
+            },
+        },
         ...options,
     });
     const arrival = server.read();

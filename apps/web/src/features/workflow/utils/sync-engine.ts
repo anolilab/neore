@@ -70,6 +70,8 @@ const isBrowserOnline = (): boolean => globalThis.navigator?.onLine !== false;
 /** Codes of a save that no later try mends: the same request gets the same answer. */
 const FINAL_CODES: ReadonlySet<string> = new Set(["FORBIDDEN", "NOT_FOUND", "PAYLOAD_TOO_LARGE", "UNAUTHORIZED"]);
 
+const ignore = (): void => {};
+
 const noop = (apply: () => void): void => {
     apply();
 };
@@ -122,6 +124,9 @@ export class SyncEngine {
 
     private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
+    /** A request of a save of this workflow from before it was opened again: nothing is sent until it is over. */
+    private settling: Promise<void> | undefined;
+
     private stop: (() => void) | undefined;
 
     constructor(options: SyncOptions) {
@@ -150,9 +155,12 @@ export class SyncEngine {
         this.remember(this.lastKey);
 
         if (left !== undefined) {
-            // This workflow was left with a save that had not gone through: what the person made is back on the canvas, unsaved, and goes from here.
+            // This workflow was left with a save that had not gone through: what the person made is back on the canvas, unsaved, and goes from here,
+            // after a request of that save that is still out, and its echo is not taken for news.
+            this.settling = left.outstanding;
+            this.remember(keyOf(left.content));
             quiet(() => {
-                store.getState().loadContent(left);
+                store.getState().loadContent(left.content);
                 store.getState().setDirty(true);
             });
         }
@@ -259,12 +267,13 @@ export class SyncEngine {
         if (unsaved || this.loop !== undefined) {
             // Kept per workflow until it gets there, and after a save that is on its way, so the older graph cannot arrive after the newer.
             const left = new LeftSave(content);
-            const ahead = this.loop ?? Promise.resolve({ ok: true });
+            const ahead = (this.loop ?? Promise.resolve({ ok: true })).then(ignore).catch(ignore);
             const sendAfter = async (): Promise<void> => {
-                await ahead.catch(() => undefined);
+                await ahead;
                 await this.sendLeft(projectId, left, 0);
             };
 
+            left.waitFor(ahead);
             keepLeft(projectId, left);
             void sendAfter();
         }
@@ -389,7 +398,11 @@ export class SyncEngine {
     private async saveWhole(untilClean: boolean): Promise<FlushResult> {
         const { store, transport } = this.options;
 
-        // A page that was left is saved from the copy `dispose` took: the canvas is the next workflow's by now.
+        if (this.settling !== undefined) {
+            await this.settling;
+            this.settling = undefined;
+        }
+
         for (let round = 0; round < MAX_LOOPS && !this.closed; round += 1) {
             const content = store.getState().getContent();
             const key = keyOf(content);
@@ -440,8 +453,21 @@ export class SyncEngine {
             return;
         }
 
+        // Nothing goes out while the device is offline; the page is gone, so nothing tells this when it is back, and it looks again.
+        if (!this.options.isOnline()) {
+            left.retryIn(this.options.retryFirstMs, () => {
+                void this.sendLeft(projectId, left, tries);
+            });
+
+            return;
+        }
+
+        const request = this.options.transport.saveWhole(left.content);
+
+        left.waitFor(request);
+
         try {
-            await this.options.transport.saveWhole(left.content);
+            await request;
         } catch (error) {
             if (left.isCancelled) {
                 return;

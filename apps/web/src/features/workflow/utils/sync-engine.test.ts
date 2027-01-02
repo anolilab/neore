@@ -290,6 +290,49 @@ describe("a workflow that is left and opened again", () => {
         expect(second.store.getState().isDirty).toBe(false);
     });
 
+    it("does not let a slow save of the old copy land after newer work, on the server or the canvas", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore);
+        const release = server.hold();
+
+        typeInto(first.store, "a", "old");
+        first.engine.dispose();
+        await pause(10);
+
+        // The old request is out and slow; the person comes back, edits and saves.
+        const second = openEditor(server, useWorkflowStore);
+
+        typeInto(second.store, "a", "new");
+        await pause(10_000);
+
+        expect(server.saves).toHaveLength(0);
+
+        release();
+        await pause(10_000);
+
+        expect(server.labelOf("a")).toBe("new");
+        expect(labelsOf(second.store)[0]).toBe("new");
+        expect(second.store.getState().isDirty).toBe(false);
+        expect(second.statuses.at(-1)?.phase).toBe("saved");
+    });
+
+    it("sends nothing of a workflow that was left while the device is offline, and sends it when it is back", async () => {
+        const server = new FakeServer(graph());
+        let online = false;
+        const editor = openEditor(server, useWorkflowStore, { isOnline: () => online });
+
+        typeInto(editor.store, "a", "offline");
+        editor.engine.dispose();
+        await pause(5000);
+
+        expect(server.saves).toHaveLength(0);
+
+        online = true;
+        await pause(5000);
+
+        expect(server.labelOf("a")).toBe("offline");
+    });
+
     it("keeps trying for a workflow that was left, past the old limit of six tries, and says so when it can never be saved", async () => {
         const server = new FakeServer(graph());
         const failed = vi.fn();
