@@ -16,6 +16,7 @@
  * | `trigger-limit-told` | `<triggerId>`          | until the daily limit is renewed; tagged with the user | `triggers/functions.ts` (`isLimitNews`: one notice however many deliveries the limit refuses) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
+ * | `file-release`     | `<messageId>`, `edit:<id>` | 7 days (`FILE_RELEASE_CLAIM_TTL_MS`); no user tag | `agent/file-release.ts` (one release of a deleted or edited message's files, however often its job runs) |
  * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
  * | `messenger-reply`  | `<threadId>:<messageId>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/functions.ts`     |
  * | `messenger-ai-disclosure` | `<threadId>`      | {@link AI_DISCLOSURE_CLAIM_TTL_MS} | `messenger/functions.ts` |

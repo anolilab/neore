@@ -46,7 +46,7 @@ import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { threadUsageOf } from "./message-cost";
 import { BRANCH_CURSOR_PREFIX } from "./branches";
-import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
+import { deleteMessages, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
 import { isThreadLocked, throwThreadLocked, toLockedThreadStub } from "../lib/thread-lock";
@@ -892,10 +892,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             numItems: args.limit ?? 100,
         });
 
-    // One at a time: parallel deletes lose `chatFiles` refcount decrements.
-    for (const m of messages.page as unknown as Doc<"messages">[]) {
-        await deleteMessage(context, m);
-    }
+    await deleteMessages(context, messages.page as unknown as Doc<"messages">[]);
 
     if (messages.isDone) {
         // Approval snapshots hold the run's system prompt; they go with the thread.

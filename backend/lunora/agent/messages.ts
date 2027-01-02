@@ -51,7 +51,8 @@ import {
 import { agentSwitchOf } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
-import { changeMessageFiles, changeRefcount, countMessageFiles, releaseMessageFiles } from "./files";
+import { type FileRelease, scheduleFileReleases } from "./file-release";
+import { changeMessageFiles, countMessageFiles, releaseMessageFiles } from "./files";
 import { filteredMessagesPage } from "./filtered-page";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -95,36 +96,50 @@ const typedPromptRowOf = (message: Doc<"messages">): TypedPromptRow =>
         userId: message.userId ?? undefined,
     }) as TypedPromptRow;
 
-export const deleteMessage = async (context: MutationContext, messageDocument: Doc<"messages">) => {
+const deleteMessage = async (context: MutationContext, messageDocument: Doc<"messages">): Promise<FileRelease> => {
     await context.db.delete("messages", messageDocument._id);
 
     if (messageDocument.embeddingId) {
         await deleteVectorRow(context.db, messageDocument.embeddingId as Id<VectorTableName>);
     }
 
-    if (messageDocument.fileIds) {
-        await changeRefcount(context, messageDocument.fileIds, []);
+    return { fileIds: [...new Set(messageDocument.fileIds)], key: messageDocument._id };
+};
+
+/**
+ * Deletes a page of messages one at a time and releases the files they named by one job that runs once the page has committed
+ * (`agent/file-release.ts`): a page that throws later brings the rows back and takes the job with it. Every writer that deletes
+ * message rows goes through here, so none releases inside its own transaction.
+ */
+export const deleteMessages = async (context: MutationContext, messages: Doc<"messages">[]): Promise<void> => {
+    const releases: FileRelease[] = [];
+
+    for (const message of messages) {
+        releases.push(await deleteMessage(context, message));
     }
+
+    await scheduleFileReleases(context, releases);
 };
 
 export const deleteByIds = internalMutation
     .input({ messageIds: v.array(v.id("messages")) })
     .output(v.array(v.id("messages")))
     .mutation(async ({ args, ctx }) => {
-        const deletedMessageIds: Id<"messages">[] = [];
+        const found: Doc<"messages">[] = [];
 
-        // One at a time: `deleteMessage` releases file references read-modify-write, so
-        // parallel deletes of messages sharing a file lose decrements (`changeRefcount`).
-        for (const id of args.messageIds) {
+        const distinct = new Set(args.messageIds);
+
+        for (const id of distinct) {
             const message = await ctx.db.get("messages", id);
 
             if (message) {
-                await deleteMessage(ctx, message);
-                deletedMessageIds.push(id);
+                found.push(message);
             }
         }
 
-        return deletedMessageIds;
+        await deleteMessages(ctx, found);
+
+        return found.map((message) => message._id);
     });
 
 /**
@@ -164,10 +179,7 @@ export const deleteByOrder = internalMutation
             })
             .take(64);
 
-        // One at a time: parallel deletes lose `chatFiles` refcount decrements.
-        for (const m of messages) {
-            await deleteMessage(ctx, m as unknown as Doc<"messages">);
-        }
+        await deleteMessages(ctx, messages as unknown as Doc<"messages">[]);
 
         return {
             isDone: messages.length < 64,
@@ -530,7 +542,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
  * the unused-file sweep deletes every refcount-0 file after a day: the chart a
  * user downloaded yesterday was gone today. So the chat files a tool message
  * references, and its author holds a grant for, join its `fileIds`: counted
- * while the message exists, released by `deleteMessage` when the message, its
+ * while the message exists, released by `deleteMessages` when the message, its
  * thread or the account is deleted.
  */
 const withToolResultFiles = async <M extends { fileIds?: Id<"chatFiles">[]; message: { content?: unknown; role?: string } }>(

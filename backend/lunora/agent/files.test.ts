@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fileReleaseFunctions } from "../../test/file-release-functions";
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import schema from "../schema";
@@ -41,8 +42,8 @@ beforeAll(async () => {
     registerModule(registry, "agent_files", await import("./files"));
 });
 
-beforeEach(() => {
-    harness = lunoraTest(schema as never);
+beforeEach(async () => {
+    harness = lunoraTest(schema as never, { functions: await fileReleaseFunctions() });
 });
 
 afterEach(() => {
@@ -91,6 +92,9 @@ describe("deleteByIds", () => {
         expect(before).toBeGreaterThanOrEqual(MESSAGES);
 
         await harness.run(async (ctx: any) => await ctx.runMutation(deleteByIds, { messageIds }));
+
+        // The release is a job that runs once the delete has committed.
+        await harness.scheduler.runPending();
 
         expect(await refcountOf(fileId)).toBe(before - MESSAGES);
     });

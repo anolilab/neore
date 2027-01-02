@@ -8,7 +8,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { syncActiveAgent } from "../../../agent/agent-switch";
 import { stopThreadJobs } from "../../../devices/lib/jobs";
-import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
+import { addMessagesHandler, deleteMessages } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
@@ -597,7 +597,7 @@ export const removeEmptyPending = async (ctx: MutationCtx, threadId: Id<"threads
     const parent = await parentOf(ctx, threadId, pending);
     const thread = await ctx.db.get("threads", threadId);
 
-    await deleteMessage(ctx, pending);
+    await deleteMessages(ctx, [pending]);
 
     if (thread?.activeLeafMessageId === pending._id) {
         await patchRow(ctx.db, "threads", thread, { activeLeafMessageId: parent?._id });

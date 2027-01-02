@@ -42,7 +42,7 @@ import { JOB_LEASE_MS } from "../lib/job-once";
 import { withoutUndefined } from "../lib/patch";
 import { threadIsShared } from "../agent/live-grant";
 import { isDeviceEligibleThread } from "../devices/internal";
-import { deleteMessage, getMaxMessage } from "../agent/messages";
+import { deleteMessages, getMaxMessage } from "../agent/messages";
 import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "../acp/lib/host-thread";
 import { notify } from "../notifications/notify";
@@ -931,7 +931,7 @@ const owedRefund = async (ctx: Pick<ActionCtx, "runMutation">, linkId: Id<"pullR
     }
 };
 
-/** One page of the rollback: the chat's messages after `markOrder`, deleted one at a time (a delete releases file references read-modify-write). */
+/** One page of the rollback: the chat's messages after `markOrder`, deleted one at a time. */
 export const deleteWakeMessages = internalMutation
     .input({ markOrder: v.number(), threadId: v.id("threads") })
     .output(v.object({ isDone: v.boolean() }))
@@ -941,16 +941,14 @@ export const deleteWakeMessages = internalMutation
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId).gt("order", args.markOrder))
             .take(ROLLBACK_PAGE_SIZE);
 
-        for (const row of rows) {
-            await deleteMessage(ctx, row);
-        }
+        await deleteMessages(ctx, rows);
 
         return { isDone: rows.length < ROLLBACK_PAGE_SIZE };
     });
 
 /**
  * Rolls the chat back to where the turn found it: every message after `markOrder` is deleted, through the same delete helper
- * (`deleteMessage`, which releases the rows' embeddings and file references) a run's aborted rows use, a page at a time. The turn's prompt and any partial reply go, so a failed or fenced turn leaves no trace and a
+ * (`deleteMessages`, which releases the rows' embeddings and file references) a run's aborted rows use, a page at a time. The turn's prompt and any partial reply go, so a failed or fenced turn leaves no trace and a
  * retry does not add the wake to the chat again. Done while the lease is still held, before the failure is recorded; a step that fails
  * is logged and the rows stay (the chat can show the wake twice, never lose its own messages: only rows after the mark are touched).
  */
