@@ -10,6 +10,8 @@ export interface Env {
     DOC_PARSER_DEV_URL?: string;
     /** The queue the backend reads progress from. */
     DOCUMENT_EXTRACTIONS: Queue<ExtractionMessage>;
+    /** `development` under `wrangler dev` only (`wrangler.jsonc`), never bound by the deploy. Allows the un-pinned job object in `router.ts`. */
+    ENVIRONMENT?: string;
     ExtractionJob: DurableObjectNamespace<ExtractionJob | LocalExtractionJob>;
     /** The backend's file bucket: the document is read from it, and the text is written back under `extracted/`. */
     FILES: R2Bucket;

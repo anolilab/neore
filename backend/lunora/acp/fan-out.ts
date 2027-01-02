@@ -46,12 +46,14 @@ export const startHostChat = authMutation
         folderId: v.string().max(128),
         model: v.optional(vStartModelChoice),
         projectId: v.optional(v.id("projects")),
+        // As `/hosts/send` takes it: strangers wrote in the text.
+        taint: v.optional(v.literal("web")),
         text: v.string().max(100_000),
         // As `/hosts/send` takes it: the client says the person typed all of the text. Absent (an older page): not typed.
         typed: v.optional(v.boolean()),
     })
     .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
-    .mutation(async ({ args: { draftFrom, text: rawText, typed, ...start }, ctx }) => {
+    .mutation(async ({ args: { draftFrom, taint, text: rawText, typed, ...start }, ctx }) => {
         const read = readPrompt(rawText);
 
         if ("refused" in read) {
@@ -78,7 +80,7 @@ export const startHostChat = authMutation
             requestId: ctx.newId(),
             text: read.text,
             threadId: result.threadId,
-            typed,
+            ...(taint === undefined ? { typed } : { taintedBy: [taint] }),
             userId: ctx.user.userId,
         });
 

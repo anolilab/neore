@@ -43,6 +43,7 @@ import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
 import type { QueuedOverrides } from "../utils/prompt-queue";
+import { withPullRequestPage } from "../utils/pull-request-page";
 import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
 import { draftKeyOf, keepRecoveredPicks, recoveredPicksGeneration, takeRecoveredPicks } from "../utils/recovered-queue-picks";
@@ -116,6 +117,8 @@ export interface SendMessageTexts {
     guestNoteSessionNotReady: () => string;
     /** A file that is not an image, or that cannot be read any more: a local model takes text and images only. */
     localImagesOnly: () => string;
+    /** A local model's turn is saved as the person's own words, which lines of a pull request are not. */
+    localNoLines: () => string;
     /** A media run started from the preview dialog did not start (no session in time, or a local turn): nothing was sent and the dialog keeps its edits. */
     mediaRunNotSent: () => string;
     /** `/chat/start` answered 422 `CLIENT_MESSAGE_ID_REUSED`: a send under this message's id was made before, with something else in it. */
@@ -175,6 +178,8 @@ interface SendMessageBase {
      * and the outcome says `inProgress`. A draft sent again would carry no id, and a retry of it could be saved beside the first.
      */
     keepWhenInProgress?: boolean;
+    /** The pull request whose lines a queued message held (`QueuedPrompt.linesOf`). */
+    linesOf?: string;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
     /** A queued message's own search mode for this send, in place of the composer's. */
@@ -471,6 +476,12 @@ const runSendMessageBody = async (
             }
         };
 
+        if (withPullRequestPage(text, options.linesOf).pageContext !== undefined) {
+            restoreComposer(texts.localNoLines());
+
+            return;
+        }
+
         let attached: AttachedImages | undefined;
 
         if (attachments && attachments.length > 0) {
@@ -649,6 +660,9 @@ const runSendMessageBody = async (
         const { researchDepth } = modelAtStart;
         const searchMode = options.searchMode ?? recovered.searchMode ?? modelAtStart.searchMode;
 
+        // Only a text run reads a page, and only that has tools to hold back.
+        const { pageContext, prompt } = currentMode === "text" ? withPullRequestPage(text, options.linesOf) : { prompt: text };
+
         const requestBody: Record<string, unknown> = {
             ...(clientMessageId !== undefined && { clientMessageId }),
             fileIds,
@@ -656,7 +670,8 @@ const runSendMessageBody = async (
             mcpServerNames: mcpServerNames.length > 0 ? mcpServerNames : undefined,
             mode: currentMode,
             model,
-            prompt: text,
+            ...(pageContext && { pageContext }),
+            prompt,
             ...draftFromField(draftFrom),
             ...(composerSend && { voiceTranscript: voiceTranscriptOf(attachments) }),
             researchDepth: searchMode === "chat" ? undefined : researchDepth,
@@ -679,7 +694,7 @@ const runSendMessageBody = async (
             pinnedGoal = pinOverride === undefined ? await withPinDeadline(queryClient.ensureQueryData(pinOptions)) : pinOverride;
         }
 
-        const goal = currentMode === "text" && composerSend ? goalForMessage(text, pinnedGoal, { ignoreArmed: background }) : undefined;
+        const goal = currentMode === "text" && composerSend ? goalForMessage(prompt, pinnedGoal, { ignoreArmed: background }) : undefined;
 
         if (goal) {
             requestBody.goal = goal;

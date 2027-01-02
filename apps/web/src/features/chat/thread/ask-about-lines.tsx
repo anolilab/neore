@@ -2,7 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffLineRange } from "@neore/client-runtime";
 import { describeRange, quoteDiffLines } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
-import { ChatTextIcon } from "@phosphor-icons/react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
+import { CaretDownIcon, ChatTextIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { createContext, use, useId, useRef } from "react";
 
@@ -18,11 +19,27 @@ interface AskedLines {
     text: string;
 }
 
-/** Takes the lines a person asks about; absent where nobody can ask. */
-export const AskAboutLinesContext = createContext<((lines: AskedLines) => void) | undefined>(undefined);
+/** A chat the lines can go to. */
+export interface AskTarget {
+    id: string;
+    isDisabled?: boolean;
+    label: string;
+}
+
+interface Asking {
+    /** Takes the lines a person asks about, and the chat they chose where there is a choice. */
+    ask: (lines: AskedLines, target?: string) => void;
+    /** The lines as the agent reads them. */
+    quote: (path: string, range: DiffLineRange) => string;
+    /** The chats to choose from: the button opens them as a menu. Without it the lines go to the chat they came from. */
+    targets?: ReadonlyArray<AskTarget>;
+}
+
+/** Absent where nobody can ask. */
+export const AskAboutLinesContext = createContext<Asking | undefined>(undefined);
 
 interface DialogAsk {
-    ask: ((lines: AskedLines) => void) | undefined;
+    ask: Asking | undefined;
     /** Whether the dialog closes for lines that were asked about: the message box takes the focus then, not what opened the dialog. */
     isAsking: () => boolean;
     onOpenChangeComplete: (open: boolean) => void;
@@ -40,10 +57,13 @@ export const useAskAboutLines = (threadId: string | undefined, close: () => void
 
     return {
         ask: isTaken
-            ? (lines) => {
-                  waiting.current = lines;
-                  hasAsked.current = true;
-                  close();
+            ? {
+                  ask: (lines) => {
+                      waiting.current = lines;
+                      hasAsked.current = true;
+                      close();
+                  },
+                  quote: quoteDiffLines,
               }
             : undefined,
         isAsking: () => hasAsked.current,
@@ -72,33 +92,56 @@ const AskAboutLines: FC<{ path: string; range: DiffLineRange }> = ({ path, range
     const { t } = useLingui();
     const messages = useFileQuoteMessages();
     const reasonId = useId();
-    const ask = use(AskAboutLinesContext);
+    const asking = use(AskAboutLinesContext);
 
-    if (ask === undefined) {
+    if (asking === undefined) {
         return null;
     }
 
     const isTooLarge = range.quoted.length > FILE_QUOTE_MAX_LINES || new TextEncoder().encode(range.quoted.join("\n")).length > FILE_QUOTE_MAX_BYTES;
     const lines = describeRange(range, t`removed`);
+    const { ask, quote, targets } = asking;
+    const askIn = (target?: string) => ask({ label: `${revealHidden(path).text}:${lines}`, text: quote(path, range) }, target);
+    const name = (
+        <>
+            <ChatTextIcon aria-hidden="true" className="size-4" />
+            {t`Ask about lines ${lines}`}
+        </>
+    );
 
     return (
         <>
-            <Button
-                aria-describedby={isTooLarge ? reasonId : undefined}
-                aria-disabled={isTooLarge}
-                className="aria-disabled:opacity-50"
-                onClick={() => {
-                    if (!isTooLarge) {
-                        ask({ label: `${revealHidden(path).text}:${lines}`, text: quoteDiffLines(path, range) });
-                    }
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
-            >
-                <ChatTextIcon aria-hidden="true" className="size-4" />
-                {t`Ask about lines ${lines}`}
-            </Button>
+            {targets === undefined || isTooLarge ? (
+                <Button
+                    aria-describedby={isTooLarge ? reasonId : undefined}
+                    aria-disabled={isTooLarge}
+                    className="aria-disabled:opacity-50"
+                    onClick={() => {
+                        if (!isTooLarge) {
+                            askIn();
+                        }
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                >
+                    {name}
+                </Button>
+            ) : (
+                <DropdownMenu>
+                    <DropdownMenuTrigger render={<Button size="sm" type="button" variant="outline" />}>
+                        {name}
+                        <CaretDownIcon aria-hidden="true" className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="ph-no-capture max-w-80">
+                        {targets.map(({ id, isDisabled = false, label }) => (
+                            <DropdownMenuItem disabled={isDisabled} key={id} onClick={() => askIn(id)}>
+                                <span className="truncate">{label}</span>
+                            </DropdownMenuItem>
+                        ))}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
             {isTooLarge && (
                 // Over the buttons: they can stand at the edge of what is in view.
                 <p className="text-muted-foreground order-first basis-full text-xs" id={reasonId}>

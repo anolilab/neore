@@ -46,6 +46,10 @@
  *   the caller's quota and reserves its declared size there
  *   (`knowledge/uploads.ts#reserveKnowledgeUpload`), so uploads nobody
  *   finalizes are bounded like files.
+ * - **Termination.** A `DELETE` of a `knowledge` upload still reserved, finished or
+ *   not, drops it: the reservation is freed and the object deleted
+ *   (`knowledge/uploads.ts#terminateKnowledgeUpload`), and the answer is 204. Any
+ *   other `DELETE` gets the handler's own answer.
  * - **The public API takes no purpose.** `/api/v1/uploads` is chat only, and a
  *   `purpose` there is refused (400) by `refuseDeclaredPurpose`.
  * - **Size caps from the declared type.** A create declaring more than its
@@ -76,6 +80,7 @@ import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-
 import { CHAT_UPLOAD_ALLOWED_MIME, normalizeContentType, uploadLimitFor } from "./chat-upload";
 import type { UploadPurpose } from "./chat-upload-staging";
 import {
+    isUploadId,
     KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
     KNOWLEDGE_UPLOAD_IDLE_MS,
     PURPOSE_METADATA_KEY,
@@ -87,6 +92,7 @@ import {
 } from "./chat-upload-staging";
 import { isFeatureFlagEnabled } from "./feature-flag";
 import { inShard } from "./http-shard";
+import { storageLogger } from "./logger";
 import {
     KNOWLEDGE_JOBS_FLAG,
     MAX_KNOWLEDGE_JOB_UPLOAD_BYTES,
@@ -254,6 +260,26 @@ export interface ServeUploadOptions {
 }
 
 /**
+ * Whether the upload `request` addresses was a `knowledge` one still reserved, and is now dropped. A failure answers `false`: the
+ * handler's answer stands and the upload's reap drops it.
+ */
+const dropTerminatedKnowledgeUpload = async (shardCtx: HttpActionCtx, request: Request, userId: string): Promise<boolean> => {
+    const uploadId = new URL(request.url).pathname.split("/").findLast(Boolean) ?? "";
+
+    if (!isUploadId(uploadId)) {
+        return false;
+    }
+
+    try {
+        return await shardCtx.runMutation(internal.knowledge.uploads.terminateKnowledgeUpload, { uploadId, userId });
+    } catch (error) {
+        storageLogger.warn(`Failed to drop terminated knowledge upload ${uploadId}; its reap drops it`, error);
+
+        return false;
+    }
+};
+
+/**
  * Serve one upload request for `userId` on that user's shard, whoever proved the identity (a session, an API key
  * or a device signature). `admit` runs first on every request; a create is then charged against `createLimit`,
  * and its staging key gets the same reap a finalize would have made moot.
@@ -357,6 +383,12 @@ export const serveUserUpload = async ({
     });
 
     const response = await handler.fetch(request);
+
+    // The handler has no hook that covers a termination it refuses (a finished upload) or one that meets a chunk still being written,
+    // so the reservation is dropped here, whatever it answered. After it, so it could abort the multipart upload first.
+    if (request.method === "DELETE" && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
+        return new Response(null, { headers: { "Tus-Resumable": "1.0.0" }, status: 204 });
+    }
 
     return overQuota ? refusal(413, "Your knowledge base is full. Remove some files before adding more.") : response;
 };

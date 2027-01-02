@@ -38,6 +38,7 @@ import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import { withPullRequestPage } from "../utils/pull-request-page";
 import { voiceTranscriptOf } from "../utils/voice-note";
 import useComparisonRefusalMessage from "./use-comparison-refusal-message";
 
@@ -256,7 +257,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                             fileIds,
                             language: pendingSettings?.language,
                             model,
-                            prompt: text,
+                            ...withPullRequestPage(text),
                             ...(draftFrom !== undefined && { draftFrom }),
                             voiceTranscript,
                             reasoningEffort,
@@ -389,7 +390,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                                 fileIds,
                                 language: pendingSettings?.language,
                                 model,
-                                prompt: text,
+                                ...withPullRequestPage(text),
                                 ...(draftFrom !== undefined && { draftFrom }),
                                 voiceTranscript,
                                 reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),

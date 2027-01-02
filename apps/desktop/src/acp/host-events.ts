@@ -321,9 +321,9 @@ export interface ForkHoldReserved {
     /**
      * The handoff the chat's agent has not been sent yet (a fork that fell back to a new chat, a switch): the backend's send path is the only
      * reader of it, so a prompt typed here puts `text` in front of itself and says so in its `turn_start` (`carriesHandoff`), which is what ends
-     * the backend's wait. Absent: nothing is owed, send the prompt as it is.
+     * the backend's wait. Absent: nothing is owed, send the prompt as it is. `keyWords`: it holds words an API key wrote, which Codex does not get.
      */
-    pendingHandoff?: { text: string };
+    pendingHandoff?: { keyWords?: boolean; text: string };
     release: () => Promise<void>;
 
     /**

@@ -23,6 +23,7 @@ const TriggerComputerFields: FC<{ listed: ComputerPlaces; onChange: (choice: Com
                 <li>
                     {t`Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer.`}
                 </li>
+                <li>{t`Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all.`}</li>
                 <li>{t`What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules.`}</li>
                 <li>
                     {t`Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most ${MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits ${RUN_WAIT_MINUTES} minutes and is skipped then.`}
