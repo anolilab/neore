@@ -78,6 +78,8 @@ export interface MediaEvent {
 export interface ChangedFile {
     added: number;
     path: string;
+    /** The file's hunks in the patch are its recorded states', byte for byte (`changes.ts`): what an undo of one may act on. */
+    recorded?: true;
     removed: number;
 }
 
@@ -683,6 +685,13 @@ export const turnEndEvent = (
 
     if (typeof patch === "string" && !fits()) {
         patch = { tooLarge: true };
+    }
+
+    // The mark is of hunks in the patch: none is sent with no patch.
+    if (typeof patch !== "string") {
+        files = files.map(({ added, path, removed }) => {
+            return { added, path, removed };
+        });
     }
 
     while (!fits() && files.length > 1) {

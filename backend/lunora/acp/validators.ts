@@ -952,6 +952,8 @@ export const vHostEvent = v.union(
                         v.object({
                             added: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
                             path: v.string().min(1).max(1024).check(isFolderRelativePath, { message: "A path inside the folder, relative to it" }),
+                            // The file's hunks in `patch` are the computer's recorded states' (`apps/desktop/src/acp/changes.ts`).
+                            recorded: v.optional(v.literal(true)),
                             removed: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
                         }),
                     )

@@ -260,6 +260,7 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, ()
 
         // Let the shell finish starting: a hangup before its first instruction is a race the quit path covers (`killNow`).
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- let the shell finish starting: a hangup before its first instruction is a race the quit path covers (`killNow`)
             setTimeout(resolve, 300);
         });
 

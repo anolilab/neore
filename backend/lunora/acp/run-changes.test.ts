@@ -109,6 +109,14 @@ describe("what the agents of one message changed", () => {
         await expect(changesFrom(second)).resolves.toStrictEqual(seen);
     });
 
+    it("passes on that a file was diffed from its recorded states", async () => {
+        const threadId = await chat("claude");
+        const id = await say(threadId, 1, { files: [{ ...FILE, extra: "dropped", recorded: true }], patch: PATCH });
+        const [seen] = await changesFrom(threadId);
+
+        expect(seen?.turns).toStrictEqual([{ files: [{ ...FILE, recorded: true }], hasPatch: true, messageId: id }]);
+    });
+
     it("is of the branch the person sees", async () => {
         const threadId = await chat("claude");
         const prompt = await say(threadId, 1, undefined, { message: { content: "go", role: "user" } });

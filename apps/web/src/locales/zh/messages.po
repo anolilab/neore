@@ -1536,9 +1536,29 @@ msgstr "{count, plural, other {# 项更改将带入工作树}}"
 msgid "{count, plural, one {# chat deleted.} other {# chats deleted.}}"
 msgstr "{count, plural, other {已删除 # 个聊天。}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# command run} other {# commands run}}"
+msgstr "{count, plural, other {运行了 # 条命令}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 条评论可发送给智能体}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# edit} other {# edits}}"
+msgstr "{count, plural, other {# 处编辑}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file deleted} other {# files deleted}}"
+msgstr "{count, plural, other {删除了 # 个文件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file moved} other {# files moved}}"
+msgstr "{count, plural, other {移动了 # 个文件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file read} other {# files read}}"
+msgstr "{count, plural, other {读取了 # 个文件}}"
 
 #: src/features/develop/components/review-queue.tsx
 msgid "{count, plural, one {# day} other {# days}}"
@@ -1593,6 +1613,14 @@ msgstr "{count, plural, other {另有 # 个项目保留：无法显示其名称�
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# other step} other {# other steps}}"
+msgstr "{count, plural, other {# 个其他步骤}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# page fetched} other {# pages fetched}}"
+msgstr "{count, plural, other {抓取了 # 个页面}}"
+
 #: src/features/develop/components/guide-reader.tsx
 msgid "{count, plural, one {# open finding} other {# open findings}}"
 msgstr "{count, plural, other {# 个未处理的问题}}"
@@ -1600,6 +1628,10 @@ msgstr "{count, plural, other {# 个未处理的问题}}"
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, other {# 个正在运行的命令将停止。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# search} other {# searches}}"
+msgstr "{count, plural, other {# 次搜索}}"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "{count, plural, one {# slow time} other {# slow times}}"
@@ -1612,6 +1644,10 @@ msgstr "{count, plural, other {# 条引导——回复会在下一步读取}}"
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "{count, plural, one {# thing shared} other {# things shared}}"
 msgstr "{count, plural, other {# 项共享}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# thinking step} other {# thinking steps}}"
+msgstr "{count, plural, other {# 个思考步骤}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -1706,6 +1742,10 @@ msgstr "{days}天"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, other {# 个已拒绝}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "目前无法连接 {device}。它恢复连接后，该命令很快就会结束。"
@@ -1766,6 +1806,10 @@ msgstr "{editorNames} 正在编辑此页面。如果你们修改了同一个版�
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, other {+另外 # 行}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{failed, plural, one {# failed} other {# failed}}"
+msgstr "{failed, plural, other {# 个失败}}"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "{failed} document(s) could not be added."
 msgstr "有 {failed} 个文档无法添加。"
@@ -1812,6 +1856,10 @@ msgstr "{firstLabel} ×{firstCount}"
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}、{secondName}"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "{foldedCount, plural, one {# earlier step} other {# earlier steps}}"
+msgstr "{foldedCount, plural, other {之前的 # 个步骤}}"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "{formats} — max 5MB"
@@ -2946,6 +2994,14 @@ msgstr "{total, plural, other {# 个 Issue}}"
 msgid "{total, plural, one {# result} other {# results}}"
 msgstr "{total, plural, other {# 条结果}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
+msgstr "{total, plural, other {# 个步骤 · {duration}}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, other {# 个步骤}}"
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "{total, plural, one {The # file was read} other {All # files were read}}, up to commit {sha7}."
 msgstr "已读取全部 {total, plural, other {# 个文件}}，截至提交 {sha7}。"
@@ -2969,6 +3025,10 @@ msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}�
 #: src/features/develop/lib/use-turn-words.ts
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {# 个批准，但不知道针对哪个提交。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, other {# 个未完成}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
@@ -16849,6 +16909,10 @@ msgstr "每个触发器都会创建一个新聊天，你的智能体最多可以
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Earlier reviews could not all be read."
 msgstr "未能读取全部早期审查。"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Earlier steps"
+msgstr "之前的步骤"
 
 #: src/features/marketing/data/models-data.ts
 #~ msgid "Early access to Alibaba's upcoming model capabilities"
@@ -50718,6 +50782,11 @@ msgstr "这是较新的版本，不含你的更改。现在保存将不包含它
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
+
+#: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
+msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
+msgstr "内容太短或太容易被猜到，因此未保存任何内容。除 Bearer 之类的词或用户名外，密钥至少需要 8 个字符，且不能只有数字，也不能是少数几个重复的字符。"
 
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."

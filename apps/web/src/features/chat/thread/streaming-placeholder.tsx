@@ -782,7 +782,13 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(({ class
                 <span className="sr-only">
                     <Trans>Assistant Reply:</Trans>{" "}
                 </span>
-                <MessageContentWrapper className="text-foreground col-span-2 col-start-2 row-start-1 text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word dark:text-white">
+                {/* A coding agent's rows put their state at the far side of the column, so its reply is full width while it runs, as when done. */}
+                <MessageContentWrapper
+                    className={cn(
+                        "text-foreground col-span-2 col-start-2 row-start-1 text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word dark:text-white",
+                        (hostState !== undefined || hostActivity !== undefined) && "w-full",
+                    )}
+                >
                     {speaker && <SpeakerChip className="mb-1" name={speaker.name} />}
                     <div className="message-text text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading)">
                         <ImageOpenContext value={null}>

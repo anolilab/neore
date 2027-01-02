@@ -38,6 +38,7 @@ import ContextResetDivider from "./context-reset-divider";
 import HostChangesOfThread from "./host-changes-of-thread";
 import HostCheckLine from "./host-check-line";
 import HostQuestionsRecord from "./host-questions-record";
+import HostStepsLine from "./host-steps-line";
 import HostStopNote from "./host-stop-note";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
@@ -374,6 +375,11 @@ const MessageItem: FC<MessageItemProps> = memo(({ className, components, index, 
     const content = (
         <>
             {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
+            {message.role === "assistant" && message.hostSteps && (
+                <div className="not-prose">
+                    <HostStepsLine steps={message.hostSteps} />
+                </div>
+            )}
             <MessageContent isStreaming={messageIsStreaming} message={message} />
             {message.role === "user" && <PromptOriginNote parts={message.parts} />}
             {message.role === "assistant" && (

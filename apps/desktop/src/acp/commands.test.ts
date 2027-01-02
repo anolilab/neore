@@ -752,6 +752,7 @@ describe("a command held until its session opens", () => {
         const delivery = restarted.execute(heldEnvelope("c1", START), "sig");
 
         await new Promise<void>((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- nothing is applied, and only a short wait can show that nothing happens
             setTimeout(resolve, 20);
         });
         expect(applied).toEqual([]);

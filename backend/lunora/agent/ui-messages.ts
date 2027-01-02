@@ -19,6 +19,7 @@ import type { Infer } from "lunorash/server";
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import { type HostCheck, readHostCheck } from "../acp/lib/reply-check-read";
+import { type HostSteps, readHostSteps } from "../acp/lib/reply-steps";
 import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
 import { readHostSteers, type SavedHostSteer } from "../acp/lib/host-steers";
@@ -84,6 +85,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostQuestions?: SavedHostQuestion[];
     /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
     hostSteers?: SavedHostSteer[];
+    /** How many tool calls a host turn made, by kind, and how long it was: counts only (`acp/lib/reply-steps.ts`). The chat owner's only. */
+    hostSteps?: HostSteps;
     /** Why a coding agent's turn left no whole answer (`acp/lib/host-stop.ts`): each client words it. */
     hostStop?: HostStop;
     key: string;
@@ -523,6 +526,18 @@ const hostCheckOf = (group: ReadonlyArray<MessageDoc>): { hostCheck?: HostCheck 
     return {};
 };
 
+const hostStepsOf = (group: ReadonlyArray<MessageDoc>): { hostSteps?: HostSteps } => {
+    for (const row of group) {
+        const hostSteps = readHostSteps(row.providerMetadata);
+
+        if (hostSteps) {
+            return { hostSteps };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that kept the turn's form questions (the reply, saved once at the end of the turn). */
 const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: SavedHostQuestion[] } => {
     for (const row of group) {
@@ -637,6 +652,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...hostQuestionsOf(group),
         ...hostStopOf(group),
         ...hostSteersOf(group),
+        ...hostStepsOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),

@@ -195,6 +195,27 @@ describe("account deletion workflow: order", () => {
         expect(runs().find((entry) => entry.args["status"] === "failed")).toBeUndefined();
     });
 
+    it("waits a minute where a model request is still being sent for a chat, asks the walk again without the hold, and ends", async () => {
+        const walk = "agent_users:_deletePageForUserId";
+
+        answer = (ref, round) => {
+            return { cursor: null, hasMore: false, owners: [], ...(ref === walk && { held: round <= 3, isDone: round > 3 }) };
+        };
+        await execute();
+
+        const pages = runs().filter((entry) => entry.ref === walk);
+
+        // Three held answers, each followed by a wait of its own, then the page that ends, and the last walk's. None is told of the hold.
+        expect(pages).toHaveLength(5);
+        expect(stepNames().filter((name) => name.startsWith("delete-user-threads-wait-"))).toEqual([
+            "delete-user-threads-wait-0",
+            "delete-user-threads-wait-1",
+            "delete-user-threads-wait-2",
+        ]);
+        expect(pages.every((entry) => !("held" in entry.args))).toBe(true);
+        expect(completionIndex()).toBeGreaterThan(-1);
+    });
+
     it("keeps the address for the re-run when chats are left, also when no analytics retry could be queued or a status write failed", async () => {
         const walk = "agent_users:_deletePageForUserId";
         const minimise = "gdpr_steps_residual_deletion_steps:minimiseGdprRecords";

@@ -104,6 +104,9 @@ export const SECRET_FORMAT_PREFIX_MAX = 64;
 /** `error.data.code` of the refusal when a value does not fit the format the request declared; `error.data.field` is the field's index. */
 export const SECRET_FORMAT_INVALID = "SECRET_FORMAT_INVALID";
 
+/** `error.data.code` of the refusal of a header's value that could not be kept from a coding agent (`lib/header-secret.ts`); `error.data.field` as above, on a card. */
+export const SECRET_HEADER_WEAK = "SECRET_HEADER_WEAK";
+
 /** What a value must look like before it is stored. Declared by the tool, checked on the card and again on the server. */
 export interface SecretFormat {
     minLength?: number;

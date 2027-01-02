@@ -61,6 +61,8 @@ const MAX_FINAL_THREAD_WALK_STEPS = 50;
 
 /** Where the walk stands between two pages (`agent/users.ts#_deletePageForUserId`). */
 interface ThreadWalk {
+    /** A model request is still being sent for the chat the walk is at: nothing of it was deleted, and the walk is asked again after a wait. */
+    held?: boolean;
     isDone: boolean;
     messagesCursor: string | null;
     streamsInProgress?: boolean;
@@ -610,12 +612,12 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
     let walkFailure: unknown;
     const walkThreads = async (name: string, step: number, from: ThreadWalk): Promise<ThreadWalk> =>
         await context.step.do(`${name}-${String(step)}`, async () => {
-            let at = from;
+            let at: ThreadWalk = omit(from, ["held"]);
 
-            for (let page = 0; page < THREAD_WALK_PAGES_PER_STEP && !at.isDone; page += 1) {
+            for (let page = 0; page < THREAD_WALK_PAGES_PER_STEP && !at.isDone && at.held !== true; page += 1) {
                 at = (await context.run(
                     internal.agent.users._deletePageForUserId,
-                    { ...omit(at, ["isDone"]), userId: args.userId },
+                    { ...omit(at, ["held", "isDone"]), userId: args.userId },
                     { dedupId: stepDedupId(scope, name, step * THREAD_WALK_PAGES_PER_STEP + page) },
                 )) as ThreadWalk;
             }
@@ -629,6 +631,11 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
         try {
             for (let step = 0; step < maxSteps && !walk.isDone; step += 1) {
                 walk = await walkThreads(name, step, walk);
+
+                // A chat's model request is still being sent. The chat is marked, so none begins after it: the wait ends when its claim lapses.
+                if (walk.held === true) {
+                    await context.step.sleep(`${name}-wait-${String(step)}`, "1 minute");
+                }
             }
 
             if (!walk.isDone) {
