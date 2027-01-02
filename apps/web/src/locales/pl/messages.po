@@ -36,6 +36,27 @@ msgstr "-- NORMALNY --"
 msgid ", unread"
 msgstr ", nieprzeczytane"
 
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved"
+msgstr "Niezapisane"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, trying again"
+msgstr "Niezapisane, ponawianie próby"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved, so it was not started. It is tried again."
+msgstr "Nie udało się zapisać przepływu pracy, więc go nie uruchomiono. Próba zostanie ponowiona."
+
+#. placeholder {0}: i18n.date(new Date(retryAt), { timeStyle: "medium" })
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Trying again at {0}."
+msgstr "Nie udało się zapisać przepływu pracy. Kolejna próba o {0}."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
+msgstr "Nie udało się zapisać przepływu pracy. Twoje zmiany są nadal na tej stronie; Zapisz ponawia próbę."
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {nie pokazano jeszcze # znaku} few {nie pokazano jeszcze # znaków} many {nie pokazano jeszcze # znaków} other {nie pokazano jeszcze # znaku}}; zatwierdzenie uruchamia całe wywołanie)"

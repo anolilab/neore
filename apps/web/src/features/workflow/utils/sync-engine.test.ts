@@ -1,0 +1,265 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useWorkflowStore } from "../stores/workflow-store";
+import { closeEditors, FakeServer, freshStore, labelsOf, openEditor, step, typeInto } from "./sync-test-kit";
+
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray) => {
+            return { id: strings.join("") };
+        },
+    };
+});
+
+const SAVE_AFTER_MS = 1500;
+
+const pause = async (ms = SAVE_AFTER_MS): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(ms);
+};
+
+const graph = () => {
+    return { edges: [], nodes: [step("a", "alpha"), step("b", "beta", { position: { x: 200, y: 0 } }), step("c", "gamma", { position: { x: 400, y: 0 } })] };
+};
+
+beforeEach(() => {
+    vi.useFakeTimers();
+});
+
+afterEach(() => {
+    closeEditors();
+    vi.useRealTimers();
+});
+
+describe("one save path", () => {
+    it("saves after the pause, and the canvas counts as saved once the server has it", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "one");
+
+        expect(editor.statuses.at(-1)?.phase).toBe("pending");
+
+        await pause();
+
+        expect(server.labelOf("a")).toBe("one");
+        expect(editor.store.getState().isDirty).toBe(false);
+        expect(editor.statuses.at(-1)?.phase).toBe("saved");
+    });
+
+    it("saves now on a flush, and says so when it cannot", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "now");
+
+        expect(await editor.engine.flush()).toEqual({ ok: true });
+        expect(server.labelOf("a")).toBe("now");
+
+        typeInto(editor.store, "c", "later");
+        server.failures = 1;
+
+        expect(await editor.engine.flush()).toEqual({ ok: false, reason: "failed" });
+        expect(editor.store.getState().isDirty).toBe(true);
+    });
+
+    it("waits for a save on its way and then saves what was changed meanwhile", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "one");
+
+        const first = editor.engine.flush();
+
+        typeInto(editor.store, "c", "two");
+
+        const second = editor.engine.flush();
+
+        expect(await first).toEqual({ ok: true });
+        expect(await second).toEqual({ ok: true });
+        expect(server.labelOf("a")).toBe("one");
+        expect(server.labelOf("c")).toBe("two");
+    });
+
+    it("saves a template, a generated workflow or an import, which the old save never did", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        editor.store.getState().importContent({ edges: [], nodes: [step("t0", "from a template")] });
+        await pause();
+
+        expect(server.content.nodes.map((node) => node.id)).toEqual(["t0"]);
+    });
+});
+
+describe("leaving the page or opening another workflow", () => {
+    it("sends what is unsaved, for the workflow it was made in, after the canvas is taken over", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "last words");
+        editor.engine.dispose();
+        editor.store.getState().loadContent({ edges: [], nodes: [step("z", "other")] });
+        await pause(0);
+
+        expect(server.labelOf("a")).toBe("last words");
+        expect(server.saves.map((save) => save.projectId)).toEqual(["p1"]);
+        expect(editor.store.getState().nodes.map((node) => node.id)).toEqual(["z"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("keeps a save that is under way on the old workflow, and sends the newer canvas after it", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "one");
+
+        const flushed = editor.engine.flush();
+
+        typeInto(editor.store, "a", "two");
+        editor.engine.dispose();
+        editor.store.getState().loadContent({ edges: [], nodes: [step("z", "other")] });
+        await flushed;
+        await pause(0);
+
+        expect(server.saves.map((save) => (save.content.nodes[0]?.data as { label: string }).label)).toEqual(["one", "two"]);
+        expect(editor.store.getState().nodes.map((node) => node.id)).toEqual(["z"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("never reads the next workflow's canvas for a save that was waiting to be tried again", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        server.failures = 1;
+        typeInto(editor.store, "a", "stuck");
+        await pause();
+
+        expect(editor.statuses.at(-1)?.phase).toBe("retrying");
+
+        editor.engine.dispose();
+        editor.store.getState().loadContent({ edges: [], nodes: [step("z", "other")] });
+        await pause(10_000);
+
+        expect(server.labelOf("a")).toBe("stuck");
+        expect(server.content.nodes.map((node) => node.id)).toEqual(["a", "b", "c"]);
+        expect(editor.store.getState().nodes.map((node) => node.id)).toEqual(["z"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+});
+
+describe("a save that fails", () => {
+    it("is tried again after a growing delay, says when, and gives up nothing", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore, { retryFirstMs: 1000, retryMaxMs: 5000 });
+        const now = Date.now();
+
+        server.failures = 4;
+        typeInto(editor.store, "a", "stubborn");
+        await pause();
+
+        expect(editor.statuses.at(-1)).toMatchObject({ attempt: 1, phase: "retrying", retryAt: now + SAVE_AFTER_MS + 1000 });
+        expect(editor.store.getState().isDirty).toBe(true);
+
+        await pause(1000);
+
+        expect(editor.statuses.at(-1)).toMatchObject({ attempt: 2, retryAt: now + SAVE_AFTER_MS + 1000 + 2000 });
+
+        await pause(2000);
+        await pause(4000);
+
+        expect(editor.statuses.at(-1)).toMatchObject({ attempt: 4, phase: "retrying" });
+
+        // The fifth delay is capped.
+        await pause(5000);
+
+        expect(server.labelOf("a")).toBe("stubborn");
+        expect(editor.statuses.at(-1)?.phase).toBe("saved");
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("saves at once on Ctrl+S while it waits, with what was changed meanwhile", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        server.failures = 1;
+        typeInto(editor.store, "a", "one");
+        await pause();
+        typeInto(editor.store, "c", "two");
+
+        expect(await editor.engine.flush()).toEqual({ ok: true });
+        expect(server.labelOf("a")).toBe("one");
+        expect(server.labelOf("c")).toBe("two");
+    });
+
+    it("stops for an answer that no try mends", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        server.saveWhole = () => {
+            throw Object.assign(new Error("denied"), { code: "FORBIDDEN" });
+        };
+        typeInto(editor.store, "a", "no");
+        await pause();
+
+        expect(editor.statuses.at(-1)?.phase).toBe("failed");
+        expect(editor.store.getState().isDirty).toBe(true);
+    });
+
+    it("saves the same graph again when the answer was lost, without harm", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        server.lostAnswers = 1;
+        typeInto(editor.store, "a", "edited");
+        await pause();
+        await pause(1000);
+
+        expect(server.labelOf("a")).toBe("edited");
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+});
+
+describe("what another tab saved", () => {
+    it("is taken in when this tab has nothing unsaved, and is not loaded again after this tab's own save", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "mine");
+        await pause();
+
+        // The save came back as the server wrote it: the same graph with its keys in another order.
+        expect(labelsOf(editor.store)).toEqual(["mine", "beta", "gamma"]);
+
+        editor.store.getState().selectNode("b");
+        server.put(step("c", "theirs", { position: { x: 400, y: 0 } }));
+
+        expect(labelsOf(editor.store)).toEqual(["mine", "beta", "theirs"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("is left alone while this tab has unsaved changes: its next save replaces it, as it always did", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "mine, unsaved");
+        server.put(step("c", "theirs", { position: { x: 400, y: 0 } }));
+
+        expect(labelsOf(editor.store)).toEqual(["mine, unsaved", "beta", "gamma"]);
+
+        await pause();
+
+        expect(server.labelOf("c")).toBe("gamma");
+        expect(server.labelOf("a")).toBe("mine, unsaved");
+    });
+
+    it("does not bring a second tab's copy of the store into this one", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore);
+        const second = openEditor(server, await freshStore());
+
+        typeInto(first.store, "a", "from the first");
+        await pause();
+
+        expect(labelsOf(second.store)).toEqual(["from the first", "beta", "gamma"]);
+    });
+});

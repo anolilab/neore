@@ -94,6 +94,7 @@ the files from the root down to their working directory, so **read the file for 
 | Web app, frontend lessons, accessibility                                            | `apps/web/AGENTS.md`, `apps/web/src/AGENTS.md`           |
 | Storybook: stories, MSW fixtures, page stories, a11y in CI                          | `apps/web/src/storybook/AGENTS.md`                      |
 | Web auth (session reads), chat UI, local models, hiding private details                                     | `apps/web/src/features/{auth,chat,local-models,hiding}/AGENTS.md` |
+| The workflow editor: how it saves, retries and takes in another tab's changes | `apps/web/src/features/workflow/AGENTS.md`              |
 | Desktop shell, dictation, ACP registry installs, port preview, browser panel, simulators; mobile app; UI components | `apps/desktop/AGENTS.md`, `apps/desktop/src/{acp/preview,browser,simulator}/AGENTS.md`, `apps/mobile/AGENTS.md`, `packages/ui/AGENTS.md` |
 | Preview relay: a dev server on a computer, on the owner's other devices             | `services/preview-relay/AGENTS.md`                      |
 | Browser extension: sign-in through the app grant, no cookies; `neore` CLI: `neore code` and its full-screen view | `apps/browser-extension/AGENTS.md`, `apps/cli/AGENTS.md` |

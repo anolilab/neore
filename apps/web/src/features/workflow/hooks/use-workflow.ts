@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -37,7 +37,7 @@ export const useWorkflow = (projectId: string | undefined) => {
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
-    // save) are merged by useWorkflowSync, which respects the dirty guard.
+    // save) are taken in by useWorkflowSync, which respects the dirty guard.
     useEffect(() => {
         if (!(workflow && projectId) || loadedProjectIdRef.current === projectId) {
             return;
@@ -82,68 +82,6 @@ export const useCreateWorkflow = () => {
     const crpc = useCRPC();
 
     return useMutation(crpc.workflow.functions.createWorkflow.mutationOptions());
-};
-
-/**
- * Hook to save workflow content with debouncing.
- */
-export const useSaveWorkflow = (projectId: string | undefined) => {
-    const crpc = useCRPC();
-    const getContent = useWorkflowStore((state) => state.getContent);
-    const setDirty = useWorkflowStore((state) => state.setDirty);
-
-    const mutation = useMutation(crpc.workflow.functions.updateWorkflowContent.mutationOptions());
-    const mutationRef = useRef(mutation);
-
-    // Written in an effect, not during render: React can replay or discard a
-    // render, and a ref write from a render that never commits would leak.
-    useEffect(() => {
-        mutationRef.current = mutation;
-    });
-
-    const save = useCallback(async () => {
-        if (!projectId) {
-            return;
-        }
-
-        const content = getContent();
-
-        await mutationRef.current.mutateAsync({
-            projectId: projectId as Id<"projects">,
-            workflowContent: content,
-        });
-        setDirty(false);
-    }, [projectId, getContent, setDirty]);
-
-    return {
-        error: mutation.error,
-        isSaving: mutation.isPending,
-        save,
-    };
-};
-
-/**
- * Hook to auto-save workflow content.
- */
-export const useAutoSaveWorkflow = (projectId: string | undefined, enabled: boolean = true) => {
-    const { isSaving, save } = useSaveWorkflow(projectId);
-    const isDirty = useWorkflowStore((state) => state.isDirty);
-
-    // Auto-save on changes (debounced)
-    useEffect(() => {
-        if (!enabled || !isDirty || isSaving) {
-            return undefined;
-        }
-
-        const timeout = setTimeout(() => {
-            // A failed save leaves the workflow dirty, and the hook's `error` says so; the next change tries again.
-            save().catch(() => {});
-        }, 2000); // 2 second debounce
-
-        return () => clearTimeout(timeout);
-    }, [enabled, isDirty, isSaving, save]);
-
-    return { isSaving };
 };
 
 /** Statuses a run can still leave. */

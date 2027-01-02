@@ -36,6 +36,27 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved"
+msgstr "未保存"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, trying again"
+msgstr "未保存，正在重试"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved, so it was not started. It is tried again."
+msgstr "无法保存工作流，因此未启动。将会重试。"
+
+#. placeholder {0}: i18n.date(new Date(retryAt), { timeStyle: "medium" })
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Trying again at {0}."
+msgstr "无法保存工作流。将在 {0} 重试。"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
+msgstr "无法保存工作流。你的更改仍在此页面上；点击“保存”可重试。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {还有 # 个字符未显示}}；批准将执行整个调用）"

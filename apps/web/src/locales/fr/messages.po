@@ -36,6 +36,27 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", non lue"
 
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved"
+msgstr "Non enregistré"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, trying again"
+msgstr "Non enregistré, nouvelle tentative en cours"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved, so it was not started. It is tried again."
+msgstr "Le workflow n’a pas pu être enregistré, il n’a donc pas été lancé. Une nouvelle tentative suit."
+
+#. placeholder {0}: i18n.date(new Date(retryAt), { timeStyle: "medium" })
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Trying again at {0}."
+msgstr "Le workflow n’a pas pu être enregistré. Nouvelle tentative à {0}."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
+msgstr "Le workflow n’a pas pu être enregistré. Vos modifications sont toujours sur cette page ; Enregistrer réessaie."
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# caractère supplémentaire non affiché} other {# caractères supplémentaires non affichés}} ; approuver exécute l’appel entier)"

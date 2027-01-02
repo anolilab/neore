@@ -37,7 +37,7 @@ const PromptToWorkflowDialog = () => {
     const [isGenerating, setIsGenerating] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const loadContent = useWorkflowStore((state) => state.loadContent);
+    const importContent = useWorkflowStore((state) => state.importContent);
     const { fitView } = useReactFlow();
     const generateWorkflow = useAction(api.workflow.generate.generateWorkflowFromPrompt);
 
@@ -51,7 +51,7 @@ const PromptToWorkflowDialog = () => {
             const result = await generateWorkflow({ prompt: prompt.trim() });
 
             if (result && result.nodes && result.edges) {
-                loadContent({
+                importContent({
                     edges: result.edges as WorkflowContent["edges"],
                     nodes: result.nodes as WorkflowContent["nodes"],
                     viewport: (result as { viewport?: WorkflowContent["viewport"] }).viewport,
@@ -67,7 +67,7 @@ const PromptToWorkflowDialog = () => {
         }
 
         setIsGenerating(false);
-    }, [prompt, isGenerating, generateWorkflow, loadContent, fitView, t]);
+    }, [prompt, isGenerating, generateWorkflow, importContent, fitView, t]);
 
     const handleExampleClick = (example: string) => {
         setPrompt(example);

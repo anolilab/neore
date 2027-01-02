@@ -11,7 +11,6 @@ import {
     DotsThreeIcon,
     DownloadSimpleIcon,
     EyeIcon,
-    FloppyDiskIcon,
     KeyboardIcon,
     PlayIcon,
     SelectionIcon,
@@ -36,6 +35,7 @@ import { detectCycles, validateNodes } from "../../utils/validate-workflow";
 import PromptToWorkflowDialog from "../prompt-to-workflow-dialog";
 import TemplatePicker from "../template-picker";
 import VersionHistory from "../version-history";
+import SaveButton from "./save-button";
 
 /** Execution states from which the workflow may be started again. */
 const RUNNABLE_STATUSES = new Set(["cancelled", "completed", "failed", "idle"]);
@@ -410,21 +410,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                 </div>
 
                 {/* Save indicator / button */}
-                {onSave && (
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <Button disabled={!isDirty} onClick={onSave} size="sm" variant={isDirty ? "default" : "ghost"}>
-                                    <FloppyDiskIcon className="mr-1.5 size-4" />
-                                    {isDirty ? <Trans>Save</Trans> : <Trans>Saved</Trans>}
-                                </Button>
-                            }
-                        />
-                        <TooltipContent>
-                            <p>{isDirty ? <Trans>Save changes</Trans> : <Trans>All changes saved</Trans>}</p>
-                        </TooltipContent>
-                    </Tooltip>
-                )}
+                {onSave && <SaveButton isDirty={isDirty} onSave={onSave} />}
 
                 <div className={folded(areMoreShown)} id={`${moreId}-run`}>
                     {/* Multi-select actions */}

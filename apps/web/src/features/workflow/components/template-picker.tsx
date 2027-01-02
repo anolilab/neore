@@ -88,12 +88,12 @@ interface TemplatePickerProps {
 const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const [activeCategory, setActiveCategory] = useState<WorkflowTemplate["category"]>("image");
-    const loadContent = useWorkflowStore((state) => state.loadContent);
+    const importContent = useWorkflowStore((state) => state.importContent);
     const { fitView } = useReactFlow();
     const { i18n } = useLingui();
 
     const handleSelect = (template: WorkflowTemplate) => {
-        loadContent(resolveTemplateContent(template, i18n));
+        importContent(resolveTemplateContent(template, i18n));
         setIsOpen(false);
         // Give React Flow one frame to process the new nodes before fitting
         requestAnimationFrame(() => {
