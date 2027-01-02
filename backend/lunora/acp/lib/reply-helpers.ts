@@ -19,6 +19,8 @@ interface TalliedHelper {
     durationMs?: number;
     /** How its end was told; absent while it runs. */
     end?: "cancelled" | "completed" | "failed";
+    /** It was heard again after the end told for it, so that end was not its own and nothing is known of how it ends. */
+    isResumed?: true;
 }
 
 /** By the id of the call that started each, in the order they were first heard. */
@@ -30,7 +32,10 @@ export interface TurnTallies {
     helpers: HelperTally;
 }
 
-/** Notes what one stored event says of a helper. A helper ends once; one past the bound is kept only so that the bound is known to be passed. */
+/**
+ * Notes what one stored event says of a helper. A helper ends once, and one heard after that did not end there (the computer then sends empty text). One
+ * past the bound is kept only so that the bound is known to be passed.
+ */
 export const noteHelper = (helpers: HelperTally, event: ChunkEvent | undefined): void => {
     if (event?.kind !== "child_text" && event?.kind !== "child_tool" && event?.kind !== "child_end") {
         return;
@@ -38,7 +43,15 @@ export const noteHelper = (helpers: HelperTally, event: ChunkEvent | undefined):
 
     const known = helpers.get(event.spawnId);
 
-    if (known?.end !== undefined || (known === undefined && helpers.size > MAX_COUNTED_HELPERS)) {
+    if (known?.isResumed || (known === undefined && helpers.size > MAX_COUNTED_HELPERS)) {
+        return;
+    }
+
+    if (known?.end !== undefined) {
+        if (event.kind !== "child_end") {
+            helpers.set(event.spawnId, { isResumed: true });
+        }
+
         return;
     }
 
@@ -48,7 +61,7 @@ export const noteHelper = (helpers: HelperTally, event: ChunkEvent | undefined):
     );
 };
 
-type HelperResult = "done" | "failed" | "stopped" | "unfinished";
+type HelperResult = "done" | "failed" | "stopped" | "unfinished" | "unknown";
 
 export interface HostHelpers {
     done: number;
@@ -70,9 +83,13 @@ export type SavedHostHelpers = HostHelpers | UntoldHelpers;
 /**
  * How a helper's work came out, for the live list and the saved counts alike. Done or failed only where the helper's end was told and the call that
  * started it says so itself: at the end of a turn the computer also closes the helpers it heard no end of, and that close is not the helper's word;
- * and a call that returned before its helper was first heard (one left running in the background) says nothing of the helper, which has no end.
+ * that one had not finished. Nothing is known of a helper left running in the background: its call returned, and its own end is never told.
  */
-export const helperResultOf = (call: string | undefined, end: TalliedHelper["end"]): HelperResult => {
+export const helperResultOf = (call: string | undefined, { end, isResumed }: TalliedHelper): HelperResult => {
+    if (isResumed || (end === undefined && call === "completed")) {
+        return "unknown";
+    }
+
     if (end !== undefined && call === "completed") {
         return "done";
     }
@@ -84,7 +101,7 @@ export const helperResultOf = (call: string | undefined, end: TalliedHelper["end
     return call === "cancelled" || end === "cancelled" ? "stopped" : "unfinished";
 };
 
-/** The counts of a turn's helpers, or undefined when it had none or more than are counted. `calls` are the turn's tool calls, read whole. */
+/** The counts of a turn's helpers, or undefined when it had none, more than are counted, or one of which nothing is known. `calls` are the turn's tool calls, read whole. */
 export const hostHelpersOf = (helpers: HelperTally | undefined, calls: CheckCalls): HostHelpers | undefined => {
     if (helpers === undefined || helpers.size === 0 || helpers.size > MAX_COUNTED_HELPERS) {
         return undefined;
@@ -92,8 +109,13 @@ export const hostHelpersOf = (helpers: HelperTally | undefined, calls: CheckCall
 
     const counted: HostHelpers = { done: 0, failed: 0, stopped: 0, times: [], unfinished: 0 };
 
-    for (const [spawnId, { durationMs, end }] of helpers) {
-        const result = helperResultOf(calls.get(spawnId)?.status, end);
+    for (const [spawnId, helper] of helpers) {
+        const { durationMs } = helper;
+        const result = helperResultOf(calls.get(spawnId)?.status, helper);
+
+        if (result === "unknown") {
+            return undefined;
+        }
 
         counted[result] += 1;
 

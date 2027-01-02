@@ -28,15 +28,16 @@ export interface HostActivityHelper {
     /** How long it ran, once it ended and where the computer timed it. */
     durationMs?: number;
     id: string;
-    status: "done" | "failed" | "running" | "stopped";
+    /** Absent where it is not known: one left running in the background, whose end is never told. */
+    status?: "done" | "failed" | "running" | "stopped";
     /** The title of the call that started it, masked on the desktop as every call's is; absent where that call was not reported. */
     title?: string;
 }
 
 export interface HostActivity {
     /**
-     * The agent's own helpers: how many run, how many there are, and the first {@link MAX_ACTIVITY_HELPERS} with the running ones first. All zero: there
-     * are more than are counted, and nothing is said of them.
+     * The agent's own helpers: how many run (zero also where one's state is not known), how many there are, and the first {@link MAX_ACTIVITY_HELPERS}
+     * with the running ones first. All zero: there are more than are counted, and nothing is said of them.
      */
     helpers?: { rows: HostActivityHelper[]; running: number; total: number };
     /** The latest plan the turn received, whole; absent when the agent sent none. */
@@ -56,14 +57,15 @@ export const MAX_ACTIVITY_TOOLS = 50;
 export const MAX_ACTIVITY_HELPERS = 20;
 
 const helpersOf = (tally: HelperTally, tools: ReadonlyMap<string, HostActivityTool>): NonNullable<HostActivity["helpers"]> => {
-    const rows = [...tally].map(([id, { durationMs, end }]): HostActivityHelper => {
+    const rows = [...tally].map(([id, helper]): HostActivityHelper => {
+        const { durationMs } = helper;
         const call = tools.get(id);
         // The rule of the saved counts; what they call not finished is, while the turn runs, still running.
-        const result = helperResultOf(call?.status, end);
+        const result = helperResultOf(call?.status, helper);
 
         return {
             id,
-            status: result === "unfinished" ? "running" : result,
+            ...(result !== "unknown" && { status: result === "unfinished" ? "running" : result }),
             ...(call !== undefined && { title: call.title }),
             ...((result === "done" || result === "failed") && durationMs !== undefined && { durationMs }),
         };
@@ -72,7 +74,7 @@ const helpersOf = (tally: HelperTally, tools: ReadonlyMap<string, HostActivityTo
 
     return {
         rows: [...running, ...rows.filter((row) => row.status !== "running")].slice(0, MAX_ACTIVITY_HELPERS),
-        running: running.length,
+        running: rows.some((row) => row.status === undefined) ? 0 : running.length,
         total: rows.length,
     };
 };

@@ -22,7 +22,8 @@
  * that failed does not say its children did; a Stop is the person's, and is told.
  *
  * **A loss is remembered** ({@link ChildLedger.takeLost}), so the turn is not vouched for: output that never reached its
- * card, and a child that went on after its call ended, which shows that the end told was not the child's.
+ * card, and a child that went on after its call ended, which shows that the end told was not the child's. That one is
+ * told at once (`resumed`), so the live list does not go on calling it done.
  *
  * **Masked text.** The text a child streamed is masked with the user's variable values before it leaves, holding back
  * the longest value's length until the card ends, as the parent's text is (`session.ts`).
@@ -49,6 +50,7 @@ export type ChildEvent
     = | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
         | { durationMs?: number; kind: "end"; status: ChildEnd; text?: string }
         | { kind: "reasoning"; text: string }
+        | { kind: "resumed" }
         | { kind: "text"; text: string };
 
 /** A tool call of a child as the agent sent it: an update may carry only the fields that changed. The ledger fills the rest from what it knows. */
@@ -60,7 +62,7 @@ export interface ChildToolInput {
     toolKind?: string;
 }
 
-export type ChildInput = ChildToolInput | Exclude<ChildEvent, { kind: "tool" }>;
+export type ChildInput = ChildToolInput | Exclude<ChildEvent, { kind: "resumed" | "tool" }>;
 
 /** A child keeps at most this many tools (the backend keeps the same), so what the ledger remembers of them is bounded too. */
 const MAX_CHILD_TOOLS = 50;
@@ -115,7 +117,10 @@ export class ChildLedger {
     private isLost = false;
 
     /** The ids of the calls the children made this turn: an event under one of them is a child's child's, which no turn shows. */
-    private readonly nested = new Set<string>();
+    private nested = new Set<string>();
+
+    /** Those of the turn before: what comes late under one of them is no loss of this turn's. */
+    private nestedBefore = new Set<string>();
 
     /** Spawn calls with output that passed the buffer this turn: whether any turn would have shown it is known at the turn's end. */
     private readonly overflowed = new Set<string>();
@@ -217,7 +222,7 @@ export class ChildLedger {
 
         // Before the childless cards go: a call that has a card now would have shown what passed the buffer before it appeared.
         for (const id of [...this.buffer.keys(), ...this.overflowed]) {
-            this.isLost ||= this.cards.has(id) || (!this.nested.has(id) && this.options.isOwnCall?.(id) !== true);
+            this.isLost ||= this.cards.has(id) || (!this.nested.has(id) && !this.nestedBefore.has(id) && this.options.isOwnCall?.(id) !== true);
         }
 
         for (const [spawnId, card] of this.cards) {
@@ -232,7 +237,8 @@ export class ChildLedger {
 
         this.buffer.clear();
         this.bufferedBytes = 0;
-        this.nested.clear();
+        this.nestedBefore = this.nested;
+        this.nested = new Set();
         this.overflowed.clear();
         this.settled.clear();
 
@@ -258,7 +264,11 @@ export class ChildLedger {
         }
 
         if (card.ended) {
-            this.isLost ||= event.kind !== "end" && this.settled.has(spawnId);
+            // Once per child: from here nothing is known of how it ends.
+            if (event.kind !== "end" && this.settled.delete(spawnId)) {
+                this.isLost = true;
+                this.options.emit(spawnId, { kind: "resumed" });
+            }
 
             return;
         }

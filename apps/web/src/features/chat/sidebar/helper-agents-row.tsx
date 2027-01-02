@@ -28,7 +28,7 @@ const REFRESH_MS = 3000;
 
 type Helpers = Exclude<NonNullable<UIMessage["hostHelpers"]>, { untold: true }>;
 type RunningList = NonNullable<HostActivity["helpers"]>;
-type HelperState = RunningList["rows"][number]["status"];
+type HelperState = NonNullable<RunningList["rows"][number]["status"]>;
 
 /** A helper's state in words, with how long it ran where the computer timed it. */
 const useStateWords = (): ((state: HelperState, durationMs: number | undefined) => string) => {
@@ -79,9 +79,12 @@ const RunningHelpers: FC<{ helpers: RunningList }> = ({ helpers }) => {
                             <span className="min-w-0 flex-1 truncate" dir="auto" title={name}>
                                 {name}
                             </span>
-                            <span className={cn("shrink-0 text-xs", status === "running" ? "text-primary-text" : "text-muted-foreground")}>
-                                {stateOf(status, durationMs)}
-                            </span>
+                            {/* Without one, its state is not known: a helper left running in the background. */}
+                            {status && (
+                                <span className={cn("shrink-0 text-xs", status === "running" ? "text-primary-text" : "text-muted-foreground")}>
+                                    {stateOf(status, durationMs)}
+                                </span>
+                            )}
                         </li>
                     );
                 })}

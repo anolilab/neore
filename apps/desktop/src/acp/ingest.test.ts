@@ -446,6 +446,51 @@ describe("output dropped while the backend is out of reach", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ dropped: true, kind: "turn_end", reason: "finished", ...told });
         expect(backend.texts("t1")).toBe("");
     });
+
+    it.each([
+        ["lost", true],
+        ["whole", false],
+    ] as const)("says a turn's helper output is %s when some of what was dropped was a helper's: %s", async (helperEvents, isHelpers) => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.thought("s1", "t1", "x".repeat(4_100_000));
+
+        if (isHelpers) {
+            host.child("s1", "t1", "task1", { kind: "text", text: "words" });
+        } else {
+            host.thought("s1", "t1", "more");
+        }
+
+        // The ledger handed over all it had: only the channel knows.
+        host.childrenClosed("s1", "t1", true);
+        host.turnEnded("s1", "t1", "end_turn");
+
+        for (let step = 0; step < 100 && backend.chunks.get("t1")?.at(-1)?.kind !== "turn_end"; step += 1) {
+            // eslint-disable-next-line no-await-in-loop -- each tick must run before the next is armed
+            await settle(POST_INTERVAL_MS);
+        }
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ dropped: true, helperEvents, kind: "turn_end", reason: "finished" });
+    });
+});
+
+describe("a helper heard after its end", () => {
+    it("is told as empty text, with none of its words", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.child("s1", "t1", "task1", { kind: "end", status: "completed" });
+        host.child("s1", "t1", "task1", { kind: "resumed" });
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.slice(-2)).toStrictEqual([
+            { kind: "child_end", spawnId: "task1", status: "completed" },
+            { field: "text", kind: "child_text", spawnId: "task1", text: "" },
+        ]);
+    });
 });
 
 describe("a turn's file checkpoints", () => {

@@ -610,6 +610,11 @@ export const childHostEvents = (spawnId: string, event: ChildEvent): HostEvent[]
         return pieces;
     }
 
+    // No words, only that the child was heard after its end: an older backend takes it as empty text.
+    if (event.kind === "resumed") {
+        return [{ field: "text", kind: "child_text", spawnId: id, text: "" }];
+    }
+
     if (event.kind === "tool") {
         return [
             {

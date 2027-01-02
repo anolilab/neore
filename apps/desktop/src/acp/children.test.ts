@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { childEventOf, childParentOf, toolIdOf } from "./child-updates";
-import type { ChildEvent } from "./children";
+import type { ChildEvent, ChildInput } from "./children";
 import { ChildLedger } from "./children";
 import { noteSleep } from "./turn-clock";
 
@@ -27,7 +27,7 @@ const rig = (options: { budgetBytes?: number; scrub?: (text: string) => string; 
     return { emitted, ledger, logs };
 };
 
-const text = (value: string): ChildEvent => {
+const text = (value: string): Extract<ChildInput, { kind: "text" }> => {
     return { kind: "text", text: value };
 };
 
@@ -124,7 +124,7 @@ describe("the buffer for events that arrive early", () => {
 });
 
 describe("a card ending", () => {
-    it("ends once: a second terminal event and anything after it are ignored", () => {
+    it("ends once: a second terminal event is ignored, and anything after it is told only as heard", () => {
         const { emitted, ledger } = rig();
 
         ledger.spawn("task1");
@@ -134,8 +134,8 @@ describe("a card ending", () => {
         ledger.endAll("cancelled");
         ledger.receive("task1", text("late"));
 
-        expect(emitted.map(([, event]) => event.kind)).toEqual(["text", "end"]);
-        expect(emitted.at(-1)?.[1]).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
+        expect(emitted.map(([, event]) => event.kind)).toEqual(["text", "end", "resumed"]);
+        expect(emitted[1]?.[1]).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
     });
 
     it("keeps a completion's full text when the child streamed none, and drops it after streamed text", () => {
@@ -197,7 +197,7 @@ describe("the cards a session keeps", () => {
         expect(emitted.map(([spawnId]) => spawnId)).toEqual(["spoke", "spoke"]);
     });
 
-    it("lets an ended card go of its text, and still ignores what comes after it", () => {
+    it("lets an ended card go of its text, and still shows none of what comes after it", () => {
         const { emitted, ledger } = rig();
 
         ledger.spawn("a");
@@ -206,7 +206,7 @@ describe("the cards a session keeps", () => {
         ledger.receive("a", text("late"));
         ledger.settle("a", "failed");
 
-        expect(emitted.map(([, event]) => event.kind)).toEqual(["text", "end"]);
+        expect(emitted.map(([, event]) => event.kind)).toEqual(["text", "end", "resumed"]);
         expect(JSON.stringify((ledger as unknown as { cards: Map<string, unknown> }).cards.get("a"))).toBe("{\"ended\":true,\"hasChildren\":true}");
     });
 });
@@ -242,7 +242,7 @@ describe("a child's text and the user's masked values", () => {
 describe("a child's tool call", () => {
     it("keeps its status, title and kind when a later update carries only some of them", () => {
         const { emitted, ledger } = rig();
-        const update = (fields: Record<string, unknown>) => childEventOf({ sessionUpdate: "tool_call_update", toolCallId: "tool-1", ...fields }, (value) => value) as ChildEvent;
+        const update = (fields: Record<string, unknown>) => childEventOf({ sessionUpdate: "tool_call_update", toolCallId: "tool-1", ...fields }, (value) => value) as ChildInput;
 
         ledger.spawn("task1");
         ledger.receive("task1", update({ kind: "read", status: "in_progress", title: "Read a.ts" }));
@@ -343,8 +343,11 @@ describe("a child heard after the end of its call", () => {
         within.ledger.receive("a", text("x"));
         within.ledger.settle("a", "completed");
         within.ledger.receive("a", text("more"));
+        within.ledger.receive("a", text("and more"));
 
         expect(within.ledger.takeLost()).toBe(true);
+        // Told once, with none of its words.
+        expect(within.emitted.map(([, event]) => event.kind)).toEqual(["text", "end", "resumed"]);
 
         const later = rig();
 
@@ -355,6 +358,7 @@ describe("a child heard after the end of its call", () => {
         later.ledger.receive("a", text("more"));
 
         expect(later.ledger.takeLost()).toBe(false);
+        expect(later.emitted.map(([, event]) => event.kind)).toEqual(["text", "end"]);
     });
 });
 
@@ -375,6 +379,18 @@ describe("output no turn would show, past the buffer", () => {
         earlier.discardUnclaimed();
 
         expect(earlier.takeLost()).toBe(false);
+    });
+
+    it("is no loss of the next turn's when a child's child speaks late", () => {
+        const { ledger } = rig();
+
+        ledger.spawn("a");
+        ledger.receive("a", { id: "inner", kind: "tool", status: "pending", title: "Task", toolKind: "think" });
+        ledger.discardUnclaimed();
+        ledger.receive("inner", text("late"));
+        ledger.discardUnclaimed();
+
+        expect(ledger.takeLost()).toBe(false);
     });
 
     it("is a loss where the call appears after all", () => {

@@ -114,6 +114,21 @@ describe("the helper agents row", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
+    it("names a helper whose state is not known without one, and gives no number of running ones", async () => {
+        server.body = running({
+            rows: [
+                { id: "a", status: "running", title: "Find unused helpers" },
+                { id: "b", title: "Read the changelog" },
+            ],
+            running: 0,
+            total: 2,
+        });
+        renderRow({ liveStreamId: "s1" });
+
+        expect(await screen.findByText("Helper agents")).toBeDefined();
+        expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Find unused helpersRunning", "Read the changelog"]);
+    });
+
     it("says counts, results and times of the newest reply that had helpers, and no name", () => {
         chat.messages = [
             saved({ done: 9 }),

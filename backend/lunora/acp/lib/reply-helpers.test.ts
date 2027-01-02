@@ -49,20 +49,52 @@ describe("hostHelpersOf", () => {
         noteHelper(helpers, said("open"));
         noteHelper(helpers, ended("stopped", "cancelled"));
         noteHelper(helpers, ended("unknown", "completed"));
-        // Left running in the background: its call returned, and no end of the helper was ever told.
-        noteHelper(helpers, said("launched"));
 
-        expect(
-            hostHelpersOf(
-                helpers,
-                callsOf({ background: "in_progress", broken: "pending", launched: "completed", open: "in_progress", stopped: "in_progress" }),
-            ),
-        ).toMatchObject({
+        expect(hostHelpersOf(helpers, callsOf({ background: "in_progress", broken: "pending", open: "in_progress", stopped: "in_progress" }))).toMatchObject({
             done: 0,
             failed: 0,
             stopped: 1,
             times: [],
-            unfinished: 5,
+            unfinished: 4,
+        });
+    });
+
+    it.each([
+        ["left running in the background: its call returned, and no end of its own was told", [said("b")]],
+        ["heard again after the end told for it", [said("b"), ended("b", "completed", 2000), { ...said("b"), text: "" }, ended("b", "completed", 9000)]],
+    ])("counts nothing, and lists it with no state, where one helper was %s", (_name, events) => {
+        const helpers: HelperTally = new Map();
+        const all = [said("a"), ...events];
+
+        for (const event of all) {
+            noteHelper(helpers, event);
+        }
+
+        const calls = callsOf({ a: "in_progress", b: "completed" });
+
+        expect(hostHelpersOf(helpers, calls)).toBeUndefined();
+        expect(savedHelpersOf({ helperEvents: "whole", isWholeTurn: true, tallies: { calls, helpers } })).toStrictEqual({ untold: true });
+
+        const call = (id: string, status: "completed" | "in_progress") => {
+            return { event: { id, kind: "tool" as const, status, title: `Task ${id}`, toolKind: "think" } };
+        };
+
+        // How many run is not known either, so no number is given.
+        expect(
+            hostActivityOf([
+                call("a", "in_progress"),
+                call("b", "completed"),
+                ...all.map((event) => {
+                    return { event };
+                }),
+            ])?.helpers,
+        ).toStrictEqual({
+            rows: [
+                { id: "a", status: "running", title: "Task a" },
+                { id: "b", title: "Task b" },
+            ],
+            running: 0,
+            total: 2,
         });
     });
 
