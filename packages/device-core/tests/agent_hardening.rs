@@ -479,6 +479,40 @@ fn a_tool_command_inherits_no_pipe_of_the_agent_and_writing_to_one_does_not_stop
     );
 }
 
+/// A parent can hold a pipe of its own open across the agent's start: where a pipe cannot be made close-on-exec in one step
+/// (macOS), a program that starts a child while another thread makes a pipe passes that pipe on. The pair made here has
+/// neither end close-on-exec, as such a pipe has at that moment, and is open when the agent starts.
+#[test]
+fn a_tool_command_inherits_no_descriptor_its_agent_was_started_with() {
+    use std::os::fd::{FromRawFd, OwnedFd};
+
+    let dir = folder("hardening-inherited");
+    let mut ends = [0 as libc::c_int; 2];
+
+    // SAFETY: `pipe` writes two descriptors into the array; each is owned from here on and closed when the test ends.
+    let (read, write) = unsafe {
+        assert_eq!(libc::pipe(ends.as_mut_ptr()), 0, "a pipe");
+
+        (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1]))
+    };
+    let (read_number, write_number) = (ends[0], ends[1]);
+    let (_run, printed, _mock) = run_bash(
+        &dir,
+        &format!(
+            "for n in {read_number} {write_number}; do test -p /dev/fd/$n && echo pipe-fd-$n; done; echo checked"
+        ),
+        KEY,
+    );
+
+    drop((read, write));
+
+    assert!(printed.contains("checked"), "the command ran: {printed}");
+    assert!(
+        !printed.contains("pipe-fd-"),
+        "a pipe the agent was started with reached its tool's command: {printed}"
+    );
+}
+
 // --- the memory of the agent ----------------------------------------------------------------------------------------
 
 /// Whether a tool can read the agent's memory.

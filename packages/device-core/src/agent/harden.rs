@@ -19,6 +19,9 @@ pub fn harden() -> Vec<String> {
 
     strip_loader_variables();
 
+    #[cfg(unix)]
+    keep_inherited_descriptors_to_itself();
+
     #[cfg(target_os = "linux")]
     // SAFETY: a plain syscall with integer arguments.
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
@@ -95,6 +98,30 @@ fn protection_failures<E: std::fmt::Display>(
                 .map(|reason| format!("could not {what}: {reason}"))
         })
         .collect()
+}
+
+/// Marks every descriptor above the three standard ones that this process was started with close-on-exec, so no tool's command
+/// (or anything else the agent starts) gets one. A parent may hold a pipe of its own open across the agent's start: where a
+/// pipe cannot be made close-on-exec in one step (macOS), a program that starts a child at that moment passes it on. The
+/// descriptors stay open and usable here. Called once, at start, before a thread exists; a descriptor the agent opens later is
+/// its own and the standard library makes it close-on-exec.
+#[cfg(unix)]
+fn keep_inherited_descriptors_to_itself() {
+    // A parent passes on a handful; the cap keeps the loop short where the limit is a million.
+    const MOST: libc::c_long = 4096;
+
+    // SAFETY: plain system calls on descriptor numbers; a number that is not open fails with EBADF and is skipped.
+    unsafe {
+        let open_max = libc::sysconf(libc::_SC_OPEN_MAX).clamp(3, MOST);
+
+        for fd in 3..open_max as libc::c_int {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+
+            if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
 }
 
 /// Removes every `LD_*` and `DYLD_*` variable from this process's environment. Called once, at start, before a thread
