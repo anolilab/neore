@@ -76,8 +76,7 @@ const FeedbackRow = ({ item }: { item: AdminFeedbackItem }) => {
                         const label = t`Image ${position} from ${senderName}`;
 
                         return (
-                            // The images are the same order every time and carry no id of their own.
-                            // eslint-disable-next-line react-x/no-array-index-key
+                            // eslint-disable-next-line react-x/no-array-index-key -- the images are in the same order every time and carry no id of their own
                             <li key={index}>
                                 {image.url ? (
                                     <a className="block" href={image.url} rel="noreferrer" target="_blank">

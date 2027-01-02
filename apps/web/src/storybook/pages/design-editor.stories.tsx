@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
@@ -133,6 +134,11 @@ export const Editor: Story = {
             // No message box beside the document there: `PhoneEditor` has the phone's.
             return;
         }
+
+        // Stories share `localStorage`: the draft another story left in this chat (search's "An unsent thought") is brought back once its chunk has
+        // loaded, which `lunoraIdle` does not see. The box is emptied after that, so the keys below land in an empty one.
+        await waitFor(() => expect(useBoundDraftStore.getState().owners).toContain(THREAD_IDS.main), PAGE_WAIT);
+        useChatUIStore.setState({ attachedReferences: [], composerAttachments: [], composerText: "" });
 
         await userEvent.click(panel.getByRole("button", { name: "Add Text" }));
         await expect(await panel.findByRole("spinbutton", { name: "X position" })).toBeVisible();

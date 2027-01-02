@@ -99,7 +99,7 @@ export default createConfig(
             "import/exports-last": "off",
             "n/no-unsupported-features/node-builtins": "off",
 
-            /**
+            /*
              * The rest of the same calibration. Each of these was already
              * decided in `backend/eslint.config.js`, with the reasoning written
              * out there — the same codebase, the same authors, the same house

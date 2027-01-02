@@ -9,7 +9,7 @@ import { destinationKey, emptyDestination, fitsDestination, isSavableSecret, sav
 export const LEAVE_OUT = "leave-out";
 export const AS_TYPED = "as-typed";
 
-export type SaveFailure = "failed" | "moved" | "unconfirmed";
+export type SaveFailure = "failed" | "moved" | "unconfirmed" | "weak";
 
 export interface ReviewRow {
     destination: SecretDestination;

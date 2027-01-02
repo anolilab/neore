@@ -18,8 +18,10 @@ const SENTENCE_END = /[.!?。！？]$/u;
 /** A reason from the server need not end a sentence; the message joins several. */
 const asSentence = (text: string): string => (SENTENCE_END.test(text) ? text : `${text}.`);
 
-/** What became of one child's copy of a comparison message: `error` is why the child does not have it, absent when it does. */
-/** `notAdded` marks a column whose thread or link could not be made: it never joined the comparison, so a resend cannot reach it. */
+/**
+ * What became of one child's copy of a comparison message: `error` is why the child does not have it, absent when it does. `notAdded` marks a
+ * column whose thread or link could not be made: it never joined the comparison, so a resend cannot reach it.
+ */
 type RefusalOutcome = Pick<ComparisonSendOutcome, "error" | "model"> & { notAdded?: boolean };
 
 /**
