@@ -45,3 +45,12 @@ export const takeBackLeft = (projectId: string): WorkflowContent | undefined => 
 
     return left.content;
 };
+
+/** For tests: nothing of one test's workflows is kept for the next. */
+export const forgetLefts = (): void => {
+    for (const left of leftSaves.values()) {
+        left.cancel();
+    }
+
+    leftSaves.clear();
+};

@@ -3,6 +3,7 @@ import { vi } from "vitest";
 
 import type { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent, WorkflowNode } from "../types";
+import { forgetLefts } from "./left-save";
 import type { Arrival, SyncOptions, SyncStatus } from "./sync-engine";
 import { SyncEngine } from "./sync-engine";
 
@@ -119,6 +120,8 @@ export const closeEditors = (): void => {
         unsubscribe();
         engine.dispose();
     }
+
+    forgetLefts();
 };
 
 /** A second copy of the store, for a second editor in one test. */
