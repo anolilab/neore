@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- focus is read off the document */
 /** The findings tab: the shelves, the code drawn once with only its hunk open, the dismissal, and the keys. */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -476,5 +476,113 @@ describe("FindingsTab", () => {
         const alert = await screen.findByRole("alert");
 
         expect(alert.textContent).toContain("Nothing was posted. Refused: forbidden");
+    });
+
+    describe("two threads at once", () => {
+        const SECOND = { ...thread, comments: [{ authorLogin: "bob", body: "Second thread.", createdAt: 4, id: "c2" }], id: "t2", line: 22 };
+        let ends: ((outcome?: unknown) => void)[];
+        const inRow = (id: string) => within(document.querySelector<HTMLElement>(`[data-finding-row="${CSS.escape(`thread:${id}`)}"]`)!);
+        const openFormOf = async (user: ReturnType<typeof userEvent.setup>, id: string) => {
+            if (inRow(id).queryByRole("button", { name: DISMISS_BUTTON }) === null) {
+                await user.click(document.querySelector<HTMLElement>(`[id="${CSS.escape(`finding-row-thread:${id}`)}"]`)!);
+            }
+
+            await user.click(inRow(id).getByRole("button", { name: DISMISS_BUTTON }));
+        };
+
+        beforeEach(() => {
+            ends = [];
+            actions.dismissThread.mockImplementation(
+                async () =>
+                    await new Promise((resolve) => {
+                        ends.push((outcome) => resolve(outcome ?? { kind: "ok" }));
+                    }),
+            );
+            give([], [thread, SECOND]);
+        });
+
+        it("keeps the form and the note of the second while the first ends, and does not take the focus from it", async () => {
+            const user = userEvent.setup();
+
+            render(view());
+            await openFormOf(user, "t1");
+            await user.click(inRow("t1").getByRole("button", { name: "Dismiss it" }));
+            await openFormOf(user, "t2");
+            await user.type(inRow("t2").getByRole("textbox"), "typed");
+            ends[0]!();
+            await screen.findByRole("button", { name: "Undo" });
+
+            expect(inRow("t1").queryByRole("button", { name: "Dismiss it" })).toBeNull();
+            expect(inRow("t2").getByRole<HTMLInputElement>("textbox").value).toBe("typed");
+            expect(document.activeElement).toBe(inRow("t2").getByRole("textbox"));
+        });
+
+        it("keeps the second under way when the first ends, so that it cannot be sent again", async () => {
+            const user = userEvent.setup();
+
+            render(view());
+            await openFormOf(user, "t1");
+            await user.click(inRow("t1").getByRole("button", { name: "Dismiss it" }));
+            await openFormOf(user, "t2");
+
+            const send = inRow("t2").getByRole("button", { name: "Dismiss it" });
+
+            await user.dblClick(send);
+            ends[0]!();
+            await screen.findByRole("button", { name: "Undo" });
+            await user.click(send);
+
+            expect(send.getAttribute("aria-disabled") ?? send.getAttribute("disabled")).not.toBeNull();
+            expect(actions.dismissThread.mock.calls.map(([input]) => (input as { threadId: string }).threadId)).toEqual(["t1", "t2"]);
+        });
+
+        it("keeps the note of the first when it fails after the second was opened", async () => {
+            const user = userEvent.setup();
+
+            render(view());
+            await openFormOf(user, "t1");
+            await user.type(inRow("t1").getByRole("textbox"), "first note");
+            await user.click(inRow("t1").getByRole("button", { name: "Dismiss it" }));
+            await openFormOf(user, "t2");
+            ends[0]!({ kind: "failed", reason: null, stage: "reply", status: "unconfirmed" });
+
+            const alert = await inRow("t1").findByRole("alert");
+
+            expect(alert.textContent).toContain("it is not posted twice");
+            expect(inRow("t1").getByRole<HTMLInputElement>("textbox").value).toBe("first note");
+        });
+    });
+
+    it.each([
+        ["busy", "Your reason is being posted already."],
+        ["unclear", "The thread does not tell whether your reason was posted."],
+        ["host_error", "Nothing was posted. Refused: host_error"],
+    ])("says of a reply that ended as %s what is known of it", async (status, text) => {
+        const user = userEvent.setup();
+
+        actions.dismissThread.mockResolvedValue({ kind: "failed", reason: null, stage: "reply", status });
+        give([], [thread]);
+        render(view());
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain(text);
+    });
+
+    it("says of a finding in the review that dismissing takes its comment out, and why not while the review is sent", async () => {
+        const user = userEvent.setup();
+
+        actions.dismissFinding.mockResolvedValue("submitting");
+        give([finding("a", { inReview: true })]);
+        render(view());
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        expect(screen.getByText("Only you see this. Its comment is taken out of your review.")).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Dismiss it" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("Your review is being submitted with this in it.");
     });
 });

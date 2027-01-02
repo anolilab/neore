@@ -38,12 +38,15 @@ const REASONS: ReadonlyArray<DismissReason> = ["not_a_problem", "accepted", "lat
  */
 const DismissForm = ({
     hostLabel,
+    isInReview,
     kind,
     onCancel,
     onSubmit,
     pending,
 }: {
     hostLabel: string;
+    /** The finding sits in the person's review draft: dismissing it takes it out. */
+    isInReview: boolean;
     kind: "finding" | "thread";
     onCancel: () => void;
     onSubmit: (reason: DismissReason, note: string) => void;
@@ -89,7 +92,9 @@ const DismissForm = ({
                     <blockquote className="border-border/60 border-s-2 ps-3 text-sm whitespace-pre-wrap">{words.replyFor(reason, note)}</blockquote>
                 </div>
             ) : (
-                <p className="text-muted-foreground text-sm">{t`Only you see this.`}</p>
+                <p className="text-muted-foreground text-sm">
+                    {isInReview ? t`Only you see this. Its comment is taken out of your review.` : t`Only you see this.`}
+                </p>
             )}
             <div className="flex flex-wrap gap-2">
                 <Button className={TOUCH} disabled={pending} focusableWhenDisabled onClick={() => onSubmit(reason, note)} type="button">

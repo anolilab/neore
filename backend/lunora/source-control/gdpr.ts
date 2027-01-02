@@ -26,6 +26,7 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { omit } from "../lib/collections";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
+import { threadDismissalView } from "./findings-logic";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
 import { MAX_HOST_CONNECTIONS } from "./host-drivers";
 import {
@@ -38,7 +39,7 @@ import {
     vGuideSource,
     vGuideStatus,
     vGuideStop,
-    vThreadDismissal,
+    vThreadDismissalView,
     vPollStatus,
     vReviewVerdict,
 } from "./validators";
@@ -266,7 +267,7 @@ export const collectFindingsForExport = internalQuery
                     number: v.number(),
                     reading: v.union(vReading, v.null()),
                     repository: v.string(),
-                    threads: v.array(vThreadDismissal),
+                    threads: v.array(vThreadDismissalView),
                     updatedAt: v.number(),
                 }),
             ),
@@ -281,7 +282,7 @@ export const collectFindingsForExport = internalQuery
         return {
             cursor: page.isDone ? null : page.continueCursor,
             pullRequests: page.page.map(({ findings, hostOrigin, number, reading, repository, threads, updatedAt }) => {
-                return { findings, hostOrigin, number, reading, repository, threads, updatedAt };
+                return { findings, hostOrigin, number, reading, repository, threads: threads.map((thread) => threadDismissalView(thread)), updatedAt };
             }),
         };
     });

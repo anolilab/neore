@@ -1965,6 +1965,10 @@ msgstr "{hostLabel} nie mógł ich scalić: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} nie mógł ich scalić."
 
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "{hostLabel} did not answer, so your reason may be posted. Dismiss it again to find out: it is not posted twice."
+msgstr "Brak odpowiedzi od {hostLabel}, więc Twój powód mógł zostać opublikowany. Odrzuć wątek jeszcze raz, aby to sprawdzić: powód nie zostanie opublikowany dwa razy."
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hostLabel} did not find this file, or does not show it to your account."
 msgstr "{hostLabel} nie znajduje tego pliku lub nie pokazuje go Twojemu kontu."
@@ -33565,6 +33569,10 @@ msgstr "Dopóki nie włączysz udostępniania, notatki zespołu widzisz tylko Ty
 msgid "Only you see this."
 msgstr "Widzisz to tylko Ty."
 
+#: src/features/develop/components/finding-dismiss.tsx
+msgid "Only you see this. Its comment is taken out of your review."
+msgstr "Widzisz to tylko Ty. Komentarz zostanie usunięty z Twojej recenzji."
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Only you."
 msgstr "Tylko ty."
@@ -49592,6 +49600,10 @@ msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "Tekst jest za długi. Limit to {bodyLimit} bajtów."
 
 #: src/features/develop/lib/use-finding-moves.ts
+msgid "The thread does not tell whether your reason was posted. Look at it on {hostLabel}, and reply or close it there."
+msgstr "Z wątku nie wynika, czy Twój powód został opublikowany. Zobacz go w {hostLabel} i tam odpowiedz lub zamknij wątek."
+
+#: src/features/develop/lib/use-finding-moves.ts
 msgid "The thread is open again. The reply you posted stays on {hostLabel}."
 msgstr "Wątek jest znowu otwarty. Opublikowana odpowiedź pozostaje w {hostLabel}."
 
@@ -58091,6 +58103,10 @@ msgstr "Dostawca musi podpisywać asercje i przesyłać adres e-mail danej osoby
 msgid "Your rating"
 msgstr "Twoja ocena"
 
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your reason is being posted already. Wait a moment, then look again."
+msgstr "Twój powód jest już publikowany. Poczekaj chwilę i sprawdź ponownie."
+
 #: src/features/develop/components/finding-dismiss.tsx
 msgid "Your reason is posted as a reply and the thread is closed."
 msgstr "Twój powód zostanie opublikowany jako odpowiedź, a wątek zamknięty."
@@ -58098,6 +58114,10 @@ msgstr "Twój powód zostanie opublikowany jako odpowiedź, a wątek zamknięty.
 #: src/features/develop/components/finding-item.tsx
 msgid "Your reason is posted, the thread is still open."
 msgstr "Twój powód jest opublikowany, ale wątek jest nadal otwarty."
+
+#: src/features/develop/components/finding-item.tsx
+msgid "Your reason was sent, and {hostLabel} did not say whether it is posted. Dismiss it again to find out: it is not posted twice."
+msgstr "Twój powód został wysłany, a {hostLabel} nie podaje, czy jest opublikowany. Odrzuć wątek jeszcze raz, aby to sprawdzić: powód nie zostanie opublikowany dwa razy."
 
 #: src/features/projects/components/project-usage-summary.tsx
 msgid "Your replies, tokens and spend in this project over the last 30 days."
@@ -58113,6 +58133,10 @@ msgstr "Twoja recenzja"
 #: src/features/develop/lib/use-finding-moves.ts
 msgid "Your review already holds as many comments as {hostLabel} takes in one review."
 msgstr "Twoja recenzja ma już tyle komentarzy, ile {hostLabel} przyjmuje w jednej recenzji."
+
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your review is being submitted with this in it. Try again when it is done."
+msgstr "Twoja recenzja jest przesyłana z tym komentarzem. Spróbuj ponownie, gdy to się zakończy."
 
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/lib/use-finding-moves.ts

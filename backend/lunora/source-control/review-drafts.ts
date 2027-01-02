@@ -213,37 +213,44 @@ export const saveDraftComment = authMutation
         return result;
     });
 
+/** Takes one comment out of a person's draft; a draft with nothing left in it goes. */
+export const deleteDraftCommentFor = async (
+    ctx: MutationCtx,
+    userId: string,
+    args: { commentId: string; number: number; repository: string },
+): Promise<Infer<typeof vEdit>> => {
+    requireAddress(args.number);
+
+    const { now } = ctx;
+    const draft = await draftFor(ctx, userId, args.repository, args.number);
+
+    if (draft === null || draft.comments.every((comment) => comment.id !== args.commentId)) {
+        return { status: "not_found" as const };
+    }
+
+    if (isSubmitting(draft, now)) {
+        return { status: "submitting" as const };
+    }
+
+    const comments = draft.comments.filter((comment) => comment.id !== args.commentId);
+    const draftCleared = isEmpty({ ...draft, comments });
+
+    if (draftCleared) {
+        await ctx.db.delete("reviewDrafts", draft._id);
+    } else {
+        await ctx.db.patch("reviewDrafts", draft._id, { comments, revision: draft.revision + 1, updatedAt: now });
+    }
+
+    ctx.log.event("source_control.delete_draft_comment", { draftCleared, remainingComments: comments.length });
+
+    return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
+};
+
 export const deleteDraftComment = authMutation
     .use(rateLimit("sourceControl/draft"))
     .input({ commentId: v.string().max(MAX_LENGTH.id), number: v.number(), repository: v.string().max(MAX_LENGTH.short) })
     .output(v.from(vEdit))
-    .mutation(async ({ args, ctx }) => {
-        requireAddress(args.number);
-
-        const { now } = ctx;
-        const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
-
-        if (draft === null || draft.comments.every((comment) => comment.id !== args.commentId)) {
-            return { status: "not_found" as const };
-        }
-
-        if (isSubmitting(draft, now)) {
-            return { status: "submitting" as const };
-        }
-
-        const comments = draft.comments.filter((comment) => comment.id !== args.commentId);
-        const draftCleared = isEmpty({ ...draft, comments });
-
-        if (draftCleared) {
-            await ctx.db.delete("reviewDrafts", draft._id);
-        } else {
-            await ctx.db.patch("reviewDrafts", draft._id, { comments, revision: draft.revision + 1, updatedAt: now });
-        }
-
-        ctx.log.event("source_control.delete_draft_comment", { draftCleared, remainingComments: comments.length });
-
-        return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
-    });
+    .mutation(async ({ args, ctx }) => await deleteDraftCommentFor(ctx, ctx.user.userId, args));
 
 /**
  * The review's summary and verdict. `verdict: null` takes the verdict back; leaving it out keeps the stored one. Neither points at a line, so a new
