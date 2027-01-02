@@ -16,6 +16,13 @@ export const visitOf = (queue: ReadonlyArray<QueueEntry>): VisitOrder =>
         return { key, number, repository, title };
     });
 
+/** The visit with those that the lists brought only after it began, at its end: a place the person has seen does not change. */
+export const withLate = (order: VisitOrder, queue: ReadonlyArray<QueueEntry>): VisitOrder => {
+    const known = new Set(order.map((entry) => entry.key));
+
+    return [...order, ...visitOf(queue).filter((entry) => !known.has(entry.key))];
+};
+
 export interface VisitPlace {
     /** The one after this, or `undefined` at the end. */
     next: PullRef | undefined;

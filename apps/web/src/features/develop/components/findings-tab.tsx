@@ -38,6 +38,7 @@ import FindingItem, { usePlaceText, Who } from "./finding-item";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 
 /** Rows drawn before the person asks for more. */
+const NO_FORMS: ReadonlySet<string> = new Set();
 const FIRST_ROWS = 50;
 
 const SHELF_NOTE = "text-muted-foreground text-xs";
@@ -237,16 +238,18 @@ const FindingsTab = ({
     const first = shelves.open[0]?.key;
     const [expanded, setExpanded] = useState<Readonly<Record<string, boolean>>>({});
     const [current, setCurrent] = useState<string | null>(null);
-    const [dismissing, setDismissing] = useState<string | null>(null);
+    const [dismissing, setDismissing] = useState<ReadonlySet<string>>(NO_FORMS);
     const [shelfOpen, setShelfOpen] = useState<{ dismissed: boolean; settled: boolean }>({ dismissed: false, settled: false });
     const [limit, setLimit] = useState(FIRST_ROWS);
     const [replyWanted, setReplyWanted] = useState<{ key: string; token: number }>({ key: "", token: 0 });
     const [refocus, setRefocus] = useState<string | null>(null);
+    const openForm = (key: string) => setDismissing((known) => new Set([...known, key]));
+    const closeForm = (key: string) => setDismissing((known) => new Set([...known].filter((name) => name !== key)));
     const doing = useFindingMoves({
         found,
         headSha,
         hostLabel,
-        onFormDone: () => setDismissing(null),
+        onFormDone: closeForm,
         onReopened: setRefocus,
         requestNoun,
     });
@@ -304,7 +307,7 @@ const FindingsTab = ({
 
     // A row that holds text being typed stays open when another is opened: nothing the person wrote is taken away.
     const holdsText = (row: Row): boolean =>
-        dismissing === row.key ||
+        dismissing.has(row.key) ||
         (kept?.get(`reply:${row.id}`)?.text.trim() ?? "") !== "" ||
         (row.place.path !== null && (newComments.get(row.place.path)?.text.trim() ?? "") !== "");
 
@@ -321,7 +324,8 @@ const FindingsTab = ({
 
     // Focus goes to Undo after a dismissal, and back to the finding after it.
     useEffect(() => {
-        if (undoToken > 0) {
+        // Not away from the form of another one that is being filled in.
+        if (undoToken > 0 && document.activeElement?.closest("[data-dismiss-form], textarea") == null) {
             undoButton.current?.focus();
         }
     }, [undoToken]);
@@ -394,7 +398,7 @@ const FindingsTab = ({
 
         openOnly(row.key);
         setCurrent(row.key);
-        setDismissing(row.key);
+        openForm(row.key);
 
         return true;
     };
@@ -512,8 +516,8 @@ const FindingsTab = ({
                                         capabilities={capabilities}
                                         code={source}
                                         current={row.key === currentKey}
-                                        dismissing={dismissing === row.key}
-                                        dismissPending={doing.busy === row.key}
+                                        dismissing={dismissing.has(row.key)}
+                                        dismissPending={doing.busy.has(row.key)}
                                         drawsCards={drawsCards(row)}
                                         failure={doing.failures[row.key] ?? null}
                                         fixPending={work.isPending}
@@ -531,11 +535,11 @@ const FindingsTab = ({
                                                 ? async () => await doing.addToReview(row)
                                                 : undefined
                                         }
-                                        onCancelDismiss={() => setDismissing(null)}
+                                        onCancelDismiss={() => closeForm(row.key)}
                                         onClose={async () => await doing.close(row)}
                                         onDismiss={async (reason, note) => await doing.dismiss(row, reason, note)}
                                         onFix={async () => await fix(row)}
-                                        onStartDismiss={() => setDismissing(row.key)}
+                                        onStartDismiss={() => openForm(row.key)}
                                         onToggle={() => {
                                             setCurrent(row.key);
 

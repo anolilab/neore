@@ -60,6 +60,13 @@ describe("unreadDocumentPart", () => {
         expect(unreadDocumentPart("a.docx", { extractionStatus: "completed", mediaType: DOCX })).toBeUndefined();
         expect(unreadDocumentPart("a.docx", { extractionStatus: "pending", mediaType: DOCX })).toBeUndefined();
     });
+
+    it.each(["processing", "pending", "failed"])("never lets a document too large to send go as the raw file (%s, a PDF included)", (extractionStatus) => {
+        const unread = unreadDocumentPart("big.pdf", { extractionReason: "too_large", extractionStatus, isTooLargeToSend: true, mediaType: "application/pdf" });
+
+        expect(unread?.text).toContain("big.pdf");
+        expect(attachmentContentPart({ filename: "big.pdf", filePart: { type: "file" }, unread })?.kind).toBe("unread");
+    });
 });
 
 describe("attachmentContentPart", () => {

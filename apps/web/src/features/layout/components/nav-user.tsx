@@ -44,6 +44,7 @@ import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
 import useFeedbackStore from "@/features/feedback/stores/feedback-store";
 import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { useSetAppLanguage } from "@/features/layout/hooks/use-set-app-language";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
 import { dropTaskHandOff } from "@/features/tasks/lib/task-hand-off";
@@ -308,6 +309,9 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                     clearThreadListCache();
                     // Read before the session ends; when it cannot tell whose drafts they are, every account's go.
                     const departing = user?.id;
+
+                    // While the session still authenticates the request that frees what they reserved.
+                    cancelLargeKnowledgeUploads();
 
                     // Push first, while the session still authenticates the server call.
                     await releasePush();

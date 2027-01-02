@@ -9,8 +9,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { UploadFailedError } from "@/lib/upload/upload-error";
 
 import KnowledgeBaseSettings from "./knowledge-base-settings";
@@ -19,12 +20,15 @@ import { KnowledgeFileAnnouncement } from "./knowledge-file-reading";
 const state = vi.hoisted(() => {
     return {
         addFile: vi.fn(),
+        collections: [] as { _id: string; isOwner: boolean }[],
         files: [] as { name: string }[],
         finalize: vi.fn(),
         flag: false as boolean | undefined,
         retry: vi.fn(),
         saveVaultFile: vi.fn(),
         stop: vi.fn(),
+        toast: vi.fn(),
+        toastDismiss: vi.fn(),
         toastError: vi.fn(),
         toastInfo: vi.fn(),
         toastSuccess: vi.fn(),
@@ -42,6 +46,7 @@ const words = vi.hoisted(() => (strings: TemplateStringsArray | { message: strin
 
 vi.mock("@lingui/react/macro", () => {
     return {
+        Trans: () => null,
         useLingui: () => {
             return { i18n: { locale: "en", number: String }, t: words };
         },
@@ -77,7 +82,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         deleteCollection: idle,
                         listCollections: {
                             queryOptions: () => {
-                                return { queryFn: () => [], queryKey: ["collections"] };
+                                return { queryFn: () => state.collections, queryKey: ["collections"] };
                             },
                         },
                         setFileCollection: idle,
@@ -120,7 +125,14 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
     };
 });
 vi.mock("@/features/knowledge/components/collection-picker", () => {
-    return { CollectionPicker: () => null, MoveToCollection: () => null };
+    const CollectionPicker = ({ collections, onScopeChange }: { collections: { _id: string }[]; onScopeChange: (scope: string) => void }) =>
+        collections.map(({ _id }) => (
+            <button key={_id} onClick={() => onScopeChange(_id)} type="button">
+                {_id}
+            </button>
+        ));
+
+    return { CollectionPicker, MoveToCollection: () => null };
 });
 vi.mock("@/features/knowledge/components/knowledge-import-actions", () => {
     return { default: () => null };
@@ -132,7 +144,9 @@ vi.mock("@/lib/upload/upload-file", () => {
     return { uploadFile: state.upload };
 });
 vi.mock("sonner", () => {
-    return { toast: { error: state.toastError, info: state.toastInfo, success: state.toastSuccess } };
+    return {
+        toast: Object.assign(state.toast, { dismiss: state.toastDismiss, error: state.toastError, info: state.toastInfo, success: state.toastSuccess }),
+    };
 });
 
 const MEGABYTE = 1024 * 1024;
@@ -140,7 +154,6 @@ const MEGABYTE = 1024 * 1024;
 const STOP_OR_RETRY = /^(?:Stop reading |Try again: )manual\.pdf$/u;
 const ANY_READING = /Reading/u;
 const SMALL_LIMIT = /max 5MB$/u;
-const LEAVING_CANCELS = "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it.";
 
 const Providers = ({ children }: { children: ReactNode }) => {
     const [client] = useState(() => new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } }));
@@ -157,14 +170,19 @@ const sized = (size: number): File => {
     return file;
 };
 
-const drop = (...files: File[]) => {
-    const view = render(<KnowledgeBaseSettings />, { wrapper: Providers });
+const dropOnZone = (...files: File[]) => {
     const items = files.map((file) => {
         return { getAsFile: () => file, kind: "file", type: file.type };
     });
     const dataTransfer = { files, items, types: ["Files"] };
 
     fireEvent.drop(screen.getByText("Drag & drop files here, or click to browse"), { dataTransfer });
+};
+
+const drop = (...files: File[]) => {
+    const view = render(<KnowledgeBaseSettings />, { wrapper: Providers });
+
+    dropOnZone(...files);
 
     return view;
 };
@@ -208,10 +226,16 @@ const progress = (phase: "clearing" | "indexing" | "reading", fields: { pagesDon
 
 beforeEach(() => {
     vi.clearAllMocks();
+    state.collections = [];
     state.files = [];
     state.flag = false;
     state.upload.mockResolvedValue("upload_1");
     state.saveVaultFile.mockResolvedValue({ fileId: "vault_1", fileSize: 3 * MEGABYTE, fileType: "application/pdf" });
+});
+
+// The uploads live outside the component, so one still under way would show in the next test.
+afterEach(() => {
+    act(() => cancelLargeKnowledgeUploads());
 });
 
 describe("a dropped knowledge file", () => {
@@ -295,11 +319,12 @@ describe("a large upload under way", () => {
         act(() => upload.onProgress?.(42));
 
         expect(bar.getAttribute("aria-valuenow")).toBe("42");
-        expect(screen.getByText(LEAVING_CANCELS)).toBeTruthy();
+        // The page lists it, so no toast does.
+        expect(state.toast).not.toHaveBeenCalled();
 
         await act(async () => upload.end("sent"));
 
-        expect(screen.queryByText(LEAVING_CANCELS)).toBeNull();
+        expect(screen.queryByRole("progressbar")).toBeNull();
     });
 
     it("does not hold back what is said of a small file beside it", async () => {
@@ -331,22 +356,60 @@ describe("a large upload under way", () => {
         expect(state.toastSuccess).not.toHaveBeenCalled();
     });
 
-    it("is cancelled when the tab closes", async () => {
+    it("goes on when the page closes, shows again when it is opened, and is filed once where it was dropped", async () => {
+        const user = userEvent.setup();
         const upload = heldUpload();
 
         state.flag = true;
+        state.collections = [{ _id: "manuals", isOwner: true }];
+
+        const { unmount } = render(<KnowledgeBaseSettings />, { wrapper: Providers });
+
+        await user.click(await screen.findByRole("button", { name: "manuals" }));
+        dropOnZone(sized(6 * MEGABYTE));
+        await screen.findByRole("progressbar");
+        unmount();
+
+        expect(upload.signal?.aborted).toBe(false);
+        // The toast takes over.
+        expect(state.toast).toHaveBeenCalledOnce();
+
+        act(() => upload.onProgress?.(42));
+        render(<KnowledgeBaseSettings />, { wrapper: Providers });
+
+        expect(screen.getByRole("progressbar", { name: "Uploading manual.pdf" }).getAttribute("aria-valuenow")).toBe("42");
+        expect(screen.getByRole("button", { name: "Cancel upload of manual.pdf" })).toBeTruthy();
+        expect(screen.getByText("Uploading...")).toBeTruthy();
+        expect(state.toastDismiss).toHaveBeenCalled();
+
+        await act(async () => upload.end("sent"));
+
+        await waitFor(() => expect(state.toastSuccess).toHaveBeenCalledExactlyOnceWith(`Added "manual.pdf" to knowledge base`));
+        expect(state.finalize).toHaveBeenCalledExactlyOnceWith({ collectionId: "manuals", filename: "manual.pdf", uploadId: "upload_1" });
+    });
+
+    it.each([
+        ["files it", undefined, "Added"],
+        ["says that filing it failed", new Error("refused"), "Failed"],
+    ])("%s with no page open", async (_, refusal, said) => {
+        const upload = heldUpload();
+
+        state.flag = true;
+
+        if (refusal) {
+            state.finalize.mockRejectedValueOnce(refusal);
+            vi.spyOn(console, "error").mockImplementation(() => {});
+        }
 
         const { unmount } = drop(sized(6 * MEGABYTE));
 
         await screen.findByRole("progressbar");
         unmount();
 
-        expect(upload.signal?.aborted).toBe(true);
-
         await act(async () => upload.end("sent"));
 
-        expect(state.finalize).not.toHaveBeenCalled();
-        expect(state.toastInfo).toHaveBeenCalledExactlyOnceWith("Cancelled the upload of manual.pdf");
+        await waitFor(() => expect(refusal ? state.toastError : state.toastSuccess).toHaveBeenCalledWith(expect.stringContaining(said)));
+        expect(state.finalize).toHaveBeenCalledExactlyOnceWith({ collectionId: undefined, filename: "manual.pdf", uploadId: "upload_1" });
     });
 });
 

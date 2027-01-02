@@ -3,11 +3,34 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSpec } from "./catalog.js";
 import { LARGE_V3_TURBO_Q5, offeredModels, resolveModel, SMALL } from "./catalog.js";
 import { createModelStore, ModelError } from "./model-store.js";
+
+/** While set, every file says that it changed at this time: the clock of its file system has not ticked since. */
+const clock = vi.hoisted((): { stoppedAt: number | undefined } => {
+    return { stoppedAt: undefined };
+});
+
+vi.mock("node:fs/promises", async (importActual) => {
+    const actual = await importActual<typeof import("node:fs/promises")>();
+
+    return {
+        ...actual,
+        stat: async (file: string, options?: { bigint: true }) => {
+            const info = options ? await actual.stat(file, options) : await actual.stat(file);
+            const { stoppedAt } = clock;
+
+            if (stoppedAt === undefined) {
+                return info;
+            }
+
+            return Object.assign(info, options ? { ctimeMs: BigInt(stoppedAt), ctimeNs: BigInt(stoppedAt) * 1_000_000n } : { ctimeMs: stoppedAt });
+        },
+    };
+});
 
 const PAYLOAD = Buffer.from("a stand-in for model weights, long enough to arrive in three chunks".repeat(3));
 const HEX_40 = /^[0-9a-f]{40}$/u;
@@ -36,6 +59,8 @@ const responseOf = (chunks: Buffer[], options: { signal?: AbortSignal; stall?: b
             }
 
             if (options.stall) {
+                // The abort can come before the body is read this far, and is not told again.
+                options.signal?.throwIfAborted();
                 await new Promise((_resolve, reject) => {
                     options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
                 });
@@ -68,6 +93,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    clock.stoppedAt = undefined;
+    vi.useRealTimers();
     await rm(directory, { force: true, recursive: true });
 });
 
@@ -316,6 +343,27 @@ describe("ensureVerified", () => {
         // Whole seconds, so putting the time back reproduces it exactly.
         const pinned = 1_700_000_000;
 
+        await writeFile(file, PAYLOAD);
+        await utimes(file, pinned, pinned);
+        await store.ensureVerified(spec);
+
+        const swapped = Buffer.from(PAYLOAD);
+
+        swapped[0] = swapped[0] === 0 ? 1 : 0;
+        await writeFile(file, swapped);
+        await utimes(file, pinned, pinned);
+
+        await expect(store.ensureVerified(spec)).rejects.toMatchObject({ code: "checksum" });
+    });
+
+    it("re-checks a replacement made before the clock of the file system has ticked", async () => {
+        const file = path.join(directory, spec.file);
+        const store = createModelStore({ directory });
+        const pinned = 1_700_000_000;
+
+        // Only the date stands still: the file's change time is this moment, and a slow runner cannot let the tick pass.
+        vi.useFakeTimers({ toFake: ["Date"] });
+        clock.stoppedAt = Date.now();
         await writeFile(file, PAYLOAD);
         await utimes(file, pinned, pinned);
         await store.ensureVerified(spec);

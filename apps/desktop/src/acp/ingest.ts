@@ -737,6 +737,10 @@ export class HostPoster implements SessionObserver {
         }
     }
 
+    public childrenClosed(_sessionId: string, turnId: string, isWhole: boolean): void {
+        this.channels.get(turnId)?.noteHelperEvents(isWhole);
+    }
+
     public child(_sessionId: string, turnId: string, spawnId: string, event: ChildEvent): void {
         for (const posted of childHostEvents(spawnId, event)) {
             this.channels.get(turnId)?.enqueue(posted);

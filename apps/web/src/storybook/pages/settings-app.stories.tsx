@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
@@ -168,30 +169,88 @@ export const KnowledgeReading: Story = {
     },
 };
 
+/** The knowledge tab with the large-file flag on and an upload route slow enough to watch. */
+const SLOW_UPLOAD = {
+    featureFlags: ["knowledgeParserJobs"],
+    msw: { handlers: { ...knowledgeWith([]).msw.handlers, uploads: uploadHandlers({ delayMs: 4000 }) } },
+};
+
+/** Drops a large file on the knowledge tab. */
+const dropManual = async () => {
+    const dialog = within(await settingsDialog());
+
+    // The larger limit is offered once the flag is known.
+    await dialog.findByText("Up to 2GB a file", undefined, PAGE_WAIT);
+
+    const dataTransfer = new DataTransfer();
+
+    dataTransfer.items.add(new File([new Uint8Array(12 * 1024 * 1024)], "Service manual.pdf", { type: "application/pdf" }));
+    // The browser's own event: the test library's `fireEvent.drop` loses a real `DataTransfer`'s files.
+    dialog.getByText("Drag & drop files here, or click to browse").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+
+    await expect(await dialog.findByRole("progressbar", { name: "Uploading Service manual.pdf" })).toBeVisible();
+
+    return dialog;
+};
+
+/** The toast that lists the uploads while no page does, once it has faded in. */
+const uploadToast = async () => {
+    const title = await screen.findByText("Uploading to your knowledge base", undefined, PAGE_WAIT);
+    const card = title.closest<HTMLElement>("[data-sonner-toast]")!;
+
+    await transitionsEnded(card);
+    await expect(within(card).getByRole("progressbar", { name: "Uploading Service manual.pdf" })).toBeVisible();
+
+    return within(card);
+};
+
+// The uploads outlive the page, and so a story: each ends its own.
+const endUploads = () => () => cancelLargeKnowledgeUploads();
+
 /** A file over 5 MB on its way: how far it is, and a Cancel. */
 export const KnowledgeUploading: Story = {
     args: openAt("chat-knowledge"),
-    parameters: {
-        featureFlags: ["knowledgeParserJobs"],
-        msw: { handlers: { ...knowledgeWith([]).msw.handlers, uploads: uploadHandlers({ delayMs: 4000 }) } },
-    },
+    beforeEach: endUploads,
+    parameters: SLOW_UPLOAD,
     play: async () => {
-        const dialog = within(await settingsDialog());
+        const dialog = await dropManual();
 
-        // The larger limit is offered once the flag is known.
-        await dialog.findByText("Up to 2GB a file", undefined, PAGE_WAIT);
-
-        const dataTransfer = new DataTransfer();
-
-        dataTransfer.items.add(new File([new Uint8Array(12 * 1024 * 1024)], "Service manual.pdf", { type: "application/pdf" }));
-        // The browser's own event: the test library's `fireEvent.drop` loses a real `DataTransfer`'s files.
-        dialog.getByText("Drag & drop files here, or click to browse").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
-
-        await expect(await dialog.findByRole("progressbar", { name: "Uploading Service manual.pdf" })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Cancel upload of Service manual.pdf" })).toBeEnabled();
-        await expect(
-            dialog.getByText("Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."),
-        ).toBeVisible();
+        await expect(screen.queryByText("Uploading to your knowledge base")).not.toBeInTheDocument();
+    },
+};
+
+/** Settings closed over a large upload: it goes on, listed in a toast with its Cancel. */
+export const KnowledgeUploadingClosed: Story = {
+    args: openAt("chat-knowledge"),
+    beforeEach: endUploads,
+    parameters: { ...SLOW_UPLOAD, a11y: { context: { include: ["[data-sonner-toaster]"] } } },
+    play: async () => {
+        const dialog = await dropManual();
+
+        await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+
+        const card = await uploadToast();
+
+        await expect(card.getByRole("button", { name: "Cancel upload of Service manual.pdf" })).toBeEnabled();
+    },
+};
+
+/** Another settings tab over a large upload: the toast's Cancel works over the dialog, which stays open. */
+export const KnowledgeUploadingOtherTab: Story = {
+    args: openAt("chat-knowledge"),
+    beforeEach: endUploads,
+    parameters: SLOW_UPLOAD,
+    play: async () => {
+        const dialog = await dropManual();
+
+        await userEvent.click(dialog.getByRole("button", { name: "Keyboard shortcuts" }));
+
+        const card = await uploadToast();
+
+        await userEvent.click(card.getByRole("button", { name: "Cancel upload of Service manual.pdf" }));
+        await expect(await screen.findByText("Cancelled the upload of Service manual.pdf")).toBeInTheDocument();
+        await expect(screen.getByRole("dialog")).toBeVisible();
     },
 };
 

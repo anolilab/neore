@@ -254,7 +254,8 @@ describe("turnOf", () => {
             ["nothing open, but Neore has not read the change", { readInFull: false }, "note"],
             ["some open", { count: 3 }, "attention"],
             ["some open, one of them must be fixed", { count: 3, mustFix: 1 }, "blocked"],
-            ["at least some open, a source was cut", { count: 2, state: "at_least" }, "attention"],
+            ["at least some open, a source was cut or failed", { count: 2, state: "at_least" }, "unread"],
+            ["at least some open and one of them must be fixed", { count: 2, mustFix: 1, state: "at_least" }, "blocked"],
             ["a source could not be read and nothing is found", { state: "unknown" }, "unread"],
         ])("%s", (_name, more, standing) => {
             const turn = turnOf({ ...CLEAR, findings: found(more) });
@@ -278,6 +279,13 @@ describe("turnOf", () => {
             expect(turnOf({ ...CLEAR, findings: found({ count: 1, mustFix: 1 }) }).headline).toEqual({ count: 1, kind: "in_the_way" });
             expect(turnOf({ ...CLEAR, findings: found({ readInFull: false }) }).headline).toEqual({ kind: "clear" });
             expect(turnOf({ ...CLEAR, findings: found({ state: "unknown" }) }).headline).toEqual({ kind: "unknown", parts: ["findings"] });
+        });
+
+        it("never makes merging the next step while a list of what is open was not read to its end", () => {
+            const turn = turnOf({ ...CLEAR, findings: found({ count: 1, state: "at_least" }) });
+
+            expect(turn.headline).toEqual({ kind: "unknown", parts: ["findings"] });
+            expect(turn.action).toEqual({ kind: "read_again" });
         });
     });
 });

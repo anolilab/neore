@@ -179,9 +179,9 @@ const optionalString = (value: unknown): string | undefined | null => {
     return typeof value === "string" ? value : null;
 };
 
-/** A `turn_end` keeps the length its computer timed only when it is one: a bad value costs the time, never the post. */
+/** A `turn_end` or `child_end` keeps the length its computer timed only when it is one: a bad value costs the time, never the post. */
 const withValidDuration = (raw: unknown): unknown => {
-    if (!isRecord(raw) || raw.kind !== "turn_end" || raw.durationMs === undefined || isTurnDuration(raw.durationMs)) {
+    if (!isRecord(raw) || (raw.kind !== "turn_end" && raw.kind !== "child_end") || raw.durationMs === undefined || isTurnDuration(raw.durationMs)) {
         return raw;
     }
 

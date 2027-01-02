@@ -116,13 +116,14 @@ const rowOf = (input: TurnInput, kind: RowKind): TurnRow | undefined => {
 
             if (state === "loading") {
                 standing = "loading";
-            } else if (state === "unknown") {
+            } else if (mustFix > 0) {
+                standing = "blocked";
+            } else if (state !== "known") {
+                // A list that failed or was cut can hold anything: how many others are open does not make it known.
                 standing = "unread";
             } else if (count === 0) {
                 // Nothing open among what was read; that Neore has not read all of this commit is said, and holds nothing.
                 standing = readInFull ? "ready" : "note";
-            } else if (mustFix > 0) {
-                standing = "blocked";
             }
 
             return { kind, owner: "author", standing };

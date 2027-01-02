@@ -255,11 +255,12 @@ export const useReviewQueue = (host: HostInfo, address: string | null, pinning: 
         setPinned(first.key);
     }
 
-    // A skip the host refused puts the card back where it was, though the pin moved on while the skip was pending.
+    // A skip the host refused puts the card back where it was, though the pin moved on while the skip was pending. The first card can be
+    // skipped before the lists are all read, and then nothing is pinned yet.
     const skip = async (entry: PullRef): Promise<void> => {
-        const wasPinned = entry.key === pinned;
+        const wasFirst = entry.key === first?.key;
 
-        if (!(await saveSkip(entry)) && wasPinned) {
+        if (!(await saveSkip(entry)) && wasFirst) {
             setPinned(entry.key);
         }
     };

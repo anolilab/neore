@@ -20,7 +20,7 @@ import { secretSpans, settleSecretToken, stripHiddenText } from "@neore/ai/utils
 import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
-import { MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
+import { DOCUMENT_JOBS_FLAG, MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
 import { isThreadLockedError, pullRequestOfLines } from "@neore/client-runtime";
 import { Progress } from "@neore/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -109,6 +109,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import LocalComposerNotice from "@/features/local-models/components/local-composer-notice";
 import LocalModelGoneNotice from "@/features/local-models/components/local-model-gone-notice";
 import { trackEvent } from "@/lib/analytics";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 import { hasNativeHeic, isHeicFile } from "@/lib/upload/heic-convert";
@@ -1256,7 +1257,17 @@ const ComposerInput = ({
     // Attachment adapter — rebuilt only when the account changes: it holds no state, and it reads that account's own image-resizing choice.
     const { data: sessionData, isPending: sessionPending } = useAuthSession();
     const sessionUserId = sessionData?.user?.id;
-    const attachmentAdapter = useMemo(() => createLunoraAttachmentAdapter(lunora, () => sessionUserId), [lunora, sessionUserId]);
+    // A hint only: the server decides whether a document over 25 MB is taken. Off while the flags load.
+    const readsLargeDocuments = useFeatureFlagEnabled(DOCUMENT_JOBS_FLAG) === true;
+    const attachmentAdapter = useMemo(
+        () =>
+            createLunoraAttachmentAdapter(
+                lunora,
+                () => sessionUserId,
+                () => readsLargeDocuments,
+            ),
+        [lunora, sessionUserId, readsLargeDocuments],
+    );
 
     const describeUploadError = useCallback(
         (error: AttachmentTooLargeError | AttachmentUploadError): string =>

@@ -8,6 +8,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { EarlierAnswer, Finding, FoldInput, ProposedFinding, Reading, SentFile, ThreadDismissal } from "./findings-logic";
 import { FINDINGS_KEPT_AFTER_CLOSE_MS, FINDINGS_KEPT_MS, fitRow, foldFindings, MAX_THREAD_DISMISSALS, settlePosted } from "./findings-logic";
 import { hostOriginOf, storedRepo } from "./host-drivers";
+import { REPLY_LEASE_MS } from "./thread-reply";
 import { vDismissReason, vDiffSide } from "./validators";
 
 const SWEEP_BATCH = 100;
@@ -111,27 +112,92 @@ export const readOpenFindings = internalQuery
             });
     });
 
-/** Whether the person dismissed this thread here already. */
-export const readThreadDismissal = internalQuery
-    .input({ ...address, threadId: v.string().max(MAX_LENGTH.id) })
-    .output(v.boolean())
-    .query(async ({ args, ctx }) => {
-        const row = await findingsRowFor(ctx, args);
+/** Replaces what the row holds of one thread; `null` takes it out. */
+const writeThread = async (ctx: MutationCtx, at: Address, threadId: string, next: ThreadDismissal | null): Promise<void> => {
+    const row = await findingsRowFor(ctx, at);
+    const others = (row?.threads ?? []).filter((thread) => thread.threadId !== threadId);
+    const threads = (next === null ? others : [...others, next]).slice(-MAX_THREAD_DISMISSALS);
 
-        return row?.threads.some((thread) => thread.threadId === args.threadId) ?? false;
+    await writeFindingsRow(ctx, row, at, { findings: row?.findings ?? [], reading: row?.reading ?? null, threads });
+};
+
+const vReplyWords = { note: v.string().max(MAX_LENGTH.long), reason: vDismissReason, text: v.string().max(MAX_LENGTH.long) };
+
+/**
+ * Claims the reply of a thread's dismissal before it is posted (`thread-reply.ts`), so that only one request posts it:
+ * - `claimed`: it is this caller's to post.
+ * - `posted`: it is there already.
+ * - `busy`: another request holds the claim and can still be posting it.
+ * - `check`: a claim ran out with no word of it. This caller holds it now, and reads the thread for `text` before anything is posted.
+ */
+export const claimThreadReply = internalMutation
+    .input({ ...address, ...vReplyWords, claim: v.string().max(MAX_LENGTH.id), threadId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.object({ status: v.union(v.literal("busy"), v.literal("claimed"), v.literal("posted")) }),
+            v.object({ at: v.number(), status: v.literal("check"), text: v.string() }),
+        ),
+    )
+    .mutation(async ({ args, ctx }) => {
+        const { claim, note, reason, text, threadId } = args;
+        const until = ctx.now + REPLY_LEASE_MS;
+        const row = await findingsRowFor(ctx, args);
+        const known = row?.threads.find((thread) => thread.threadId === threadId);
+
+        if (known === undefined) {
+            await writeThread(ctx, args, threadId, { at: ctx.now, note, reason, reply: { claim, text, until }, threadId });
+
+            return { status: "claimed" as const };
+        }
+
+        if (known.reply === undefined) {
+            return { status: "posted" as const };
+        }
+
+        if (ctx.now < known.reply.until) {
+            return { status: "busy" as const };
+        }
+
+        await writeThread(ctx, args, threadId, { ...known, reply: { claim, text: known.reply.text, until } });
+
+        return { at: known.at, status: "check" as const, text: known.reply.text };
     });
 
-export const recordThreadDismissal = internalMutation
-    .input({ ...address, note: v.string().max(MAX_LENGTH.long), reason: vDismissReason, threadId: v.string().max(MAX_LENGTH.id) })
-    .output(v.null())
-    .mutation(async ({ args, ctx }) => {
-        const row = await findingsRowFor(ctx, args);
-        const others = (row?.threads ?? []).filter((thread) => thread.threadId !== args.threadId);
-        const threads = [...others, { at: ctx.now, note: args.note, reason: args.reason, threadId: args.threadId }].slice(-MAX_THREAD_DISMISSALS);
+/**
+ * What became of a claimed reply: `posted`; `refused`, nothing went out and the claim goes; `unsure`, it may be there, and the next try reads
+ * the thread first; `again`, the thread does not hold it, so this caller posts it with these words. Only for the one that holds the claim.
+ */
+export const settleThreadReply = internalMutation
+    .input({
+        ...address,
+        again: v.optional(v.object(vReplyWords)),
+        claim: v.string().max(MAX_LENGTH.id),
+        outcome: v.union(v.literal("again"), v.literal("posted"), v.literal("refused"), v.literal("unsure")),
+        threadId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ held: v.boolean() }))
+    .mutation(async ({ args: { again, claim, outcome, threadId, ...at }, ctx }) => {
+        const row = await findingsRowFor(ctx, at);
+        const known = row?.threads.find((thread) => thread.threadId === threadId);
 
-        await writeFindingsRow(ctx, row, args, { findings: row?.findings ?? [], reading: row?.reading ?? null, threads });
+        if (known?.reply?.claim !== claim) {
+            return { held: false };
+        }
 
-        return null;
+        const { reply, ...dismissal } = known;
+        let next: ThreadDismissal | null = null;
+
+        if (outcome === "posted") {
+            next = dismissal;
+        } else if (outcome === "unsure") {
+            next = { ...known, reply: { ...reply, until: 0 } };
+        } else if (outcome === "again" && again !== undefined) {
+            next = { at: ctx.now, note: again.note, reason: again.reason, reply: { claim, text: again.text, until: ctx.now + REPLY_LEASE_MS }, threadId };
+        }
+
+        await writeThread(ctx, at, threadId, next);
+
+        return { held: true };
     });
 
 export const removeThreadDismissal = internalMutation

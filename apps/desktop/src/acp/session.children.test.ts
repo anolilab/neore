@@ -7,6 +7,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import { describe, expect, it } from "vitest";
 
 import type { ChildEvent } from "./children";
+import type { TurnEndDetails } from "./host-events";
 import type { SessionObserver } from "./ingest";
 import type { PermissionGate } from "./permission";
 import { AgentSession } from "./session";
@@ -30,10 +31,17 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
     const calls: string[] = [];
     const children: { event: ChildEvent; spawnId: string }[] = [];
     const logs: string[] = [];
+    // What the turn's end was told, and what had been shown of it by then.
+    const ends: { details: TurnEndDetails | undefined; shown: string[]; told: boolean[] }[] = [];
+    // Whether the session vouched for the children's events, each time it closed them.
+    const told: boolean[] = [];
     const observer: SessionObserver = {
         child: (_sessionId, _turnId, spawnId, event) => {
             calls.push(`child:${event.kind}`);
             children.push({ event, spawnId });
+        },
+        childrenClosed: (_sessionId, _turnId, isWhole) => {
+            told.push(isWhole);
         },
         permissionRequested: () => {},
         permissionResolved: () => {},
@@ -44,7 +52,9 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
         tool: (_sessionId, _turnId, tool) => {
             calls.push(`tool:${tool.id}:${tool.status}`);
         },
-        turnEnded: () => {},
+        turnEnded: (_sessionId, _turnId, _reason, _error, details) => {
+            ends.push({ details, shown: [...calls], told: [...told] });
+        },
         turnStarted: () => {},
     };
     const agent = memoryAgent();
@@ -80,7 +90,7 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
         await expect.poll(() => session.snapshot().status).toBe("idle");
     };
 
-    return { agent, calls, children, finish, logs, session, update };
+    return { agent, calls, children, ends, finish, logs, session, update };
 };
 
 const message = (value: string) => {
@@ -108,7 +118,7 @@ describe("an agent that reports its children", () => {
         expect(calls).toEqual(["tool:task1:in_progress", "child:text", "child:tool", "tool:task1:completed", "child:end"]);
         expect(children.map(({ spawnId }) => spawnId)).toEqual(["task1", "task1", "task1"]);
         // It streamed its text, so the completion does not repeat it.
-        expect(children.at(-1)?.event).toEqual({ kind: "end", status: "completed" });
+        expect(children.at(-1)?.event).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
     });
 
     it("holds an event that comes before its parent call, and shows it after the call, once", async () => {
@@ -147,7 +157,7 @@ describe("an agent that reports its children", () => {
         update(done);
         await finish();
 
-        expect(children.filter(({ event }) => event.kind === "end").map(({ event }) => event)).toEqual([{ kind: "end", status: "completed", text: "Two files changed." }]);
+        expect(children.filter(({ event }) => event.kind === "end").map(({ event }) => event)).toEqual([{ durationMs: expect.any(Number), kind: "end", status: "completed", text: "Two files changed." }]);
     });
 
     it("ends a card whose spawn call never finished when its turn ends, and ignores the child afterwards", async () => {
@@ -158,7 +168,50 @@ describe("an agent that reports its children", () => {
         await finish();
         update(message("late"), "task1");
 
-        expect(calls).toEqual(["tool:task1:in_progress", "child:text", "child:end"]);
+        // The card is closed, and no end of the child's is told: none was heard.
+        expect(calls).toEqual(["tool:task1:in_progress", "child:text"]);
+    });
+
+    it("tells no end of a child it closed itself, and vouches for the turn before it tells its end", async () => {
+        const { children, ends, finish, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(spawn);
+        update(message("working in the background"), "task1");
+        await finish();
+
+        expect(children.map(({ event }) => event.kind)).toEqual(["text"]);
+        expect(ends.at(-1)?.told).toEqual([true]);
+    });
+
+    it("does not vouch for a turn whose child's events never met their call", async () => {
+        const { ends, finish, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(message("who am I"), "unknown-call");
+        await finish();
+
+        expect(ends.at(-1)?.told).toEqual([false]);
+    });
+
+    it("does not vouch for a turn in which a child went on after its call ended", async () => {
+        const { ends, finish, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(spawn);
+        update(message("started"), "task1");
+        update({ ...spawn, sessionUpdate: "tool_call_update", status: "completed" });
+        update(message("still going"), "task1");
+        await finish();
+
+        expect(ends.at(-1)?.told).toEqual([false]);
+    });
+
+    it("closes the children before it tells the end of a turn whose agent's output closed", async () => {
+        const { agent, ends, session, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(message("who am I"), "unknown-call");
+        agent.end();
+        await expect.poll(() => session.snapshot().status).toBe("ended");
+
+        expect(ends.at(-1)?.told).toEqual([false]);
     });
 
     it("ends an open card as cancelled when the turn is cancelled", async () => {
@@ -190,7 +243,7 @@ describe("an agent that does not report its children", () => {
         expect(calls).toEqual(["tool:task1:in_progress"]);
     });
 
-    it("tells a child still open at a usage limit as failed", async () => {
+    it("tells no end of a child still open at a usage limit: that the call failed is not the child's word", async () => {
         const { agent, children, session, update } = await begin({ report: REPORTS_CHILDREN });
 
         update(spawn);
@@ -198,6 +251,6 @@ describe("an agent that does not report its children", () => {
         agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: agent.written.at(-1)?.id });
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
-        expect(children.at(-1)?.event).toMatchObject({ kind: "end", status: "failed" });
+        expect(children.map(({ event }) => event.kind)).toEqual(["text"]);
     });
 });

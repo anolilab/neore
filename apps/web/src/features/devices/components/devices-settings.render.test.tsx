@@ -350,3 +350,29 @@ describe("<DeviceRow> connection failure", () => {
         expect(writeText.mock.calls[0]?.[0]).not.toContain("id_ed25519");
     });
 });
+
+describe("<DeviceRow> route and last seen", () => {
+    const computer = { ...device, updateRequired: false };
+    const HOUR = 60 * 60 * 1000;
+
+    it("names the round trip to Neore while the device is online", () => {
+        render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now(), relayRttMs: 38 }));
+
+        expect(screen.getByText("38 ms to Neore")).toBeDefined();
+        expect(screen.queryByText(/^Last seen:/u)).toBeNull();
+    });
+
+    it("says how long ago an offline device was seen, and shows no stale round trip", () => {
+        render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now() - 3 * HOUR, relayRttMs: 38 }));
+
+        expect(screen.getByText(/^Last seen: .*3 hours ago/u)).toBeDefined();
+        expect(screen.queryByText(/ms to Neore/u)).toBeNull();
+    });
+
+    it("shows neither for an online device that sent no figure, such as a server", () => {
+        render(rowElement(undefined, undefined, { ...computer, lastSeenAt: Date.now() }));
+
+        expect(screen.queryByText(/ms to Neore/u)).toBeNull();
+        expect(screen.queryByText(/^Last seen:/u)).toBeNull();
+    });
+});

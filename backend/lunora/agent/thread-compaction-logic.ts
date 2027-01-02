@@ -33,6 +33,7 @@ export const THREAD_CUT_CLAIM_SCOPE = "thread-cut";
  * same rows (an idle summary and a compaction, or two compactions anchored on different rows) would otherwise both pay,
  * and one of them would then be refused when it stores. Released when the call is over (`finishThreadSummary`).
  */
+// model-request-scope: the claim of a model request for the chat (`agent/model-requests.ts`), cancelled by the paths that close the chat.
 export const THREAD_FOLD_CLAIM_SCOPE = "thread-fold";
 
 /** Outlasts the summarising call's one-minute deadline and the charge before it; a run that died frees the thread after it. */

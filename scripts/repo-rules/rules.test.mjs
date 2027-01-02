@@ -356,6 +356,18 @@ const cases = {
         good: ["fn run(child: Child) { let output = wait_within(child, PATIENCE)?; }\n#[cfg(test)]\nmod tests { fn t(c: Child) { c.wait_with_output(); } }"],
         path: "packages/device-core/src/ssh.rs",
     },
+    "sibling-elements-share-a-key": {
+        bad: [
+            `const a = <div>{ok && <Tasks key={threadId} />}<Composer key={threadId} /></div>;`,
+            `const a = <div><Tasks key="a" />{ok ? <Composer key="a" /> : null}</div>;`,
+        ],
+        good: [
+            `const a = <div>{ok && <Tasks key={\`tasks-\${threadId}\`} />}<Composer key={threadId} /></div>;`,
+            `const a = <div>{worker ? <WorkerComposer key={threadId} /> : <Composer key={threadId} />}</div>;`,
+            `const a = <div><Panel key={threadId} /><section><Composer key={threadId} /></section></div>;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "slice-splits-surrogate-pair": {
         bad: [
             `const title = row.title.slice(0, MAX_TITLE_CHARS);`,

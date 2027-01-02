@@ -25,6 +25,7 @@ import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
 import type { StackChange } from "./stack-merge";
 import { stackChange, stackLanding } from "./stack-merge";
+import { findThreadOn } from "./thread-lookup";
 import type {
     CheckLog,
     CheckRun,
@@ -60,8 +61,6 @@ export const AGENT_COMMENTS_PER_THREAD = 10;
 export const AGENT_REVIEW_COMMENTS_BUDGET_CHARS = 40_000;
 /** The same for the comments on the pull request as a whole. */
 export const AGENT_CONVERSATION_BUDGET_CHARS = 20_000;
-/** Pages of threads gone through to find the one a resolve names. */
-export const AGENT_MAX_THREAD_SEARCH_PAGES = 10;
 /** Review thread pages one read goes through before it hands back a cursor. */
 export const AGENT_MAX_THREAD_PAGES = 4;
 /** Check pages one read goes through: past them, the host's own total says how many were not listed. */
@@ -568,24 +567,6 @@ export const replyForAgent = async (
     });
 };
 
-/** Looks for a thread by its id, page by page, within {@link AGENT_MAX_THREAD_SEARCH_PAGES}. */
-const findThread = async <T extends { id: string }>(readPage: (after: string | null) => Promise<CursorPage<T>>, threadId: string): Promise<T | undefined> => {
-    let after: string | null = null;
-
-    for (let read = 0; read < AGENT_MAX_THREAD_SEARCH_PAGES; read += 1) {
-        const page: CursorPage<T> = await readPage(after);
-        const found = page.items.find((item) => item.id === threadId);
-
-        if (found !== undefined || !page.hasMore) {
-            return found;
-        }
-
-        after = page.endCursor;
-    }
-
-    return undefined;
-};
-
 /**
  * Resolves a thread of the pull request, or opens it again. The thread is looked for on that pull request first: a host may take a
  * thread by its id alone, and would then change one of a pull request that is not linked to this chat.
@@ -610,15 +591,8 @@ export const resolveForAgent = async (
     }
 
     const token = await readToken();
-    const { listDiscussions } = driver;
     const read = await readFromHost(driver, token, async (request) => {
-        const thread =
-            (await findThread(async (after) => await driver.listThreads(request, ref, after), threadId)) ??
-            (listDiscussions !== undefined && isHostCapabilityAvailable(driver.view.capabilities, "review.resolveDiscussions")
-                ? await findThread(async (after) => await listDiscussions(request, ref, after), threadId)
-                : undefined);
-
-        return { thread };
+        return { thread: await findThreadOn(driver, request, ref, threadId) };
     });
 
     if (read.status !== "ok") {

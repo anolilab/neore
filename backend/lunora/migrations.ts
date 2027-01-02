@@ -1249,6 +1249,14 @@ export const dropHelperTranscripts = defineMigration({
     },
 });
 
+/** The same additive change for the agent's own helpers: an optional `durationMs` on the stored `child_end` event and `helperEvents` on `turn_end`. Nothing is rewritten. */
+export const addHelperDurationToHostEventChunks = defineMigration({
+    id: "add-helper-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
 /** A checkpoint gained the optional `undoneBlocks`. A row from before has none, so nothing is rewritten: the migration only records the new shape. */
 export const addUndoneBlocksToCheckpoints = defineMigration({
     id: "add-undone-blocks-acp-checkpoints",

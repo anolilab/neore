@@ -11,11 +11,13 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
 import { findingsRowFor, writeFindingsRow } from "./findings-internal";
-import { readingView } from "./findings-logic";
+import { readingView, threadDismissalView } from "./findings-logic";
 import { openHost } from "./open-host";
-import { draftFor, saveDraftCommentFor } from "./review-drafts";
+import { readFromHost } from "./read-host";
+import { deleteDraftCommentFor, draftFor, saveDraftCommentFor } from "./review-drafts";
+import { readReply, REPLY_POST_BY_MS, watchedRequest } from "./thread-reply";
 import { writeToHost } from "./write-host";
-import { vDismissReason, vFindingView, vReadingView, vThreadDismissal, vWriteFailed, vWriteFailedAt } from "./validators";
+import { vDismissReason, vFindingView, vReadingView, vThreadDismissalView, vWriteFailed, vWriteFailedAt } from "./validators";
 
 const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) };
 
@@ -26,7 +28,7 @@ const vApplied = v.union(
 
 export const getFindings = authQuery
     .input(vRef)
-    .output(v.union(v.null(), v.object({ findings: v.array(vFindingView), reading: v.union(vReadingView, v.null()), threads: v.array(vThreadDismissal) })))
+    .output(v.union(v.null(), v.object({ findings: v.array(vFindingView), reading: v.union(vReadingView, v.null()), threads: v.array(vThreadDismissalView) })))
     .query(async ({ args, ctx }) => {
         const row = await findingsRowFor(ctx, { ...args, userId: ctx.user.userId });
 
@@ -43,20 +45,33 @@ export const getFindings = authQuery
                 return { ...finding, inReview: draftCommentId !== undefined && held.has(draftCommentId) };
             }),
             reading: readingView(row.reading),
-            threads: row.threads,
+            threads: row.threads.map((thread) => threadDismissalView(thread)),
         };
     });
 
+/**
+ * Dismisses a finding of Neore's, for the person alone. One that sits in their review draft leaves it: a dismissed finding is not posted with
+ * the review. While that review is being submitted the comment may be on its way, so nothing is dismissed then.
+ */
 export const dismissFinding = authMutation
     .use(rateLimit("sourceControl/draft"))
     .input({ ...vRef, findingId: v.string().max(MAX_LENGTH.id), note: v.string().max(MAX_LENGTH.long), reason: vDismissReason })
-    .output(v.object({ status: v.union(v.literal("dismissed"), v.literal("not_found")) }))
+    .output(v.object({ status: v.union(v.literal("dismissed"), v.literal("not_found"), v.literal("submitting")) }))
     .mutation(async ({ args, ctx }) => {
         const at = { ...args, userId: ctx.user.userId };
         const row = await findingsRowFor(ctx, at);
+        const dismissed = row?.findings.find((finding) => finding.id === args.findingId);
 
-        if (row === null || row.findings.every((finding) => finding.id !== args.findingId)) {
+        if (row === null || dismissed === undefined) {
             return { status: "not_found" as const };
+        }
+
+        if (dismissed.draftCommentId !== undefined) {
+            const { status } = await deleteDraftCommentFor(ctx, ctx.user.userId, { ...args, commentId: dismissed.draftCommentId });
+
+            if (status === "submitting") {
+                return { status: "submitting" as const };
+            }
         }
 
         await writeFindingsRow(ctx, row, at, {
@@ -163,10 +178,9 @@ export const addFindingToReview = authMutation
 const vDone = v.object({ status: v.literal("ok") });
 
 /**
- * Dismisses a thread on the host: a reply with the reason, then the dismissal is recorded, then the thread is resolved. A dismissal
- * already recorded is not replied to again, so a retry after a failed resolve only resolves. A reply whose answer never came
- * (`unconfirmed`) records nothing and says it stopped at the reply. The reply and the resolve are two writes, each with its own retry
- * after a token renewal, so one is never sent twice.
+ * Dismisses a thread on the host: a reply with the reason, then a resolve, as two writes, each with its own retry after a token renewal. The
+ * reply is claimed first (`claimThreadReply`), so the same dismissal sent twice, from two tabs or again after an answer that never came, posts
+ * one. A claim that ran out is settled by what the thread holds; where that does not tell, nothing is posted and the answer says `unclear`.
  */
 export const dismissThread = authAction
     .use(rateLimit("sourceControl/write"))
@@ -186,29 +200,77 @@ export const dismissThread = authAction
         requireCapability(driver, "review.replies");
         requireCapability(driver, "review.resolveThreads");
 
-        const at = { number: args.number, repository: args.repository, userId };
-        const recorded = await ctx.runQuery(internal.source_control.findings_internal.readThreadDismissal, { ...at, threadId: args.threadId });
+        const claim = crypto.randomUUID();
+        const words = { note: args.note, reason: args.reason, text: args.body };
+        const held = { claim, number: args.number, repository: args.repository, threadId: args.threadId, userId };
+        const settle = async (outcome: "again" | "posted" | "refused" | "unsure"): Promise<boolean> => {
+            const settled = await ctx.runMutation(internal.source_control.findings_internal.settleThreadReply, {
+                ...held,
+                outcome,
+                ...(outcome === "again" && { again: words }),
+            });
+
+            return settled.held;
+        };
+        const stopped = <T extends { status: string }>(failure: T): T & { stage: "reply" } => {
+            ctx.log.event("source_control.dismiss_thread", { stage: "reply", status: failure.status });
+
+            return { ...failure, stage: "reply" as const };
+        };
+
         const token = await readToken();
+        let claimed = await ctx.runMutation(internal.source_control.findings_internal.claimThreadReply, { ...held, ...words });
 
-        if (!recorded) {
+        if (claimed.status === "busy") {
+            return stopped({ status: "busy" as const });
+        }
+
+        let claimedAt = Date.now();
+
+        if (claimed.status === "check") {
+            const { at, text } = claimed;
+            const read = await readFromHost(driver, token, async (request) => {
+                return { reply: await readReply(driver, request, args, { at, text, threadId: args.threadId }) };
+            });
+
+            if (read.status !== "ok" || read.reply === "unclear") {
+                await settle("unsure");
+
+                return stopped({ status: read.status === "ok" ? ("unclear" as const) : read.status });
+            }
+
+            if (!(await settle(read.reply === "posted" ? "posted" : "again"))) {
+                return stopped({ status: "busy" as const });
+            }
+
+            claimed = { status: read.reply === "posted" ? "posted" : "claimed" };
+            claimedAt = Date.now();
+        }
+
+        if (claimed.status === "claimed") {
+            // Only a write that went out can have been taken by the host: a read before it that fails posted nothing.
+            let isSent = false;
             const replied = await writeToHost(driver, token, async (request) => {
-                const reply = await driver.replyToThread(request, args, args.commentId, args.body);
+                isSent = false;
 
-                return { commentId: reply.id };
+                const watched = watchedRequest(request, claimedAt + REPLY_POST_BY_MS, () => {
+                    isSent = true;
+                });
+
+                await driver.replyToThread(watched, args, args.commentId, args.body);
+
+                return {};
             });
 
             if (replied.status !== "ok") {
-                ctx.log.event("source_control.dismiss_thread", { stage: "reply", status: replied.status });
+                const isUnsure = replied.status === "unconfirmed" && isSent;
 
-                return { ...replied, stage: "reply" as const };
+                await settle(isUnsure ? "unsure" : "refused");
+
+                return stopped(replied.status === "unconfirmed" && !isSent ? { status: "host_error" as const } : replied);
             }
 
-            await ctx.runMutation(internal.source_control.findings_internal.recordThreadDismissal, {
-                ...at,
-                note: args.note,
-                reason: args.reason,
-                threadId: args.threadId,
-            });
+            await settle("posted");
         }
 
         const resolved = await writeToHost(driver, token, async (request) => {

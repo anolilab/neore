@@ -10,6 +10,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { autoCompactBeforeReply, compactThreadContext, estimateContext, reportedUsageTokens, transcriptTextOf } from "./thread-compaction";
 import { COMPACT_KEEP_TURNS } from "./thread-compaction-logic";
+import { cancelModelRequests } from "./model-requests";
 import { documentTextPart } from "../chat/lib/attached-text";
 import { clearContextRowHandler } from "../chat/lib/clear-context-row";
 import {
@@ -146,6 +147,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_thread_summaries", await import("./thread-summaries"));
     registerModule(registry, "agent_threads", await import("./threads"));
     registerModule(registry, "agent_thread_compaction", await import("./thread-compaction"));
+    registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
 });
 
 beforeEach(() => {
@@ -1289,5 +1291,91 @@ describe("the idle-summary opt-out", () => {
         const left = await stored();
 
         expect(left.map((row) => row.summary).toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["a compaction", "a newer compaction"]);
+    });
+});
+
+describe("a compaction and a chat that closes", () => {
+    const foldClaims = async (): Promise<unknown[]> =>
+        await harness.run(async (ctx: any) => {
+            const claims = await ctx.db.query("idempotencyClaims").collect();
+
+            return claims.filter((claim: any) => claim.scope === "thread-fold" || claim.scope === "thread-cut");
+        });
+    const closesTheChat = async () => await harness.run(async (ctx: any) => await cancelModelRequests(ctx, threadId as never));
+
+    describe.each([
+        ["in the trash", { deleted: true, deletedAt: 1 }],
+        ["going", { deletingAt: 1 }],
+    ])("a chat %s", (_state, fields) => {
+        it("is refused as unavailable: no model is called and no claim is taken", async () => {
+            expect.assertions(3);
+
+            await seedThread(TURNS, fields);
+
+            await expect(compact()).resolves.toStrictEqual({ compacted: false, reason: "unavailable" });
+            expect(generateText).not.toHaveBeenCalled();
+            expect(await foldClaims()).toEqual([]);
+        });
+
+        it("leaves a reply's auto-compact as a compaction that could not run: it answers false and throws nothing", async () => {
+            expect.assertions(3);
+
+            await seedThread(TURNS, fields);
+
+            await expect(
+                harness.action(
+                    async (ctx: any) =>
+                        await autoCompactBeforeReply(ctx, {
+                            anchorMessageId: rowIds.at(-2) as never,
+                            contextWindow: 40,
+                            threadId: threadId as never,
+                            thresholdPercent: 60,
+                            userId: OWNER,
+                        }),
+                ),
+            ).resolves.toBe(false);
+            expect(generateText).not.toHaveBeenCalled();
+            expect(await stored()).toHaveLength(0);
+        });
+    });
+
+    it("sends nothing when the claim is cancelled before the call, and reports a compaction that failed", async () => {
+        expect.assertions(4);
+
+        await seedThread(TURNS);
+
+        const outcome = await harness.action(
+            async (ctx: any) =>
+                await compactThreadContext(ctx, {
+                    // Runs just before the call, after the model is resolved (and a charge is taken).
+                    beforeFirstCall: async () => {
+                        await closesTheChat();
+                    },
+                    threadId: threadId as never,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(outcome).toStrictEqual({ compacted: false, reason: "failed" });
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await stored()).toHaveLength(0);
+        expect(await foldClaims()).toEqual([]);
+    });
+
+    it("stores nothing from a call answered after the claim was cancelled, and the next try starts clean", async () => {
+        expect.assertions(4);
+
+        await seedThread(TURNS);
+        generateText.mockImplementationOnce(async () => {
+            await closesTheChat();
+
+            return { text: "A summary nobody reads.", usage: { inputTokens: 10, outputTokens: 5 } };
+        });
+
+        await expect(compact()).resolves.toStrictEqual({ compacted: false, reason: "failed" });
+        expect(await stored()).toHaveLength(0);
+        expect(await foldClaims()).toEqual([]);
+        // The chat is open again (restored from the trash): nothing of the cancelled call stands in the way.
+        await expect(compact()).resolves.toMatchObject({ compacted: true });
     });
 });

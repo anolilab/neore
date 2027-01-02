@@ -29,6 +29,7 @@ import {
     numberShownWithToFixed,
     pixelTextSize,
     rawPaletteClass,
+    siblingsShareKey,
     smallIconButtonWithoutCoarseArea,
     translateTemplateFromArgument,
 } from "./web-rules.mjs";
@@ -67,6 +68,7 @@ export default [
     rawPaletteClass,
     realDelayInTest,
     rustWaitWithoutDeadline,
+    siblingsShareKey,
     sliceSplitsPair,
     smallIconButtonWithoutCoarseArea,
     testTimeoutOverride,

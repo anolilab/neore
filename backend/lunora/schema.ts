@@ -1713,6 +1713,9 @@ export const schema = defineSchema({
         // Where the device's tools are offered (`devices/lib/scope.ts`): unset = any of the
         // owner's chats, a list = only threads of those projects (empty = nowhere).
         projectIds: v.optional(v.array(v.id("projects"))),
+        // How long the desktop's latest heartbeat took to come back, in ms (`devices/lib/relay-rtt.ts`): unsigned and reported by the
+        // page, replaced or cleared by every beat of the device itself. Display only; no agent or model context reads it.
+        relayRttMs: v.optional(v.number()),
         revokedAt: v.optional(v.number()),
         transport: v.optional(vDeviceTransport),
         // The agents that may be started in a folder while nobody is there, from the signed manifest (`unattended`): the id of each switch-on, set in the computer's
