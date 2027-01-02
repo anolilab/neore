@@ -2598,6 +2598,45 @@ describe("the reaper", () => {
         expect(JSON.stringify(reply)).not.toContain("child.env");
     });
 
+    it("sends a reader nothing of the helper transcripts a reply stored before, while they are still stored", async () => {
+        const { publicMessage } = await import("../agent/messages");
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+
+        // A reply with reasoning: its reasoning part carries the row's whole metadata.
+        await turn(device, threadId, "t1", 0, [START(), { kind: "reasoning", text: "thinking" }, TEXT("Done."), { kind: "turn_end", reason: "finished" }]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", reply?._id, {
+                providerMetadata: { neore: { ...reply?.providerMetadata.neore, subagentTranscripts: [{ spawnId: "s", text: "SECRET-HELPER" }] } },
+            });
+            await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader });
+        });
+
+        // The chat's download and every raw row read send a row as `publicMessage` makes it.
+        const [stored] = await assistantRepliesOf(threadId);
+
+        expect(JSON.stringify(stored)).toContain("SECRET-HELPER");
+
+        const reads: unknown[] = [publicMessage(stored as never)];
+
+        for (const userId of [ownerId, reader]) {
+            reads.push(
+                await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never),
+                await as(userId).query(composite.getThreadWithData as never, { threadId } as never),
+            );
+        }
+
+        for (const read of reads) {
+            expect(JSON.stringify(read)).toContain("thinking");
+            expect(JSON.stringify(read)).not.toContain("SECRET-HELPER");
+        }
+    });
+
     it("keeps every chunk of a turn longer than one page when it saves the reply", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

@@ -1,6 +1,6 @@
 import { defineMigration } from "lunorash/server";
 
-import { withoutNeoreKeys } from "./agent/owner-notes";
+import { RETIRED_REPLY_KEYS, withoutNeoreKeys } from "./agent/owner-notes";
 import { typedTextColumn } from "./agent/shared";
 import { isAppWrittenByText, isAppWrittenInThread, needsThreadTags } from "./chat/lib/app-written-prompts";
 import { appWrittenTextPart } from "./chat/lib/attached-text";
@@ -1229,8 +1229,8 @@ export const addTurnDurationToHostEventChunks = defineMigration({
 });
 
 /**
- * A coding agent's reply stored what the agent's own helpers wrote, thought and ran under `providerMetadata.neore.subagentTranscripts`, which nothing read and
- * which can hold commands from a person's computer. New replies do not carry it (`acp/lib/reply.ts`); this removes it from the stored ones: that one key, and
+ * A coding agent's reply stored what the agent's own helpers wrote, thought and ran under `providerMetadata.neore.subagentTranscripts`, which no screen showed
+ * and which can hold commands from a person's computer. New replies do not carry it (`acp/lib/reply.ts`) and reads drop it; this removes it from the stored ones: that one key, and
  * nothing else of the row. It reads every message of a shard, whatever its chat (archived, trashed, a branch, a copy), and rewrites only a row that holds the
  * key, so no other chat's live query is woken. A rewrite fires the `messages` update triggers, which change nothing for a reply.
  *
@@ -1242,7 +1242,7 @@ export const dropHelperTranscripts = defineMigration({
     id: "drop-helper-transcripts",
     table: "messages",
     up: (document) => {
-        const providerMetadata = withoutNeoreKeys(document.providerMetadata, ["subagentTranscripts"]);
+        const providerMetadata = withoutNeoreKeys(document.providerMetadata, RETIRED_REPLY_KEYS);
 
         // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
         return providerMetadata === document.providerMetadata ? undefined : { ...document, providerMetadata };
