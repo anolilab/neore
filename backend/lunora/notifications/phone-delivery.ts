@@ -75,7 +75,7 @@ export const listPushDevicesForUser = internalQuery
             where: { userId: args.userId },
         });
 
-        const now = Date.now();
+        const { now } = ctx;
         const ended: { id: (typeof page)[number]["_id"]; lastSeenAt: number; sessionId: string }[] = [];
         const live: {
             buildsAlert?: boolean;

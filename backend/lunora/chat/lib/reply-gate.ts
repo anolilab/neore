@@ -42,7 +42,7 @@ const hasOpenApproval = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<
 
 /** A hard rule, so a transcript never has two agents writing at once: refuses while a reply streams or a request waits for an answer. */
 export const assertNotStreaming = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<void> => {
-    if ((await isThreadStreaming(ctx, thread._id)) || (await hasLiveDeltaStream(ctx, thread._id)) || (await hasUnsettledStop(ctx, thread._id, Date.now()))) {
+    if ((await isThreadStreaming(ctx, thread._id)) || (await hasLiveDeltaStream(ctx, thread._id)) || (await hasUnsettledStop(ctx, thread._id, ctx.now))) {
         throw new LunoraError("CONFLICT", "Wait for the reply to finish, or stop it, before switching", { data: { code: AGENT_SWITCH_STREAMING } });
     }
 
