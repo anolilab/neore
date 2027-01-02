@@ -6,14 +6,38 @@ import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent, WorkflowNode } from "../types";
 import { FakeServer, step } from "../utils/sync-test-kit";
 
-const { save } = vi.hoisted(() => {
-    return { save: vi.fn() };
+const { save, state } = vi.hoisted(() => {
+    return { save: vi.fn(), state: { guards: 0, isNative: false } };
 });
 
 vi.mock("@lingui/core/macro", () => {
     return {
         msg: (strings: TemplateStringsArray) => {
             return { id: strings.join("") };
+        },
+    };
+});
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn() };
+});
+vi.mock("@/lib/native/bridge", () => {
+    return { isNativeShell: () => state.isNative };
+});
+vi.mock("@/lib/unload-guard", () => {
+    return {
+        acquireUnloadGuard: () => {
+            state.guards += 1;
+
+            return () => {
+                state.guards -= 1;
+            };
         },
     };
 });
@@ -44,6 +68,15 @@ const grouped = (label: string): WorkflowNode[] => [
 const readOf = (nodes: WorkflowNode[]) => {
     return { workflowContent: { edges: [], nodes } as WorkflowContent };
 };
+
+/** The graph the canvas was loaded from, as `useWorkflow` reports it. */
+const loadedOf = (nodes: WorkflowNode[], projectId = "workflow-1") => {
+    return { content: { edges: [], nodes }, projectId };
+};
+
+const LOADED_A = loadedOf(grouped("a"));
+const READ_A = readOf(grouped("a"));
+const LOADED_Z = loadedOf([step("z", "zeta")], "workflow-2");
 
 const open = (nodes: WorkflowNode[], projectId = "workflow-1"): void => {
     useWorkflowStore.getState().reset();
@@ -86,7 +119,7 @@ describe("the workflow sync hook", () => {
             await Promise.resolve();
         });
 
-        const { rerender } = renderHook(({ nodes }) => useWorkflowSync("workflow-1", readOf(nodes)), { initialProps: { nodes: server } });
+        const { rerender } = renderHook(({ nodes }) => useWorkflowSync("workflow-1", readOf(nodes), LOADED_A), { initialProps: { nodes: server } });
 
         loads.mockClear();
 
@@ -94,7 +127,7 @@ describe("the workflow sync hook", () => {
             act(() => {
                 useWorkflowStore.setState({ isDirty: true, nodes: grouped(label) });
             });
-            await pause(2000);
+            await pause(4500);
             rerender({ nodes: server });
         }
 
@@ -118,7 +151,7 @@ describe("the workflow sync hook", () => {
     it("saves from the button, Ctrl+S and Run alike, through the returned flush", async () => {
         save.mockResolvedValue(undefined);
 
-        const { result } = renderHook(() => useWorkflowSync("workflow-1", readOf(grouped("a"))));
+        const { result } = renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
 
         act(() => {
             useWorkflowStore.getState().updateNode("a", { label: "changed" });
@@ -142,7 +175,7 @@ describe("the workflow sync hook", () => {
             server.saveWhole(workflowContent);
         });
 
-        const { unmount } = renderHook(() => useWorkflowSync("workflow-1", readOf(grouped("a"))));
+        const { unmount } = renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
 
         act(() => {
             useWorkflowStore.getState().updateNode("a", { label: "left behind" });
@@ -164,7 +197,9 @@ describe("the workflow sync hook", () => {
             sent.push({ id: projectId, labels: workflowContent.nodes.map((node) => (node.data as { label: string }).label) });
         });
 
-        const { rerender } = renderHook(({ id, nodes }) => useWorkflowSync(id, readOf(nodes)), { initialProps: { id: "workflow-1", nodes: grouped("a") } });
+        const { rerender } = renderHook(({ id, nodes }) => useWorkflowSync(id, readOf(nodes), id === "workflow-1" ? LOADED_A : LOADED_Z), {
+            initialProps: { id: "workflow-1", nodes: grouped("a") },
+        });
 
         act(() => {
             useWorkflowStore.getState().updateNode("a", { label: "first workflow" });
@@ -181,7 +216,7 @@ describe("the workflow sync hook", () => {
 
     it("shows the save as trying again with a growing delay when it fails", async () => {
         save.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(undefined);
-        renderHook(() => useWorkflowSync("workflow-1", readOf(grouped("a"))));
+        renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
         act(() => {
             useWorkflowStore.getState().updateNode("a", { label: "stubborn" });
         });
@@ -199,8 +234,48 @@ describe("the workflow sync hook", () => {
         expect(useWorkflowStore.getState().isDirty).toBe(false);
     });
 
+    it("starts from the graph the canvas was loaded from, so a changed query does not make the engine save the stale canvas", async () => {
+        const changed = grouped("changed elsewhere");
+
+        renderHook(() => useWorkflowSync("workflow-1", readOf(changed), LOADED_A));
+        await pause(5000);
+
+        expect(save).not.toHaveBeenCalled();
+        expect(useWorkflowStore.getState().nodes.map((node) => (node.data as { label: string }).label)).toContain("changed elsewhere");
+        expect(useWorkflowStore.getState().isDirty).toBe(false);
+    });
+
+    it("holds the browser's close warning while something is unsaved, and lets go when it is saved", async () => {
+        save.mockResolvedValue(undefined);
+        renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
+
+        expect(state.guards).toBe(0);
+
+        act(() => {
+            useWorkflowStore.getState().updateNode("a", { label: "unsaved" });
+        });
+
+        expect(state.guards).toBe(1);
+
+        await pause(2000);
+
+        expect(state.guards).toBe(0);
+    });
+
+    it("does not hold the close warning in the desktop app, which would keep the window from quitting", () => {
+        state.isNative = true;
+        renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
+        act(() => {
+            useWorkflowStore.getState().updateNode("a", { label: "unsaved" });
+        });
+
+        expect(state.guards).toBe(0);
+
+        state.isNative = false;
+    });
+
     it("finds nothing to send when nothing changed", async () => {
-        renderHook(() => useWorkflowSync("workflow-1", readOf(grouped("a"))));
+        renderHook(() => useWorkflowSync("workflow-1", READ_A, LOADED_A));
         await pause(5000);
 
         expect(save).not.toHaveBeenCalled();

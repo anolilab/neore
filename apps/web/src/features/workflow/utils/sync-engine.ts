@@ -4,10 +4,11 @@
  * Autosave, Ctrl+S, Run, leaving the page and opening another workflow all call into one loop: send the canvas if it differs from what was last
  * saved, and go on until it does not. A failed save is tried again with a growing delay and says so; the canvas stays as it is.
  */
-import { getErrorCode } from "@lunora/react";
+import { getErrorCode, getRetryAfterMs, isRateLimitedError } from "@lunora/react";
 
 import type { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
+import { dropLeft, keepLeft, LeftSave, takeBackLeft } from "./left-save";
 import { stripResolvedImageUrl } from "./resolved-image";
 
 /** What the server has: the graph as the page read it. */
@@ -17,8 +18,11 @@ export interface SyncTransport {
     saveWhole: (content: WorkflowContent) => Promise<unknown>;
 }
 
-/** Where the save stands, for the person. `retrying` carries when the next try is; `failed` is a save that no retry will mend. */
-export type SyncPhase = "failed" | "pending" | "retrying" | "saved" | "saving";
+/**
+ * Where the save stands, for the person. `retrying` carries when the next try is; `offline` waits for the network; `failed` is a save that
+ * no retry will mend.
+ */
+export type SyncPhase = "failed" | "offline" | "pending" | "retrying" | "saved" | "saving";
 
 export interface SyncStatus {
     attempt: number;
@@ -27,11 +31,23 @@ export interface SyncStatus {
     retryAt: number | null;
 }
 
-export type FlushResult = { ok: true } | { ok: false; reason: "failed" | "stopped" };
+/**
+ * Why a save did not get through: `failed` is tried again, `refused` never is, `limited` waits for the server's rate limit, `offline` for the
+ * network, `stopped` is a page that was left.
+ */
+export type FlushFailure = "failed" | "limited" | "offline" | "refused" | "stopped";
+
+export type FlushResult = { ok: true } | { ok: false; reason: FlushFailure };
 
 export interface SyncOptions {
     debounceMs?: number;
+    /** Whether the network is there. Offline, nothing is sent: a call made then is parked until it comes back, and the page would say "saving" for ever. */
+    isOnline?: () => boolean;
+    /** The shortest time between two saves made by autosave: a free account may save 20 times a minute. */
+    minIntervalMs?: number;
     now?: () => number;
+    /** Called when a save of a workflow that was left can never be made (an answer no try mends). */
+    onLeftFailed?: (projectId: string) => void;
     onStatus?: (status: SyncStatus) => void;
     projectId: string;
     /** Runs a store write that must not become an undo step. */
@@ -43,11 +59,13 @@ export interface SyncOptions {
 }
 
 const DEFAULT_DEBOUNCE_MS = 1500;
+const DEFAULT_MIN_INTERVAL_MS = 4000;
 const DEFAULT_RETRY_FIRST_MS = 1000;
 const DEFAULT_RETRY_MAX_MS = 30_000;
-/** A save of a workflow that was left is tried again this often before it is given up. */
-const LEFT_BEHIND_ATTEMPTS = 6;
 const MAX_LOOPS = 200;
+const RECENT_KEYS = 8;
+
+const isBrowserOnline = (): boolean => globalThis.navigator?.onLine !== false;
 
 /** Codes of a save that no later try mends: the same request gets the same answer. */
 const FINAL_CODES: ReadonlySet<string> = new Set(["FORBIDDEN", "NOT_FOUND", "PAYLOAD_TOO_LARGE", "UNAUTHORIZED"]);
@@ -84,7 +102,17 @@ export class SyncEngine {
 
     private loop: Promise<FlushResult> | undefined;
 
-    private readonly options: Required<Pick<SyncOptions, "debounceMs" | "now" | "quiet" | "retryFirstMs" | "retryMaxMs">> & SyncOptions;
+    private ignored: Arrival | undefined;
+
+    /** What this tab saved lately: a graph that arrives late and equals one of these is the echo of an older save, and is not loaded over newer work. */
+    private readonly recentKeys: string[] = [];
+
+    private lastSentAt = -Infinity;
+
+    private limitedUntil = 0;
+
+    private readonly options: Required<Pick<SyncOptions, "debounceMs" | "isOnline" | "minIntervalMs" | "now" | "quiet" | "retryFirstMs" | "retryMaxMs">> &
+        SyncOptions;
 
     private phase: SyncPhase = "saved";
 
@@ -99,6 +127,8 @@ export class SyncEngine {
     constructor(options: SyncOptions) {
         this.options = {
             debounceMs: DEFAULT_DEBOUNCE_MS,
+            isOnline: isBrowserOnline,
+            minIntervalMs: DEFAULT_MIN_INTERVAL_MS,
             now: Date.now,
             quiet: noop,
             retryFirstMs: DEFAULT_RETRY_FIRST_MS,
@@ -113,9 +143,20 @@ export class SyncEngine {
 
     /** Begins with the graph the canvas was loaded from. Changes made on the canvas since are found by the first save. */
     start(arrival: Arrival): void {
-        const { store } = this.options;
+        const { projectId, quiet, store } = this.options;
+        const left = takeBackLeft(projectId);
 
         this.lastKey = keyOf(arrival);
+        this.remember(this.lastKey);
+
+        if (left !== undefined) {
+            // This workflow was left with a save that had not gone through: what the person made is back on the canvas, unsaved, and goes from here.
+            quiet(() => {
+                store.getState().loadContent(left);
+                store.getState().setDirty(true);
+            });
+        }
+
         this.stop = store.subscribe(
             (state) => [state.nodes, state.edges] as const,
             () => {
@@ -135,11 +176,14 @@ export class SyncEngine {
             return;
         }
 
+        const { debounceMs, minIntervalMs, now } = this.options;
+        const wait = Math.max(debounceMs, this.lastSentAt + minIntervalMs - now(), this.limitedUntil - now());
+
         clearTimeout(this.saveTimer);
         this.saveTimer = setTimeout(() => {
             this.saveTimer = undefined;
             void this.run(false);
-        }, this.options.debounceMs);
+        }, wait);
 
         if (this.phase === "saved") {
             this.report("pending");
@@ -147,23 +191,30 @@ export class SyncEngine {
     }
 
     /**
-     * Takes in the graph the server has now. A tab with unsaved changes or a save on its way takes nothing in: its next save replaces the graph
-     * (last save wins, as it always did).
+     * Takes in the graph the server has now. A tab with unsaved changes or a save on its way takes nothing in yet: its next save replaces the
+     * graph (last save wins, as it always did), and the last graph it left out is looked at again once the canvas is clean.
      */
     receive(arrival: Arrival): void {
-        const { store, quiet } = this.options;
-        const key = keyOf(arrival);
-
-        if (this.closed || this.lastKey === undefined || key === this.lastKey || store.getState().isDirty || this.loop !== undefined) {
-            this.lastKey ??= key;
-
+        if (this.closed) {
             return;
         }
 
-        quiet(() => {
-            store.getState().loadContent({ ...arrival, viewport: store.getState().viewport });
-        });
-        this.lastKey = key;
+        this.lastKey ??= keyOf(arrival);
+        this.ignored = arrival;
+        this.catchUp(false);
+    }
+
+    /** The network went or came back. */
+    setOnline(online: boolean): void {
+        if (this.closed) {
+            return;
+        }
+
+        if (online) {
+            void this.run(true);
+        } else if (this.loop !== undefined || this.phase !== "saved") {
+            this.report("offline");
+        }
     }
 
     /** Saves everything now, and says whether it all got there. Every way of saving goes through here. */
@@ -175,6 +226,16 @@ export class SyncEngine {
         clearTimeout(this.saveTimer);
         this.saveTimer = undefined;
 
+        if (!this.options.isOnline()) {
+            this.report("offline");
+
+            return { ok: false, reason: "offline" };
+        }
+
+        if (this.limitedUntil > this.options.now()) {
+            return { ok: false, reason: "limited" };
+        }
+
         return await this.run(true);
     }
 
@@ -184,7 +245,7 @@ export class SyncEngine {
             return;
         }
 
-        const { store, transport } = this.options;
+        const { projectId, store } = this.options;
         const content = store.getState().getContent();
         const unsaved = store.getState().isDirty;
 
@@ -196,14 +257,51 @@ export class SyncEngine {
         this.closed = true;
 
         if (unsaved || this.loop !== undefined) {
-            // After a save that is on its way, so the older graph cannot arrive after the newer.
+            // Kept per workflow until it gets there, and after a save that is on its way, so the older graph cannot arrive after the newer.
+            const left = new LeftSave(content);
             const ahead = this.loop ?? Promise.resolve({ ok: true });
             const sendAfter = async (): Promise<void> => {
                 await ahead.catch(() => undefined);
-                this.sendLeft(async () => await transport.saveWhole(content), 0);
+                await this.sendLeft(projectId, left, 0);
             };
 
+            keepLeft(projectId, left);
             void sendAfter();
+        }
+    }
+
+    /**
+     * Loads the last graph that arrived, if the canvas is clean now and it is not what was saved. One that was left out while a save was on its
+     * way and equals what this tab saved lately is the echo of an older save, and is not loaded over newer work.
+     */
+    private catchUp(wasLeftOut: boolean): void {
+        const { ignored } = this;
+        const { quiet, store } = this.options;
+
+        if (ignored === undefined || this.closed || this.loop !== undefined || store.getState().isDirty) {
+            return;
+        }
+
+        this.ignored = undefined;
+
+        const key = keyOf(ignored);
+
+        if (key === this.lastKey || (wasLeftOut && this.recentKeys.includes(key))) {
+            return;
+        }
+
+        quiet(() => {
+            store.getState().loadContent({ ...ignored, viewport: store.getState().viewport });
+        });
+        this.lastKey = key;
+        this.remember(key);
+    }
+
+    private remember(key: string): void {
+        this.recentKeys.push(key);
+
+        if (this.recentKeys.length > RECENT_KEYS) {
+            this.recentKeys.shift();
         }
     }
 
@@ -221,6 +319,12 @@ export class SyncEngine {
             return this.loop.then(async (result) => (result.ok && now ? await this.run(true) : result));
         }
 
+        if (!this.options.isOnline()) {
+            this.report("offline");
+
+            return Promise.resolve({ ok: false, reason: "offline" });
+        }
+
         if (now) {
             clearTimeout(this.retryTimer);
             this.retryTimer = undefined;
@@ -228,17 +332,26 @@ export class SyncEngine {
             return Promise.resolve({ ok: false, reason: "failed" });
         }
 
-        const running = this.saveWhole().finally(() => {
+        const running = this.saveWhole(now).finally(() => {
             this.loop = undefined;
 
             if (this.phase === "saving") {
                 this.phase = "pending";
             }
+
+            this.catchUp(true);
         });
 
         this.loop = running;
 
         return running;
+    }
+
+    /** How long to wait before trying again: the server's own wait when it is rate limiting, else a growing one. */
+    private waitAfter(error: unknown, attempt: number): number {
+        const backoff = Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** (attempt - 1));
+
+        return isRateLimitedError(error) ? Math.max(backoff, getRetryAfterMs(error) ?? 0) : backoff;
     }
 
     private failed(error: unknown): FlushResult {
@@ -252,14 +365,16 @@ export class SyncEngine {
             this.retryAt = null;
             this.report("failed");
 
-            return { ok: false, reason: "failed" };
+            return { ok: false, reason: "refused" };
         }
 
         this.attempt += 1;
 
-        const wait = Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** (this.attempt - 1));
+        const wait = this.waitAfter(error, this.attempt);
+        const limited = isRateLimitedError(error);
 
         this.retryAt = this.options.now() + wait;
+        this.limitedUntil = limited ? this.retryAt : 0;
         clearTimeout(this.retryTimer);
         this.retryTimer = setTimeout(() => {
             this.retryTimer = undefined;
@@ -267,10 +382,11 @@ export class SyncEngine {
         }, wait);
         this.report("retrying");
 
-        return { ok: false, reason: "failed" };
+        return { ok: false, reason: limited ? "limited" : "failed" };
     }
 
-    private async saveWhole(): Promise<FlushResult> {
+    /** Autosave sends once and leaves the rest to the next pause; a flush goes on until nothing is left. */
+    private async saveWhole(untilClean: boolean): Promise<FlushResult> {
         const { store, transport } = this.options;
 
         // A page that was left is saved from the copy `dispose` took: the canvas is the next workflow's by now.
@@ -283,6 +399,7 @@ export class SyncEngine {
             }
 
             this.report("saving");
+            this.lastSentAt = this.options.now();
 
             try {
                 await transport.saveWhole(content);
@@ -292,7 +409,13 @@ export class SyncEngine {
 
             this.attempt = 0;
             this.retryAt = null;
+            this.limitedUntil = 0;
             this.lastKey = key;
+            this.remember(key);
+
+            if (!untilClean) {
+                break;
+            }
         }
 
         if (this.closed) {
@@ -304,20 +427,42 @@ export class SyncEngine {
         store.getState().setDirty(changed);
         this.report(changed ? "pending" : "saved");
 
+        if (changed && !untilClean) {
+            this.touch();
+        }
+
         return { ok: true };
     }
 
-    /** A save of a workflow that was left, tried again a few times. */
-    private sendLeft(send: () => Promise<unknown>, tries: number): void {
-        send().catch(() => {
-            if (tries + 1 < LEFT_BEHIND_ATTEMPTS) {
-                setTimeout(
-                    () => {
-                        this.sendLeft(send, tries + 1);
-                    },
-                    Math.min(this.options.retryMaxMs, this.options.retryFirstMs * 2 ** tries),
-                );
+    /** A save of a workflow that was left, tried again until it gets there: an answer no try mends is the only end, and it is reported. */
+    private async sendLeft(projectId: string, left: LeftSave, tries: number): Promise<void> {
+        if (left.isCancelled) {
+            return;
+        }
+
+        try {
+            await this.options.transport.saveWhole(left.content);
+        } catch (error) {
+            if (left.isCancelled) {
+                return;
             }
-        });
+
+            const code = getErrorCode(error);
+
+            if (code !== undefined && FINAL_CODES.has(code)) {
+                dropLeft(projectId);
+                this.options.onLeftFailed?.(projectId);
+
+                return;
+            }
+
+            left.retryIn(this.waitAfter(error, tries + 1), () => {
+                void this.sendLeft(projectId, left, tries + 1);
+            });
+
+            return;
+        }
+
+        dropLeft(projectId, left);
     }
 }

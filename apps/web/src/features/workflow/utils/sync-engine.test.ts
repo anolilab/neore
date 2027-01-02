@@ -263,3 +263,172 @@ describe("what another tab saved", () => {
         expect(labelsOf(second.store)).toEqual(["from the first", "beta", "gamma"]);
     });
 });
+
+describe("a workflow that is left and opened again", () => {
+    it("takes back the save that was still trying, so the old copy never arrives after newer work", async () => {
+        const server = new FakeServer(graph());
+        const first = openEditor(server, useWorkflowStore);
+
+        server.failures = 2;
+        typeInto(first.store, "a", "old");
+        await pause();
+
+        expect(first.statuses.at(-1)?.phase).toBe("retrying");
+
+        first.engine.dispose();
+
+        const second = openEditor(server, useWorkflowStore);
+
+        expect(labelsOf(second.store)).toEqual(["old", "beta", "gamma"]);
+        expect(second.store.getState().isDirty).toBe(true);
+
+        typeInto(second.store, "a", "new");
+        await pause(30_000);
+
+        expect(server.labelOf("a")).toBe("new");
+        expect(server.saves.map((save) => (save.content.nodes[0]?.data as { label: string }).label)).not.toContain("old");
+        expect(second.store.getState().isDirty).toBe(false);
+    });
+
+    it("keeps trying for a workflow that was left, past the old limit of six tries, and says so when it can never be saved", async () => {
+        const server = new FakeServer(graph());
+        const failed = vi.fn();
+        const editor = openEditor(server, useWorkflowStore, { onLeftFailed: failed, retryFirstMs: 1000, retryMaxMs: 2000 });
+
+        server.failures = 12;
+        typeInto(editor.store, "a", "patient");
+        editor.engine.dispose();
+        editor.store.getState().loadContent({ edges: [], nodes: [] });
+        await pause(60_000);
+
+        expect(server.labelOf("a")).toBe("patient");
+        expect(failed).not.toHaveBeenCalled();
+
+        const refused = new FakeServer(graph());
+        const other = openEditor(refused, useWorkflowStore, { onLeftFailed: failed });
+
+        refused.saveWhole = () => {
+            throw Object.assign(new Error("denied"), { code: "FORBIDDEN" });
+        };
+        typeInto(other.store, "a", "never");
+        other.engine.dispose();
+        await pause(1000);
+
+        expect(failed).toHaveBeenCalledWith("p1");
+    });
+});
+
+describe("saving while the person keeps editing", () => {
+    it("does not send more often than the minimum interval, and saves the last edit", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        // An edit every two seconds for half a minute: each one waits out the pause, which is shorter than the interval.
+        for (let tick = 0; tick < 15; tick += 1) {
+            typeInto(editor.store, "a", `edit ${String(tick)}`);
+            await pause(2000);
+        }
+
+        expect(server.saves.length).toBeLessThanOrEqual(8);
+
+        await pause(10_000);
+
+        expect(server.labelOf("a")).toBe("edit 14");
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("waits as long as the server says when it limits the account, says so to Run, and keeps the edit", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        server.throttle = { retryAfterMs: 42_000, times: 1 };
+        typeInto(editor.store, "a", "limited");
+        await pause();
+
+        expect(editor.statuses.at(-1)).toMatchObject({ phase: "retrying", retryAt: Date.now() + 42_000 });
+        expect(await editor.engine.flush()).toEqual({ ok: false, reason: "limited" });
+        expect(server.saves).toHaveLength(0);
+
+        await pause(41_000);
+
+        expect(server.saves).toHaveLength(0);
+
+        await pause(1500);
+
+        expect(server.labelOf("a")).toBe("limited");
+        expect(editor.statuses.at(-1)?.phase).toBe("saved");
+    });
+});
+
+describe("what another tab saved while this one was saving", () => {
+    it("is shown once the save is over, not dropped while the page says saved", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "mine");
+        // The other tab's save lands after ours and is pushed before the answer to ours.
+        server.afterNextSave = () => {
+            server.put(step("c", "theirs", { position: { x: 400, y: 0 } }));
+        };
+
+        const saving = editor.engine.flush();
+
+        await saving;
+
+        expect(labelsOf(editor.store)).toEqual(["mine", "beta", "theirs"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+
+    it("is shown after the person typed something and undid it", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "typed");
+        server.put(step("c", "theirs", { position: { x: 400, y: 0 } }));
+
+        expect(labelsOf(editor.store)).toEqual(["typed", "beta", "gamma"]);
+
+        typeInto(editor.store, "a", "alpha");
+        await pause();
+
+        expect(labelsOf(editor.store)).toEqual(["alpha", "beta", "theirs"]);
+        expect(editor.store.getState().isDirty).toBe(false);
+    });
+});
+
+describe("offline", () => {
+    it("is a state of its own, refuses Run with that reason, and saves when the network is back", async () => {
+        const server = new FakeServer(graph());
+        let online = false;
+        const editor = openEditor(server, useWorkflowStore, { isOnline: () => online });
+
+        typeInto(editor.store, "a", "in a tunnel");
+        await pause();
+
+        expect(editor.statuses.at(-1)?.phase).toBe("offline");
+        expect(await editor.engine.flush()).toEqual({ ok: false, reason: "offline" });
+        expect(server.saves).toHaveLength(0);
+
+        online = true;
+        editor.engine.setOnline(true);
+        await pause(0);
+
+        expect(server.labelOf("a")).toBe("in a tunnel");
+        expect(editor.statuses.at(-1)?.phase).toBe("saved");
+    });
+
+    it("stops saying 'saving' when the network goes while a call is parked", async () => {
+        const server = new FakeServer(graph());
+        const editor = openEditor(server, useWorkflowStore);
+
+        typeInto(editor.store, "a", "parked");
+
+        const parked = editor.engine.flush();
+
+        editor.engine.setOnline(false);
+
+        expect(editor.statuses.at(-1)?.phase).toBe("offline");
+
+        await parked;
+    });
+});

@@ -237,10 +237,19 @@ Open in two tabs, or on two devices, each one shows the other as an avatar at th
 of the page, with its cursor on the canvas and a ring around the node it has selected.
 Nothing is locked and the last save wins, so edit in one place.
 
-If a save fails, for example offline, the save button says it will try again, and does
-so after a growing pause. Your changes stay on the page, **Ctrl+S** tries at once, and
-**Run** starts only once everything is saved. A template, a generated workflow or an
-imported file is saved like any other change.
+If a save fails, the save button says so and tries again after a growing pause. Offline it
+says "Not saved, offline" and saves when you are back. Your changes stay on the page,
+**Ctrl+S** tries at once, and **Run** starts only once everything is saved: it tells you
+why it did not, and only says it is tried again when that is true. Saves are at most a few
+seconds apart, so that an account's save limit is not used up by typing. If you leave a
+workflow while a save has not gone through, it goes on trying, and opening the workflow
+again takes your unsaved changes back. The browser asks before it closes a tab with unsaved
+changes (the desktop app does not).
+
+A template, a generated workflow or an imported file replaces the canvas and is saved like
+any other change. A message offers **Undo**, and **Ctrl+Z** does the same. A generated
+workflow or an import that finishes after you opened another workflow is dropped, and you
+are told.
 
 ## Undo and history
 

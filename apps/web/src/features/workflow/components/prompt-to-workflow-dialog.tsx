@@ -17,9 +17,12 @@ import { useCallback, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
 import { useAction } from "@/lib/lunora/crpc";
+import { showError, showInfo } from "@/lib/toast";
 
+import { undoWorkflow } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
+import { onSameWorkflow } from "../utils/same-project";
 
 /** Shown in the viewer's language; a clicked example becomes the prompt the user sends. */
 const EXAMPLE_PROMPTS: MessageDescriptor[] = [
@@ -48,9 +51,12 @@ const PromptToWorkflowDialog = () => {
         setError(null);
 
         try {
-            const result = await generateWorkflow({ prompt: prompt.trim() });
+            const { isSame, result } = await onSameWorkflow(async () => await generateWorkflow({ prompt: prompt.trim() }));
 
-            if (result && result.nodes && result.edges) {
+            if (!isSame) {
+                showError(t`Another workflow was opened while this one was generated, so the result was not used.`);
+                setIsOpen(false);
+            } else if (result && result.nodes && result.edges) {
                 importContent({
                     edges: result.edges as WorkflowContent["edges"],
                     nodes: result.nodes as WorkflowContent["nodes"],
@@ -58,6 +64,7 @@ const PromptToWorkflowDialog = () => {
                 });
                 setIsOpen(false);
                 setPrompt("");
+                showInfo(t`The canvas was replaced by the generated workflow.`, { action: { label: t`Undo`, onClick: undoWorkflow } });
                 requestAnimationFrame(() => {
                     void fitView({ duration: 400, padding: 0.15 });
                 });

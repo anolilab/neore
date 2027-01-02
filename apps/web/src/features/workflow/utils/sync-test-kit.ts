@@ -29,7 +29,13 @@ export class FakeServer {
     /** Saves that reach the server and whose answer is lost on the way back. */
     lostAnswers = 0;
 
-    readonly saves: { content: WorkflowContent; projectId: string }[] = [];
+    readonly saves: { at: number; content: WorkflowContent; projectId: string }[] = [];
+
+    /** Runs once, right after a save is taken and before its answer: another tab's save landing in between. */
+    afterNextSave: (() => void) | undefined;
+
+    /** Saves the server refuses because the account saves too often, and how long it says to wait. */
+    throttle = { retryAfterMs: 0, times: 0 };
 
     private readonly listeners = new Set<(arrival: Arrival) => void>();
 
@@ -60,12 +66,23 @@ export class FakeServer {
             throw failure("CONFLICT", "The workflow changed while it was being saved; try again.");
         }
 
+        if (this.throttle.times > 0) {
+            this.throttle.times -= 1;
+
+            throw Object.assign(failure("TOO_MANY_REQUESTS", "Too many saves"), { data: { retryAfterMs: this.throttle.retryAfterMs } });
+        }
+
         this.content = clone({ edges: content.edges, nodes: content.nodes });
-        this.saves.push({ content: clone(content), projectId: this.projectId });
+        this.saves.push({ at: Date.now(), content: clone(content), projectId: this.projectId });
 
         for (const listener of this.listeners) {
             listener(this.read());
         }
+
+        const between = this.afterNextSave;
+
+        this.afterNextSave = undefined;
+        between?.();
 
         if (this.lostAnswers > 0) {
             this.lostAnswers -= 1;
@@ -117,7 +134,7 @@ export const freshStore = async (): Promise<typeof useWorkflowStore> => {
 export const openEditor = (
     server: FakeServer,
     store: typeof useWorkflowStore,
-    options: Partial<Pick<SyncOptions, "debounceMs" | "retryFirstMs" | "retryMaxMs">> = {},
+    options: Partial<Pick<SyncOptions, "debounceMs" | "isOnline" | "minIntervalMs" | "onLeftFailed" | "retryFirstMs" | "retryMaxMs">> = {},
 ): TestEditor => {
     const statuses: SyncStatus[] = [];
     const engine = new SyncEngine({

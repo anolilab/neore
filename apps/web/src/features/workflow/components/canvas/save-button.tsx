@@ -16,7 +16,7 @@ const SaveButton: FC<SaveButtonProps> = ({ isDirty, onSave }) => {
     const { i18n, t } = useLingui();
     const phase = useSyncStore((state) => state.status.phase);
     const retryAt = useSyncStore((state) => state.status.retryAt);
-    const stuck = phase === "retrying" || phase === "failed";
+    const stuck = ["failed", "offline", "retrying"].includes(phase);
     const label = (() => {
         if (phase === "saving") {
             return t`Saving…`;
@@ -24,6 +24,10 @@ const SaveButton: FC<SaveButtonProps> = ({ isDirty, onSave }) => {
 
         if (phase === "retrying") {
             return t`Not saved, trying again`;
+        }
+
+        if (phase === "offline") {
+            return t`Not saved, offline`;
         }
 
         if (phase === "failed") {
@@ -35,6 +39,10 @@ const SaveButton: FC<SaveButtonProps> = ({ isDirty, onSave }) => {
     const detail = (() => {
         if (phase === "retrying" && retryAt !== null) {
             return t`The workflow could not be saved. Trying again at ${i18n.date(new Date(retryAt), { timeStyle: "medium" })}.`;
+        }
+
+        if (phase === "offline") {
+            return t`You are offline. Your changes are on this page and are saved when you are back online.`;
         }
 
         if (phase === "failed") {

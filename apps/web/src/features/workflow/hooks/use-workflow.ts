@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -35,6 +35,8 @@ export const useWorkflow = (projectId: string | undefined) => {
     );
 
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
+    // The graph the canvas was loaded from: the save engine starts from it, whatever the query holds by the time the engine is made.
+    const [loaded, setLoaded] = useState<{ content: WorkflowContent | null; projectId: string } | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
     // save) are taken in by useWorkflowSync, which respects the dirty guard.
@@ -50,11 +52,15 @@ export const useWorkflow = (projectId: string | undefined) => {
         // `workflowContent` is a JSON blob column: codegen types `node.data` as
         // `unknown` and widens the node/edge type unions to `string`. It is only ever
         // written by this editor via `getContent()`, so it really is a `WorkflowContent`.
-        withoutHistory(() => loadContent((workflow.workflowContent ?? null) as WorkflowContent | null));
+        const content = (workflow.workflowContent ?? null) as WorkflowContent | null;
+
+        setLoaded({ content, projectId });
+        withoutHistory(() => loadContent(content));
     }, [workflow, projectId, loadContent, resetExecution, setProjectId]);
 
     return {
         isLoading: authLoading || isLoading,
+        loaded,
         workflow,
     };
 };
