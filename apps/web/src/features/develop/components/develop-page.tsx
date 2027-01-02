@@ -98,10 +98,15 @@ const ReviewWorkspace = ({
         }
     }
 
-    // The order the person started with holds for the whole visit: taken when one is opened from the list, or, for a link, once the queue is
-    // read. One opened while the queue was still being read is joined by the rest.
-    if (selected !== undefined && isRead && visit?.isWhole !== true && (visit !== null || queue.some((entry) => entry.key === selectedKey))) {
-        setVisit({ isWhole: true, order: withLate(visit?.order ?? [], queue) });
+    // The order the person started with holds for the whole visit: taken when one is opened from the list, or, for a link, as soon as the
+    // queue holds it. Those that join the queue later stand at its end, until everything is read.
+    if (selected !== undefined && (visit !== null || queue.some((entry) => entry.key === selectedKey))) {
+        const grown = visit?.isWhole === true ? visit.order : withLate(visit?.order ?? [], queue);
+        const isWhole = visit?.isWhole === true || isRead;
+
+        if (visit === null || grown.length !== visit.order.length || isWhole !== visit.isWhole) {
+            setVisit({ isWhole, order: grown });
+        }
     }
 
     const order = visit?.order ?? [];

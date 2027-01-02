@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import DevelopPage from "./develop-page";
 
 const { queue } = vi.hoisted(() => {
-    return { queue: { factsStatus: "ok", numbers: [1, 2], refreshIfOld: vi.fn() } };
+    return { queue: { factsStatus: "ok", isSettled: true, numbers: [1, 2], refreshIfOld: vi.fn() } };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -64,7 +64,7 @@ vi.mock("../lib/use-queue", () => {
                 reads: [{ hasNext: true, items: [], status: "ok" }],
                 refresh: () => undefined,
                 refreshIfOld: queue.refreshIfOld,
-                settled: true,
+                settled: queue.isSettled,
                 skip: async () => undefined,
                 unskip: async () => true,
             };
@@ -104,6 +104,7 @@ vi.mock("./review-queue", () => {
     };
 });
 
+const NEXT_BUTTON = /^Next:/u;
 const OPEN = { number: 2, repository: "octo/hello" };
 
 const onSearchChange = vi.fn();
@@ -149,6 +150,7 @@ describe("DevelopPage: the order of a visit", () => {
     beforeEach(() => {
         onSearchChange.mockClear();
         queue.factsStatus = "ok";
+        queue.isSettled = true;
         queue.numbers = [1, 2];
     });
 
@@ -186,5 +188,39 @@ describe("DevelopPage: the order of a visit", () => {
 
         expect(screen.getByText("2 of 3")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Next: Change 3" })).toBeTruthy();
+    });
+
+    it("offers a pull request that joins the queue while another list is still being read", async () => {
+        const user = userEvent.setup();
+
+        queue.isSettled = false;
+        queue.numbers = [1];
+
+        const view = render(page({}));
+
+        await user.click(screen.getByRole("button", { name: "Start" }));
+        view.rerender(page({ number: 1, repository: "octo/hello" }));
+        expect(screen.getByRole("button", { name: "Finish" })).toBeTruthy();
+
+        queue.numbers = [1, 2];
+        view.rerender(page({ number: 1, repository: "octo/hello" }));
+
+        expect(screen.getByText("1 of 2")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Next: Change 2" })).toBeTruthy();
+    });
+
+    it("does not offer the pull request a link opened again, while the reasons are still being read", async () => {
+        const user = userEvent.setup();
+
+        queue.factsStatus = "loading";
+
+        const view = render(page({ number: 1, repository: "octo/hello" }));
+
+        await user.click(screen.getByRole("button", { name: "Next: Change 2" }));
+        expect(onSearchChange).toHaveBeenLastCalledWith({ number: 2, repository: "octo/hello" });
+        view.rerender(page({ number: 2, repository: "octo/hello" }));
+
+        expect(screen.queryByRole("button", { name: NEXT_BUTTON })).toBeNull();
+        expect(screen.getByRole("button", { name: "Finish" })).toBeTruthy();
     });
 });
