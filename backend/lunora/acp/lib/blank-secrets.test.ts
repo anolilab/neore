@@ -101,10 +101,11 @@ describe("blanking secrets in a server's words", () => {
         expect(blank(`${`${word} `.repeat(5000)}${some}`).startsWith(`${word} ${word} `)).toBe(true);
     });
 
-    it("finds one wherever a long text is divided, whole and escaped", () => {
+    // Every seventh position across a division, in four interleaved stretches: all of them in one test take seconds with coverage on.
+    it.each([0, 1, 2, 3])("finds one wherever a long text is divided, whole and escaped (stretch %i)", (stretch) => {
         const escaped = JSON.stringify(JSON.stringify(SECRET));
 
-        for (let before = 131_072 - 1100; before < 131_072 + 100; before += 7) {
+        for (let before = 131_072 - 1100 + stretch * 7; before < 131_072 + 100; before += 28) {
             expect(blank(`${" ".repeat(before)}${SECRET}.`).endsWith(" [redacted].")).toBe(true);
             expect(blank(`${" ".repeat(before)}${escaped}.`)).not.toMatch(SOME_OF_IT);
         }
