@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
+import { build } from "esbuild";
 
 const appDirectory = fileURLToPath(new URL("..", import.meta.url));
 const SITE_PORT = Number(process.env.NEORE_E2E_PORT ?? 4399) + 50;
@@ -23,8 +24,11 @@ const servers: http.Server[] = [];
 const serve = (port: number, answer: (url: string) => string): Promise<string> =>
     new Promise((resolve) => {
         const server = http.createServer((request, response) => {
-            response.setHeader("content-type", "text/html");
-            response.end(`<!doctype html><meta charset="utf-8">${answer(request.url ?? "/")}`);
+            const url = request.url ?? "/";
+            const isScript = url.endsWith(".js");
+
+            response.setHeader("content-type", isScript ? "text/javascript" : "text/html");
+            response.end(`${isScript ? "" : '<!doctype html><meta charset="utf-8">'}${answer(url)}`);
         });
 
         servers.push(server);
@@ -32,13 +36,16 @@ const serve = (port: number, answer: (url: string) => string): Promise<string> =
     });
 
 /** The stand-in site: takes each batch and answers with `window.answer`. */
-const SITE_PAGE = `<title>site</title><textarea></textarea><script>
+const SITE_PAGE = `<title>site</title><textarea></textarea><script src="/reader.js"></script><script>
     window.batches = [];
+    window.read = [];
     window.answer = "added";
     window.neoreNative?.onPageNotes?.(async () => {
         const batch = await window.neoreNative.takePageNotes();
         if (!batch) return;
         window.batches.push(batch);
+        // The web app's own check, on the batch as it crossed the bridge.
+        window.read.push(window.readPageNoteBatch(batch)?.notes.length ?? 0);
         await window.neoreNative.settlePageNotes({ id: batch.id, result: window.answer });
     });
 </script>`;
@@ -50,7 +57,17 @@ const STYLE = `<style>body { margin: 0; background: #fff; height: 2000px } input
 let web = "";
 
 test.beforeAll(async () => {
-    await serve(SITE_PORT, () => SITE_PAGE);
+    const built = await build({
+        absWorkingDir: path.join(appDirectory, "..", "web"),
+        bundle: true,
+        entryPoints: ["src/features/chat/core/utils/page-note-batch.ts"],
+        format: "iife",
+        globalName: "neoreReader",
+        write: false,
+    });
+    const reader = `${built.outputFiles[0]?.text ?? ""}\nwindow.readPageNoteBatch = neoreReader.readPageNoteBatch;`;
+
+    await serve(SITE_PORT, (url) => (url === "/reader.js" ? reader : SITE_PAGE));
 
     const frame = await serve(0, () => `${STYLE}<input style="top: 10px" autocomplete="cc-number" value="4242"><button style="top: 60px; height: 30px">Pay now</button>`);
     const other = frame.replace("127.0.0.1", "localhost");
@@ -64,6 +81,7 @@ test.beforeAll(async () => {
         <iframe src="${other}" style="position: absolute; left: 0; top: 260px; width: 300px; height: 100px; border: 0"></iframe>
         <script>
             window.seen = [];
+            addEventListener("scroll", () => { window.activated ??= navigator.userActivation.hasBeenActive; }, { once: true });
             for (const type of ["pointerdown", "mousedown", "mouseup", "click", "mousemove", "keydown", "contextmenu"]) {
                 addEventListener(type, () => seen.push(type), true);
             }
@@ -101,22 +119,35 @@ const batches = (site: Page): Promise<Batch[]> =>
         }),
     ) as unknown as Promise<Batch[]>;
 
+/** An expression in a tab's page, run without counting as the person's action. */
+const inPage = (app: ElectronApplication, url: string, expression: string): Promise<unknown> =>
+    app.evaluate(async ({ webContents }, [address, code]) => {
+        const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === address);
+
+        return (await contents?.executeJavaScript(code)) as unknown;
+    }, [url, expression] as const);
+
 /** What the stand-in site says about the next batch. */
 const answerWith = (site: Page, result: string): Promise<unknown> => site.evaluate((word) => Object.assign(globalThis, { answer: word }), result);
 
 const FIELD_VALUES = /Bern|hunter2|words of an editor|4242/u;
 
-const hasRed = (app: ElectronApplication, bytes: number[]): Promise<boolean> =>
+/** What is in a picture: its size, how much of it is the grey that covers a field, and whether any of it is as red as a field. */
+const inspect = (app: ElectronApplication, bytes: number[]): Promise<{ grey: number; hasRed: boolean; width: number }> =>
     app.evaluate(({ nativeImage }, data) => {
-        const dots = nativeImage.createFromBuffer(Buffer.from(data)).toBitmap();
+        const image = nativeImage.createFromBuffer(Buffer.from(data));
+        const dots = image.toBitmap();
+        let grey = 0;
+        let hasRed = false;
 
         for (let start = 0; start < dots.length; start += 4) {
-            if ((dots[start + 2] ?? 0) > 200 && (dots[start + 1] ?? 0) < 60 && (dots[start] ?? 0) < 60) {
-                return true;
-            }
+            const [blue = 0, green = 0, red = 0] = [dots[start], dots[start + 1], dots[start + 2]];
+
+            hasRed ||= red > 200 && green < 60 && blue < 60;
+            grey += [blue, green, red].every((value) => Math.abs(value - 128) < 6) ? 1 : 0;
         }
 
-        return false;
+        return { grey, hasRed, width: image.getSize().width };
     }, bytes);
 
 /** The tab's page as the main process has it: events straight to it, past our view. */
@@ -164,7 +195,6 @@ for (const zoom of [1, 1.5]) {
 
             const page = await find(app, (url) => url === `${web}/`);
 
-            await page.waitForLoadState();
             await app.evaluate(({ webContents }, { factor, url }) => {
                 webContents
                     .getAllWebContents()
@@ -172,10 +202,16 @@ for (const zoom of [1, 1.5]) {
                     ?.setZoomFactor(factor);
             }, { factor: zoom, url: `${web}/` });
 
-            // The page does show its fields.
-            const shot = await page.screenshot();
+            // The page does show its fields. Taken by the app: a script of the test's own in the page would count as the person's action there.
+            const shot = await app.evaluate(async ({ webContents }, url) => {
+                const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === url);
 
-            await expect(hasRed(app, [...shot])).resolves.toBe(true);
+                const image = await contents?.capturePage();
+
+                return [...(image?.toPNG() ?? [])];
+            }, `${web}/`);
+
+            await expect(inspect(app, shot)).resolves.toMatchObject({ hasRed: true });
 
             await controls.locator("#point").click();
 
@@ -228,7 +264,10 @@ for (const zoom of [1, 1.5]) {
             // The wheel still scrolls the page.
             await picker.mouse.move(100, 100);
             await picker.mouse.wheel(0, 300);
-            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+            // Read by the app: a script of the test's own would itself count as the person's action.
+            await expect.poll(() => inPage(app, `${web}/`, "window.scrollY")).toBeGreaterThan(0);
+            // The turn of the wheel was no action of the person's to the page, as it noted itself while it scrolled.
+            await expect(inPage(app, `${web}/`, "window.activated")).resolves.toBe(false);
 
             // The page got nothing of all of it, not even what is sent straight to it.
             await page.evaluate(() => window.scrollTo(0, 0));
@@ -250,6 +289,8 @@ for (const zoom of [1, 1.5]) {
             await controls.locator("#notes-hand-over").click();
             await expect(controls.locator("#notes-waiting")).toBeHidden();
 
+            expect(await site.evaluate(() => (globalThis as unknown as { read: number[] }).read)).toEqual([3, 3]);
+
             const [, taken] = await batches(site);
 
             expect(taken?.notes.map(({ note }) => note)).toEqual(["Too close to the edge", "The fields", "In the frame"]);
@@ -262,10 +303,51 @@ for (const zoom of [1, 1.5]) {
 
             for (const [index, { picture }] of notes.entries()) {
                 // eslint-disable-next-line no-await-in-loop -- one after the other
-                await expect(hasRed(app, Object.values(picture.data)), `picture ${String(index)}`).resolves.toBe(false);
+                const seen = await inspect(app, Object.values(picture.data));
+
+                expect(seen.hasRed, `picture ${String(index)}`).toBe(false);
+                // It is a picture of the page, and a covered field is in it.
+                expect(seen.width, `picture ${String(index)}`).toBeGreaterThanOrEqual(200);
+                expect(seen.grey, `picture ${String(index)}`).toBeGreaterThan(1000);
             }
 
             expect(JSON.stringify(taken?.notes.map(({ spot }) => spot))).not.toMatch(FIELD_VALUES);
+
+            // Another tab ends pointing, and so does a page that asks the person something.
+            await controls.locator("#point").click();
+            await expect(controls.locator("#pointing")).toBeVisible();
+            await controls.locator("#new-tab").click();
+            await expect(controls.locator("#pointing")).toBeHidden();
+            await expect(controls.locator("#point")).toBeDisabled();
+            await controls.locator("#tabs [role=tab]").first().click();
+            await controls.locator("#point").click();
+            await expect(controls.locator("#pointing")).toBeVisible();
+            // Playwright answers every dialog itself unless somebody listens.
+            page.on("dialog", () => {});
+            await page.evaluate(() => {
+                setTimeout(() => {
+                    // eslint-disable-next-line no-alert -- the page asks the person something, which is what ends pointing
+                    alert("stop");
+                }, 0);
+            });
+            await expect(controls.locator("#question")).toBeVisible();
+            await expect(controls.locator("#pointing")).toBeHidden();
+
+            // A chat in a window of its own is offered none of it.
+            await site.evaluate(() =>
+                (globalThis as unknown as { neoreNative: { openThreadWindow: (id: string) => Promise<void> } }).neoreNative.openThreadWindow("t1"),
+            );
+
+            const popped = await find(app, (url) => url.startsWith(SITE) && url.includes("t1"));
+
+            await popped.waitForLoadState();
+            expect(
+                await popped.evaluate(() => {
+                    const native = (globalThis as unknown as { neoreNative: { capabilities: string[]; takePageNotes?: unknown } }).neoreNative;
+
+                    return [native.capabilities.includes("page-notes"), typeof native.takePageNotes];
+                }),
+            ).toEqual([false, "undefined"]);
         } finally {
             await app.close();
             rmSync(userData, { force: true, recursive: true });

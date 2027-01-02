@@ -4,7 +4,8 @@ import { initialSplitLayout } from "@/features/chat/split/split-layout";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 
 import { samplePageNote } from "./page-note.test-kit";
-import { readPageNoteBatch, takeInPageNotes } from "./page-note-intake";
+import { readPageNoteBatch } from "./page-note-batch";
+import { takeInPageNotes } from "./page-note-intake";
 import type { PageNotesRequest } from "./page-note-requests";
 import { PAGE_NOTES_TAKE_MS, pageNotesChannel, resetPageNotesForTests } from "./page-note-requests";
 

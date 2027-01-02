@@ -1,6 +1,6 @@
 /**
  * Reads and works one page through Chromium's debugging protocol, as real input: the page sees a click and keystrokes, not a script.
- * Attached only while an agent's call runs, and a few seconds after. Frames of other sites are sessions of their own (`Target.setAutoAttach`),
+ * Attached only while an agent's call runs, and a few seconds after, or while a person points at the page (`pointing/`). Frames of other sites are sessions of their own (`Target.setAutoAttach`),
  * so typing reaches the frame the field is in. Input is taken only by a page whose view is in a shown window, which is the caller's to see to.
  *
  * The page may move anything under the mouse or the keyboard at any time, so a click goes only where the element is what is hit, in every
@@ -195,8 +195,11 @@ export class PageDriver {
 
     private isAttached = false;
 
-    /** A person is pointing at the page: it stays attached, and its own mouse events are dropped. */
-    private isPointed = false;
+    /**
+     * Set while a person points at the page, to a mark of the time they began: the page stays attached, and its own mouse events are dropped.
+     * One that failed to attach lets go of its own time only.
+     */
+    private pointed: symbol | undefined;
 
     /** Our own wheel turn is on its way, which the page's drop lets through. */
     private isWheeling = false;
@@ -240,7 +243,7 @@ export class PageDriver {
         // keyboard, which an agent never gives it.
         contents.on("before-mouse-event", (event, { type }) => {
             // While a person points, our view lies over the page and takes the mouse. Should it let something through, the page drops it here.
-            if (this.isPointed && !(type === "mouseWheel" && this.isWheeling)) {
+            if (this.pointed !== undefined && !(type === "mouseWheel" && this.isWheeling)) {
                 event.preventDefault();
 
                 return;
@@ -313,19 +316,24 @@ export class PageDriver {
      * own mouse events are dropped meanwhile. `isAsking` is the page waiting for the person.
      */
     public async startPointing(isAsking: () => boolean): Promise<void> {
-        this.isPointed = true;
+        const mark = Symbol("pointing");
+
+        this.pointed = mark;
         this.personWorked();
 
         try {
             await this.begin(() => {}, isAsking);
         } catch (error) {
-            this.stopPointing();
+            if (this.pointed === mark) {
+                this.stopPointing();
+            }
+
             throw error;
         }
     }
 
     public stopPointing(): void {
-        this.isPointed = false;
+        this.pointed = undefined;
         this.detach();
     }
 
@@ -333,7 +341,7 @@ export class PageDriver {
     public end(): void {
         clearTimeout(this.leaving);
 
-        if (this.isPointed) {
+        if (this.pointed !== undefined) {
             return;
         }
 
@@ -345,7 +353,7 @@ export class PageDriver {
     public detach(): void {
         clearTimeout(this.leaving);
 
-        if (this.isPointed) {
+        if (this.pointed !== undefined) {
             return;
         }
 

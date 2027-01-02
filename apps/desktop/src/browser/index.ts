@@ -561,7 +561,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
 
         return {
-            driver: driverOf(page),
+            // Only once pointing reads it: the controls ask for a target at every render, and that makes no driver.
+            get driver() {
+                return driverOf(page);
+            },
             isAsking: () => page.state().question !== undefined,
             page,
             tabId: active.id,

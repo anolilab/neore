@@ -186,6 +186,29 @@ describe("a page a person points at", () => {
         expect(contents.commands).toContain("Input.dispatchMouseEvent");
     });
 
+    it("keeps a newer time of pointing when an older one fails to attach late", async () => {
+        const { contents, driver } = createDriver();
+        let fail = (_error: Error): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const slow = new Promise<never>((_resolve, reject) => {
+            fail = reject;
+        });
+        const send = contents.debugger.sendCommand;
+
+        contents.debugger.sendCommand = async () => await slow;
+
+        const older = driver.startPointing(() => false);
+
+        driver.stopPointing();
+        contents.debugger.sendCommand = send;
+        await driver.startPointing(() => false);
+        fail(new Error("the page went"));
+
+        await expect(older).rejects.toThrow("The page changed");
+        expect(contents.attached).toBe(true);
+        expect(mouse(contents, "mouseDown")).toBe(true);
+    });
+
     it("scrolls by at most one screen", async () => {
         const { contents, driver } = createDriver();
         const sent: { deltaX: number; deltaY: number }[] = [];
