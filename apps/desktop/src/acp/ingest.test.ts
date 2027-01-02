@@ -376,6 +376,18 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ durationMs: 61_000, kind: "turn_end", reason: sent });
     });
 
+    it("says that a turn whose helpers' events were lost here is not whole", async () => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.turnEnded("s1", "t1", "end_turn", undefined, { missedHelpers: true });
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ dropped: true, kind: "turn_end", reason: "finished" });
+    });
+
     it("tells the backend why a prompt nobody typed was refused, and the mode to choose as a field of its own", async () => {
         const { fetcher } = withUploads();
         const host = poster(media(async () => PNG), fetcher);
@@ -868,7 +880,7 @@ describe("an agent's own children", () => {
         host.turnStarted("s1", "t1", "delegate");
         host.child("s1", "t1", "task1", { kind: "text", text: "a".repeat(40_000) });
         host.child("s1", "t1", "task1", { id: "c1", kind: "tool", status: "completed", title: "Read", toolKind: "read" });
-        host.child("s1", "t1", "task1", { kind: "end", status: "completed", text: "x".repeat(100_000) });
+        host.child("s1", "t1", "task1", { durationMs: 58_000, kind: "end", status: "completed", text: "x".repeat(100_000) });
         await settle(POST_INTERVAL_MS * 4);
 
         const events = backend.chunks.get("t1") ?? [];
@@ -878,6 +890,7 @@ describe("an agent's own children", () => {
         expect(children.every((event) => "spawnId" in event && event.spawnId === "task1")).toBe(true);
         expect(children.filter((event) => event.kind === "child_text").map((event) => (event as { text: string }).text.length)).toEqual([16_000, 16_000, 8000]);
         expect((children.at(-1) as { text: string }).text).toHaveLength(30_000);
+        expect(children.at(-1)).toMatchObject({ durationMs: 58_000 });
     });
 
     it("are not posted for a turn that is not running", async () => {

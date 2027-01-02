@@ -1226,3 +1226,11 @@ export const addTurnDurationToHostEventChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/** The same additive change for a helper's end: an optional `durationMs` on the stored `child_end` event. Nothing is rewritten. */
+export const addHelperDurationToHostEventChunks = defineMigration({
+    id: "add-helper-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

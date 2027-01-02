@@ -27,6 +27,7 @@ import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import { noteCheckCall } from "./reply-check";
+import { noteHelper } from "./reply-helpers";
 import { runEndOf } from "./run-end";
 import { settleRun } from "./run-origin";
 import {
@@ -83,6 +84,11 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
 
         transcript.calls ??= new Map();
         noteCheckCall(transcript.calls, chunk.seq, chunk.event);
+
+        if (isChildEvent(chunk.event)) {
+            transcript.helpers ??= new Map();
+            noteHelper(transcript.helpers, chunk.event);
+        }
 
         if (chunk.event?.kind === "steer") {
             addSteerToTranscript(transcript, chunk.event.text);

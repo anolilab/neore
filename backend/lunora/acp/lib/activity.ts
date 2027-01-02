@@ -2,9 +2,10 @@
  * What a running host turn is doing, read off its chunks for the live view: the agent's latest plan and its tool calls,
  * each tool at its latest report. Live only: the saved reply keeps none of it but, for its owner, whether a check ran
  * after the last file change (`reply-check.ts`) and how many calls of each kind there were (`reply-steps.ts`), and a
- * public viewer never gets it (`chat/streaming/index.ts#getStreamBody`). Pure, so the shape is pinned without a database.
+ * public viewer never gets it (`chat/streaming/index.ts#getStreamBody`). Of the agent's own helpers it keeps counts and times (`reply-helpers.ts`). Pure, so the shape is pinned without a database.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { type HelperTally, helperResultOf, MAX_COUNTED_HELPERS, noteHelper } from "./reply-helpers";
 
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
 type PlanEvent = Extract<ChunkEvent, { kind: "plan" }>;
@@ -21,7 +22,19 @@ export interface HostActivityTool {
     toolKind: string;
 }
 
+/** One of the agent's own helpers while its turn runs. */
+export interface HostActivityHelper {
+    /** How long it ran, once it ended and where the computer timed it. */
+    durationMs?: number;
+    id: string;
+    status: "done" | "failed" | "running" | "stopped";
+    /** The title of the call that started it, masked on the desktop as every call's is; absent where that call was not reported. */
+    title?: string;
+}
+
 export interface HostActivity {
+    /** The agent's own helpers: how many run, how many there are, and the first {@link MAX_ACTIVITY_HELPERS} with the running ones first. */
+    helpers?: { rows: HostActivityHelper[]; running: number; total: number };
     /** The latest plan the turn received, whole; absent when the agent sent none. */
     plan?: PlanEvent["entries"];
     /** For how many minutes the agent has shown no sign of life (`silence.ts`); absent while it is not silent. */
@@ -35,13 +48,41 @@ export interface HostActivity {
 /** The tool rows a live view gets: a long turn shows its latest calls, not every one it made. */
 export const MAX_ACTIVITY_TOOLS = 50;
 
-/** The activity in a turn's chunks, or undefined when it has no plan and no tool call and waits for no server. */
+/** The helper rows a live view gets: the rest are counted. */
+export const MAX_ACTIVITY_HELPERS = 20;
+
+const helpersOf = (tally: HelperTally, tools: ReadonlyMap<string, HostActivityTool>): NonNullable<HostActivity["helpers"]> => {
+    const rows = [...tally].map(([id, { durationMs, end }]): HostActivityHelper => {
+        const call = tools.get(id);
+        // The rule of the saved counts; what they call not finished is, while the turn runs, still running.
+        const result = helperResultOf(call?.status, end);
+
+        return {
+            id,
+            status: result === "unfinished" ? "running" : result,
+            ...(call !== undefined && { title: call.title }),
+            ...((result === "done" || result === "failed") && durationMs !== undefined && { durationMs }),
+        };
+    });
+    const running = rows.filter((row) => row.status === "running");
+
+    return {
+        rows: [...running, ...rows.filter((row) => row.status !== "running")].slice(0, MAX_ACTIVITY_HELPERS),
+        running: running.length,
+        total: rows.length,
+    };
+};
+
+/** The activity in a turn's chunks, or undefined when it has no plan, no tool call and no helper, and waits for no server. */
 export const hostActivityOf = (chunks: ReadonlyArray<Pick<Doc<"persistentChunks">, "event">>): HostActivity | undefined => {
     let plan: PlanEvent["entries"] | undefined;
     let waitsForServer = false;
     const tools = new Map<string, HostActivityTool>();
+    const helpers: HelperTally = new Map();
 
     for (const { event } of chunks) {
+        noteHelper(helpers, event);
+
         switch (event?.kind) {
             case "linked_server": {
                 waitsForServer = event.waiting;
@@ -90,9 +131,15 @@ export const hostActivityOf = (chunks: ReadonlyArray<Pick<Doc<"persistentChunks"
         }
     }
 
-    if (plan === undefined && tools.size === 0 && !waitsForServer) {
+    if (plan === undefined && tools.size === 0 && helpers.size === 0 && !waitsForServer) {
         return undefined;
     }
 
-    return { ...(plan !== undefined && { plan }), tools: [...tools.values()].slice(-MAX_ACTIVITY_TOOLS), ...(waitsForServer && { waitsForServer: true }) };
+    return {
+        // Past the counted bound the tally stops, and a total cut short would be a wrong one.
+        ...(helpers.size > 0 && helpers.size <= MAX_COUNTED_HELPERS && { helpers: helpersOf(helpers, tools) }),
+        ...(plan !== undefined && { plan }),
+        tools: [...tools.values()].slice(-MAX_ACTIVITY_TOOLS),
+        ...(waitsForServer && { waitsForServer: true }),
+    };
 };

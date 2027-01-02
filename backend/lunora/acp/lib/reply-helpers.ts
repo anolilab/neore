@@ -1,0 +1,132 @@
+/**
+ * The helpers an agent started of its own in one turn (acp-agent-host.md §4.7), told in two ways. While the turn runs, each by the title of the call
+ * that started it (`activity.ts`). On the saved reply, at `providerMetadata.neore.hostHelpers`, as counts and times alone: never a name, a title,
+ * text, a command or a path. Only the chat's owner is sent either (`agent/owner-notes.ts`, `chat/streaming/index.ts#getStreamBody`).
+ *
+ * A helper is one that said or did something (a `child_*` event). An agent that does not report its helpers sends none, and then there is nothing.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { CheckCalls } from "./reply-check";
+import { isCount } from "./reply-steps";
+
+/** The most helpers of one turn that are counted. A turn with more says nothing of them: a count cut short would be a wrong one. */
+export const MAX_COUNTED_HELPERS = 256;
+
+type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
+
+export interface TalliedHelper {
+    /** How long the helper ran, as the computer timed it. */
+    durationMs?: number;
+    /** How its end was told; absent while it runs. */
+    end?: "cancelled" | "completed" | "failed";
+}
+
+/** By the id of the call that started each, in the order they were first heard. */
+export type HelperTally = Map<string, TalliedHelper>;
+
+/** Notes what one stored event says of a helper. A helper ends once; one past the bound is kept only so that the bound is known to be passed. */
+export const noteHelper = (helpers: HelperTally, event: ChunkEvent | undefined): void => {
+    if (event?.kind !== "child_text" && event?.kind !== "child_tool" && event?.kind !== "child_end") {
+        return;
+    }
+
+    const known = helpers.get(event.spawnId);
+
+    if (known?.end !== undefined || (known === undefined && helpers.size > MAX_COUNTED_HELPERS)) {
+        return;
+    }
+
+    helpers.set(
+        event.spawnId,
+        event.kind === "child_end" ? { end: event.status, ...(event.durationMs !== undefined && { durationMs: event.durationMs }) } : {},
+    );
+};
+
+type HelperResult = "done" | "failed" | "stopped" | "unfinished";
+
+export interface HostHelpers {
+    done: number;
+    failed: number;
+    stopped: number;
+    /** Of the helpers that finished and were timed, in the order they started. */
+    times: { durationMs: number; result: "done" | "failed" }[];
+    /** Had not ended when the turn did. */
+    unfinished: number;
+}
+
+/**
+ * How a helper's work came out, for the live list and the saved counts alike. Done or failed only where the helper's end was told and the call that
+ * started it says so itself: at the end of a turn the computer also closes the helpers it heard no end of, and that close is not the helper's word;
+ * and a call that returned before its helper was first heard (one left running in the background) says nothing of the helper, which has no end.
+ */
+export const helperResultOf = (call: string | undefined, end: TalliedHelper["end"]): HelperResult => {
+    if (end !== undefined && call === "completed") {
+        return "done";
+    }
+
+    if (end !== undefined && call === "failed") {
+        return "failed";
+    }
+
+    return call === "cancelled" || end === "cancelled" ? "stopped" : "unfinished";
+};
+
+/** The counts of a turn's helpers, or undefined when it had none or more than are counted. `calls` are the turn's tool calls, read whole. */
+export const hostHelpersOf = (helpers: HelperTally | undefined, calls: CheckCalls): HostHelpers | undefined => {
+    if (helpers === undefined || helpers.size === 0 || helpers.size > MAX_COUNTED_HELPERS) {
+        return undefined;
+    }
+
+    const counted: HostHelpers = { done: 0, failed: 0, stopped: 0, times: [], unfinished: 0 };
+
+    for (const [spawnId, { durationMs, end }] of helpers) {
+        const result = helperResultOf(calls.get(spawnId)?.status, end);
+
+        counted[result] += 1;
+
+        if ((result === "done" || result === "failed") && durationMs !== undefined) {
+            counted.times.push({ durationMs, result });
+        }
+    }
+
+    return counted;
+};
+
+/** The counts a reply row carries, or undefined. The column is opaque JSON, so the shape is checked on the way out too. */
+export const readHostHelpers = (providerMetadata: unknown): HostHelpers | undefined => {
+    const stored = (providerMetadata as { neore?: { hostHelpers?: Partial<HostHelpers> } } | null | undefined)?.neore?.hostHelpers;
+
+    if (typeof stored !== "object" || stored === null || !Array.isArray(stored.times)) {
+        return undefined;
+    }
+
+    const { done, failed, stopped, unfinished } = stored;
+
+    if (!isCount(done) || !isCount(failed) || !isCount(stopped) || !isCount(unfinished)) {
+        return undefined;
+    }
+
+    const total = done + failed + stopped + unfinished;
+
+    if (total === 0 || total > MAX_COUNTED_HELPERS) {
+        return undefined;
+    }
+
+    const times: HostHelpers["times"] = [];
+    const left = { done, failed };
+
+    for (const time of stored.times as unknown[]) {
+        const { durationMs, result } = (time ?? {}) as { durationMs?: unknown; result?: unknown };
+
+        // No more times than helpers that came out so.
+        if ((result !== "done" && result !== "failed") || !isCount(durationMs) || left[result] === 0) {
+            return undefined;
+        }
+
+        left[result] -= 1;
+        // Rebuilt, so nothing stored beside the two leaves with it.
+        times.push({ durationMs, result });
+    }
+
+    return { done, failed, stopped, times, unfinished };
+};

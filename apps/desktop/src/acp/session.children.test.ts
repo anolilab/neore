@@ -7,6 +7,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import { describe, expect, it } from "vitest";
 
 import type { ChildEvent } from "./children";
+import type { TurnEndDetails } from "./host-events";
 import type { SessionObserver } from "./ingest";
 import type { PermissionGate } from "./permission";
 import { AgentSession } from "./session";
@@ -30,6 +31,8 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
     const calls: string[] = [];
     const children: { event: ChildEvent; spawnId: string }[] = [];
     const logs: string[] = [];
+    // What the turn's end was told, and what had been shown of it by then.
+    const ends: { details: TurnEndDetails | undefined; shown: string[] }[] = [];
     const observer: SessionObserver = {
         child: (_sessionId, _turnId, spawnId, event) => {
             calls.push(`child:${event.kind}`);
@@ -44,7 +47,9 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
         tool: (_sessionId, _turnId, tool) => {
             calls.push(`tool:${tool.id}:${tool.status}`);
         },
-        turnEnded: () => {},
+        turnEnded: (_sessionId, _turnId, _reason, _error, details) => {
+            ends.push({ details, shown: [...calls] });
+        },
         turnStarted: () => {},
     };
     const agent = memoryAgent();
@@ -80,7 +85,7 @@ const begin = async (options: { report?: CapabilityReport } = {}) => {
         await expect.poll(() => session.snapshot().status).toBe("idle");
     };
 
-    return { agent, calls, children, finish, logs, session, update };
+    return { agent, calls, children, ends, finish, logs, session, update };
 };
 
 const message = (value: string) => {
@@ -108,7 +113,7 @@ describe("an agent that reports its children", () => {
         expect(calls).toEqual(["tool:task1:in_progress", "child:text", "child:tool", "tool:task1:completed", "child:end"]);
         expect(children.map(({ spawnId }) => spawnId)).toEqual(["task1", "task1", "task1"]);
         // It streamed its text, so the completion does not repeat it.
-        expect(children.at(-1)?.event).toEqual({ kind: "end", status: "completed" });
+        expect(children.at(-1)?.event).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
     });
 
     it("holds an event that comes before its parent call, and shows it after the call, once", async () => {
@@ -147,7 +152,7 @@ describe("an agent that reports its children", () => {
         update(done);
         await finish();
 
-        expect(children.filter(({ event }) => event.kind === "end").map(({ event }) => event)).toEqual([{ kind: "end", status: "completed", text: "Two files changed." }]);
+        expect(children.filter(({ event }) => event.kind === "end").map(({ event }) => event)).toEqual([{ durationMs: expect.any(Number), kind: "end", status: "completed", text: "Two files changed." }]);
     });
 
     it("ends a card whose spawn call never finished when its turn ends, and ignores the child afterwards", async () => {
@@ -159,6 +164,27 @@ describe("an agent that reports its children", () => {
         update(message("late"), "task1");
 
         expect(calls).toEqual(["tool:task1:in_progress", "child:text", "child:end"]);
+    });
+
+    it("closes a card still open before it tells the turn's end, and times no child it closed itself", async () => {
+        const { children, ends, finish, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(spawn);
+        update(message("working in the background"), "task1");
+        await finish();
+
+        expect(ends.at(-1)?.shown.at(-1)).toBe("child:end");
+        expect(children.at(-1)?.event).toStrictEqual({ kind: "end", status: "completed" });
+        expect(ends.at(-1)?.details?.missedHelpers).toBeUndefined();
+    });
+
+    it("says that the turn is not whole when a child's events never met their call", async () => {
+        const { ends, finish, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(message("who am I"), "unknown-call");
+        await finish();
+
+        expect(ends.at(-1)?.details?.missedHelpers).toBe(true);
     });
 
     it("ends an open card as cancelled when the turn is cancelled", async () => {

@@ -10,6 +10,8 @@ export const OWNER_NOTES = [
     { field: "hostCheck", key: "hostCheck" },
     // How many steps a coding agent's turn took (`acp/lib/reply-steps.ts`).
     { field: "hostSteps", key: "hostSteps" },
+    // How many helpers a coding agent's turn started, how they came out and how long they ran (`acp/lib/reply-helpers.ts`).
+    { field: "hostHelpers", key: "hostHelpers" },
 ] as const;
 
 export const OWNER_NOTE_KEYS: ReadonlyArray<string> = OWNER_NOTES.map(({ key }) => key);

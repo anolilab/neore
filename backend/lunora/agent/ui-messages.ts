@@ -19,6 +19,7 @@ import type { Infer } from "lunorash/server";
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import { type HostCheck, readHostCheck } from "../acp/lib/reply-check-read";
+import { type HostHelpers, readHostHelpers } from "../acp/lib/reply-helpers";
 import { type HostSteps, readHostSteps } from "../acp/lib/reply-steps";
 import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
@@ -81,6 +82,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostChanges?: ShownHostChanges;
     /** Whether a check ran after the turn's last file change, and how it ended (`acp/lib/reply-check.ts`). The chat owner's only. */
     hostCheck?: HostCheck;
+    /** How many agents a coding agent started in the turn, how they came out and how long they ran (`acp/lib/reply-helpers.ts`). */
+    hostHelpers?: HostHelpers;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
@@ -538,6 +541,18 @@ const hostStepsOf = (group: ReadonlyArray<MessageDoc>): { hostSteps?: HostSteps 
     return {};
 };
 
+const hostHelpersOfGroup = (group: ReadonlyArray<MessageDoc>): { hostHelpers?: HostHelpers } => {
+    for (const row of group) {
+        const hostHelpers = readHostHelpers(row.providerMetadata);
+
+        if (hostHelpers) {
+            return { hostHelpers };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that kept the turn's form questions (the reply, saved once at the end of the turn). */
 const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: SavedHostQuestion[] } => {
     for (const row of group) {
@@ -653,6 +668,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...hostStopOf(group),
         ...hostSteersOf(group),
         ...hostStepsOf(group),
+        ...hostHelpersOfGroup(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),

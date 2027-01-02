@@ -1,5 +1,6 @@
 /**
  * How long a coding agent had a turn, as this computer times it: from when the agent got its prompt to its end, waiting for the person included.
+ * A helper of the agent's own is timed the same way, from the call that started it to that call's end (`children.ts`).
  *
  * Timed with the monotonic clock (`performance.now()`, libuv's `uv_hrtime`). Over a sleep of the computer that clock stands still on Linux
  * (`CLOCK_MONOTONIC`) and goes on on macOS (`mach_continuous_time`) and Windows (`QueryPerformanceCounter`), so no reading of it would mean the

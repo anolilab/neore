@@ -86,6 +86,10 @@ vi.mock("@/features/chat/core/stores/chat-ui-store", () => {
 vi.mock("@neore/ui/components/sidebar", () => {
     return { useSidebar: () => sidebar };
 });
+// Its own row, with its own words and reads: `helper-agents-row.render.test.tsx`. Here only its place counts.
+vi.mock("@/features/chat/sidebar/helper-agents-row", () => {
+    return { default: () => <span>helper agents</span> };
+});
 vi.mock("@/lib/native/device-bridge", () => {
     return { getNativeDeviceStatus: async () => shell.status };
 });
@@ -223,7 +227,16 @@ describe("the rows of a coding agent's chat in the details panel", () => {
 
         await screen.findByText("Left on your agent's plan");
 
-        const labels = ["Computer", "Branch", "Latest changes", "Pull requests", "Side questions", "Left on your agent's plan", "Told to the agent"];
+        const labels = [
+            "Computer",
+            "Branch",
+            "Latest changes",
+            "Pull requests",
+            "helper agents",
+            "Side questions",
+            "Left on your agent's plan",
+            "Told to the agent",
+        ];
         const places = labels.map((label) => boxText().indexOf(label));
 
         expect(places).not.toContain(-1);

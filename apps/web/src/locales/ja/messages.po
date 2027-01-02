@@ -1759,6 +1759,10 @@ msgstr "{device} に現在接続できません。接続が戻ると、コマン
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "{device} に接続できないため、何も停止されませんでした。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, other {完了 # 件}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{total} 件中 {done} 件を処理しました"
@@ -1811,6 +1815,7 @@ msgstr "{editorNames} がこのページを編集中です。同じバージョ�
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, other {+ さらに # 行}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, other {失敗 # 件}}"
@@ -2312,6 +2317,7 @@ msgstr "{more, plural, other {ほかに # 個のファイル。パスをさら�
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {ほか # 件}}"
@@ -2778,6 +2784,10 @@ msgstr "{rowsNeeded, plural, other {クリップボードの内容をすべて�
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, other {そのうち#件は、スクリプトや設定などのように、後で自動的に実行されることがあります。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, other {ヘルパーエージェント · # 件実行中}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2879,6 +2889,10 @@ msgstr "{stateLabel} ハンズフリー音声モードを停止"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "上へ {STEP} 行"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, other {停止 # 件}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -2995,6 +3009,10 @@ msgstr "{toSet, plural, other {# 件のファイルは適用するタイミン�
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, other {# 件のコメント}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, other {ヘルパー # 件}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, other {# 件の Issue}}"
@@ -3035,6 +3053,7 @@ msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, other {未完了 # 件}}"
@@ -16405,6 +16424,7 @@ msgstr "このプロジェクトでは既定の指示を使わない"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16431,6 +16451,10 @@ msgstr "自動で実行"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "{device} で完了しました"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "完了、{duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19052,6 +19076,7 @@ msgstr "不合格"
 msgid "failed"
 msgstr "不合格"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19890,6 +19915,10 @@ msgstr "ファイルをアップロードできませんでした。もう一度
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "ファイルをアップロードできませんでした。もう一度お試しください。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "失敗、{duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22769,6 +22798,14 @@ msgstr "上司宛てのビジネスメールを書くのを手伝って"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "あなたについての情報を共有して、AI があなたをより理解できるようにしましょう。この情報は、すべてのタスクで応答をパーソナライズするために使われます。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "ヘルパーエージェント"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "ヘルパーエージェント"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -40035,6 +40072,7 @@ msgstr "ワークフローを実行"
 msgid "Run your workflow to see execution history here."
 msgstr "ワークフローを実行すると、ここに実行履歴が表示されます。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -44922,6 +44960,7 @@ msgstr "「{name}」が残したものを停止しますか？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx

@@ -5,33 +5,14 @@ import { useLingui } from "@lingui/react/macro";
 import { FOLD_TRIGGER_CLASS, FoldLabel } from "@neore/chat-ui/chat/fold-row";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import cn from "@neore/ui/utils/cn";
-import { formatNumber } from "@neore/ui/utils/locale-format";
 import type { FC } from "react";
 import { useState } from "react";
 
 import type { UIMessage } from "@/lib/agent";
 
+import formatTurnDuration from "./format-turn-duration";
+
 type Steps = NonNullable<UIMessage["hostSteps"]>;
-
-/** A length of time in the reader's own units: seconds, then minutes and seconds, then hours and minutes. A part of zero is left out. */
-const formatDuration = (ms: number, locale: string): string => {
-    const total = Math.max(1, Math.round(ms / 1000));
-    const parts: [number, string][] =
-        total < 3600
-            ? [
-                  [Math.floor(total / 60), "minute"],
-                  [total % 60, "second"],
-              ]
-            : [
-                  [Math.floor(total / 3600), "hour"],
-                  [Math.floor((total % 3600) / 60), "minute"],
-              ];
-
-    return parts
-        .filter(([value]) => value > 0)
-        .map(([value, unit]) => formatNumber(value, locale, { style: "unit", unit, unitDisplay: "short" }))
-        .join(" ");
-};
 
 /**
  * Above a coding agent's reply: how many steps its turn took, and how long the turn was where that is known, closed; under it what kinds completed and
@@ -72,7 +53,7 @@ const HostStepsLine: FC<{ steps: Steps }> = ({ steps }) => {
             return t({ message: plural(total, { one: "# step", other: "# steps" }) });
         }
 
-        const duration = formatDuration(durationMs, i18n.locale);
+        const duration = formatTurnDuration(durationMs, i18n.locale);
 
         return t({ message: plural(total, { one: `# step · ${duration}`, other: `# steps · ${duration}` }) });
     };

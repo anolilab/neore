@@ -201,14 +201,14 @@ export class TurnChannel {
     }
 
     /** Queues the end of the turn. The channel takes nothing after it. */
-    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "durationMs" | "run" | "stop" | "summary" | "usageLimit">): void {
+    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "dropped" | "durationMs" | "run" | "stop" | "summary" | "usageLimit">): void {
         if (this.sealed) {
             return;
         }
 
         const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
 
-        this.enqueue(turnEndEvent(reason, error ?? lost, { ...details, dropped: this.dropped > 0 }));
+        this.enqueue(turnEndEvent(reason, error ?? lost, { ...details, dropped: this.dropped > 0 || details?.dropped === true }));
         this.sealed = true;
     }
 

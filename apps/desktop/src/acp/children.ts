@@ -15,6 +15,12 @@
  * **A card ends once.** A child's completion ends it; a second terminal event and anything after it are ignored. A
  * completion that brings text keeps it only when the child streamed none: otherwise it would show the text twice.
  *
+ * **A child is timed** from its spawn call to that call's end (`turn-clock.ts`). No time is told where either was not
+ * seen: a card whose child spoke before the spawn call appeared, and one the ledger closes itself at the turn's end.
+ *
+ * **A loss is remembered** ({@link ChildLedger.takeLost}), so the turn can say that it is not whole: a child whose every
+ * event was dropped would otherwise be missing from the turn's count of children.
+ *
  * **Masked text.** The text a child streamed is masked with the user's variable values before it leaves, holding back
  * the longest value's length until the card ends, as the parent's text is (`session.ts`).
  *
@@ -25,6 +31,7 @@ import { Buffer } from "node:buffer";
 import { cutText } from "@neore/ai/utils";
 
 import { MaskedStream, MAX_CHILD_TEXT } from "./masked-stream";
+import { TurnClock } from "./turn-clock";
 
 /**
  * Bytes of child events held for a spawn call that has not appeared, per session. The manager runs at most 8 sessions
@@ -37,7 +44,7 @@ export const CHILD_BUFFER_BUDGET_BYTES = 512 * 1024;
 
 export type ChildEvent
     = | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
-        | { kind: "end"; status: ChildEnd; text?: string }
+        | { durationMs?: number; kind: "end"; status: ChildEnd; text?: string }
         | { kind: "reasoning"; text: string }
         | { kind: "text"; text: string };
 
@@ -68,6 +75,8 @@ export interface ChildLedgerOptions {
     budgetBytes?: number;
     /** Where a child's event goes: the spawn call's id, the event. */
     emit: (spawnId: string, event: ChildEvent) => void;
+    /** Whether the id names a call of the agent's own. Events still held for one come from a turn that is over, so they are no loss of this one. */
+    isOwnCall?: (id: string) => boolean;
     log?: (message: string) => void;
     scrub: (text: string) => string;
     /** Length of the longest masked value; 0 when none is set. */
@@ -75,10 +84,14 @@ export interface ChildLedgerOptions {
 }
 
 interface Card {
+    /** Runs from the spawn call, for a child heard of no earlier than that; dropped when the ledger closes the card itself. */
+    clock?: TurnClock;
     /** Set once the card ended. What it held is released then; the card stays as the record that it ended, so a repeat is ignored. */
     ended: boolean;
     /** Whether the child has said anything: a spawn call with no children is not a card the thread shows. */
     hasChildren: boolean;
+    /** The spawn call returned before the child said anything: it was left running, so no later end of this card is the child's. */
+    isCallOver?: boolean;
     reasoning?: MaskedStream;
     text?: MaskedStream;
     /** The last full state of each tool, so a partial update does not reset what it leaves out. */
@@ -96,6 +109,11 @@ export class ChildLedger {
 
     private dropped = 0;
 
+    private isLost = false;
+
+    /** The ids of the calls the children made this turn: an event under one of them is a child's child's, which no turn shows. */
+    private readonly nested = new Set<string>();
+
     private peakBytes = 0;
 
     public constructor(private readonly options: ChildLedgerOptions) {}
@@ -110,9 +128,9 @@ export class ChildLedger {
             return;
         }
 
-        this.cards.set(spawnId, { ended: false, hasChildren: false });
-
         const held = this.buffer.get(spawnId) ?? [];
+
+        this.cards.set(spawnId, { ended: false, hasChildren: false, ...held.length === 0 && { clock: new TurnClock() } });
 
         this.buffer.delete(spawnId);
         this.bufferedBytes -= held.reduce((sum, event) => sum + bytesOf(event), 0);
@@ -135,6 +153,7 @@ export class ChildLedger {
 
         if (this.bufferedBytes + size > budget) {
             this.dropped += 1;
+            this.isLost = true;
 
             if (this.dropped === 1) {
                 this.options.log?.(`[acp-host] child output arrived before its parent and passed the ${String(budget)}-byte buffer; the excess is dropped`);
@@ -150,7 +169,13 @@ export class ChildLedger {
 
     /** The spawn call itself finished. Ends the card of a child that spoke; a call that had no children has none. */
     public settle(spawnId: string, status: ChildEnd, text?: string): void {
-        if (this.cards.get(spawnId)?.hasChildren !== true) {
+        const card = this.cards.get(spawnId);
+
+        if (card?.hasChildren !== true) {
+            if (card !== undefined) {
+                card.isCallOver = true;
+            }
+
             return;
         }
 
@@ -160,9 +185,13 @@ export class ChildLedger {
     /** Every card still open ends: the turn was cancelled, or the session is over. */
     public endAll(status: ChildEnd): void {
         for (const [spawnId, card] of this.cards) {
-            if (card.hasChildren && !card.ended) {
-                this.deliver(spawnId, { kind: "end", status });
+            if (!card.hasChildren || card.ended) {
+                continue;
             }
+
+            // Closed by the ledger, not by the child: when it ended is not known.
+            delete card.clock;
+            this.deliver(spawnId, { kind: "end", status });
         }
     }
 
@@ -179,16 +208,27 @@ export class ChildLedger {
             }
         }
 
-        for (const events of this.buffer.values()) {
+        for (const [spawnId, events] of this.buffer) {
             count += events.length;
+            this.isLost ||= !this.nested.has(spawnId) && this.options.isOwnCall?.(spawnId) !== true;
         }
 
         this.buffer.clear();
         this.bufferedBytes = 0;
+        this.nested.clear();
 
         if (count > 0) {
             this.options.log?.(`[acp-host] ${String(count)} child events never met their parent and were dropped`);
         }
+    }
+
+    /** Whether anything a child sent was lost since this was last asked. */
+    public takeLost(): boolean {
+        const { isLost } = this;
+
+        this.isLost = false;
+
+        return isLost;
     }
 
     private deliver(spawnId: string, event: ChildInput): void {
@@ -224,6 +264,7 @@ export class ChildLedger {
             };
 
             card.tools ??= new Map();
+            this.nested.add(event.id);
 
             if (known !== undefined || card.tools.size < MAX_CHILD_TOOLS) {
                 card.tools.set(event.id, merged);
@@ -240,12 +281,17 @@ export class ChildLedger {
     private end(spawnId: string, event: Extract<ChildEvent, { kind: "end" }>): void {
         const card = this.cards.get(spawnId) as Card;
         const streamed = { reasoning: card.reasoning, text: card.text };
+        const durationMs = card.clock?.lengthMs();
+
+        const { isCallOver } = card;
 
         // Released at once: the card is a tombstone from here, a few bytes however much the child said.
         card.ended = true;
         delete card.reasoning;
         delete card.text;
         delete card.tools;
+        delete card.clock;
+        delete card.isCallOver;
 
         for (const kind of ["text", "reasoning"] as const) {
             const rest = streamed[kind]?.take("", true) ?? "";
@@ -255,9 +301,14 @@ export class ChildLedger {
             }
         }
 
+        // What it still held was shown above. Its end was never heard, so none is told.
+        if (isCallOver === true) {
+            return;
+        }
+
         // The completion's own text stands in for a child that streamed none; after streamed text it would repeat it.
         const text = streamed.text?.isEmpty !== false && event.text !== undefined ? cutText(this.options.scrub(event.text), MAX_CHILD_TEXT) : undefined;
 
-        this.options.emit(spawnId, { kind: "end", status: event.status, ...text !== undefined && text !== "" && { text } });
+        this.options.emit(spawnId, { kind: "end", status: event.status, ...durationMs !== undefined && { durationMs }, ...text !== undefined && text !== "" && { text } });
     }
 }

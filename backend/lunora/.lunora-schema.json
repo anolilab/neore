@@ -26,6 +26,7 @@
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
+    "add-helper-duration-persistent-chunks",
     "add-permission-by-rule",
     "add-plan-permission-chunks",
     "add-preview-places-acp-sessions",
@@ -29278,6 +29279,71 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "durationMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"child_end\""
+                },
+                "spawnId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "status": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"cancelled\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"completed\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"failed\""
+                    }
+                  ]
+                },
+                "text": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "entries": {
                   "kind": "array",
                   "nullable": false,
@@ -29962,64 +30028,6 @@
                   "kind": "string",
                   "nullable": false,
                   "optional": false,
-                  "unique": false,
-                  "refined": true
-                }
-              }
-            },
-            {
-              "kind": "object",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "fields": {
-                "kind": {
-                  "kind": "literal",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "literal": "\"child_end\""
-                },
-                "spawnId": {
-                  "kind": "string",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "refined": true
-                },
-                "status": {
-                  "kind": "union",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "members": [
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"cancelled\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"completed\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"failed\""
-                    }
-                  ]
-                },
-                "text": {
-                  "kind": "string",
-                  "nullable": false,
-                  "optional": true,
                   "unique": false,
                   "refined": true
                 }

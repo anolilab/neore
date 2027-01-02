@@ -247,6 +247,18 @@ Both sides are allowlists (`check-command.ts`). A new program or flag is added t
 - **Not seen**: what a check's own script does (a `test` script that rewrites snapshots), a terminal the agent ran and showed in no call, and a change made from outside the turn. Order is judged by a call's first report, not by when its terminal started: a terminal begun before the last edit and shown by a later call counts as run after it. A check behind a script that is not recognised (`./scripts/ci.sh`) reads "no check seen".
 - **Older desktop**: it sends neither mark, so nothing reads "passed"; deploy the backend before the desktop release.
 
+## Helper agents
+
+An agent that reports the agents it starts of its own (`subagents.ownChildren`) has them in the side panel's Context box, for the chat's owner alone. A helper is one that sent at least one `child_*` event.
+
+- **While the turn runs** the stream body's `hostActivity.helpers` (`acp/lib/activity.ts`) names each by the title of the call that started it, masked on the desktop as every title is, with `running`, `done`, `failed` or `stopped`: all of them counted, 20 rows at most, the running ones first. `getStreamBody` takes `hostActivity` off for everyone but the owner. The panel reads the query the running reply reads, by the same key, so the two share one cache entry; it polls slower on a timer of its own, for a page where that reply is not drawn.
+- **On the saved reply** `neore.hostHelpers` holds `done`, `failed`, `stopped`, `unfinished` and the times of the finished ones (`acp/lib/reply-helpers.ts`). No name, title, text, command or path. It is an owner's note (`agent/owner-notes.ts`).
+- **Done or failed needs both the helper's end and the call's word** (`helperResultOf`, for the live list and the saved counts alike). At a turn's end the computer closes the helpers it heard no end of, as `completed` when the turn finished, so the status of the call that started the helper decides; a call that returned before its helper was first heard left it running, and the desktop tells no end for it. A cancel is stopped; anything else is running, and not finished once the turn is over.
+- **Right or absent**, by the rule of the step counts (`reply.ts#buildHostReply`). A desktop app that drops a helper's event (its buffer is full, or events never met their call) marks the turn `dropped`, which leaves out the steps and the check line too. Past 256 helpers in a turn nothing is said. The 16-helper cap of `children` does not touch the count.
+- **Times** are the computer's (`child_end.durationMs`, from the spawn call to that call's end, `apps/desktop/src/acp/children.ts`): none for a helper heard before its call appeared, one the computer closed itself, or one it slept through. No time runs in the browser.
+- **Release order:** none for safety; an older backend ignores the new field and an older desktop app sends none. Deploy the backend first for counts and times to show.
+- **Limit:** an agent that reports a background helper's call as finished after the helper's first word ends that helper there, so it reads as done after the time the launch took.
+
 ## Steps above a reply
 
 A coding agent's reply says how many tool calls its turn made and, where known, how long the turn was; on opening it, what completed and what did not (`acp/lib/reply-steps.ts`, `providerMetadata.neore.hostSteps`). The tool calls themselves stay live only. The rule is **right or absent**.

@@ -2,11 +2,12 @@
  * The ledger of an agent's own children (`children.ts`, acp-agent-host.md §4.7): ownership by the spawn call,
  * a byte-budgeted buffer for events that arrive before their card, and a card that ends once.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { childEventOf, childParentOf, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
+import { noteSleep } from "./turn-clock";
 
 const rig = (options: { budgetBytes?: number; scrub?: (text: string) => string; secretLength?: number } = {}) => {
     const emitted: [string, ChildEvent][] = [];
@@ -134,7 +135,7 @@ describe("a card ending", () => {
         ledger.receive("task1", text("late"));
 
         expect(emitted.map(([, event]) => event.kind)).toEqual(["text", "end"]);
-        expect(emitted.at(-1)?.[1]).toEqual({ kind: "end", status: "completed" });
+        expect(emitted.at(-1)?.[1]).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
     });
 
     it("keeps a completion's full text when the child streamed none, and drops it after streamed text", () => {
@@ -143,14 +144,14 @@ describe("a card ending", () => {
         silent.ledger.spawn("t");
         silent.ledger.receive("t", { id: "c1", kind: "tool", status: "completed", title: "Read", toolKind: "read" });
         silent.ledger.settle("t", "completed", "All done: two files changed.");
-        expect(silent.emitted.at(-1)?.[1]).toEqual({ kind: "end", status: "completed", text: "All done: two files changed." });
+        expect(silent.emitted.at(-1)?.[1]).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed", text: "All done: two files changed." });
 
         const talkative = rig();
 
         talkative.ledger.spawn("t");
         talkative.ledger.receive("t", text("All done: two files changed."));
         talkative.ledger.settle("t", "completed", "All done: two files changed.");
-        expect(talkative.emitted.at(-1)?.[1]).toEqual({ kind: "end", status: "completed" });
+        expect(talkative.emitted.at(-1)?.[1]).toEqual({ durationMs: expect.any(Number), kind: "end", status: "completed" });
     });
 
     it("is not made for a spawn call whose child never said anything", () => {
@@ -271,5 +272,102 @@ describe("a long tool call id", () => {
 
         expect(childParentOf({ _meta: { claudeCode: { parentToolUseId: id } } })).toBe(toolIdOf(id));
         expect(toolIdOf(id)).toHaveLength(128);
+    });
+});
+
+describe("a child's time", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const timeOf = (run: (ledger: ChildLedger) => void): unknown => {
+        vi.useFakeTimers({ toFake: ["Date", "performance"] });
+
+        const { emitted, ledger } = rig();
+
+        run(ledger);
+
+        const end = emitted.map(([, event]) => event).find((event) => event.kind === "end");
+
+        return end?.kind === "end" ? end.durationMs : "no end";
+    };
+
+    it("runs from its spawn call to that call's end", () => {
+        expect(timeOf((ledger) => {
+            ledger.spawn("a");
+            vi.advanceTimersByTime(40_000);
+            ledger.receive("a", text("x"));
+            vi.advanceTimersByTime(18_000);
+            ledger.settle("a", "completed");
+        })).toBe(58_000);
+    });
+
+    it("is not told where the computer slept, where the child spoke before its call, or where the ledger closed the card", () => {
+        expect(timeOf((ledger) => {
+            ledger.spawn("a");
+            ledger.receive("a", text("x"));
+            noteSleep();
+            ledger.settle("a", "completed");
+        })).toBeUndefined();
+        expect(timeOf((ledger) => {
+            ledger.receive("a", text("x"));
+            ledger.spawn("a");
+            ledger.settle("a", "completed");
+        })).toBeUndefined();
+        expect(timeOf((ledger) => {
+            ledger.spawn("a");
+            ledger.receive("a", text("x"));
+            ledger.endAll("completed");
+        })).toBeUndefined();
+    });
+});
+
+describe("a child whose call returned before it said anything", () => {
+    it("shows what it says, and is never told as ended", () => {
+        const { emitted, ledger } = rig();
+
+        ledger.spawn("a");
+        ledger.settle("a", "completed", "launched");
+        ledger.receive("a", text("still working"));
+        ledger.endAll("completed");
+        ledger.receive("a", text("late"));
+
+        expect(emitted).toEqual([["a", text("still working")]]);
+    });
+});
+
+describe("a lost event", () => {
+    it("is told once when one passed the buffer", () => {
+        const { ledger } = rig({ budgetBytes: 1 });
+
+        ledger.receive("a", text("too big to hold"));
+
+        expect(ledger.takeLost()).toBe(true);
+        expect(ledger.takeLost()).toBe(false);
+    });
+
+    it("is told when events never met their call, and not for a child's child or for a call of an earlier turn", () => {
+        const unknown = rig();
+
+        unknown.ledger.receive("ghost", text("x"));
+        unknown.ledger.discardUnclaimed();
+
+        expect(unknown.ledger.takeLost()).toBe(true);
+
+        const nested = rig();
+
+        nested.ledger.spawn("a");
+        nested.ledger.receive("a", { id: "inner", kind: "tool", status: "pending", title: "Task", toolKind: "think" });
+        nested.ledger.receive("inner", text("from a child's child"));
+        nested.ledger.discardUnclaimed();
+
+        expect(nested.ledger.takeLost()).toBe(false);
+
+        const earlier = new ChildLedger({ emit: () => {}, isOwnCall: (id) => id === "old", scrub: (value) => value, secretLength: 0 });
+
+        earlier.receive("old", text("late"));
+        earlier.discardUnclaimed();
+
+        expect(earlier.takeLost()).toBe(false);
     });
 });

@@ -615,6 +615,20 @@ export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"
 /** Where a gateway token stands in the ledger: not yet stored at the gateway, given out, or refused (`schema.ts#acpGatewayTokens`). */
 export const vGatewayTokenState = v.union(v.literal("pending"), v.literal("active"), v.literal("revoked"));
 
+/** The agent's own helpers as a running turn's stream body lists them (`lib/activity.ts`). */
+export const vHostActivityHelpers = v.object({
+    rows: v.array(
+        v.object({
+            durationMs: v.optional(v.number()),
+            id: v.string().max(128),
+            status: v.union(v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("stopped")),
+            title: v.optional(v.string().max(500)),
+        }),
+    ),
+    running: v.number(),
+    total: v.number(),
+});
+
 /** A turn's length as its computer may send it (`turn_end.durationMs`): whole milliseconds, up to the longest a turn may run. */
 export const isTurnDuration = (value: unknown): value is number =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= HOST_TURN_MAX_MS;
@@ -916,6 +930,8 @@ export const vHostEvent = v.union(
         toolKind: v.string().max(64),
     }),
     v.object({
+        // How long the helper ran, as its computer timed it. The route drops one that is no such length (`http.ts`), and an older desktop app sends none.
+        durationMs: v.optional(v.number().check(isTurnDuration, { message: "Invalid helper length" })),
         kind: v.literal("child_end"),
         spawnId: v.string().max(128),
         status: v.union(v.literal("completed"), v.literal("failed"), v.literal("cancelled")),

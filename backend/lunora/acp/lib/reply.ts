@@ -13,6 +13,7 @@ import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "./
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { type CheckCalls, hostCheckOf } from "./reply-check";
+import { type HelperTally, hostHelpersOf } from "./reply-helpers";
 import { hostStepsOf } from "./reply-steps";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
@@ -60,6 +61,8 @@ export interface HostTranscript {
     /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
     calls?: CheckCalls;
     children: ChildTranscript[];
+    /** The agent's own helpers as the stored events tell them (`reply-helpers.ts`): all of them, unlike the capped `children`. */
+    helpers?: HelperTally;
     /** The turn ran on the person's own model server (`linked_server` events). */
     linkedServer?: true;
     media: HostMedia[];
@@ -405,6 +408,7 @@ export const buildHostReply = (input: {
     const { calls } = input.transcript;
     const hostCheck = isWholeTurn && input.changes !== undefined ? lineFromCalls("check line", () => hostCheckOf(calls)) : undefined;
     const hostSteps = isWholeTurn ? lineFromCalls("step counts", () => hostStepsOf(calls, input.durationMs)) : undefined;
+    const hostHelpers = isWholeTurn && calls !== undefined ? lineFromCalls("helper counts", () => hostHelpersOf(input.transcript.helpers, calls)) : undefined;
 
     let error: string | undefined;
 
@@ -487,6 +491,7 @@ export const buildHostReply = (input: {
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(hostCheck !== undefined && { hostCheck }),
                 ...(hostSteps !== undefined && { hostSteps }),
+                ...(hostHelpers !== undefined && { hostHelpers }),
                 ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(hostSteers.length > 0 && { hostSteers }),

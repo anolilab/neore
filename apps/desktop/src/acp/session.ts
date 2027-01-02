@@ -817,6 +817,7 @@ export class AgentSession {
         this.guidanceSent = options.guidanceMayBeHeld === true && (options.resumeSessionId !== undefined || options.forkSessionId !== undefined);
         this.children = new ChildLedger({
             emit: (spawnId, event) => this.emitChild(spawnId, event),
+            isOwnCall: (id) => this.tools.has(id),
             log: options.log,
             scrub: options.process.scrub,
             secretLength: options.process.secretLength,
@@ -2951,6 +2952,12 @@ export class AgentSession {
         turn.end(this.endOf(turn, reason));
         this.observeUnanswered(turn);
 
+        // Before the turn's end is queued: its channel takes nothing after that.
+        // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
+        this.children.endAll(childEndOf(reason, this.cancelRequested));
+        this.children.discardUnclaimed();
+        turn.noteMissedHelpers(this.children.takeLost());
+
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
         const delivered = this.observeEnd(turn, this.guard.cutReasonOf(turn) ?? error, true);
@@ -2965,10 +2972,6 @@ export class AgentSession {
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
-        // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        this.children.endAll(childEndOf(reason, this.cancelRequested));
-        this.children.discardUnclaimed();
-
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;
 
         // Also covers a prompt that arrives after this one ended, when the queue was still empty (`send`).
@@ -3097,6 +3100,10 @@ export class AgentSession {
 
         this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
         this.finishChildren();
+
+        if (wasRunning !== undefined) {
+            wasRunning.noteMissedHelpers(this.children.takeLost());
+        }
 
         wasRunning?.end(this.endOf(wasRunning, "failed"));
 
@@ -3408,11 +3415,12 @@ export class AgentSession {
         const neverSent = !turn.own && !turn.hasLeft;
         const run = turn.origin?.rules?.counts();
         const durationMs = turn.clock?.lengthMs();
+        const { missedHelpers } = turn;
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined && !missedHelpers) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, durationMs, originRefusal, ...(missedHelpers && { missedHelpers }), ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 

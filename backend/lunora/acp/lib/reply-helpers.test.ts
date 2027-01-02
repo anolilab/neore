@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+
+import { hostActivityOf, MAX_ACTIVITY_HELPERS } from "./activity";
+import type { CheckCalls } from "./reply-check";
+import { type HelperTally, hostHelpersOf, MAX_COUNTED_HELPERS, noteHelper, readHostHelpers } from "./reply-helpers";
+
+const callsOf = (statuses: Record<string, string>): CheckCalls =>
+    new Map(Object.entries(statuses).map(([id, status], index) => [id, { first: index, last: index, status, title: "Task", toolKind: "think" }])) as CheckCalls;
+
+const ended = (spawnId: string, status: "cancelled" | "completed" | "failed", durationMs?: number) => {
+    return { kind: "child_end" as const, spawnId, status, ...(durationMs !== undefined && { durationMs }) };
+};
+
+const said = (spawnId: string) => {
+    return { field: "text" as const, kind: "child_text" as const, spawnId, text: "words" };
+};
+
+describe("hostHelpersOf", () => {
+    it("counts how each helper came out by the call that started it, with the times of the ones that finished", () => {
+        const helpers: HelperTally = new Map();
+
+        noteHelper(helpers, said("a"));
+        noteHelper(helpers, ended("a", "completed", 58_000));
+        // A second end changes nothing.
+        noteHelper(helpers, ended("a", "failed", 1));
+        noteHelper(helpers, said("b"));
+        noteHelper(helpers, ended("b", "failed", 21_000));
+        noteHelper(helpers, said("c"));
+        noteHelper(helpers, ended("c", "cancelled", 5));
+
+        expect(hostHelpersOf(helpers, callsOf({ a: "completed", b: "failed", c: "cancelled" }))).toStrictEqual({
+            done: 1,
+            failed: 1,
+            stopped: 1,
+            times: [
+                { durationMs: 58_000, result: "done" },
+                { durationMs: 21_000, result: "failed" },
+            ],
+            unfinished: 0,
+        });
+    });
+
+    // At the end of a turn the computer closes the helpers it heard no end of, as `completed` when the turn finished: that is not their word.
+    it("never calls a helper done or failed whose own call did not end", () => {
+        const helpers: HelperTally = new Map();
+
+        noteHelper(helpers, ended("background", "completed"));
+        noteHelper(helpers, ended("broken", "failed"));
+        noteHelper(helpers, said("open"));
+        noteHelper(helpers, ended("stopped", "cancelled"));
+        noteHelper(helpers, ended("unknown", "completed"));
+        // Left running in the background: its call returned, and no end of the helper was ever told.
+        noteHelper(helpers, said("launched"));
+
+        expect(
+            hostHelpersOf(
+                helpers,
+                callsOf({ background: "in_progress", broken: "pending", launched: "completed", open: "in_progress", stopped: "in_progress" }),
+            ),
+        ).toMatchObject({
+            done: 0,
+            failed: 0,
+            stopped: 1,
+            times: [],
+            unfinished: 5,
+        });
+    });
+
+    it("counts every helper, past what the live view or a reply's text would keep, and says nothing past its bound", () => {
+        const many = (count: number): HelperTally => {
+            const helpers: HelperTally = new Map();
+
+            for (let index = 0; index < count; index += 1) {
+                noteHelper(helpers, said(`h${String(index)}`));
+            }
+
+            return helpers;
+        };
+
+        expect(hostHelpersOf(many(17), callsOf({}))).toMatchObject({ unfinished: 17 });
+        expect(hostHelpersOf(many(MAX_COUNTED_HELPERS), callsOf({}))).toMatchObject({ unfinished: MAX_COUNTED_HELPERS });
+        expect(hostHelpersOf(many(MAX_COUNTED_HELPERS + 1), callsOf({}))).toBeUndefined();
+        expect(hostHelpersOf(many(MAX_COUNTED_HELPERS + 50), callsOf({}))).toBeUndefined();
+        expect(hostHelpersOf(new Map(), callsOf({}))).toBeUndefined();
+    });
+});
+
+describe("the live list", () => {
+    const heard = (count: number) =>
+        hostActivityOf(
+            Array.from({ length: count }, (_, index) => {
+                return { event: said(`h${String(index)}`) };
+            }),
+        );
+
+    it("lists nothing past the counted bound, rather than a total cut short", () => {
+        expect(heard(MAX_COUNTED_HELPERS)?.helpers).toMatchObject({ running: MAX_COUNTED_HELPERS, total: MAX_COUNTED_HELPERS });
+        expect(heard(MAX_COUNTED_HELPERS)?.helpers?.rows).toHaveLength(MAX_ACTIVITY_HELPERS);
+        expect(heard(MAX_COUNTED_HELPERS + 1)?.helpers).toBeUndefined();
+    });
+});
+
+describe("readHostHelpers", () => {
+    const stored = { done: 1, failed: 0, stopped: 0, times: [{ durationMs: 10, result: "done" }], unfinished: 0 };
+    const read = (hostHelpers: unknown) => readHostHelpers({ neore: { hostHelpers } });
+
+    it("rebuilds the counts, so nothing stored beside them leaves with them", () => {
+        expect(read({ ...stored, names: ["secret"], times: [{ durationMs: 10, name: "secret", result: "done" }] })).toStrictEqual(stored);
+    });
+
+    it.each([
+        ["nothing stored", undefined],
+        ["no times list", { ...stored, times: undefined }],
+        ["a count that is no count", { ...stored, done: -1 }],
+        ["a missing count", { ...stored, stopped: undefined }],
+        ["no helper at all", { ...stored, done: 0, times: [] }],
+        ["a time of a helper that did not finish", { ...stored, times: [{ durationMs: 10, result: "stopped" }] }],
+        ["more times than helpers", { ...stored, times: [stored.times[0], stored.times[0]] }],
+        ["a time that is no length", { ...stored, times: [{ durationMs: 1.5, result: "done" }] }],
+        ["more helpers than are counted", { ...stored, unfinished: MAX_COUNTED_HELPERS }],
+    ])("reads nothing from %s", (_name, value) => {
+        expect(read(value)).toBeUndefined();
+    });
+});

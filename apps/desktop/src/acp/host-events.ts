@@ -271,7 +271,7 @@ export type HostEvent =
     | SteerEvent
     | (HostSessionInfo & { kind: "session_open" })
     | TurnEndEvent
-    | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
+    | { durationMs?: number; kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
     | { id: string; kind: "child_tool"; spawnId: string; status: string; title: string; toolKind: string }
     | { field: "reasoning" | "text"; kind: "child_text"; spawnId: string; text: string }
     | { exit?: TerminalExit; exitOfTitle?: boolean; id: string; kind: "tool_output"; output: string }
@@ -353,6 +353,8 @@ export interface TurnEndDetails {
     askingMode?: string;
     /** How long the agent had the turn (`turn-clock.ts`); absent where that is not known, and of a turn it never got. */
     durationMs?: number;
+    /** Something a helper of the agent's sent was lost here (`children.ts`): the turn's events are not whole. */
+    missedHelpers?: boolean;
     /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
     neverSent?: boolean;
     /** Why a prompt of an API key's never reached the agent. */
@@ -615,14 +617,15 @@ export const childHostEvents = (spawnId: string, event: ChildEvent): HostEvent[]
         ];
     }
 
+    const timed = event.durationMs === undefined ? {} : { durationMs: event.durationMs };
     const text =
         event.text === undefined
             ? undefined
             : cutToWire(event.text, MAX_CHILD_END_CHARS, (cut) => {
-                  return { kind: "child_end", spawnId: id, status: event.status, text: cut };
+                  return { kind: "child_end", spawnId: id, status: event.status, text: cut, ...timed };
               });
 
-    return [{ kind: "child_end", spawnId: id, status: event.status, ...(text !== undefined && text !== "" && { text }) }];
+    return [{ kind: "child_end", spawnId: id, status: event.status, ...timed, ...(text !== undefined && text !== "" && { text }) }];
 };
 
 /** The files a turn may list, and the paths in them (`backend/lunora/acp/validators.ts`). */

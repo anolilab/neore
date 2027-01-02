@@ -6,6 +6,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { vHostActivityHelpers } from "../../../acp/validators";
 import { syncActiveAgent } from "../../../agent/agent-switch";
 import { stopThreadJobs } from "../../../devices/lib/jobs";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
@@ -751,6 +752,7 @@ export const getStreamText = internalQuery
             /** A coding agent's running turn only (`acp/lib/activity.ts`): its latest plan and its tool calls. Live only. */
             hostActivity: v.optional(
                 v.object({
+                    helpers: v.optional(vHostActivityHelpers),
                     plan: v.optional(
                         v.array(
                             v.object({

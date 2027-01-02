@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
@@ -24,6 +25,7 @@ import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
 import { agentName } from "@/features/chat/host/agent-name";
 import HostGuidance from "@/features/chat/host/host-guidance";
 import ContextRow from "@/features/chat/sidebar/context-row";
+import HelperAgentsRow from "@/features/chat/sidebar/helper-agents-row";
 import { HostBranchRow, LatestChangesRow, PlanLeftRow, SideQuestionsRow } from "@/features/chat/sidebar/host-context-rows";
 import type { KeepAfterMergeMark } from "@/features/chat/sidebar/keep-after-merge";
 import KeepAfterMerge from "@/features/chat/sidebar/keep-after-merge";
@@ -49,8 +51,8 @@ export interface ThreadContextRecord {
 
 /**
  * Where the thread runs and what it is set to, at the top of the Thread tab: the computer, folder and agent of a thread that
- * runs on your computer, the branch it works on, what it changed last, its linked pull requests, the side questions asked and what
- * is left of the agent's plan, its issues, the goal, the model or Auto, the permission mode, the project and the tokens it used.
+ * runs on your computer, the branch it works on, what it changed last, its linked pull requests, the agents it started of its own, the side
+ * questions asked and what is left of the agent's plan, its issues, the goal, the model or Auto, the permission mode, the project and the tokens it used.
  * Only the rows that apply are drawn.
  */
 const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ thread, threadId }) => {
@@ -135,6 +137,11 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
 
             {hostSession && (
                 <>
+                    <HelperAgentsRow
+                        liveStreamId={hostSession.liveStreamId}
+                        reportsHelpers={isAvailable(capabilityOf(hostSession.capabilities, "subagents.ownChildren"))}
+                        threadId={threadId}
+                    />
                     <SideQuestionsRow threadId={threadId} />
                     <PlanLeftRow agentKey={hostSession.agentKey} deviceId={hostSession.deviceId} />
                 </>
