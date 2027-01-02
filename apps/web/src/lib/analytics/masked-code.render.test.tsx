@@ -14,6 +14,7 @@ import { CompareChanges } from "@/features/chat/fan-out/compare-changes";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import HostQuoteChips from "@/features/chat/host/host-quote-chips";
+import PinItem from "@/features/chat/pins/pin-item";
 import SearchResults from "@/features/chat/search/search-results";
 import HostChanges from "@/features/chat/thread/host-changes";
 import ReviewFollowUp from "@/features/chat/thread/review-follow-up";
@@ -84,6 +85,11 @@ vi.mock("@/lib/lunora/crpc", () => {
             },
         };
     };
+    const changing = {
+        mutationOptions: () => {
+            return {};
+        },
+    };
     const path = "src/secretword.ts";
 
     return {
@@ -98,6 +104,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                     },
                 },
                 chat: {
+                    pins: { functions: { deletePin: changing, updatePinNote: changing, updatePinSelectedText: changing } },
                     agent_patch: { getAgentPatch: answering({ patch: `--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,1 @@\n-const secretword = 1;\n+b\n` }) },
                     streaming: { getActiveStreamForThread: none },
                 },
@@ -360,6 +367,20 @@ const PLACES: Place[] = [
         ),
         name: "the chip of lines asked about",
         press: `${PATH}:1`,
+    },
+    {
+        draw: () => (
+            <HostQuoteChips
+                onEditPrompt={() => {}}
+                onRemove={() => {}}
+                quotes={[{ id: "q", messageId: "m1", text: `(from a message with code or review comments):\n${SECRET}` }]}
+            />
+        ),
+        name: "the chip of a selection from a masked message",
+    },
+    {
+        draw: () => <PinItem pin={{ _id: "p1", createdAt: 0, messageId: "m1", messageRole: "user", selectedText: `const ${SECRET} = 1;` }} />,
+        name: "a pin, which can be a part of a message with code",
     },
     { draw: () => <SearchResults asked="const" onLeaveUp={() => {}} onOpened={() => {}} query="const" />, name: "a found message that holds lines of a diff" },
     { draw: () => <HostMarkdown text={`Use \`${SECRET}\`.`} />, name: "a text from the host" },
