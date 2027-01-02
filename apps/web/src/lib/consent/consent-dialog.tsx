@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { retryChunk } from "@/lib/native/shell-chunk";
 
+import { consentDialogRequests } from "./consent-requests";
+
 const loadDialog = async (): Promise<ComponentType> => {
     const { ConsentDialog: Dialog } = await import("@c15t/react/components/consent-dialog");
 
@@ -48,6 +50,9 @@ const ConsentDialog = ({ baseDelay, load = loadDialog }: ConsentDialogProps) => 
                 isLoadingRef.current = false;
             });
     }, [baseDelay, load]);
+
+    // The privacy settings ask from outside this code (`consentDialogRequests`).
+    useEffect(() => consentDialogRequests.consume(() => setActiveUI("dialog")), [setActiveUI]);
 
     useEffect(() => {
         if (Dialog) {

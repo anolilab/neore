@@ -4,17 +4,40 @@ Cookie and analytics consent for the web app, on c15t 3.
 
 ## Live setup
 
-- `src/routes/__root.tsx` mounts c15t's `ConsentProvider` and `ConsentBanner`, and our `consent-dialog.tsx`, which loads c15t's
-  dialog after the page and keeps the banner on screen while the dialog cannot be shown.
+- The consent code loads after the page. `src/routes/__root.tsx` mounts `consent-host.tsx`, which imports `consent-island.tsx`
+  once the page has appeared: c15t's `ConsentProvider` and `ConsentBanner`, `PostHogConsentSync`, `MeasurementConsentRecord`
+  and our `consent-dialog.tsx`. It sits beside the app, not around it, and renders nothing on the server.
+- **Only the island may import `@c15t/*`.** An import from eagerly loaded code puts about 85 KiB gzip back on the first load,
+  which `scripts/check-web-bundle.ts` fails.
+- What stands outside and needs consent asks through `consent-requests.ts`: the settings "Manage consent preferences"
+  button requests the dialog, and the request waits until the code has arrived.
 - Mode:
     - `local()` (the default): the policy is resolved in the browser, with no geolocation, so every visitor counts as
       an unknown location and is asked to opt in.
     - `hosted({ backendURL })`: used when `VITE_C15T_MODE=c15t`. It needs `VITE_C15T_BACKEND_URL`; env validation
       (`src/lib/env.ts`) refuses the mode without it.
-- `PostHogConsentSync` (`src/providers/analytics-provider.tsx`) follows the effective `measurement` permission. A
-  state that arrives before PostHog has loaded is applied from its `loaded` callback (`onPostHogLoaded`).
-- The settings "Manage Consent Preferences" button opens the same dialog through `useSetActiveUI`.
 - The stock components render their own styles, so `styles.css` does not import c15t's stylesheet.
+- The desktop shell's offline start precaches the island (`scripts/sw-app-shell.mjs`).
+- The global error fallback mounts a `headless` host: the app that would have loaded the code is gone, and the crash is
+  reported only once the choice is known.
+
+## When PostHog learns the choice
+
+- **PostHog does not start before the choice is known** (`whenMeasurementConsentKnown` in `lib/analytics/posthog-client.ts`).
+  It keeps a consent of its own and acts on it from `init` on. Events and errors wait in memory meanwhile.
+- c15t answers "not granted" for everyone until it has read the stored choice and resolved the policy.
+  `PostHogConsentSync` (`src/providers/posthog-consent-sync.tsx`) forwards none of that: forwarded, it would drop what was
+  queued and opt out a visitor who accepted. After the first answer it follows every change, withdrawal included, also one
+  another tab stored.
+- With a consent backend the policy takes a request. A stored choice speaks for itself meanwhile (a live Global Privacy
+  Control signal still restricts a stored yes); the backend's answer then applies. So PostHog runs on a stored yes for the
+  length of that request even if the backend then asks again. A visitor with no stored choice waits for the backend, at most
+  `SETTLE_WAIT_MS`, and is then treated as having refused.
+- If the island cannot be loaded, PostHog starts as for a visitor who has not agreed: cookieless, with its flags. It keeps that
+  refusal under a key of its own and everything else in memory (`UNREAD_CHOICE_OPTIONS` in `analytics-provider.tsx`), so the
+  consent and identity it stored for a visitor who accepted are neither acted on nor overwritten. The island is loaded again
+  when the window is back online, or when the settings button is pressed; should it arrive, its answer applies to that page,
+  which keeps its one-page identity until the next load.
 
 ### Upgrading from c15t 2
 

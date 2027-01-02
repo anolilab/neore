@@ -9,14 +9,6 @@ import { describe, expect, it, vi } from "vitest";
 import { captureException, flushPendingCaptures, queueEvent, recordLandingPageview, setMeasurementConsent } from "@/lib/analytics/posthog-client";
 import { everythingStoredOrSent, openPage, startPostHog } from "@/lib/analytics/posthog-snapshot-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "12".repeat(32);
 
 describe("the captures queued before PostHog starts, on a snapshot link", () => {

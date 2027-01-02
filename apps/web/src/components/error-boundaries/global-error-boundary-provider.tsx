@@ -8,6 +8,7 @@ import type { ErrorInfo, ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import { captureException } from "@/lib/analytics/posthog-client";
+import ConsentHost from "@/lib/consent/consent-host";
 import { UserErrorMessage } from "@/lib/localized-message";
 import { showError } from "@/lib/toast";
 
@@ -177,6 +178,8 @@ const GlobalErrorBoundaryProvider = ({ children }: GlobalErrorBoundaryProviderPr
         return (
             // Outside the router, so nothing here may be a router link.
             <main className="bg-background text-foreground flex min-h-dvh items-center text-base">
+                {/* The app that loads the consent code is gone, and PostHog does not start without the stored choice: read it here, so the crash is still reported for a visitor who accepted. */}
+                <ConsentHost headless />
                 <div className="mx-auto w-full max-w-3xl px-5 py-16">
                     <h1 className={PLAIN_TITLE}>
                         <Trans>Something went wrong</Trans>

@@ -12296,6 +12296,10 @@ msgstr "Les connecteurs communiquent avec le propre serveur MCP de chaque fourni
 msgid "Consent preferences"
 msgstr "Préférences de consentement"
 
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Consent preferences could not be loaded. Try again, or reload the page."
+msgstr "Impossible de charger les préférences de consentement. Réessayez ou rechargez la page."
+
 #: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "consistency"
@@ -26777,6 +26781,10 @@ msgstr "Chargement de la comparaison…"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "Loading connectors..."
 msgstr "Chargement des connecteurs..."
+
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Loading consent preferences…"
+msgstr "Chargement des préférences de consentement…"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "Loading datasets…"

@@ -12296,6 +12296,10 @@ msgstr "连接器通过 OAuth 2.0 与各提供商自己的 MCP 服务器通信�
 msgid "Consent preferences"
 msgstr "同意偏好"
 
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Consent preferences could not be loaded. Try again, or reload the page."
+msgstr "无法加载同意偏好。请重试或重新加载页面。"
+
 #: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "consistency"
@@ -26777,6 +26781,10 @@ msgstr "正在加载比较…"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "Loading connectors..."
 msgstr "正在加载连接器..."
+
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Loading consent preferences…"
+msgstr "正在加载同意偏好…"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "Loading datasets…"

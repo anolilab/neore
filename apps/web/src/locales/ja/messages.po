@@ -12296,6 +12296,10 @@ msgstr "コネクタは、各プロバイダー独自の MCP サーバーと OAu
 msgid "Consent preferences"
 msgstr "同意設定"
 
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Consent preferences could not be loaded. Try again, or reload the page."
+msgstr "同意設定を読み込めませんでした。もう一度試すか、ページを再読み込みしてください。"
+
 #: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "consistency"
@@ -26777,6 +26781,10 @@ msgstr "比較を読み込んでいます…"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "Loading connectors..."
 msgstr "コネクタを読み込んでいます..."
+
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Loading consent preferences…"
+msgstr "同意設定を読み込んでいます…"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "Loading datasets…"

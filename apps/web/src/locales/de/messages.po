@@ -12296,6 +12296,10 @@ msgstr "Connectors sprechen über OAuth 2.0 mit dem eigenen MCP-Server des jewei
 msgid "Consent preferences"
 msgstr "Einwilligungseinstellungen"
 
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Consent preferences could not be loaded. Try again, or reload the page."
+msgstr "Die Einwilligungseinstellungen konnten nicht geladen werden. Versuche es erneut oder lade die Seite neu."
+
 #: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "consistency"
@@ -26777,6 +26781,10 @@ msgstr "Vergleich wird geladen…"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "Loading connectors..."
 msgstr "Connectors werden geladen..."
+
+#: src/features/settings/components/privacy/consent-preferences.tsx
+msgid "Loading consent preferences…"
+msgstr "Einwilligungseinstellungen werden geladen…"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "Loading datasets…"

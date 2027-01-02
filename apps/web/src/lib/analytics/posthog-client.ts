@@ -126,8 +126,41 @@ const readStoredEvents = (): PendingEvent[] => {
     }
 };
 
-// The measurement consent `PostHogConsentSync` read from c15t; `undefined` until its first effect has run.
-const consentState: { measurement?: boolean } = {};
+// The measurement consent `PostHogConsentSync` read from c15t; `undefined` until the consent code has loaded and read it.
+const consentState: { isUnreadable: boolean; measurement?: boolean; waiters: (() => void)[] } = { isUnreadable: false, waiters: [] };
+
+const releaseWaiters = (): void => {
+    const { waiters } = consentState;
+
+    consentState.waiters = [];
+
+    for (const resolve of waiters) {
+        resolve();
+    }
+};
+
+/**
+ * Resolves once the visitor's choice has been read (`setMeasurementConsent`), or cannot be for now (`markMeasurementConsentUnread`):
+ * until then PostHog must not start.
+ */
+export const whenMeasurementConsentSettled = async (): Promise<void> => {
+    if (consentState.measurement !== undefined || consentState.isUnreadable) {
+        return;
+    }
+
+    await new Promise<void>((resolve) => {
+        consentState.waiters.push(resolve);
+    });
+};
+
+/**
+ * The stored choice cannot be read on this page for now (the consent code did not load): PostHog starts as for a visitor who has not
+ * agreed (`UNREAD_CHOICE_OPTIONS`). A later `setMeasurementConsent` applies the real answer.
+ */
+export const markMeasurementConsentUnread = (): void => {
+    consentState.isUnreadable = true;
+    releaseWaiters();
+};
 
 /**
  * Writes the queue to sessionStorage, only once measurement consent is granted: before that what is tracked waits in
@@ -181,6 +214,8 @@ const dropForSignOut = (): void => {
         });
 
     queueState.events = kept;
+    // Removed first: before the choice is read nothing is written, and an earlier page's entry would outlive the account that left.
+    storeEvents([]);
     storeEvents(kept);
 };
 
@@ -205,6 +240,7 @@ export const resetKeepingConsent = (posthog: Pick<PostHog, "opt_in_capturing" | 
 /** Records the measurement consent; a refusal also drops what was queued, so a later grant cannot send it. */
 export const setMeasurementConsent = (granted: boolean): void => {
     consentState.measurement = granted;
+    releaseWaiters();
 
     if (!granted) {
         pendingExceptions.length = 0;

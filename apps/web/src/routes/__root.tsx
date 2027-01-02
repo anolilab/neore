@@ -4,8 +4,6 @@ import "unfonts.css";
 import "@/features/chat/core/utils/resume-boot";
 import "@/features/download/lib/install-prompt-store";
 
-import { ConsentProvider, hosted, local } from "@c15t/react";
-import { ConsentBanner } from "@c15t/react/components/consent-banner";
 import geistLatinFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -52,7 +50,7 @@ import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
 import getSessionToken from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
-import ConsentDialog from "@/lib/consent/consent-dialog";
+import ConsentHost from "@/lib/consent/consent-host";
 import env from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -63,8 +61,7 @@ import { forgetClientPostHog, rememberClientPostHog } from "@/lib/request-contex
 import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { bearerReferrerMeta } from "@/lib/snapshot-link";
-import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytics-provider";
-import MeasurementConsentRecord from "@/providers/measurement-consent-record";
+import { PostHogBearerPageGuard } from "@/providers/analytics-provider";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
 
@@ -151,17 +148,6 @@ const PRECONNECT_LINKS = [
     .map((link) => {
         return { ...link, rel: "preconnect" };
     });
-
-const CONSENT_CATEGORIES: ("experience" | "functionality" | "marketing" | "measurement" | "necessary")[] = [
-    "necessary",
-    "functionality",
-    "measurement",
-    "marketing",
-];
-
-// Built once: c15t 3 reads `mode` only when the provider mounts. Local mode (the default) resolves the policy in
-// the browser with no geolocation, so every visitor is treated as an unknown location and asked to opt in.
-const CONSENT_MODE = env.VITE_C15T_MODE === "c15t" && env.VITE_C15T_BACKEND_URL ? hosted({ backendURL: env.VITE_C15T_BACKEND_URL }) : local();
 
 // The last signed-in user (set in an effect, so browser only).
 const signedInUser: { id?: string } = {};
@@ -473,74 +459,68 @@ const RootComponent = () => {
                                             >
                                                 <PostHogIdentitySync />
                                                 <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
-                                                    <ConsentProvider
-                                                        options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}
-                                                    >
-                                                        <PostHogConsentSync />
-                                                        <MeasurementConsentRecord />
-                                                        <PostHogBearerPageGuard />
+                                                    <PostHogBearerPageGuard />
+                                                    <Suspense fallback={null}>
+                                                        <ImpersonationBannerGate />
+                                                    </Suspense>
+                                                    {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
+                                                    <Suspense fallback={null}>
+                                                        <PendingAnswerSenderHost />
+                                                    </Suspense>
+                                                    <ConnectionProvider>
+                                                        {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
                                                         <Suspense fallback={null}>
-                                                            <ImpersonationBannerGate />
+                                                            <OffscreenQueueSenderHost />
                                                         </Suspense>
-                                                        {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
-                                                        <Suspense fallback={null}>
-                                                            <PendingAnswerSenderHost />
-                                                        </Suspense>
-                                                        <ConnectionProvider>
-                                                            {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
-                                                            <Suspense fallback={null}>
-                                                                <OffscreenQueueSenderHost />
-                                                            </Suspense>
-                                                            {isNative && (
-                                                                <Suspense fallback={null}>
-                                                                    <OfflineScreen />
-                                                                </Suspense>
-                                                            )}
-                                                            {/* Above every layout and its auth gates: the app stays on screen while offline. */}
-                                                            <OfflineBanner />
-                                                            <ScreenSizeDebug />
-                                                            {/* One screen in place of every page while the person's organization refuses this sign-in. */}
-                                                            <AccessGate>
-                                                                <Outlet />
-                                                            </AccessGate>
-                                                        </ConnectionProvider>
-                                                        <Suspense fallback={null}>
-                                                            <SettingsModal />
-                                                        </Suspense>
-                                                        {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
-                                                        <LoginPromptHost />
-                                                        <Suspense fallback={null}>
-                                                            <SwUpdatePrompt />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <TravelZonePrompt />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <AppLanguageSync />
-                                                        </Suspense>
-                                                        <Toaster />
                                                         {isNative && (
                                                             <Suspense fallback={null}>
-                                                                <NativeBridge />
+                                                                <OfflineScreen />
                                                             </Suspense>
                                                         )}
-                                                        <AppearanceSync />
-                                                        <RequestNounSync />
-                                                        <HidingGate />
+                                                        {/* Above every layout and its auth gates: the app stays on screen while offline. */}
+                                                        <OfflineBanner />
+                                                        <ScreenSizeDebug />
+                                                        {/* One screen in place of every page while the person's organization refuses this sign-in. */}
+                                                        <AccessGate>
+                                                            <Outlet />
+                                                        </AccessGate>
+                                                    </ConnectionProvider>
+                                                    <Suspense fallback={null}>
+                                                        <SettingsModal />
+                                                    </Suspense>
+                                                    {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
+                                                    <LoginPromptHost />
+                                                    <Suspense fallback={null}>
+                                                        <SwUpdatePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <TravelZonePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <AppLanguageSync />
+                                                    </Suspense>
+                                                    <Toaster />
+                                                    {isNative && (
                                                         <Suspense fallback={null}>
-                                                            <PushSubscriptionSync />
+                                                            <NativeBridge />
                                                         </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <ChangelogCard />
-                                                        </Suspense>
-                                                        <Suspense fallback={null}>
-                                                            <ChangelogPanel />
-                                                        </Suspense>
-                                                        <FeedbackHost />
-                                                        <ConsentBanner />
-                                                        <ConsentDialog />
-                                                        <Scripts />
-                                                    </ConsentProvider>
+                                                    )}
+                                                    <AppearanceSync />
+                                                    <RequestNounSync />
+                                                    <HidingGate />
+                                                    <Suspense fallback={null}>
+                                                        <PushSubscriptionSync />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <ChangelogCard />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <ChangelogPanel />
+                                                    </Suspense>
+                                                    <FeedbackHost />
+                                                    {/* The consent code, banner included: loaded after the page, beside the app. */}
+                                                    <ConsentHost nonce={context.nonce} />
+                                                    <Scripts />
                                                 </ThemeProvider>
                                             </AuthUIProviderTanstack>
                                         </AuthQueryProvider>

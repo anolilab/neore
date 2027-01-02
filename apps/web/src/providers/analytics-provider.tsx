@@ -1,4 +1,3 @@
-import { useEffectivePermissions } from "@c15t/react";
 import { useRouter } from "@tanstack/react-router";
 import type { CaptureResult, PostHog, PostHogConfig, PostHogInterface } from "posthog-js";
 import type { FC, PropsWithChildren } from "react";
@@ -17,14 +16,15 @@ import {
     recordLandingPageview,
     setBootstrapFlags,
     setIdentityExpected,
-    setMeasurementConsent,
     startPostHog,
+    whenMeasurementConsentSettled,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
 import { dropWhenTelemetryIsOff } from "@/lib/analytics/telemetry-policy";
 import { isBearerPage } from "@/lib/snapshot-link";
 
-const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
+/** Opts the client in or out. Also used by `PostHogConsentSync`, in the consent code that loads after the page. */
+export const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
     if (granted) {
         posthog.opt_in_capturing();
 
@@ -36,31 +36,6 @@ const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): v
     } else {
         posthog.opt_out_capturing();
     }
-};
-
-/**
- * Apply the effective consent permissions to PostHog.
- *
- * Mounted inside the live `<ConsentProvider>` in `routes/__root.tsx`. c15t 3's callbacks no longer fire at
- * startup, so this follows the permissions hook instead: it runs once with the stored (or default) state and
- * again on every change, as v2's `onConsentSet` did.
- */
-export const PostHogConsentSync: FC = () => {
-    const { measurement } = useEffectivePermissions();
-
-    useEffect(() => {
-        // `PostHogConsentSync` is a child of `AnalyticsProvider`, so this runs before `posthog.init`; the `loaded`
-        // callback applies what arrived before then.
-        setMeasurementConsent(measurement);
-
-        const posthog = getPostHog();
-
-        if (posthog?.__loaded) {
-            applyMeasurementConsent(posthog, measurement);
-        }
-    }, [measurement]);
-
-    return null;
 };
 
 /** PostHog's options that do not depend on the session. */
@@ -115,6 +90,35 @@ const BEARER_PAGE_OPTIONS = {
     save_campaign_params: false,
     save_referrer: false,
 } as const satisfies Partial<PostHogConfig>;
+
+/** Where PostHog keeps its consent on a page that could not read the visitor's choice. Emptied before each such start. */
+export const UNREAD_CONSENT_KEY = "neore:posthog-consent-unread";
+
+/**
+ * For a page whose stored choice cannot be read (the consent code did not load): PostHog starts as for a visitor who has not agreed,
+ * cookieless and with its flags, and reads and writes nothing of what it keeps for this visitor. Its own stored consent and identity may
+ * be an earlier yes, which is neither acted on nor overwritten: consent under a key of its own, refused by default, the rest in memory.
+ * Should the consent code still arrive on this page, its answer applies to that state, and the next page load reads PostHog's own again.
+ */
+const UNREAD_CHOICE_OPTIONS = {
+    consent_persistence_name: UNREAD_CONSENT_KEY,
+    opt_out_capturing_by_default: true,
+    persistence: "memory",
+} as const satisfies Partial<PostHogConfig>;
+
+const unreadChoiceOptions = (): Partial<PostHogConfig> => {
+    if (getMeasurementConsent() !== undefined) {
+        return {};
+    }
+
+    try {
+        globalThis.localStorage.removeItem(UNREAD_CONSENT_KEY);
+    } catch {
+        // Storage blocked: nothing was kept there either.
+    }
+
+    return UNREAD_CHOICE_OPTIONS;
+};
 
 /** What `posthogOptionsForPath` returns: the start-up options for a bearer page, or none. */
 type BearerPageOptions = typeof BEARER_PAGE_OPTIONS | Record<never, never>;
@@ -383,7 +387,9 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
         // Initialize PostHog with cookieless mode for GDPR compliance
         // PostHog will operate in cookieless mode until consent is granted
         const start = async (): Promise<void> => {
-            const posthog = await loadPostHog();
+            // Not before the visitor's choice is known: PostHog acts on its own stored consent from `init` on, and sends
+            // what was queued. The consent code loads beside this chunk (`lib/consent/consent-host.tsx`).
+            const [posthog] = await Promise.all([loadPostHog(), whenMeasurementConsentSettled()]);
             // A remount (or React's second effect run) finds the singleton already initialised.
             const isFirstInit = !posthog.__loaded;
 
@@ -400,6 +406,7 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                               }
                             : undefined,
                     ...POSTHOG_OPTIONS,
+                    ...unreadChoiceOptions(),
                     ...pageOptions,
                     // And read again now, for the other direction: a viewer who reached a snapshot link while the chunk loaded. Every option
                     // either read returns is restrictive, so spreading both lets whichever page held a bearer address win.
