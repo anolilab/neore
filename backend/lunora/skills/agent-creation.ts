@@ -20,7 +20,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { ToolCtx as ToolContext } from "../agent/client";
 import { createTool } from "../agent/client";
-import { getMemberByOrganizationAndUser, getMembersByUserId } from "../auth/lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getMembersByUserId, getUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { readHistoryRefusal } from "../chat/history-refusal";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
@@ -50,13 +50,13 @@ export const agentCreationOffered = internalQuery
     .input({ threadId: v.id("threads"), userId: v.string() })
     .output(v.boolean())
     .query(async ({ args: { threadId, userId }, ctx }) => {
-        const account = await loadTaskAccount(ctx, userId);
+        // Only whether the account exists and is no guest: a suspended or closed one is refused where the run starts and continues.
+        const [user, refusal] = await Promise.all([
+            getUser(ctx, userId),
+            ctx.db.get("threads", threadId).then((thread) => chatRefusal(ctx, thread, userId, ctx.now)),
+        ]);
 
-        if (account === null || account.isAnonymous) {
-            return false;
-        }
-
-        return (await chatRefusal(ctx, await ctx.db.get("threads", threadId), userId, ctx.now)) === undefined;
+        return user !== null && user.isAnonymous !== true && refusal === undefined;
     });
 
 /**

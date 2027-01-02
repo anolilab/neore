@@ -649,8 +649,7 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered, the two sidebar tools, then the createAgent tool.
-            .mockResolvedValueOnce(false)
+            // Whether the follow-up tool is offered, the two sidebar tools (one read), then the createAgent tool.
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
@@ -706,8 +705,7 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered, the two sidebar tools, then the createAgent tool.
-            .mockResolvedValueOnce(false)
+            // Whether the follow-up tool is offered, the two sidebar tools (one read), then the createAgent tool.
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)

@@ -58,7 +58,8 @@ const TOOL = "scheduleFollowUp";
 /** What `chat_follow_ups:followUpOffered` answers; `"fail"` throws. */
 let offered: boolean | "fail";
 let chatToolOffered: boolean;
-let sidebarOffered: boolean;
+let sidebarOffered: boolean | "fail";
+let sidebarReads: unknown[];
 let reads: unknown[];
 let overrides: Record<string, string>;
 
@@ -82,6 +83,12 @@ const ctx = () =>
                     return offered;
                 }
                 case "chat_sidebar_agent:sidebarToolsOffered": {
+                    sidebarReads.push(args);
+
+                    if (sidebarOffered === "fail") {
+                        throw new Error("read failed");
+                    }
+
                     return sidebarOffered;
                 }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
@@ -122,6 +129,7 @@ beforeEach(() => {
     offered = true;
     chatToolOffered = false;
     sidebarOffered = false;
+    sidebarReads = [];
     reads = [];
     overrides = {};
 });
@@ -216,6 +224,45 @@ describe("the sidebar tools", () => {
         expect(requiresApproval).toContain("arrangeChats");
         expect(requiresApproval).not.toContain("listChats");
         expect(await offeredTo({ headless: true, threadId: "thread-1" })).not.toContain("listChats");
+    });
+
+    it("are asked about once for both tools on a fresh run", async () => {
+        sidebarOffered = true;
+
+        expect(await offeredTo({ threadId: "thread-1" })).toEqual(expect.arrayContaining(["arrangeChats", "listChats"]));
+        expect(sidebarReads).toStrictEqual([{ threadId: "thread-1", userId: "owner" }]);
+    });
+
+    it.each([
+        ["listChats", ["listChats"]],
+        ["arrangeChats", ["arrangeChats"]],
+        ["both tools", ["listChats", "arrangeChats"]],
+    ])("are asked about once for a snapshot that names %s", async (_label, names) => {
+        sidebarOffered = true;
+
+        const offeredNames = await offeredTo({ snapshot: { mcpServerNames: [], toolNames: ["dateTime", ...names] }, threadId: "thread-1" });
+
+        expect(offeredNames.filter((name) => ["arrangeChats", "listChats"].includes(name)).toSorted()).toStrictEqual(names.toSorted());
+        expect(sidebarReads).toHaveLength(1);
+    });
+
+    it("are not asked about for a snapshot that names neither", async () => {
+        sidebarOffered = true;
+
+        expect(await offeredTo({ snapshot: { mcpServerNames: [], toolNames: ["dateTime"] }, threadId: "thread-1" })).toStrictEqual(["dateTime"]);
+        expect(sidebarReads).toStrictEqual([]);
+    });
+
+    it("are both left out when the read fails, and no other tool with them", async () => {
+        sidebarOffered = "fail";
+        chatToolOffered = true;
+
+        const names = await offeredTo({ threadId: "thread-1" });
+
+        expect(names).not.toContain("listChats");
+        expect(names).not.toContain("arrangeChats");
+        expect(names).toEqual(expect.arrayContaining([TOOL, "createAgent", "updateProject"]));
+        expect(sidebarReads).toHaveLength(1);
     });
 });
 
