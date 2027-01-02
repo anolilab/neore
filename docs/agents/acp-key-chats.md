@@ -87,27 +87,27 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
   chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). Only the mode
   is judged: not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
   Two know it, and either is enough, since both only narrow:
-    - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
-      (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
-      begin no work (`/compact`), a hook's prompt and prompts that never reached the agent (`providerMetadata.neore.neverSent`). One of these that left the agent with such work
-      says so on its row (`neore.untypedWork`), since an agent is handed work on a path the person can leave later. A worker gets no such sentence: its lead's text has words in front, and a key cannot write to it. Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
-      agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
+  - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
+    (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
+    begin no work (`/compact`), a hook's prompt and prompts that never reached the agent (`providerMetadata.neore.neverSent`). One of these that left the agent with such work
+    says so on its row (`neore.untypedWork`), since an agent is handed work on a path the person can leave later. A worker gets no such sentence: its lead's text has words in front, and a key cannot write to it. Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
+    agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
       Only the newest 50 sessions of a chat are read. Older ones may have been the agent's own, with a key's prompt in them, so above the oldest one known to be its own "Continue" is held.
       So it is where the rows are too many or too heavy to read to the end (200 rows, 4 MB), whatever the session's mark says: a mark can be missing where a conversation was too large to hand over.
-      A prompt of the person's that was cut off before the agent's first word is looked through too: it may not have had it.
-    - **A cloud chat that goes on with an agent on a computer.** What a key sent in the cloud is marked as an outside agent's text and names no key, so `promptOriginOf` says nothing of it, on
-      purpose: it is what a resend, a start and the note under the prompt go by. `isStrangersPrompt` says it, and marks the session with what is handed over (`collectHandoffSource`). A copy of a shared
-      chat does not say which prompts a key wrote, so each of its prompts counts. Above the first row, "Continue" goes by the chat this one was moved or branched from, too (`source-chat.ts`): every
-      version of its prompts from before then, so it also holds in a chat moved before this was so, and after an edit in the cloud, which keeps no mark of a key's. A prompt the app wrote there
-      (a task's, a webhook's, a pull request's) holds it too, though it marks no session: a key can make a task. So does a source that was deleted for good, which a key can do, one too long to read through, and a key's prompt above a `/clear`. A
-      fork whose agent did not fork loses its link (`dropBranchLinks`): its rows still say that they were copied, and that holds it.
+    A prompt of the person's that was cut off before the agent's first word is looked through too: it may not have had it.
+  - **A cloud chat that goes on with an agent on a computer.** What a key sent in the cloud is marked as an outside agent's text and names no key, so `promptOriginOf` says nothing of it, on
+    purpose: it is what a resend, a start and the note under the prompt go by. `isStrangersPrompt` says it, and marks the session with what is handed over (`collectHandoffSource`). A copy of a shared
+    chat does not say which prompts a key wrote, so each of its prompts counts. Above the first row, "Continue" goes by the chat this one was moved or branched from, too (`source-chat.ts`): every
+    version of its prompts from before then, so it also holds in a chat moved before this was so, and after an edit in the cloud, which keeps no mark of a key's. A prompt the app wrote there
+    (a task's, a webhook's, a pull request's) holds it too, though it marks no session: a key can make a task. So does a source that was deleted for good, which a key can do, one too long to read through, and a key's prompt above a `/clear`. A
+    fork whose agent did not fork loses its link (`dropBranchLinks`): its rows still say that they were copied, and that holds it.
       An imported chat holds it as well (`threads.createdBy`, `import:`): its file names no key, and may be the export of a chat a key wrote in.
       **Not held:** a chat whose link to the one it was made from is missing though its rows do not say they were copied (nothing takes such a link back).
-    - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
-      sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
-    - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
-    - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
-      backend from before it holds only in the session that is open.
+  - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
+    sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
+  - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
+  - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
+    backend from before it holds only in the session that is open.
 - codex-acp tells of a change of mode before it answers the request for it. What it said meanwhile counts as the answer only where all of it names the mode asked for.
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
@@ -123,23 +123,23 @@ is asked about first (measured). So a key's prompt that names one is refused (`n
 shared (`packages/ai/src/utils/named-command.ts`): the backend asks before anything is written, by the key the agent is registered under, and the desktop again by the agent's
 own name, on the text the agent would get, a handoff included.
 
-| Agent               | What counts                    | Where                                                                                                                  |
-| ------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Claude Code 2.1.355 | `/name`                        | The first character of the first text, and nowhere else (measured). White space before it is refused too               |
-| Codex 0.180.0       | `/name`                        | The start of the text, white space aside (`parseCommand` in codex-acp)                                                 |
-| Codex 0.180.0       | `$name`, `[@name](plugin://…)` | Anywhere (`codex-rs/skills/src/mentions.rs`). Money (`$5`) and the variables it knows itself (`$HOME`) are let through |
+| Agent | What counts | Where |
+| --- | --- | --- |
+| Claude Code 2.1.355 | `/name` | The first character of the first text, and nowhere else (measured). White space before it is refused too |
+| Codex 0.180.0 | `/name` | The start of the text, white space aside (`parseCommand` in codex-acp) |
+| Codex 0.180.0 | `$name`, `[@name](plugin://…)` | Anywhere (`codex-rs/skills/src/mentions.rs`). Money (`$5`) and the variables it knows itself (`$HOME`) are let through |
 
 ### Names anywhere in the text
 
 Claude Code takes more than a command for the person's word, wherever it stands, and also in text that is quoted as JSON, in the last content block and in an embedded
 resource (in a block before the last, such as guidance beside the prompt, a name did nothing). Measured with 2.1.355 by way of claude-agent-acp 0.120.1, which stamps every prompt as a person's:
 
-| In the text                          | What Claude Code does before its model decides anything                                                                                                   |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In the text | What Claude Code does before its model decides anything |
+| --- | --- |
 | `@agent-<name>`, `@"<name> (agent)"` | Tells the model, as a system message, that the person wants that agent called. One of theirs with `permissionMode: acceptEdits` then writes files unasked |
-| `@<file>`, `@<folder>`               | Reads it, unasked, into the conversation                                                                                                                  |
-| `ultracode`, `ultrathink`            | Works with many agents, or thinks longer, at the person's cost                                                                                            |
-| `/name`, first in the last block too | Runs the command                                                                                                                                          |
+| `@<file>`, `@<folder>` | Reads it, unasked, into the conversation |
+| `ultracode`, `ultrathink` | Works with many agents, or thinks longer, at the person's cost |
+| `/name`, first in the last block too | Runs the command |
 
 A list of these would be out of date with the next version. So the agent is told to take such a prompt as it is written (`apps/desktop/src/acp/as-written.ts`), for every
 text the person did not write, not a key's alone:
@@ -204,14 +204,14 @@ guidance along, the chat's first as a rule, it is read as text.
 A project is trusted once, and what it holds changes with every pull. Agents read some of it again while they run. Measured with Claude Code 2.1.355 in `default`, a file written
 into the folder of a running session:
 
-| File                                                 | Takes effect in it                                                                                    |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `.claude/agents/*.md`                                | Yes, where the folder was there at the start                                                          |
-| `.claude/skills`, named as `/name`                   | Yes                                                                                                   |
-| Hooks in `.claude/settings.json`                     | Yes                                                                                                   |
-| `permissions.allow` in `.claude/settings.local.json` | Yes                                                                                                   |
-| `permissions.allow` in `.claude/settings.json`       | Yes, in a folder the person also trusted in Claude Code's own question; elsewhere not even at a start |
-| `.mcp.json`                                          | No, at the next start                                                                                 |
+| File | Takes effect in it |
+| --- | --- |
+| `.claude/agents/*.md` | Yes, where the folder was there at the start |
+| `.claude/skills`, named as `/name` | Yes |
+| Hooks in `.claude/settings.json` | Yes |
+| `permissions.allow` in `.claude/settings.local.json` | Yes |
+| `permissions.allow` in `.claude/settings.json` | Yes, in a folder the person also trusted in Claude Code's own question; elsewhere not even at a start |
+| `.mcp.json` | No, at the next start |
 
 There are two answers to that. A chat such a prompt **begins** goes without the project's settings. One it writes to, of the person's own, is held to them as they were trusted.
 
@@ -221,10 +221,10 @@ It is started without the project's own settings (`without-project.ts`), so noth
 compared for it, at the start or before a prompt. Each later session of the chat is started so too, from the computer's own record (`origin_session_started`), also when the person's
 message opens it. A fork of it, and a session after a `/clear`, is the person's own.
 
-| Agent                    | How                                                                                                                                                                                                                                                                | What of the project then has no effect (measured, each took effect without it)                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| claude-agent-acp 0.120.1 | `_meta.claudeCode.options.settingSources: ["user"]` on `session/new` and `session/load`. The adapter lays these over its own                                                                                                                                       | Agents, skills, commands, `permissions`, hooks, `.mcp.json`, helpers, variables, plugins in skill folders, what lies in the main folder of a worktree                                               |
-| codex-acp 2.18.0         | `CODEX_CONFIG` with `projects."<folder>".trust_level = "untrusted"`, for the folder and each one above it up to the root of the repository. The adapter trusts the folder it works in otherwise, and an entry for the session's folder alone leaves those above on | Servers, `approval_policy` and `sandbox_mode` in `.codex/config.toml`, `.codex/rules`, `.codex/agents`, `AGENTS.md`. A skill is still offered: it is text, and one that names a server started none |
+| Agent | How | What of the project then has no effect (measured, each took effect without it) |
+| --- | --- | --- |
+| claude-agent-acp 0.120.1 | `_meta.claudeCode.options.settingSources: ["user"]` on `session/new` and `session/load`. The adapter lays these over its own | Agents, skills, commands, `permissions`, hooks, `.mcp.json`, helpers, variables, plugins in skill folders, what lies in the main folder of a worktree |
+| codex-acp 2.18.0 | `CODEX_CONFIG` with `projects."<folder>".trust_level = "untrusted"`, for the folder and each one above it up to the root of the repository. The adapter trusts the folder it works in otherwise, and an entry for the session's folder alone leaves those above on | Servers, `approval_policy` and `sandbox_mode` in `.codex/config.toml`, `.codex/rules`, `.codex/agents`, `AGENTS.md`. A skill is still offered: it is text, and one that names a server started none |
 
 - What the person has in their home folder still holds, a server or a hook of theirs too.
 - **What such a chat goes without:** the project's skills, commands, sub-agents, servers, hooks and variables, and its instructions (`CLAUDE.md`, `.claude/rules`, and `AGENTS.md` in Codex).
@@ -276,12 +276,12 @@ or by a measurement against a stand-in for the model, never from what the agent 
 5. **What a message can name.** Does a slash command or a skill named in the text allow tools in advance, and where in the text does its name count (`namesCommand`)?
 6. **The files of a project it reads.** Are all of them in the lists of `project_settings.rs`, also those in folders below the one it works in? Can it be started without them (`without-project.ts`)?
 
-| Agent                                         | 1           | 2                                                                                                                                            | 3                                      | 4                                                        |
-| --------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------- |
-| Claude Code 2.1.355, claude-agent-acp 0.120.1 | `default`   | The parent's, unless its file names a `permissionMode`: `acceptEdits` and `auto` hold, `bypassPermissions` does not (measured)               | The person                             | Yes                                                      |
-| Codex 0.180.0, codex-acp 2.18.0               | `read-only` | The parent's: a role file cannot set approval, sandbox or reviewer (`core/src/agent/role.rs`, `child_config.rs`)                             | The person only in a mode it was given | Yes                                                      |
-| Qwen Code 0.34.0                              | `default`   | **`auto-edit`** in a trusted folder, which is every one by default: after one question about the start, files are written unasked (measured) | The person                             |                                                          |
-| Gemini CLI                                    |             |                                                                                                                                              |                                        | **No**: it changes after an approved plan or an "always" |
+| Agent | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.355, claude-agent-acp 0.120.1 | `default` | The parent's, unless its file names a `permissionMode`: `acceptEdits` and `auto` hold, `bypassPermissions` does not (measured) | The person | Yes |
+| Codex 0.180.0, codex-acp 2.18.0 | `read-only` | The parent's: a role file cannot set approval, sandbox or reviewer (`core/src/agent/role.rs`, `child_config.rs`) | The person only in a mode it was given | Yes |
+| Qwen Code 0.34.0 | `default` | **`auto-edit`** in a trusted folder, which is every one by default: after one question about the start, files are written unasked (measured) | The person | |
+| Gemini CLI | | | | **No**: it changes after an approved plan or an "always" |
 
 ## Where nobody typed it, and where it is a key
 
@@ -289,14 +289,14 @@ A prompt nobody typed carries its origin all the way: signed in the call, on its
 prompt (`promptOriginOf`), and as a mark on the session (`originPrompted`). Everything that follows from "nobody typed it" asks whether there is an origin, never which.
 What differs between the kinds stands in a table of its own in each program, by kind, so a new one does not compile until it has an answer to each question:
 
-| What a new kind needs                                                                                                       | Where                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The word, signed and stored                                                                                                 | `OriginKind` in `device-core/src/envelope.rs`, `vPromptOrigin` in `acp/validators.ts`, `OriginKind` in the desktop's `acp/origin-prompts.ts` and in `chat-ui/src/utils/prompt-origin.ts` |
-| Its switch on the computer: a setting, its row in the device window, its id in the manifest, off by a pairing and an unpair | `store.rs`, `engine.rs` (`origin_refusal`, `settings_update`, the manifest), `device.html`, `devices/lib/state.ts`                                                                       |
-| Its refusals: switched off, not on this machine, too many                                                                   | `acp_call.rs`, `unattended.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop                                                                       |
-| Whether it still may, how many at once, what its message is called                                                          | `ORIGINS` in `acp/lib/origin.ts`, and in the desktop's `acp/origin-prompts.ts`                                                                                                           |
-| Its line under the prompt                                                                                                   | `prompt-origin-note.tsx`, the phone's `host-run/text.ts`                                                                                                                                 |
-| What makes the start or the send, inside the mutation that reads its own row                                                | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor`                                                                                             |
+| What a new kind needs | Where |
+| --- | --- |
+| The word, signed and stored | `OriginKind` in `device-core/src/envelope.rs`, `vPromptOrigin` in `acp/validators.ts`, `OriginKind` in the desktop's `acp/origin-prompts.ts` and in `chat-ui/src/utils/prompt-origin.ts` |
+| Its switch on the computer: a setting, its row in the device window, its id in the manifest, off by a pairing and an unpair | `store.rs`, `engine.rs` (`origin_refusal`, `settings_update`, the manifest), `device.html`, `devices/lib/state.ts` |
+| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `unattended.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
+| Whether it still may, how many at once, what its message is called | `ORIGINS` in `acp/lib/origin.ts`, and in the desktop's `acp/origin-prompts.ts` |
+| Its line under the prompt | `prompt-origin-note.tsx`, the phone's `host-run/text.ts` |
+| What makes the start or the send, inside the mutation that reads its own row | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor` |
 
 Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk, what a later handoff leaves out and what is known of a refused prompt hold for every kind, and so do the project's files (`acp_project.rs`) and a chat without them.
 
@@ -327,18 +327,18 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 
 ## Threat model
 
-| Who                                       | What they could try                                                                                   | What stops it                                                                                                                                                                                                                                                             |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Somebody with a stolen key                | Run commands on the computer                                                                          | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask                                                                                                                                                    |
-| The same                                  | Allow the agent's requests                                                                            | No route answers one, and the core refuses every allow from another device in a marked session                                                                                                                                                                            |
-| The same                                  | Name a command or a skill that allows tools in advance                                                | Refused before it is sent, by the backend and by the computer                                                                                                                                                                                                             |
-| The same                                  | Read the person's accounts through the agent                                                          | Every call to a server of theirs asks in the window                                                                                                                                                                                                                       |
-| The page, or an app in between            | Drop the origin                                                                                       | It is signed, and the version says one must be there                                                                                                                                                                                                                      |
-| An agent on the computer that found a key | Start agents without end                                                                              | Three turns at once per computer, the start and send limits of the account, the key's own                                                                                                                                                                                 |
-| An admin acting as the person             | Make a key that does it for them                                                                      | A key cannot be created while impersonating                                                                                                                                                                                                                               |
-| Whoever can change the repository         | Bring an agent, a skill, a hook or a rule that asks nobody, with a pull after the project was trusted | A chat a key begins takes none of them. In one of the person's the files are compared before a key's start and before each prompt of a key's, and the person looks at what changed                                                                                        |
-| The same, or an agent at work there       | Change such a file while a key's prompt is being worked on                                            | **Not stopped.** The chat says so at the end of the turn, and the next prompt of a key's stays                                                                                                                                                                            |
-| Text in a repository                      | Have the agent change its own mode                                                                    | The turn is stopped when the agent leaves the asking mode; the next prompt of a key is judged again                                                                                                                                                                       |
-| A compromised backend                     | Say of a chat of the person's that a key started it, to have its mode changed                         | Only a chat a key's start opened here is ever put in another mode, from the computer's own record. A start's signed `asks` (a worker an agent asked for, `acp-mcp-proxy.md`) does the same for the session it opens, and only toward asking: it can take no question away |
-| The same                                  | Forget that a key wrote to a chat, and load it again unmarked                                         | The computer's own record marks it                                                                                                                                                                                                                                        |
-| The same                                  | Leave the origin out and send a key's text in version 1, as the person's                              | **Nothing here.** The backend signs what the person sends from the web and the phone, so it can sign that. It meets what any prompt from the web meets: the agent's own questions, which another device may then allow                                                    |
+| Who | What they could try | What stops it |
+| --- | --- | --- |
+| Somebody with a stolen key | Run commands on the computer | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask |
+| The same | Allow the agent's requests | No route answers one, and the core refuses every allow from another device in a marked session |
+| The same | Name a command or a skill that allows tools in advance | Refused before it is sent, by the backend and by the computer |
+| The same | Read the person's accounts through the agent | Every call to a server of theirs asks in the window |
+| The page, or an app in between | Drop the origin | It is signed, and the version says one must be there |
+| An agent on the computer that found a key | Start agents without end | Three turns at once per computer, the start and send limits of the account, the key's own |
+| An admin acting as the person | Make a key that does it for them | A key cannot be created while impersonating |
+| Whoever can change the repository | Bring an agent, a skill, a hook or a rule that asks nobody, with a pull after the project was trusted | A chat a key begins takes none of them. In one of the person's the files are compared before a key's start and before each prompt of a key's, and the person looks at what changed |
+| The same, or an agent at work there | Change such a file while a key's prompt is being worked on | **Not stopped.** The chat says so at the end of the turn, and the next prompt of a key's stays |
+| Text in a repository | Have the agent change its own mode | The turn is stopped when the agent leaves the asking mode; the next prompt of a key is judged again |
+| A compromised backend | Say of a chat of the person's that a key started it, to have its mode changed | Only a chat a key's start opened here is ever put in another mode, from the computer's own record. A start's signed `asks` (a worker an agent asked for, `acp-mcp-proxy.md`) does the same for the session it opens, and only toward asking: it can take no question away |
+| The same | Forget that a key wrote to a chat, and load it again unmarked | The computer's own record marks it |
+| The same | Leave the origin out and send a key's text in version 1, as the person's | **Nothing here.** The backend signs what the person sends from the web and the phone, so it can sign that. It meets what any prompt from the web meets: the agent's own questions, which another device may then allow |

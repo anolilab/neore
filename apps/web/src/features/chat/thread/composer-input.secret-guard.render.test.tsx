@@ -701,7 +701,7 @@ describe("ComposerInput with the attach flag on", () => {
         harness.fail = null;
     });
 
-    it("says plainly why a header that is too easy to guess was not saved", async () => {
+    it("says plainly why the server did not take a secret that is too easy to guess", async () => {
         const user = userEvent.setup();
 
         harness.fail = Object.assign(new Error("weak"), { data: { code: "SECRET_HEADER_WEAK" } });
