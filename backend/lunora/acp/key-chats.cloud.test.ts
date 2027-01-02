@@ -329,8 +329,8 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
 
         await expect(newestSession(threadId)).resolves.toMatchObject({ originPrompted: true });
         await patchNewest(threadId, LOADED);
-        await report({ acpOffers: [...OFFERS, CODEX] });
-        await switchTo(threadId, agent(CODEX));
+        await report({ acpOffers: [...OFFERS, GEMINI] });
+        await switchTo(threadId, agent(GEMINI));
         await settle();
         await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
 
