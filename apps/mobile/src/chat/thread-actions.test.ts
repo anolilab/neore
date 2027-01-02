@@ -226,6 +226,60 @@ describe(applyThreadAction, () => {
 
         expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({ done: [], failed: ["a", "b"], skipped: [], unsent: [] });
     });
+
+    describe("a chat a model request is still being sent for", () => {
+        const runDelete = async (client: ThreadActionClient, ids: string[]) => {
+            vi.useFakeTimers();
+
+            try {
+                const result = applyThreadAction(client, { kind: "delete" }, ids);
+
+                await vi.advanceTimersByTimeAsync(30_000);
+
+                return await result;
+            } finally {
+                vi.useRealTimers();
+            }
+        };
+
+        it("is asked for again after a wait, and only that chat, and then goes", async () => {
+            const busyRounds = [["b"], []];
+            const { client, mutation } = fakeClient({
+                mutation: async (_function: unknown, args: { threadIds: string[] }) => {
+                    const busy = busyRounds.shift() ?? [];
+
+                    return { busyIds: busy, deletedCount: args.threadIds.length - busy.length, deletedIds: args.threadIds.filter((id) => !busy.includes(id)), success: true };
+                },
+            });
+
+            const result = await runDelete(client, ["a", "b"]);
+
+            expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [], unsent: [] });
+            expect(mutation.mock.calls.map((call) => call[1])).toStrictEqual([{ threadIds: ["a", "b"] }, { threadIds: ["b"] }]);
+        });
+
+        it("is in `failed` when it is still busy after the last wait", async () => {
+            const { client } = fakeClient({
+                mutation: async (_function: unknown, args: { threadIds: string[] }) => {
+                    return {
+                        busyIds: args.threadIds.filter((id) => id === "b"),
+                        deletedCount: args.threadIds.filter((id) => id !== "b").length,
+                        deletedIds: args.threadIds.filter((id) => id !== "b"),
+                        success: true,
+                    };
+                },
+            });
+
+            expect(await runDelete(client, ["a", "b"])).toStrictEqual({ done: ["a"], failed: ["b"], skipped: [], unsent: [] });
+        });
+
+        it("is not asked for again when the server left it out for another reason", async () => {
+            const { client, mutation } = fakeClient({ mutation: answers({ busyIds: [], deletedCount: 1, deletedIds: ["a"], success: true }) });
+
+            expect(await runDelete(client, ["a", "z"])).toStrictEqual({ done: ["a"], failed: ["z"], skipped: [], unsent: [] });
+            expect(mutation).toHaveBeenCalledTimes(1);
+        });
+    });
 });
 
 describe(describeResult, () => {

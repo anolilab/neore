@@ -7,12 +7,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
+import type { WorkflowNode } from "../agent/validators";
 import schema from "../schema";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { completeFork } from "./fork";
 import { createWorkflow, getWorkflow, updateWorkflowContent } from "./functions";
 import { readPublicWorkflow } from "./gallery";
 import { runGraphOf } from "./graph";
+import { withoutRevs } from "./graph-patch";
 import { restoreVersion, saveVersion } from "./presence";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -99,9 +101,10 @@ describe("a group survives a save", () => {
 
         await owner().mutation(updateWorkflowContent as never, { projectId, workflowContent: groupedGraph() } as never);
 
-        const read = (await owner().query(getWorkflow as never, { projectId } as never)) as { workflowContent: { nodes: unknown[] } };
+        const read = (await owner().query(getWorkflow as never, { projectId } as never)) as { workflowContent: { nodes: WorkflowNode[] } };
 
-        expect(read.workflowContent).toEqual(expected());
+        // The save stamps each step it changed with the revision (`graph-patch.ts`); that is not what this test looks at.
+        expect(withoutRevs(read.workflowContent)).toEqual(expected());
     });
 
     it("keeps them when a workflow is created from a graph", async () => {

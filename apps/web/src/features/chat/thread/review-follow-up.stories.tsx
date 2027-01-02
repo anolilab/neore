@@ -15,6 +15,7 @@ import {
     ADDS_TESTS,
     agentReply,
     CHANGED_WORDS,
+    EDITED_PASSAGES,
     HANDLES_REFUNDS,
     LARGE_CHANGE,
     LONG_LINES,
@@ -377,6 +378,23 @@ export const DialogSideBySide: Story = {
 
         await expect(mark.borderLeftWidth).toBe("2px");
         await expect(getComputedStyle(added).borderLeft).toBe(mark.borderLeft);
+    },
+};
+
+/** Two passages of one file, both counting from line 1: a selection stays in its own passage. */
+export const DialogEditedPassages: Story = {
+    parameters: { chat: { replies: [EDITED_PASSAGES] } satisfies ChatParameters },
+    play: async () => {
+        const popup = await openDialog();
+        const dialog = within(popup);
+        const [first, second] = dialog.getAllByRole("option", { name: /^Line 1, removed:/u });
+
+        await userEvent.click(first as HTMLElement);
+        await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
+
+        await expect(first).toHaveAttribute("aria-selected", "true");
+        await expect(second).toHaveAttribute("aria-selected", "false");
+        await expect(dialog.getByText(/excerpt 2: line numbers are not the file's/u)).toBeVisible();
     },
 };
 

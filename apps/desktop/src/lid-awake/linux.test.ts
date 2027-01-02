@@ -187,6 +187,7 @@ describe(createLinuxLid, () => {
 
         const isRunning = async (): Promise<boolean> => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the command under the lock must still run after a beat, and only time shows that it does not end by itself
                 setTimeout(resolve, 300);
             });
 

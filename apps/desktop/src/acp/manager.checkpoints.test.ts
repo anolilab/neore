@@ -29,7 +29,7 @@ const event = (state: "after" | "before"): CheckpointEvent => {
 };
 
 /** A recorder that can be held in the middle of `before`, as a capture of a large folder is. */
-const recorder = (options: { hold?: boolean } = {}): Pick<Checkpoints, "afterTurn" | "beforeTurn"> => {
+const recorder = (options: { hold?: boolean } = {}): Pick<Checkpoints, "afterTurn" | "beforeTurn" | "turnFiles"> => {
     let gate: Promise<void> = Promise.resolve();
 
     if (options.hold === true) {
@@ -53,6 +53,7 @@ const recorder = (options: { hold?: boolean } = {}): Pick<Checkpoints, "afterTur
 
             return event("before");
         },
+        turnFiles: async () => undefined,
     };
 };
 
@@ -73,7 +74,7 @@ const observed = (): SessionObserver => {
     };
 };
 
-const make = (options: { checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">; folderIsRemote?: boolean; worktreeId?: string } = {}): AcpManager =>
+const make = (options: { checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn" | "turnFiles">; folderIsRemote?: boolean; worktreeId?: string } = {}): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: CANCEL_ANSWERED_MS,

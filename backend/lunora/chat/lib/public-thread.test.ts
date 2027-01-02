@@ -282,3 +282,15 @@ describe("a goal's instruction row", () => {
         expect(redactUIMessagesForPublicViewer(rows)).toHaveLength(2);
     });
 });
+
+const STEP_COUNTS = /hostSteps|durationMs|execute/u;
+
+describe("the step counts of a coding agent's reply", () => {
+    it("never reach a public page and a copy of it", () => {
+        const reply = { ...message("assistant", [{ text: "Done.", type: "text" }]), hostSteps: { durationMs: 73_000, failed: 1, kinds: { execute: 4 } } };
+        const shown = JSON.stringify(toPublicThreadMessages([reply]));
+
+        expect(shown).toContain("Done.");
+        expect(shown).not.toMatch(STEP_COUNTS);
+    });
+});

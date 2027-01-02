@@ -12,15 +12,26 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { browserExportPrefix } from "../browser/export-pages";
 import schema from "../schema";
-import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "./export-pages";
 import {
+    collectAllFindings,
+    collectAllGuides,
+    collectAllPullRequestThreads,
+    collectAllQueueSkips,
+    collectAllReviewDrafts,
+    collectAllViewedMarks,
+} from "./export-pages";
+import {
+    collectFindingsForExport,
     collectGuidesForExport,
+    collectQueueSkipsForExport,
     collectPullRequestThreadsForExport,
     collectReviewDraftsForExport,
     collectHostConnectionsForExport,
     collectViewedMarksForExport,
     collectWatchedRepositoriesForExport,
+    deleteUserFindings,
     deleteUserGuides,
+    deleteUserQueueSkips,
     deleteUserIssueLinks,
     deleteUserPullRequestThreads,
     deleteUserReviewDrafts,
@@ -36,6 +47,8 @@ const A = "user-a";
 const B = "user-b";
 const MANY = 130;
 const CONNECTIONS_EXPORT_ARGS = /generateExportFile[\s\S]*sourceControlConnections,/u;
+const FINDINGS_EXPORT_ARGS = /generateExportFile[\s\S]*pullRequestFindings,/u;
+const SKIPS_EXPORT_ARGS = /generateExportFile[\s\S]*reviewQueueSkips,/u;
 const VIEWED_EXPORT_ARGS = /generateExportFile[\s\S]*viewedFileMarks,/u;
 const WATCHED_EXPORT_ARGS = /generateExportFile[\s\S]*watchedRepositories,/u;
 const EXPORT_THREADS_ARGS = /generateExportFile[\s\S]*pullRequestThreads,/u;
@@ -308,6 +321,81 @@ describe("files marked viewed in GDPR flows", () => {
 
         expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toMatch(VIEWED_EXPORT_ARGS);
         expect(readFileSync(join(directory, "deletion-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.deleteUserViewedMarks");
+    });
+});
+
+describe("findings and queue skips in GDPR flows", () => {
+    const seedBoth = async (userId: string, number: number): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("pullRequestFindings", {
+                expiresAt: 9,
+                findings: [],
+                hostOrigin: "https://github.com",
+                number,
+                reading: {
+                    at: 1,
+                    hashes: [{ hash: "h1", path: "src/a.ts" }],
+                    headSha: "a".repeat(40),
+                    leftOut: 0,
+                    previousHeadSha: null,
+                    readCount: 1,
+                    source: "cloud",
+                    total: 2,
+                    unread: [{ path: "src/b.ts", state: "cut" }],
+                },
+                repository: "octo/hello",
+                threads: [{ at: 1, note: "n", reason: "later", threadId: "t" }],
+                updatedAt: 1,
+                userId,
+            });
+            await ctx.db.insert("reviewQueueSkips", { hostOrigin: "https://github.com", number, repository: "octo/hello", until: 9, userId });
+        });
+    };
+
+    it("exports the user's own rows, page by page, and erases only theirs", async () => {
+        for (const number of [1, 2, 3, 4, 5, 6]) {
+            await seedBoth(A, number);
+        }
+
+        await seedBoth(B, 1);
+
+        const findings = (await harness.run(
+            async (ctx: any) => await collectAllFindings(async (cursor) => await ctx.runQuery(collectFindingsForExport, { cursor, userId: A })),
+        )) as { pullRequests: { number: number; reading: unknown; threads: unknown[] }[] };
+        const skips = (await harness.run(
+            async (ctx: any) => await collectAllQueueSkips(async (cursor) => await ctx.runQuery(collectQueueSkipsForExport, { cursor, userId: A })),
+        )) as { skips: { number: number }[] };
+
+        expect(findings.pullRequests.map((entry) => entry.number)).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(findings.pullRequests[0]?.threads).toHaveLength(1);
+        // What was read, with the fingerprints, is the person's data too.
+        expect(findings.pullRequests[0]).toMatchObject({
+            reading: { hashes: [{ hash: "h1", path: "src/a.ts" }], unread: [{ path: "src/b.ts", state: "cut" }] },
+        });
+        expect(skips.skips.map((entry) => entry.number)).toEqual([1, 2, 3, 4, 5, 6]);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.runMutation(deleteUserFindings, { userId: A });
+            await ctx.runMutation(deleteUserQueueSkips, { userId: A });
+        });
+
+        const left = await harness.run(async (ctx: any) => [
+            (await ctx.db.query("pullRequestFindings").collect()).map((row: { userId: string }) => row.userId),
+            (await ctx.db.query("reviewQueueSkips").collect()).map((row: { userId: string }) => row.userId),
+        ]);
+
+        expect(left).toEqual([[B], [B]]);
+    });
+
+    it("are collected for the export and deleted with the account", () => {
+        const directory = join(import.meta.dirname, "../gdpr/workflows");
+        const exportWorkflow = readFileSync(join(directory, "export-workflow.ts"), "utf8");
+        const deletion = readFileSync(join(directory, "deletion-workflow.ts"), "utf8");
+
+        expect(exportWorkflow).toMatch(FINDINGS_EXPORT_ARGS);
+        expect(exportWorkflow).toMatch(SKIPS_EXPORT_ARGS);
+        expect(deletion).toContain("internal.source_control.gdpr.deleteUserFindings");
+        expect(deletion).toContain("internal.source_control.gdpr.deleteUserQueueSkips");
     });
 });
 

@@ -165,7 +165,6 @@
         "apps/web/src/features/develop/components/merge-panel.stack.render.test.tsx": 3,
         "apps/web/src/features/develop/components/pull-request-actions-panel.render.test.tsx": 4,
         "apps/web/src/features/develop/components/pull-request-fixes.render.test.tsx": 9,
-        "apps/web/src/features/develop/components/readiness-card.render.test.tsx": 3,
         "apps/web/src/features/develop/components/review-diff.render.test.tsx": 3,
         "apps/web/src/features/develop/components/review-panel.render.test.tsx": 3,
         "apps/web/src/features/develop/components/thread-pull-request-catch-up.render.test.tsx": 3,
@@ -249,16 +248,8 @@
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,
-        "apps/desktop/src/acp/commands.test.ts": 1,
         "apps/desktop/src/acp/hooks/watch-tree.test.ts": 1,
-        "apps/desktop/src/acp/process.runs.test.ts": 1,
-        "apps/desktop/src/acp/process.secrets.test.ts": 1,
-        "apps/desktop/src/acp/session.changes.test.ts": 1,
-        "apps/desktop/src/acp/session.checkpoints.test.ts": 1,
-        "apps/desktop/src/acp/sign-in.test.ts": 2,
-        "apps/desktop/src/dictation/model-store.test.ts": 3,
         "apps/desktop/src/inference/door.test.ts": 2,
-        "apps/desktop/src/terminal/host.test.ts": 1,
         "apps/web/src/features/auth/components/auth/forms/sign-in-form.render.test.tsx": 2,
         "apps/web/src/features/billing/hooks/use-billing-options.test.tsx": 1,
         "apps/web/src/features/chat/compaction/compaction-chip.render.test.tsx": 1,
@@ -272,20 +263,8 @@
         "apps/web/src/features/onboarding/components/setup-checklist.render.test.tsx": 1,
         "apps/web/src/features/settings/components/chat/sub-agent-roles-settings.render.test.tsx": 2,
         "apps/web/src/lib/analytics/posthog-bearer-extensions.test.ts": 1,
-        "apps/web/src/lib/native/shell-inbox.navigate.test.ts": 1,
-        "backend/lunora/chat/lib/mcp-tools.test.ts": 1,
-        "evals/coding/head-to-head/proxy.test.mjs": 3,
-        "services/browser-renderer/src/click.browser.test.ts": 2,
-        "services/llm-gateway/src/__tests__/stream-error-usage.test.ts": 1,
-        "services/preview-relay/src/relay.test.ts": 1
+        "apps/web/src/lib/native/shell-inbox.navigate.test.ts": 1
     },
-    "slice-splits-surrogate-pair": {
-        "apps/desktop/src/acp/host-events.ts": 3,
-        "apps/desktop/src/acp/ingest.ts": 1,
-        "apps/desktop/src/acp/processes.ts": 1,
-        "backend/lunora/chat/prompt-outline.ts": 1,
-        "backend/lunora/notifications/push-text.ts": 1,
-        "backend/lunora/sub-agents/functions.ts": 4
-    },
+    "slice-splits-surrogate-pair": {},
     "unmasked-token-argument": {}
 }

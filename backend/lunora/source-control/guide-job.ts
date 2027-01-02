@@ -18,7 +18,7 @@ import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { MAX_LENGTH } from "../lib/validators";
 import { openHost } from "./open-host";
-import { buildGuide, readPullRequestForGuide } from "./guide-generate";
+import { buildGuide, patchHashesOf, readPullRequestForGuide } from "./guide-generate";
 import type { AskModel } from "./guide-generate";
 import { readFromHost } from "./read-host";
 
@@ -32,6 +32,7 @@ const GUIDE_MAX_OUTPUT_TOKENS = 12_000;
  * answers, and the odd part is dropped rather than failing the whole guide.
  */
 export const guideOutputSchema = z.object({
+    earlier: z.array(z.object({ id: z.string(), line: z.number().nullish(), state: z.string() })).optional(),
     proposals: z
         .array(
             z.object({
@@ -41,8 +42,10 @@ export const guideOutputSchema = z.object({
                 name: z.string().optional(),
                 path: z.string().optional(),
                 reason: z.string().optional(),
+                severity: z.string().optional(),
                 side: z.string().optional(),
                 startLine: z.number().nullish(),
+                title: z.string().optional(),
             }),
         )
         .optional(),
@@ -119,11 +122,24 @@ export const runCloudGuide = internalAction
         };
 
         try {
-            const guide = await buildGuide(read, row.instructions, ask);
+            const open = await ctx.runQuery(internal.source_control.findings_internal.readOpenFindings, {
+                number: row.number,
+                repository: row.repository,
+                userId,
+            });
+            const { guide, sent } = await buildGuide(read, row.instructions, ask, open);
             const saved = await ctx.runMutation(internal.source_control.guide_internal.saveGuide, {
+                fold: {
+                    earlier: guide.earlier,
+                    found: guide.findings,
+                    hashes: await patchHashesOf(read.files),
+                    sent,
+                    total: read.files.length + guide.leftOut,
+                },
                 guideId,
                 headSha: read.headSha,
                 leftOut: guide.leftOut,
+                // New guides keep only label proposals here: a comment proposal is a finding in the store.
                 proposals: guide.proposals,
                 stops: guide.stops,
                 summary: guide.summary,

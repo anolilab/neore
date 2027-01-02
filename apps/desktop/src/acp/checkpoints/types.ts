@@ -42,6 +42,12 @@ export interface CheckpointEvent {
     status: "not_recorded" | "recorded";
 }
 
+/** One file of a turn as its two recorded states have it: its bytes, or `null` for a state that holds no such file. */
+export interface RecordedSides {
+    after: Buffer | null;
+    before: Buffer | null;
+}
+
 /** The session root a checkpoint belongs to: the ids the core knows it by, and where it is. */
 export interface CheckpointRoot {
     folderId: string;

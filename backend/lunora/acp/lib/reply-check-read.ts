@@ -27,16 +27,3 @@ export const readHostCheck = (providerMetadata: unknown): HostCheck | undefined 
 
     return { labels: stored.labels.slice(0, MAX_LABELS).map((label) => cutText(label, MAX_LABEL_CHARACTERS)), result: stored.result as CheckResult };
 };
-
-/** `providerMetadata` without the check line, for a reader the agent's commands are not for. */
-export const withoutHostCheck = <T>(providerMetadata: T): T => {
-    const neore = (providerMetadata as { neore?: Record<string, unknown> } | null | undefined)?.neore;
-
-    if (typeof neore !== "object" || neore === null || !("hostCheck" in neore)) {
-        return providerMetadata;
-    }
-
-    const rest = Object.fromEntries(Object.entries(neore).filter(([key]) => key !== "hostCheck"));
-
-    return { ...providerMetadata, neore: rest };
-};

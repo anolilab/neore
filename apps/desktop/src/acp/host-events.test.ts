@@ -48,6 +48,27 @@ describe("capPermissionRequest", () => {
         expect(longTarget.target).toHaveLength(2000);
     });
 
+    it("cuts a command before an emoji rather than through it, and says it was cut", () => {
+        const capped = capPermissionRequest(request({ command: `${"x".repeat(9999)}😀` }));
+
+        expect(capped.command).toBe("x".repeat(9999));
+        expect(capped.complete).toBe(false);
+    });
+
+    it("cuts the tool, the folder and an option's name before an emoji too", () => {
+        const capped = capPermissionRequest(
+            request({
+                folder: `${"f".repeat(499)}😀`,
+                options: [{ kind: "allow_once", name: `${"n".repeat(199)}😀`, optionId: "a" }],
+                tool: `${"t".repeat(499)}😀`,
+            }),
+        );
+
+        expect(capped.tool).toBe("t".repeat(499));
+        expect(capped.folder).toBe("f".repeat(499));
+        expect(capped.options[0]?.name).toBe("n".repeat(199));
+    });
+
     it("carries the tool kind, cut to the backend's limit, and none when the request has none", () => {
         const long = request({ toolKind: "k".repeat(100) });
 

@@ -65,6 +65,7 @@ let state: "merged" | "open";
 
 beforeAll(async () => {
     registerModule(registry, "source_control_viewed_marks_internal", await import("./viewed-marks-internal"));
+    registerModule(registry, "source_control_findings_internal", await import("./findings-internal"));
 });
 
 beforeEach(() => {

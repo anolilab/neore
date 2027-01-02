@@ -1,5 +1,6 @@
 import type { Infer } from "lunorash/server";
 import { signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
+import { withoutRevs } from "./graph-patch";
 import { signWorkflowImages } from "./images";
 import { LunoraError } from "lunorash/server";
 // ── Internal Mutations ───────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ const publishedWorkflowView = async (context: QueryCtx, project: ProjectRow | nu
         workflowContent: await signWorkflowImages(
             context,
             project.userId,
-            await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent),
+            await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent && withoutRevs(project.workflowContent)),
         ),
     };
 };

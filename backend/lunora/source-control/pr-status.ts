@@ -180,10 +180,10 @@ export const reviewStandingOf = (
 };
 
 /** What the signed-in user's own reviews say about the head on screen. */
-export type OwnVerdict = "approved" | "changes_requested" | "earlier_approval" | "none" | "unknown";
+export type OwnVerdict = "approved" | "changes_requested" | "earlier_approval" | "earlier_changes_requested" | "none" | "unknown";
 
 /**
- * The latest verdict `login` gave, whatever standing they have on the repository. An approval counts for `headSha` when it was given on it,
+ * The latest verdict `login` gave, whatever standing they have on the repository. It counts for `headSha` when it was given on it,
  * or when the host names no commit (it takes an approval back itself when that no longer holds). `unknown` when the host has reviews this
  * list leaves out and none of the listed ones is theirs: a verdict may be among the others.
  */
@@ -196,11 +196,17 @@ export const ownVerdictOf = (reviews: ReadonlyArray<PullRequestReview>, login: s
         return complete ? "none" : "unknown";
     }
 
+    const isForHead = latest.commitSha === undefined || latest.commitSha === headSha;
+
     if (latest.state === "approved") {
-        return latest.commitSha === undefined || latest.commitSha === headSha ? "approved" : "earlier_approval";
+        return isForHead ? "approved" : "earlier_approval";
     }
 
-    return latest.state === "changes_requested" ? "changes_requested" : "none";
+    if (latest.state === "changes_requested") {
+        return isForHead ? "changes_requested" : "earlier_changes_requested";
+    }
+
+    return "none";
 };
 
 /**

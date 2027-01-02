@@ -97,6 +97,13 @@ describe("listThreadSubAgentRuns", () => {
         ]);
     });
 
+    it("names a run that has no child by its task, cut before an emoji rather than through it", async () => {
+        // The 80th unit of the first line is the first half of a pair.
+        await addRun(leadId, { status: "queued", task: `${"x".repeat(79)}😀 and more` });
+
+        expect(await list()).toMatchObject([{ name: "x".repeat(79) }]);
+    });
+
     it("leaves out a worker's runs", async () => {
         const worker = await newThread(OWNER, { title: "Worker" });
 

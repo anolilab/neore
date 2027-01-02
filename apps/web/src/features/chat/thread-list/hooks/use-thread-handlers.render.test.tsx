@@ -3,7 +3,7 @@ import { api } from "@neore/backend/api";
 import type { RouterHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mayComposerTakeFocus, watchComposerAutofocus } from "@/features/chat/thread/composer-autofocus";
 
@@ -13,7 +13,7 @@ const settings = vi.hoisted(() => {
     return { pending: false, value: undefined as Record<string, boolean> | undefined };
 });
 // Every thread mutation the hook sends, in order: the confirmation tests check what reached the server.
-const calls: { args: unknown; fn: string }[] = [];
+const calls: { args: { threadId?: string; threadIds?: string[] }; fn: string }[] = [];
 // The chat the person has open; a test changes it to show a pending confirmation does not follow them.
 const openChat = vi.hoisted(() => {
     return { id: "root" as string | undefined };
@@ -25,7 +25,7 @@ const undone: string[] = [];
 const successes: ReactNode[] = [];
 const errors: ReactNode[] = [];
 // What `deleteThreads` answers next: a count (all requested, unless `deleted` says fewer), or a refusal.
-const bulk: { deleted?: number; refuse: boolean } = { refuse: false };
+const bulk: { busyRounds: string[][]; deleted?: number; refuse: boolean } = { busyRounds: [], refuse: false };
 // Chats whose unpin the server refuses.
 const unpinRefused = new Set<string>();
 const forgetDeletedChats = vi.fn(async (_ids: string[]) => undefined);
@@ -75,6 +75,15 @@ vi.mock("@tanstack/react-query", () => {
                     if (options.fn === "deleteThreads") {
                         if (bulk.refuse) {
                             throw new Error("FORBIDDEN");
+                        }
+
+                        // A model request is being sent for the chats a round names: the server leaves them out and says so.
+                        const busy = bulk.busyRounds.shift();
+
+                        if (busy !== undefined) {
+                            const deletedIds = args.threadIds!.filter((id) => !busy.includes(id));
+
+                            return { busyIds: busy, deletedCount: deletedIds.length, deletedIds };
                         }
 
                         return { deletedCount: bulk.deleted ?? args.threadIds!.length };
@@ -591,6 +600,8 @@ describe("useThreadHandlers deletes", () => {
         errors.length = 0;
         bulk.refuse = false;
         bulk.deleted = undefined;
+        bulk.busyRounds = [];
+        calls.length = 0;
         forgetDeletedChats.mockClear();
     });
 
@@ -632,6 +643,82 @@ describe("useThreadHandlers deletes", () => {
         await act(flush);
 
         expect(undone).toStrictEqual(["child"]);
+    });
+
+    it("says the chat is still being worked on when its trash stayed refused after the waits", async () => {
+        expect.assertions(2);
+
+        deleteBranch.mockResolvedValue({ busy: true, deletedIds: [], threadDeleted: false });
+
+        const handlers = setup();
+
+        await act(async () => {
+            handlers.current.handleDeleteThread("root");
+            await flush();
+        });
+
+        expect(successes).toHaveLength(0);
+        expect(errors).toStrictEqual(["This chat is still being worked on. Try again in a moment."]);
+    });
+
+    describe("a bulk delete while a model request is being sent for one of the chats", () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        const deleteCalls = (): string[][] => calls.filter((call) => call.fn === "deleteThreads").map((call) => call.args.threadIds ?? []);
+
+        it("asks again for that chat alone after a wait, and ends with the one message that exists today", async () => {
+            expect.assertions(5);
+            vi.useFakeTimers();
+            bulk.busyRounds = [["b"], []];
+
+            const handlers = setup();
+
+            await act(async () => {
+                void handlers.current.handleBulkDeleteThreads(["a", "b"]);
+                await vi.advanceTimersByTimeAsync(30_000);
+            });
+
+            expect(deleteCalls()).toStrictEqual([["a", "b"], ["b"]]);
+            expect(successes).toStrictEqual(["2 chats deleted."]);
+            expect(errors).toHaveLength(0);
+            expect(deleteThreadMetadata.mock.calls.map((call) => call[0])).toStrictEqual(["a", "b"]);
+            expect(navigate).not.toHaveBeenCalled();
+        });
+
+        it("names how many are still being worked on once the waits are spent, and keeps their metadata", async () => {
+            expect.assertions(4);
+            vi.useFakeTimers();
+            bulk.busyRounds = Array.from({ length: 20 }, () => ["b"]);
+
+            const handlers = setup();
+
+            await act(async () => {
+                void handlers.current.handleBulkDeleteThreads(["a", "b"]);
+                await vi.advanceTimersByTimeAsync(60_000);
+            });
+
+            expect(deleteCalls()).toHaveLength(8);
+            expect(successes).toStrictEqual(["1 chat deleted."]);
+            expect(errors).toStrictEqual(["1 chat is still being worked on. Try again in a moment."]);
+            expect(deleteThreadMetadata.mock.calls.map((call) => call[0])).toStrictEqual(["a"]);
+        });
+
+        it("asks once when no chat is busy, and not again for a chat the server left out for another reason", async () => {
+            expect.assertions(1);
+
+            bulk.deleted = 1;
+
+            const handlers = setup();
+
+            await act(async () => {
+                await handlers.current.handleBulkDeleteThreads(["a", "z"]);
+                await flush();
+            });
+
+            expect(deleteCalls()).toHaveLength(1);
+        });
     });
 
     it("keeps metadata, shows no success and stays put when a bulk delete is refused", async () => {

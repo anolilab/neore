@@ -68,6 +68,9 @@ export const driverForAddress = (servers: ReadonlyArray<HostServer>, address: st
 export const driverForRepo = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string): Promise<HostDriver> =>
     driverForAddress(serverHostOf(repo) === null ? [] : await serversOf(ctx, userId), repo);
 
+/** The repository as `pullRequestFindings`, `viewedFileMarks` and `reviewQueueSkips` file it: the hosts read an address in any case, so one row serves all. */
+export const storedRepo = (repo: string): string => repo.toLowerCase();
+
 /**
  * How a draft or a guide about a repository is filed: no server tells repository names apart by case, and a pasted link and the
  * host's own answer can differ in it. On the connector's host the name stays as rows already hold it.

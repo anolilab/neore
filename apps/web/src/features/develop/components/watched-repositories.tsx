@@ -15,6 +15,7 @@ import { Private } from "@/features/hiding/components/private";
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 import env from "@/lib/env";
 
+import { TOUCH } from "../lib/touch";
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
 import type { HostInfo } from "./host-info";
 
@@ -181,7 +182,7 @@ const WatchedRepositories = ({
                     placeholder={address === null ? t`owner/name` : t`${address}/group/name`}
                     value={repo}
                 />
-                <Button disabled={watch.isPending} type="submit" variant="outline">
+                <Button className={TOUCH} disabled={watch.isPending} type="submit" variant="outline">
                     {t`Watch`}
                 </Button>
             </form>

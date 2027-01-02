@@ -37,6 +37,23 @@ export interface InboxPage {
     total: number;
 }
 
+export type QueueCheckState = "failing" | "none" | "passing" | "pending" | "unknown";
+
+/**
+ * What the review queue orders a pull request by, read for a whole list in one call. Anything the host did not say is `unknown` or
+ * `null`, never a default that reads as good news.
+ */
+export interface QueueFact extends PullRequestRef {
+    /** When the newest request for a review that names the person was made; `null` when it was a team's, or the host does not say. */
+    askedAt: number | null;
+    changedFiles: number | null;
+    checks: QueueCheckState;
+    decision: "approved" | "changes_requested" | "review_required" | null;
+    mergeState: MergeState;
+    /** The person's own latest verdict, and whether it was given on the head as it is now. */
+    ownVerdict: { isForHead: boolean; state: "approved" | "changes_requested" | "commented" } | null;
+}
+
 /** What a conditional poll of one repository found. `not_modified` carries nothing: the caller keeps what it holds. */
 export type RepoPoll =
     | { status: "not_modified" }

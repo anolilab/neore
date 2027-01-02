@@ -61,10 +61,6 @@ vi.mock("../lib/use-request-noun", () => {
     return { useRequestNoun: () => "pull request" };
 });
 
-vi.mock("./approve-action", () => {
-    return { default: () => null };
-});
-
 vi.mock("./failure-notice", () => {
     return { default: () => <p>Failure notice</p> };
 });
@@ -92,15 +88,41 @@ vi.mock("./files-tab", () => {
     };
 });
 
+vi.mock("../lib/findings-context", () => {
+    return { FindingsProvider: ({ children }: { children: unknown }) => children };
+});
+
+vi.mock("./findings-tab", () => {
+    return {
+        default: ({ onOpenGuide }: { onOpenGuide: () => void }) => (
+            <button onClick={onOpenGuide} type="button">
+                Go to the guide
+            </button>
+        ),
+        FindingsLabel: () => <>Findings</>,
+    };
+});
+
 vi.mock("./guide-tab", () => {
     return { default: () => null };
 });
 
-vi.mock("./readiness-card", () => {
+vi.mock("./turn-card", () => {
     return {
-        default: ({ onOpenTab, stale }: { onOpenTab: (tab: "checks") => (() => void) | undefined; stale?: boolean }) => (
+        default: ({
+            onOpenTab,
+            stale,
+            summary,
+        }: {
+            onOpenTab: (tab: "checks") => (() => void) | undefined;
+            stale?: boolean;
+            summary?: readonly [string | null, (next: string | null) => void];
+        }) => (
             <>
                 <p>{stale ? "Merge disabled" : "Merge enabled"}</p>
+                <p>{stale ? "Review disabled" : "Review enabled"}</p>
+                <p>{stale ? "Start disabled" : "Start enabled"}</p>
+                <textarea aria-label="Review summary" onChange={(event) => summary?.[1](event.target.value)} value={summary?.[0] ?? ""} />
                 <button onClick={onOpenTab("checks")} type="button">
                     Open checks
                 </button>
@@ -111,6 +133,7 @@ vi.mock("./readiness-card", () => {
 
 vi.mock("./pull-request-actions-panel", () => {
     return {
+        hasPullRequestActions: () => true,
         default: ({ pull: target }: { pull: { editing?: readonly [{ title: string } | null, (next: unknown) => void]; stale?: boolean } }) => (
             <>
                 <p>{target.stale ? "Edit disabled" : "Edit enabled"}</p>
@@ -125,21 +148,6 @@ vi.mock("./pull-request-actions-panel", () => {
             </>
         ),
     };
-});
-
-vi.mock("./review-panel", () => {
-    return {
-        default: ({ stale, summary }: { stale?: boolean; summary?: readonly [string | null, (next: string | null) => void] }) => (
-            <>
-                <p>{stale ? "Review disabled" : "Review enabled"}</p>
-                <textarea aria-label="Review summary" onChange={(event) => summary?.[1](event.target.value)} value={summary?.[0] ?? ""} />
-            </>
-        ),
-    };
-});
-
-vi.mock("./work-on-pull-request", () => {
-    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Start disabled" : "Start enabled"}</p> };
 });
 
 const detail = {
@@ -187,7 +195,7 @@ const renderView = () =>
         />,
     );
 
-const renderAgain = (view: ReturnType<typeof renderView>, tab?: "checks") =>
+const renderAgain = (view: ReturnType<typeof renderView>, tab?: "checks" | "findings" | "guide") =>
     view.rerender(
         <PullRequestView
             host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
@@ -215,6 +223,19 @@ const renderOnTab = (view: ReturnType<typeof renderView> | undefined, tab: "comm
 };
 
 const lastStores = () => filesStores.seen.at(-1);
+
+describe("PullRequestView: analytics capture", () => {
+    it("leaves out the whole page, whose titles, branches, paths and code are a repository's", () => {
+        stubResizeObserver();
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderView();
+
+        const page = screen.getByRole("article", { name: "Saved title" });
+
+        expect(page.className).toContain("ph-no-capture");
+        expect(page.textContent).toContain("feature");
+    });
+});
 
 describe("PullRequestView: the text in progress in the Files tab", () => {
     beforeEach(() => {
@@ -403,6 +424,8 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
 
         const view = renderOnTab(undefined, "files");
 
+        // The part is shut until asked for, and mounted all the same.
+        await user.click(screen.getByRole("button", { name: "Edit, labels, reviewers" }));
         await user.clear(screen.getByRole("textbox", { name: "Edit title" }));
         await user.type(screen.getByRole("textbox", { name: "Edit title" }), "My new title");
         await user.clear(screen.getByRole("textbox", { name: "Review summary" }));
@@ -875,5 +898,34 @@ describe("PullRequestView: a readiness row that leads to a tab", () => {
         expect(focus).toHaveBeenLastCalledWith({ focusVisible: true, preventScroll: true });
         focus.mockRestore();
         expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    });
+
+    it("takes the reader to the guide from the findings, the way a row of the card does", async () => {
+        const user = userEvent.setup();
+        const onTabChange = vi.fn();
+
+        capability.on = true;
+        stubResizeObserver();
+        Element.prototype.scrollIntoView = vi.fn();
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const element = (tab: "findings" | "guide") => (
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={onTabChange}
+                repository="octo/hello"
+                tab={tab}
+            />
+        );
+        const view = render(element("findings"));
+
+        await user.click(screen.getByRole("button", { name: "Go to the guide" }));
+        expect(onTabChange).toHaveBeenCalledWith("guide");
+        // The page answers with the tab: focus follows into its panel.
+        view.rerender(element("guide"));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("tabpanel", { name: "Guide" }));
     });
 });

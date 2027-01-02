@@ -2,7 +2,7 @@ import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { SnoozeEnd } from "@neore/client-runtime";
-import { nextSnoozeChoiceAt } from "@neore/client-runtime";
+import { deleteWhileBusy, nextSnoozeChoiceAt } from "@neore/client-runtime";
 
 import { isRateLimited } from "@/browser/browser-view-state";
 
@@ -105,6 +105,34 @@ const deletedOf = (answer: { deletedCount: number; deletedIds?: string[]; succes
 };
 
 /**
+ * What a chunk's answers add up to: the chats they confirm as deleted, and how many an older server counted without naming (`deletedOf`
+ * is `undefined` for those: the chunk's own list is read again).
+ */
+const settledAnswers = (
+    answers: ReadonlyArray<{ deletedCount: number; deletedIds?: string[]; success: boolean }>,
+    chunk: ReadonlyArray<string>,
+): { deleted: Set<string>; hasShortAnswer: boolean; partlyDeleted: number } => {
+    const deleted = new Set<string>();
+    let hasShortAnswer = false;
+    let partlyDeleted = 0;
+
+    for (const answer of answers) {
+        const ids = deletedOf(answer, chunk);
+
+        if (ids === undefined) {
+            hasShortAnswer = true;
+            partlyDeleted += answer.deletedCount;
+        } else {
+            for (const id of ids) {
+                deleted.add(id);
+            }
+        }
+    }
+
+    return { deleted, hasShortAnswer, partlyDeleted };
+};
+
+/**
  * Deletes in requests of at most `DELETE_CHUNK` chats, one after another. A request answers which chats it deleted. An older server says
  * only how many: a request that deleted all of its chats confirms them, any other confirms none (`deletedCount` then says how many went,
  * so the list is read again). The request limit stops the rest.
@@ -118,18 +146,18 @@ const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArr
         const chunk = threadIds.slice(start, start + DELETE_CHUNK);
 
         try {
+            // A chat left out only because a model request is being sent for it is asked for again after a short wait; one still busy
+            // after the last wait is in `failed`, as any chat the server kept.
             // eslint-disable-next-line no-await-in-loop -- one request at a time: the server rate-limits a burst
-            const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: chunk }, { onlineOnly: true });
+            const { answers } = await deleteWhileBusy((ids) => client.mutation(api.chat.functions.deleteThreads, { threadIds: ids }, { onlineOnly: true }), chunk);
+            const settled = settledAnswers(answers, chunk);
+            const { deleted } = settled;
 
-            const deleted = deletedOf(answer, chunk);
+            hasShortAnswer ||= settled.hasShortAnswer;
+            partlyDeleted += settled.partlyDeleted;
 
-            result.done.push(...chunk.filter((threadId) => deleted?.has(threadId)));
-            result.failed.push(...chunk.filter((threadId) => !deleted?.has(threadId)));
-
-            if (deleted === undefined) {
-                hasShortAnswer = true;
-                partlyDeleted += answer.deletedCount;
-            }
+            result.done.push(...chunk.filter((threadId) => deleted.has(threadId)));
+            result.failed.push(...chunk.filter((threadId) => !deleted.has(threadId)));
         } catch (error) {
             result.failed.push(...chunk);
 

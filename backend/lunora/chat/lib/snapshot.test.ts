@@ -134,3 +134,15 @@ describe("typed text that only resembles an attachment", () => {
         expect(textsOf("[Web page context]\nbody")).toEqual([{ type: "attachment" }]);
     });
 });
+
+const STEP_COUNTS = /hostSteps|durationMs|execute/u;
+
+describe("the step counts of a coding agent's reply", () => {
+    it("never reach a snapshot, with or without tool details", () => {
+        const reply = { ...message("assistant", [{ text: "Done.", type: "text" }]), hostSteps: { durationMs: 73_000, failed: 1, kinds: { execute: 4 } } };
+        const shown = JSON.stringify([true, false].map((includeToolDetails) => buildSnapshotMessages([reply], includeToolDetails)));
+
+        expect(shown).toContain("Done.");
+        expect(shown).not.toMatch(STEP_COUNTS);
+    });
+});

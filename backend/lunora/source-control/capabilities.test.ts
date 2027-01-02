@@ -16,6 +16,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "inbox.mine": true,
     "inbox.needsMyReview": true,
     "inbox.readyToMerge": true,
+    "inbox.reasons": true,
     "issues.read": true,
     "labels.edit": true,
     "merge.auto": true,
@@ -87,7 +88,7 @@ describe("host capability rules", () => {
 
     it.each([
         ["GitHub", GITHUB_CAPABILITIES, ["review.resolveDiscussions"]],
-        ["GitLab", GITLAB_CAPABILITIES, ["merge.stack"]],
+        ["GitLab", GITLAB_CAPABILITIES, ["inbox.reasons", "merge.stack"]],
     ])("says of every member whether the %s driver has it, and names the ones it lacks", (_name, report, lacks) => {
         const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(report, key as HostCapabilityKey));
 

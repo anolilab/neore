@@ -162,6 +162,7 @@ export const useGuideActions = (address: PullRequestAddress) => {
     return {
         apply: useMutation(crpc.source_control.guide_functions.applyGuideProposal.mutationOptions()),
         dismiss: useMutation(crpc.source_control.guide_functions.dismissGuideProposal.mutationOptions()),
+        mark: useMutation(crpc.source_control.guide_functions.markGuideStep.mutationOptions()),
         generate: useMutation({ mutationFn: async (input: { instructions: string }) => await generate({ ...address, ...input }) }),
         startHost: useMutation({
             mutationFn: async (input: { agentKey: string; deviceId: string; folderId: string; instructions: string }) =>

@@ -146,6 +146,7 @@ export const getThreadPromptOutline = liteAuthQuery
             truncated = scanned >= MAX_OUTLINE_ROWS;
         }
 
+        // repo-rule-disable-next-line slice-splits-surrogate-pair -- an array of rows, not text
         const items = newestFirst.slice(0, MAX_OUTLINE_PROMPTS).toReversed();
 
         return { items, truncated: truncated || newestFirst.length > MAX_OUTLINE_PROMPTS };

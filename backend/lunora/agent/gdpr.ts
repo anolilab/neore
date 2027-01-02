@@ -773,7 +773,7 @@ export const releaseProjectImagesForUser = async (ctx: MutationCtx, userId: stri
             }
 
             await changeRefcount(ctx, previous, []);
-            await patchRow(ctx.db, "projects", project, { workflowContent: EMPTY_WORKFLOW });
+            await patchRow(ctx.db, "projects", project, { workflowContent: EMPTY_WORKFLOW, workflowRevision: (project.workflowRevision ?? 0) + 1 });
 
             released += 1;
 

@@ -9,7 +9,7 @@ import { internalMutation, internalQuery, type QueryCtx as QueryContext } from "
 import { getUser } from "../auth/lib/better-auth-queries";
 import { claimFence, claimRow, FOLLOWUP_DISPATCH_SCOPE, hasClaim, holdClaim, holdTtlFrom, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { withoutUndefined } from "../lib/patch";
-import { isThreadLocked } from "../lib/thread-lock";
+import { closedToModelRequests } from "../lib/model-request-gate";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { isLocalBrowserModel, LOCAL_BROWSER_PROVIDER, loadCustomProviders } from "../chat/lib/local-turn";
 import { contextResetOf } from "./context-reset-read";
@@ -185,7 +185,7 @@ export const admitFollowupSuggestions = internalMutation
         const thread = await context.db.get("threads", threadId as Id<"threads">);
 
         // A hard delete marks `deletingAt` while its rows are still readable, so that window is closed too.
-        if (!thread || thread.deletedAt || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+        if (!thread || closedToModelRequests(thread)) {
             return null;
         }
 
@@ -249,7 +249,7 @@ export const beginFollowupDispatch = internalMutation
     .mutation(async ({ args: { requestId, threadId }, ctx: context }) => {
         const thread = await context.db.get("threads", threadId as Id<"threads">);
 
-        if (!thread || thread.deletedAt || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+        if (!thread || closedToModelRequests(thread)) {
             return null;
         }
 
@@ -360,18 +360,12 @@ export const endFollowupDispatch = internalMutation
         return null;
     });
 
-/** Whether a follow-up model request is in flight for this chat: the one question every guard asks, on the chat's own shard. */
+/** Whether a follow-up model request is in flight for this chat, on the chat's own shard; the guards ask `modelRequestInFlight` (`agent/model-requests.ts`), which includes it. */
 export const followupDispatchInFlight = async (context: Pick<QueryContext, "db">, threadId: string): Promise<boolean> => {
     const thread = await context.db.get("threads", threadId as Id<"threads">);
 
     return await dispatchHeld(context, threadId, thread?.followupDispatch);
 };
-
-/** Whether a suggestion for this chat is being sent to a model now: the chat's delete actions wait for it (`chat/functions.ts`). */
-export const followupInFlight = internalQuery
-    .input({ threadId: v.string() })
-    .output(v.boolean())
-    .query(async ({ args: { threadId }, ctx }) => await followupDispatchInFlight(ctx, threadId));
 
 /**
  * Stamps the rows a run saved with whether it ran on the device, judged now, while the provider is what the run used. A provider changed later

@@ -38,3 +38,11 @@ export const collectAllPullRequestThreads = async (readPage: ReadPage): Promise<
 export const collectAllViewedMarks = async (readPage: ReadPage): Promise<{ pullRequests: unknown[] }> => {
     return { pullRequests: await collectAll("pullRequests", readPage) };
 };
+
+export const collectAllFindings = async (readPage: ReadPage): Promise<{ pullRequests: unknown[] }> => {
+    return { pullRequests: await collectAll("pullRequests", readPage) };
+};
+
+export const collectAllQueueSkips = async (readPage: ReadPage): Promise<{ skips: unknown[] }> => {
+    return { skips: await collectAll("skips", readPage) };
+};
