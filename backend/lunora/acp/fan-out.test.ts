@@ -208,6 +208,9 @@ const written = async (): Promise<number[]> => {
     return counts.map((found) => found.length);
 };
 
+/** The argument a refusal names. */
+const NAMES_TAINT = /taint/u;
+
 describe("a start that is one of several", () => {
     it.each<[string, () => Promise<Row>]>([
         [
@@ -396,6 +399,16 @@ describe("a start that is one of several", () => {
 
         expect(JSON.stringify(message?.message)).toContain('"notTyped":{"draft":"sharedPrompt"}');
         expect(message?.typedHere).toBeUndefined();
+    });
+
+    it("carries word that strangers wrote in it, and is then not the person's own", async () => {
+        const { threadId } = await several({ taint: "web", typed: true });
+        const [message] = await rows("messages", { threadId });
+        const [session] = await rows("acpSessions", { threadId });
+
+        expect(session?.taintedBy).toEqual(["web"]);
+        expect(message?.typedHere).toBeUndefined();
+        await expect(several({ taint: "files" })).rejects.toThrow(NAMES_TAINT);
     });
 
     it.each([

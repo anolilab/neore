@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "ローカルモデルにはこれらの行について質問できません。送信するには別のモデルを選んでください。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "行について質問"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "1 件のメッセージにこれ以上の引用行は入りません。先に今ある行を送信してください。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -7317,6 +7329,10 @@ msgstr "サイドクエスチョンをする"
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "{lines} 行について質問"
+
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "{path} の行について質問"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -36245,6 +36261,10 @@ msgstr "Shift+Enter キーで送信"
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "数秒後にページ内でもう一度押してください。入力した直後は、ページからの回答が保留されます。"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "最初の行、最後の行の順に押し、質問するチャットを選んでください。行はそのメッセージ欄に入り、まだ何も送信されません。"
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "前日終値"
@@ -49849,6 +49869,10 @@ msgstr "これらのコメントは長すぎて、1 つのメッセージとし�
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "この指示は {length} 文字あり、タスクが保持できる {INSTRUCTIONS_MAX} 文字を超えています。タスクを保存するには短くしてください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "これらの行は、返信のあとに別のメッセージとして送信されます。"
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."

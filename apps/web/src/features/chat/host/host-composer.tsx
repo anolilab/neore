@@ -84,7 +84,7 @@ import {
 } from "./host-queue";
 import HostQuoteChips from "./host-quote-chips";
 import type { AddedQuote, HostQuote } from "./host-quotes";
-import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
+import { addHostQuote, composeHostPrompt, quotedBlock, withLinesAsChips } from "./host-quotes";
 import HostSecretRequest from "./host-secret-request";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
@@ -113,6 +113,8 @@ type MenuCommand = AgentCommand & { builtin?: boolean };
 interface Outgoing {
     /** The editable text of the box it came from. */
     draft?: string;
+    /** The pull request whose lines a queued one held (`QueuedPrompt.linesOf`). */
+    linesOf?: string;
     /** Nothing but what the person typed, and commands they picked, is in it. */
     own?: boolean;
     /** What the agent gets: the quotes, then the text. */
@@ -219,7 +221,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { data: sessionData } = useAuthSession();
     // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
     // taken once: the box starts with it, and the hand-over is spent.
-    const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
+    const [{ quotes: seedQuotes, text: seed }] = useState(() => withLinesAsChips(peekWorkerDraft(threadId) ?? ""));
     const [isSeedTyped] = useState(() => isWorkerDraftTyped(threadId));
     const [isSeedOwn] = useState(() => isWorkerDraftOwn(threadId));
     const { box, text } = useHostBox({ isOwn: isSeedOwn, isTyped: isSeedTyped, text: seed });
@@ -240,8 +242,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const refusals = useRef(0);
     // The quotes beside the box (`host-quotes.ts`): they go into the prompt ahead of the typed text. The ref is the truth, written
     // synchronously like the box's text, so a quote added while a send is finishing is not lost to a render.
-    const [quotes, setQuotes] = useState<HostQuote[]>([]);
-    const quotesRef = useRef<HostQuote[]>([]);
+    const [quotes, setQuotes] = useState<HostQuote[]>(seedQuotes);
+    const quotesRef = useRef<HostQuote[]>(seedQuotes);
     const changeQuotes = (next: HostQuote[]) => {
         quotesRef.current = next;
         setQuotes(next);
@@ -533,8 +535,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
 
     // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
-    const isGone = useReturnedSends(threadId, ({ error, isOwn, text: returned }) => {
+    const isGone = useReturnedSends(threadId, ({ error, isOwn, text: returnedText }) => {
+        const { quotes: lines, text: returned } = withLinesAsChips(returnedText);
         const next = withReturned(box.read(), returned);
+
+        changeQuotes([...lines, ...quotesRef.current]);
 
         pendingCursor.current = next.length;
 
@@ -565,7 +570,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         {
             isOwn: isAllOwn,
             isTyped: isAllTyped,
-            onRestore: (kept, isOwn) => {
+            onRestore: (stored, isOwn) => {
+                const { quotes: lines, text: kept } = withLinesAsChips(stored);
+
+                changeQuotes([...lines, ...quotesRef.current]);
                 pendingCursor.current = kept.length;
 
                 if (isOwn) {
@@ -808,7 +816,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // A success clears the box only if the person has not typed since the send began.
     const send = async (outgoing: Outgoing, queuedId?: string) => {
-        const { draft, own, prompt, quotes: sentQuotes = [], typed } = outgoing;
+        const { draft, linesOf, own, prompt, quotes: sentQuotes = [], typed } = outgoing;
         const before = machineRef.current;
 
         dispatch({ itemId: queuedId, type: "send" });
@@ -841,6 +849,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const result = await sendHostMessage({
             ...(own === true && typed !== true && { own }),
             requestId,
+            ...(linesOf !== undefined && { taint: "web" as const }),
             text: prompt,
             threadId,
             ...(typed === true && { typed }),
@@ -957,7 +966,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        const { id: headId, own: isHeadOwn, text: headText, typed: isHeadTyped } = head;
+        const { id: headId, linesOf: headLinesOf, own: isHeadOwn, text: headText, typed: isHeadTyped } = head;
 
         sendUnderDrainLock(
             threadId,
@@ -977,7 +986,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
                 return !scope.signal.aborted && !unseenEnd && (freshSession.data?.liveStreamId ?? freshLive.data?.streamId) === undefined && mayDrain(headId);
             },
-            () => send({ own: isHeadOwn, prompt: headText, typed: isHeadTyped }, headId),
+            () => send({ linesOf: headLinesOf, own: isHeadOwn, prompt: headText, typed: isHeadTyped }, headId),
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `send` and `mayDrain` read the machine (`machineRef`), the gates (`gatesRef`) and the store when they run; the head and the gates named here decide when to look
     }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
