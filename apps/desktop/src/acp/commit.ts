@@ -819,6 +819,32 @@ const unstagedOf = ({ isUnstaged, name, source, xy }: StatusEntry): string[] => 
     ...(source !== undefined && xy[1] === "R" ? [source] : []),
 ];
 
+/** What stands against committing one of the chat's files that git sees a change in; `entry.isPartlyStaged` is the third thing that does. */
+interface JudgedEntry {
+    entry: StatusEntry;
+    /** The path is now a directory: git would take what is under it. */
+    isDirectory: boolean;
+    /** A rename whose source is not the chat's: committing it would commit the removal of a file that is not. */
+    isOtherStaged: boolean;
+}
+
+/**
+ * The entries of `chosen` paths with the reasons no commit may take them, in the order git listed them. A commit refuses on the first reason,
+ * and a plan marks such a path instead, so both read one judgement.
+ */
+const judgeEntries = async (entries: ReadonlyArray<StatusEntry>, chosen: ReadonlySet<string>, folder: string): Promise<JudgedEntry[]> => {
+    const judged: JudgedEntry[] = [];
+
+    for (const entry of entries) {
+        if (chosen.has(entry.name)) {
+            // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
+            judged.push({ entry, isDirectory: await isDirectory(folder, entry.name), isOtherStaged: entry.source !== undefined && !chosen.has(entry.source) });
+        }
+    }
+
+    return judged;
+};
+
 /**
  * The chat's files that git sees a change in: modified, added, deleted, renamed or untracked. A file that was made and removed again, one
  * that is ignored and one that did not change are left out, so they do not fail the whole `add`. Nothing the chat did not name is taken,
@@ -835,13 +861,8 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
     const chosen = new Set(paths);
     const changes: Changes = { all: [], toAdd: [] };
 
-    for (const entry of statusEntries(status.stdout)) {
-        if (!chosen.has(entry.name)) {
-            continue;
-        }
-
-        // A rename whose source is not the chat's would commit the removal of a file that is not.
-        if (entry.source !== undefined && !chosen.has(entry.source)) {
+    for (const { entry, isDirectory: isNowDirectory, isOtherStaged } of await judgeEntries(statusEntries(status.stdout), chosen, folder)) {
+        if (isOtherStaged) {
             throw new Error(OTHER_STAGED);
         }
 
@@ -849,8 +870,7 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
             throw new Error(PARTLY_STAGED);
         }
 
-        // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
-        if (await isDirectory(folder, entry.name)) {
+        if (isNowDirectory) {
             throw new Error(STAGE_FAILED);
         }
 
@@ -1331,17 +1351,17 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
     const head = await requireOnlyThisChat(run, request.paths);
     const entries = await readTree(run);
     const states = statesOf(request.paths, entries);
+    const judged = await judgeEntries(entries, new Set(request.paths), folder);
 
     // As a commit refuses it: a staged rename whose source is not the chat's would commit the removal of a file that is not.
-    if (entries.some(({ name, source }) => source !== undefined && request.paths.includes(name) && !request.paths.includes(source))) {
+    if (judged.some(({ isOtherStaged }) => isOtherStaged)) {
         throw new Error(OTHER_STAGED);
     }
 
     // A named path that is now a directory is one git would take the contents of: no commit takes it.
-    for (const [index, name] of request.paths.entries()) {
-        // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
-        if (states[index] !== "" && (await isDirectory(folder, name))) {
-            states[index] = "";
+    for (const { entry, isDirectory: isNowDirectory } of judged) {
+        if (isNowDirectory) {
+            states[request.paths.indexOf(entry.name)] = "";
         }
     }
 
