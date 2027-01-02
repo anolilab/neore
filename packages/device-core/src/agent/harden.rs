@@ -112,7 +112,11 @@ fn keep_inherited_descriptors_to_itself() {
 
     // SAFETY: plain system calls on descriptor numbers; a number that is not open fails with EBADF and is skipped.
     unsafe {
-        let open_max = libc::sysconf(libc::_SC_OPEN_MAX).clamp(3, MOST);
+        // Below zero where there is no limit: the cap then, or nothing would be marked.
+        let open_max = match libc::sysconf(libc::_SC_OPEN_MAX) {
+            limit if limit < 0 => MOST,
+            limit => limit.clamp(3, MOST),
+        };
 
         for fd in 3..open_max as libc::c_int {
             let flags = libc::fcntl(fd, libc::F_GETFD);
