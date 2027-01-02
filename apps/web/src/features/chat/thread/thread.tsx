@@ -477,7 +477,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                             busy={worker.state !== "idle" || worker.stopping}
                                             className="w-full pb-4"
                                             followUp={worker.followUp}
-                                            key={threadId}
+                                            key={`worker-${threadId}`}
                                             workerId={worker.workerId}
                                         />
                                     ) : (

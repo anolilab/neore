@@ -376,3 +376,53 @@ export const pixelTextSize = {
     message: "Use the type scale: `text-xs` for labels, `text-sm` for text. The app has no size in pixels (DESIGN.md).",
     needs: "px]",
 };
+
+/** The keys an element among a parent's children may take: a conditional's branches are alternatives, a `&&` is its right side. */
+const keysOfChild = (node, file) => {
+    const expression = node.type === "JSXExpressionContainer" ? node.expression : node;
+
+    if (expression.type === "JSXElement") {
+        const key = attribute(expression.openingElement, "key");
+
+        return key?.value ? [file.textOf(key.value.expression ?? key.value)] : [];
+    }
+
+    if (expression.type === "LogicalExpression") {
+        return keysOfChild(expression.right, file);
+    }
+
+    if (expression.type === "ConditionalExpression") {
+        return [...keysOfChild(expression.consequent, file), ...keysOfChild(expression.alternate, file)];
+    }
+
+    return [];
+};
+
+/** React keeps one fiber per key among siblings: a second element with the same key is a warning, and can leave a duplicate on screen. */
+export const siblingsShareKey = {
+    enter: (node, _parents, file) => {
+        if (node.type !== "JSXElement" && node.type !== "JSXFragment") {
+            return;
+        }
+
+        const seen = new Set();
+
+        for (const child of node.children) {
+            const keys = new Set(keysOfChild(child, file));
+
+            for (const key of keys) {
+                if (seen.has(key)) {
+                    file.report(child);
+                }
+            }
+
+            for (const key of keys) {
+                seen.add(key);
+            }
+        }
+    },
+    files: inWeb(WEB_OR_PACKAGE_COMPONENT),
+    id: "sibling-elements-share-a-key",
+    message: "Two children of one parent have the same `key`. Give each its own, as `key={`tasks-${id}`}`: React keeps one of them and warns.",
+    needs: "key=",
+};
