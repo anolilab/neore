@@ -800,6 +800,45 @@ describe("a session's terminals", () => {
         expect(events[exitReport]?.tool).toMatchObject({ id: "call_1", output: "building...\nok" });
     });
 
+    it.each([["the usage limit", -32_003], ["an error", -32_603]])("leave a turn's length at the agent's answer when %s ends it while they are still ending", async (_how, code) => {
+        vi.useFakeTimers({ toFake: ["Date", "performance"] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+
+        const lengths: (number | undefined)[] = [];
+        const observer: SessionObserver = {
+            permissionRequested: () => {},
+            permissionResolved: () => {},
+            sessionEnded: () => {},
+            sessionOpened: () => {},
+            text: () => {},
+            thought: () => {},
+            tool: () => {},
+            turnEnded: (_session, _turn, _reason, _error, details) => {
+                lengths.push(details?.durationMs);
+            },
+            turnStarted: () => {},
+        };
+        const { finish, host } = fakeHost();
+        const { agent, session } = await open({ gate: allow([]), host, observer });
+        const prompt = await busy(agent, session);
+
+        create(agent, 5);
+        await answerTo(agent, 5);
+        vi.advanceTimersByTime(3000);
+        agent.say({ error: { code, message: "no more" }, id: prompt.id });
+        await expect.poll(() => host.kill.mock.calls.length).toBe(1);
+        vi.advanceTimersByTime(1500);
+        finish({ exitCode: null, signal: "SIGKILL" });
+
+        await expect.poll(() => lengths).toHaveLength(1);
+        // Without the 1.5 s the command took to end; a poll may move the faked clock by a few steps of its own.
+        expect(lengths[0]).toBeGreaterThanOrEqual(3000);
+        expect(lengths[0]).toBeLessThan(4000);
+        await session.close();
+    });
+
     it("are killed when the account's usage limit ends the turn", async () => {
         const { finish, host } = fakeHost();
         const { agent, session } = await open({ gate: allow([]), host });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createRequestChannel } from "./request-channel-store";
+import { createRequestChannel } from "./request-channel";
 
 describe(createRequestChannel, () => {
     it("delivers a request made before the consumer subscribed", () => {

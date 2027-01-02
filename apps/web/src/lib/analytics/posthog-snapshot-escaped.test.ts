@@ -10,14 +10,6 @@ import { describe, expect, it, vi } from "vitest";
 import { everythingStoredOrSent, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
 import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
-
 const TOKEN = "9a".repeat(32);
 const ORIGIN = globalThis.location.origin;
 const SEARCH = searchOf(spellingNamed("Unicode escapes"), TOKEN);

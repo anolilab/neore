@@ -1,4 +1,3 @@
-import { ConsentProvider, local } from "@c15t/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 
@@ -243,15 +242,7 @@ export const BillingOwner: Story = {
     },
 };
 
-/** The consent preferences button opens the consent dialog, which the app root mounts under its provider; the story supplies one. */
 export const Privacy: Story = {
-    decorators: [
-        (Story) => (
-            <ConsentProvider options={{ consentCategories: ["necessary", "functionality", "measurement", "marketing"], mode: local() }}>
-                <Story />
-            </ConsentProvider>
-        ),
-    ],
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures(), ...privacyFixtures()) } } },
     args: openAt("privacy"),
     play: async () => {
