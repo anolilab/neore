@@ -53,6 +53,10 @@ const KEYS: [string, () => string][] = [
     ["a bot's token", () => `Bearer 7123456789:${base64url(26)}`],
     ["a login in base64 without its scheme", () => `ApiKey ${btoa([alphanumeric(20), alphanumeric(22)].join(":"))}`],
     ["a password with signs", () => `aB3$xY7!${alphanumeric(3)}`],
+    ["an Atlassian token", () => `Bearer ${["ATATT3xFfGF0", base64url(120)].join("")}=${randomBytes(4).toString("hex").toUpperCase()}`],
+    ["a Proxmox token", () => `PVEAPIToken=root@pam!mon=${uuid()}`],
+    ["a numbered token", () => `Bearer 12|${alphanumeric(40)}`],
+    ["two tokens", () => `FlyV1 ${["fm2", randomBytes(40).toString("base64")].join("_")},${["fm2", randomBytes(40).toString("base64")].join("_")}`],
     ["a DeepL key", () => `DeepL-Auth-Key ${uuid()}:fx`],
     ["a key beside an organization", () => `key=${hex(16)};org=acme`],
     ["a passphrase with two spaces", () => "Bearer correct  horse battery"],
@@ -68,7 +72,20 @@ const expectBlanked = (value: string): void => {
     }
 };
 
+/** What a server that reads the header apart would say of it. */
+const ALONE: [string, string, string][] = [
+    ["a Proxmox token", "PVEAPIToken=root@pam!mon=279a2e9d-83b3-c416-7e2d-f721593e42a0", "279a2e9d-83b3-c416-7e2d-f721593e42a0"],
+    ["a numbered token", "Bearer 12|k3xq9zvT12m4pw8rtY99", "k3xq9zvT12m4pw8rtY99"],
+    ["the first of two tokens", "FlyV1 k3xq9zvT12m4,pw8rtY99Zq7L", "k3xq9zvT12m4"],
+    ["a secret with two spaces", "sso-key idid1234x:correct  horse battery", "correct  horse battery"],
+];
+
 describe("a header's secret", () => {
+    it.each(ALONE)("is blanked where a server says only %s", (_name, value, said) => {
+        expect(isWeakHeaderSecret(value)).toBe(false);
+        expect(withoutCredentials(`it is <${said}>`, { headers: [{ isSecret: true as const, key: "X-Custom", value }] })).toBe("it is <[redacted]>");
+    });
+
     it.each(KEYS)("takes %s, and every secret part of it is blanked", (_name, make) => {
         for (let round = 0; round < 50; round += 1) {
             const value = make();
@@ -100,6 +117,8 @@ describe("a header's secret", () => {
         ["a number with commas", "12,345,678"],
         ["two numbers", "82641937,20270101"],
         ["a number after a word", "pin:82641937"],
+        ["a number after a longer word", "Bearer account-82641937"],
+        ["a long number after a word", "secret1234567890"],
         ["a number joined to a word", "pin82641937"],
         ["a number before a word", "82641937-ada"],
         ["a number in a field with a dot in its name", "app.pin=82641937"],

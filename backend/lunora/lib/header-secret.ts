@@ -24,7 +24,13 @@ const SETTING = /^(?:account|algorithm|email|lang|locale|org|project|realm|regio
 /** `sentry_version`, `DeviceId`. */
 const SETTING_ENDING = /(?:^|[_-])(?:client|device|timestamp|version)$|^(?:client|device|key|project|tenant|user)[_-]?id$/iu;
 /** What stands after the colon where the key is before it: a word in place of a password, or a mark of the key's kind (`<key>:fx`). */
-const NO_PASSWORD = /^(?:-|fx|ignored|none|unused|x)?$/iu;
+const NO_PASSWORD = /^(?:-|api|fx|ignored|none|random|unused|x+)?$/iu;
+const NUMBER_BEFORE = /^\d{1,19}\|/u;
+const DIGIT = /\d/u;
+const LETTER = /[a-z]/iu;
+const NOT_HEX = /[^\P{L}a-f]/iu;
+/** As long as a short key. */
+const MIN_KEY_CHARS = 16;
 /** One short word at most, at an end: an agent can know it (`pin:82641937`). */
 const WORD_AT_AN_END = /^(?:\p{L}{0,7}\P{L}*|\P{L}*\p{L}{0,7})$/u;
 const LETTERS = /\p{L}/gu;
@@ -80,22 +86,32 @@ const partsOfLogin = (login: string): HeaderPart[] => {
 };
 
 /** What stands after a `=`. After something that is no name it is a part only if it is blanked, and then it is held to the rule too: no part is blanked unjudged. */
-const partsOfField = (field: string): HeaderPart[] => {
-    const equals = field.indexOf("=");
+const partAfter = (field: string, equals: number): HeaderPart[] => {
     const text = field
         .slice(equals + 1)
         .trim()
         .replaceAll('"', "");
+    const name = field.slice(0, equals).trim().split(SPACES).at(-1)?.split("=").at(-1) ?? "";
 
-    // `abc==` is a value in base64 and no field.
-    if (equals === -1 || ONLY_PADDING.test(text)) {
+    // `abc==` is a value in base64 and no field, and after a key stands a checksum of it (`<key>=924CCDCD`).
+    if (ONLY_PADDING.test(text) || (name.length >= MIN_KEY_CHARS && DIGIT.test(name) && LETTER.test(name))) {
         return [];
     }
 
-    const name = field.slice(0, equals).trim().split(SPACES).at(-1) ?? "";
-
     return [{ isSecret: FIELD_NAME.test(name) ? !SETTING.test(name) && !SETTING_ENDING.test(name) : text.length >= MIN_SECRET_CHARS, text }];
 };
+
+/** The value of a field, and of the last one in it (`PVEAPIToken=<user>=<key>`). */
+const partsOfField = (field: string): HeaderPart[] =>
+    [...new Set([field.indexOf("="), field.lastIndexOf("=")])].flatMap((equals) => (equals === -1 ? [] : partAfter(field, equals)));
+
+/** Tokens in a row (`FlyV1 <token>,<token>`), and one after its number (`12|<token>`): those that are blanked. */
+const partsOfList = (credential: string, fields: string[]): HeaderPart[] =>
+    [...(fields.length > 1 ? fields.map((field) => field.trim().split(SPACES).at(-1) ?? "") : []), credential.replace(NUMBER_BEFORE, "")]
+        .filter((text) => text.length >= MIN_SECRET_CHARS && !withoutPadding(text).includes("="))
+        .map((text) => {
+            return { isSecret: true, text };
+        });
 
 /** A login in base64. Without the word `Basic` only one that can be nothing else. */
 const loginsOf = (credential: string, isBasic: boolean): string[] => {
@@ -114,7 +130,8 @@ export const partsOfHeader = (value: string): HeaderPart[] => {
     const credential = rest.join(" ");
     // With the spaces in it as they were typed.
     const asTyped = value.trim().slice(scheme.length).trim();
-    const whole = credential === "" ? scheme : credential;
+    const whole = credential === "" ? scheme : asTyped;
+    const fields: string[] = value.match(FIELDS) ?? [];
 
     return [
         ...[value.trim(), asTyped, credential]
@@ -125,20 +142,18 @@ export const partsOfHeader = (value: string): HeaderPart[] => {
         ...loginsOf(whole, scheme.toLowerCase() === "basic").flatMap((text) => partsOfLogin(text)),
         // `sso-key <key>:<secret>`.
         ...(whole.includes(":") ? partsOfLogin(whole) : []),
-        ...(value.match(FIELDS) ?? []).flatMap((field) => partsOfField(field)),
+        ...fields.flatMap((field) => partsOfField(field)),
+        ...partsOfList(whole, fields),
     ].filter(({ text }) => text !== "");
 };
 
 const countOf = (text: string, form: RegExp): number => text.match(form)?.length ?? 0;
 
-/** From this length on, letters beside a number are as likely those of a random key in hex. */
-const MIN_KEY_CHARS = 16;
-
-/** Whether a text is a number, whatever stands between its digits, or a shorter one with a word beside it that has fewer letters than it has digits. */
+/** Whether a text is a number, whatever stands between its digits and whatever short word beside it. Not a key in hex whose few letters happen to stand at one end. */
 const isNumberWithWord = (text: string): boolean => {
     const letters = countOf(text, LETTERS);
 
-    return WORD_AT_AN_END.test(text) && countOf(text, DIGITS) > letters && (letters === 0 || text.length < MIN_KEY_CHARS);
+    return WORD_AT_AN_END.test(text) && countOf(text, DIGITS) > letters && (letters === 0 || text.length < MIN_KEY_CHARS || NOT_HEX.test(text));
 };
 
 /** Whether a text is one short piece over and over. */
