@@ -13,6 +13,7 @@ import {
     DEVICE_ONLINE_WINDOW_MS,
     MIN_CHECKPOINT_PROTOCOL,
     MIN_AUTH_PROTOCOL,
+    MIN_COMMIT_PLAN_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_COMPUTER_SKILLS_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
@@ -231,11 +232,13 @@ export const filesRefusalOf = (device: DeviceKind & Pick<Doc<"devices">, "filesF
 };
 
 /**
- * Whether the computer takes this `acp_commit`: it knows the call, and, when the input names a worktree, it also reads the key (a build that
- * does not would drop it and commit in the shared folder).
+ * Whether the computer takes this `acp_commit`: it knows the call and every key the input names. A build that does not know `worktreeId` would
+ * drop it and commit in the shared folder; one that does not know `planToken` would commit without the check of a plan.
  */
 export const canTakeCommit = (device: DeviceKind, input: Record<string, unknown>): boolean =>
-    isCommitCapable(device) && (!Object.hasOwn(input, "worktreeId") || isWorktreeCommitCapable(device));
+    isCommitCapable(device) &&
+    (!Object.hasOwn(input, "worktreeId") || isWorktreeCommitCapable(device)) &&
+    (!(Object.hasOwn(input, "plan") || Object.hasOwn(input, "planToken")) || (device.hostProtocol ?? 0) >= MIN_COMMIT_PLAN_PROTOCOL);
 
 /**
  * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the

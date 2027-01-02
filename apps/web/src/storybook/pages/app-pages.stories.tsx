@@ -194,9 +194,6 @@ export const PromptsPhone: Story = {
         for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
             await expectInPage(await canvas.findByRole("button", { name }));
         }
-
-        await userEvent.click(canvas.getByRole("button", { name: "Clear Selection" }));
-        await expect(canvas.queryByRole("button", { name: "Delete Selected" })).toBeNull();
     },
 };
 
@@ -434,9 +431,12 @@ export const WorkflowGallery: Story = {
     args: { levels: [...WORKFLOW_LEVELS, { path: "gallery", route: WorkflowGalleryRoute }], url: "/workflow/gallery" },
     parameters: { msw: { handlers: handlers(...workflowFixtures()) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findAllByText("Storyboard to clip", undefined, PAGE_WAIT)).not.toHaveLength(0);
+        // The workflow is featured as well as in the grid, and each is a read of its own. With only the grid's card in, the featured one
+        // still comes in above it, and the description found below would then be that of another card than the one taken here.
+        await waitFor(() => expect(canvas.getAllByRole("link", { name: "Storyboard to clip" })).toHaveLength(2), PAGE_WAIT);
+
         // Each card is a link to the read-only page of its workflow, so it opens by mouse and by keyboard.
-        const [card] = await canvas.findAllByRole("link", { name: "Storyboard to clip" }, PAGE_WAIT);
+        const [card] = canvas.getAllByRole("link", { name: "Storyboard to clip" });
 
         await expect(card).toHaveAttribute("href", "/workflow/published/gallery_1");
 

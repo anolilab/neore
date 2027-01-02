@@ -22,6 +22,7 @@ import { storageLogger } from "./logger";
 import { isServiceBound } from "./services";
 import type { StagedObject } from "./staged-copy";
 import { expired, storeStagedFile, tooLarge } from "./staged-copy";
+import { abortMultipartUploadOf } from "./storage-cleanup";
 import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";
 
 /**
@@ -289,14 +290,21 @@ const staleKeys = async (storage: Pick<ActionCtx["storage"], "list">, prefix: st
  * Deletes `userId`'s staging objects uploaded before `now - STAGING_TTL_MS`,
  * and the state of uploads untouched for as long — abandoned midway, so they
  * never produced a staging object for the per-key reap to find. Every write to
- * an upload rewrites its state object, so a live upload is never that old.
+ * an upload rewrites its state object, so a live upload is never that old. The
+ * multipart upload such a state names is aborted with it.
  */
-export const purgeStagedUploads = async (storage: Pick<ActionCtx["storage"], "delete" | "list">, userId: string, now: number): Promise<number> => {
+export const purgeStagedUploads = async (
+    storage: Pick<ActionCtx["storage"], "delete" | "download" | "list" | "resumeMultipartUpload">,
+    userId: string,
+    now: number,
+): Promise<number> => {
     const cutoff = now - STAGING_TTL_MS;
     const stale = [...(await staleKeys(storage, stagingPrefixFor(userId), cutoff)), ...(await staleKeys(storage, uploadStatePrefixFor(userId), cutoff))];
     let deleted = 0;
 
     for (const key of stale) {
+        await abortMultipartUploadOf(storage, key);
+
         try {
             await storage.delete(key);
             deleted += 1;

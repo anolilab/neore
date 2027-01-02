@@ -144,13 +144,23 @@ export const settleAndClose = async (browser, page) => {
  * @param page
  */
 export const acceptCookies = async (page) => {
-    const accept = page.getByRole("button", { name: ACCEPT_ALL_RE }).first();
-    const visible = await accept.waitFor({ state: "visible", timeout: 2500 }).then(
-        () => true,
-        () => false,
-    );
+    // The consent code loads after the page, so no time says whether the banner is coming: wait for it, or for a choice this browser
+    // already holds, with which none comes.
+    const isOwed = await page
+        .waitForFunction(
+            () => {
+                if (globalThis.document.querySelector('[data-testid="consent-banner-root"]')) return "banner";
 
-    if (!visible) return;
+                return globalThis.localStorage.getItem("c15t") === null ? null : "none";
+            },
+            undefined,
+            { timeout: 45_000 },
+        )
+        .then(async (state) => (await state.jsonValue()) === "banner");
+
+    if (!isOwed) return;
+
+    const accept = page.getByRole("button", { name: ACCEPT_ALL_RE }).first();
 
     await accept.click();
     await accept.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});

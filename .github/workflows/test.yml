@@ -1262,6 +1262,11 @@ jobs:
               timeout-minutes: 5
               run: "xvfb-run -a pnpm --filter @neore/desktop run smoke:packaged"
 
+            # Pointing at a page of the browser panel, in the real Electron. It rebuilds `dist/`, so it stays the last step.
+            - name: "Run the pointing end-to-end tests"
+              timeout-minutes: 10
+              run: "xvfb-run -a pnpm --filter @neore/desktop exec playwright test e2e/pointing.spec.ts"
+
     # The macOS half of the desktop check. It builds the addon and the shell bundles and runs the
     # smoke test, and stops there: no installer, no signing, nothing published. A break that only
     # shows on darwin (the addon's link step, the sandbox code path) surfaces here, not on the tag.

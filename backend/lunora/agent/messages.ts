@@ -53,6 +53,7 @@ import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows"
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount, countMessageFiles, releaseMessageFiles } from "./files";
 import { filteredMessagesPage } from "./filtered-page";
+import { RETIRED_REPLY_KEYS, withoutNeoreKeys } from "./owner-notes";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
@@ -66,7 +67,7 @@ import { capSearchTerms } from "../chat/lib/search-terms";
 
 /**
  * A row as message reads and streams return it: without the server-only columns (`SERVER_ONLY_MESSAGE_COLUMNS`), so the
- * prompt search's `typedText` never reaches a client beside `text`.
+ * prompt search's `typedText` never reaches a client beside `text`, and without the keys no reply may carry (`RETIRED_REPLY_KEYS`).
  */
 export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
@@ -75,7 +76,9 @@ export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // Optional fields are never null at runtime (only undefined),
     // but the column builders generate null|T types in TypeScript.
     // Safe cast: runtime values are always T | undefined, never null.
-    return visible as unknown as MessageDoc;
+    const providerMetadata = withoutNeoreKeys(visible.providerMetadata, RETIRED_REPLY_KEYS);
+
+    return (providerMetadata === visible.providerMetadata ? visible : { ...visible, providerMetadata }) as unknown as MessageDoc;
 };
 
 /** A row as the prompt search reads it (`vTypedPromptRow`): only what `sentPromptOf` decides with. */

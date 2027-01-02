@@ -1,10 +1,10 @@
 /**
- * The finalize of a `knowledge` upload and the reap of one nobody finalized.
+ * The finalize of a `knowledge` upload, the reservation that counts it until then, and the reap of one nobody finalized.
  * The key is the file itself once a row names it, so every delete here is
  * checked against what it must keep.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionOf } from "../../test/signed-in";
 import { internal } from "../_generated/internal";
@@ -16,8 +16,18 @@ import { stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging"
 import { finalizeStagedReferenceMedia } from "../lib/reference-media-upload";
 import schema from "../schema";
 import { MAX_FILE_SIZE } from "../vault/lib/file-constants";
-import { KNOWLEDGE_QUOTA, KNOWLEDGE_QUOTA_EXCEEDED } from "./quota";
-import { discardUnclaimedUpload, finalizeUploadedDocument, findUploadedDocument, insertUploadedDocument } from "./uploads";
+import { eraseKnowledgeForUser } from "./gdpr";
+import { assertKnowledgeQuota, KNOWLEDGE_QUOTA, KNOWLEDGE_QUOTA_EXCEEDED } from "./quota";
+import {
+    discardUnclaimedUpload,
+    finalizeUploadedDocument,
+    findUploadedDocument,
+    insertUploadedDocument,
+    knowledgeUploadAllowance,
+    reapKnowledgeUpload,
+    reserveKnowledgeUpload,
+    sweepKnowledgeUploadReservations,
+} from "./uploads";
 
 const ALICE = "user-alice";
 const BOB = "user-bob";
@@ -30,8 +40,19 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-beforeEach(() => {
+/** The reservation the route writes at the TUS create. Every test starts with ALICE's upload reserved. */
+const reserve = async (extra: Record<string, unknown> = {}) =>
+    await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("knowledgeUploadReservations", { bytes: PDF.byteLength, createdAt: Date.now(), uploadId: UPLOAD, userId: ALICE, ...extra }),
+    );
+
+const reservations = async (): Promise<Record<string, unknown>[]> =>
+    await harness.run(async (ctx: any) => await ctx.db.query("knowledgeUploadReservations").collect());
+
+beforeEach(async () => {
     harness = lunoraTest(schema as never);
+    await reserve();
 });
 
 afterEach(() => {
@@ -196,6 +217,7 @@ describe(finalizeUploadedDocument, () => {
         const { ctx, objects } = setup();
         const first = await finalize(ctx);
 
+        expect(await reservations()).toEqual([]);
         expect(await finalize(ctx)).toBe(first);
         expect(await rows()).toHaveLength(1);
         expect(jobsFor(internal.knowledge.ingest.ingestFile)).toHaveLength(1);
@@ -213,6 +235,7 @@ describe(finalizeUploadedDocument, () => {
                 size: PDF.byteLength,
                 storageKey: KEY,
                 tier: "free",
+                uploadId: UPLOAD,
                 userId: ALICE,
             }),
         ).resolves.toBe(id);
@@ -358,13 +381,86 @@ describe("the other finalizes, given a knowledge upload", () => {
     });
 });
 
+describe("who reads a finalized upload", () => {
+    const LARGE = MAX_FILE_SIZE + 1;
+    /** The reservation of a create that found the jobs path open. */
+    const openToJobs = async (bytes: number) => {
+        await harness.run(async (ctx: any) => {
+            const [reservation] = await ctx.db.query("knowledgeUploadReservations").collect();
+
+            await ctx.db.patch("knowledgeUploadReservations", reservation._id, { bytes, jobs: true });
+        });
+    };
+    /** An upload whose object says it is `size` bytes; only a file that is read needs real bytes of that length. */
+    const large = (size: number) => {
+        const bytes = new Uint8Array(LARGE);
+
+        bytes.set(PDF);
+
+        return setup({ [KEY]: { bytes, size } }).ctx;
+    };
+    const startJobs = () =>
+        jobsFor(internal.lib.job_after_commit.sendCommittedJob).filter(
+            (job) =>
+                (job.args.message as { functionPath: string }).functionPath ===
+                (internal.knowledge.extraction_jobs.startKnowledgeJob as { __lunoraRef: string }).__lunoraRef,
+        );
+
+    it("gives a file over 5 MB to a document job when the create found the path open, and schedules no ingestion", async () => {
+        await openToJobs(LARGE);
+
+        const id = await finalize(large(LARGE), {}, { tier: "premium" });
+
+        expect(await rows()).toEqual([
+            expect.objectContaining({
+                _id: id,
+                ingestFileRef: `knowledge:${ALICE}:${String(id)}`,
+                ingestJobId: expect.any(String),
+                size: LARGE,
+                status: "pending",
+                storageKey: KEY,
+            }),
+        ]);
+        expect(startJobs()).toHaveLength(1);
+        expect(jobsFor(internal.knowledge.ingest.ingestFile)).toEqual([]);
+        expect(await reservations()).toEqual([]);
+    });
+
+    it("keeps a file of up to 5 MB on the parser even so", async () => {
+        await openToJobs(PDF.byteLength);
+
+        await finalize(setup().ctx);
+
+        const [row] = await rows();
+
+        expect(row).not.toHaveProperty("ingestJobId");
+        expect(jobsFor(internal.knowledge.ingest.ingestFile)).toHaveLength(1);
+        expect(startJobs()).toEqual([]);
+    });
+
+    it("refuses a file over 5 MB whose create found the path closed, and deletes it", async () => {
+        expect(await codeOf(finalize(large(LARGE), {}, { tier: "premium" }))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+
+    it("refuses a file over the job path's 2 GiB, and deletes it", async () => {
+        await openToJobs(2 * 1024 * 1024 * 1024 + 1);
+
+        expect(await codeOf(finalize(large(2 * 1024 * 1024 * 1024 + 1), {}, { tier: "premium" }))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+});
+
 describe("discardUnclaimedUpload", () => {
     const reap = async () => await runInternal("runMutation", discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
 
-    it("deletes an upload no row names, and its upload state, whether or not the object is still there", async () => {
+    it("deletes an upload no row names, its upload state and its reservation, whether or not the object is still there", async () => {
         await reap();
 
         expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+        expect(await reservations()).toEqual([]);
 
         // The delete itself is a no-op for a missing key (R2), so a second reap is harmless.
         await expect(reap()).resolves.toBeNull();
@@ -375,12 +471,148 @@ describe("discardUnclaimedUpload", () => {
         await reap();
 
         expect(deletedKeys()).toEqual([]);
+        expect(await reservations()).toEqual([]);
     });
 
     it("does not count another person's row as the claim", async () => {
         await addRow({ storageKey: KEY, userId: BOB });
         await reap();
 
+        expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+});
+
+describe("a finalize after the upload was discarded", () => {
+    it("is refused as expired and writes no row, even with the object still there", async () => {
+        const { ctx } = setup();
+
+        await runInternal("runMutation", discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
+
+        expect(await codeOf(finalize(ctx))).toBe(CHAT_UPLOAD_EXPIRED);
+        expect(await rows()).toEqual([]);
+    });
+
+    it("is refused by the insert when the discard came after the object was checked", async () => {
+        const { ctx, objects } = setup();
+        const runners = ctx as unknown as { runMutation: (reference: { __lunoraRef: string }, args: Record<string, unknown>) => Promise<unknown> };
+        const run = runners.runMutation;
+
+        runners.runMutation = async (reference, args) => {
+            if (FUNCTIONS[reference.__lunoraRef] === insertUploadedDocument) {
+                await runInternal("runMutation", discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
+            }
+
+            return await run(reference, args);
+        };
+
+        expect(await codeOf(finalize(ctx))).toBe(CHAT_UPLOAD_EXPIRED);
+        expect(await rows()).toEqual([]);
+        expect(objects.has(KEY)).toBe(true);
+        expect(deletedKeys()).toContain(KEY);
+    });
+});
+
+describe("the quota with uploads under way", () => {
+    const add = async (bytes: number) => await harness.run(async (ctx: any) => await assertKnowledgeQuota(ctx, ALICE, "free", { bytes, files: 1 }));
+    const take = async (bytes: number, uploadId = "bcdefghijklmnopqrstuv") =>
+        await runInternal("runMutation", reserveKnowledgeUpload, { bytes, tier: "free", uploadId, userId: ALICE });
+
+    it("counts a reservation's declared bytes against every add", async () => {
+        const left = KNOWLEDGE_QUOTA.free.maxBytes - PDF.byteLength;
+
+        await expect(add(left)).resolves.toBeUndefined();
+        expect(await codeOf(add(left + 1))).toBe(KNOWLEDGE_QUOTA_EXCEEDED);
+        await expect(runInternal("runQuery", knowledgeUploadAllowance, { tier: "free", userId: ALICE })).resolves.toStrictEqual({
+            bytes: left,
+            files: KNOWLEDGE_QUOTA.free.maxFiles - 1,
+        });
+    });
+
+    it("reserves what still fits, and drops an upload that no longer does", async () => {
+        await expect(take(KNOWLEDGE_QUOTA.free.maxBytes - PDF.byteLength)).resolves.toBe(true);
+        await expect(take(1, "cdefghijklmnopqrstuvw")).resolves.toBe(false);
+        expect(await reservations()).toHaveLength(2);
+        expect(deletedKeys()).toEqual([`knowledge/${ALICE}/cdefghijklmnopqrstuvw`, `${uploadStatePrefixFor(ALICE)}cdefghijklmnopqrstuvw.json`]);
+    });
+
+    it("does not count an upload against itself when it is finalized", async () => {
+        const { ctx } = setup();
+
+        await addRow({ size: KNOWLEDGE_QUOTA.free.maxBytes - PDF.byteLength });
+
+        await expect(finalize(ctx)).resolves.toBeDefined();
+    });
+});
+
+describe("reapKnowledgeUpload", () => {
+    const HOUR = 60 * 60 * 1000;
+    const NOW = 1_800_000_000_000;
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const run = async (createdAt: number, writtenAt: number | undefined) => {
+        const runAfter = vi.fn(async () => "job");
+        const runMutation = vi.fn(async () => null);
+        const head = vi.fn(async () => (writtenAt === undefined ? null : { uploaded: new Date(writtenAt) }));
+        const args = { createdAt, uploadId: UPLOAD, userId: ALICE };
+
+        await (reapKnowledgeUpload as unknown as { handler: (context: unknown, input: unknown) => Promise<null> }).handler(
+            { runMutation, scheduler: { runAfter }, storage: { head } },
+            args,
+        );
+
+        return { args, head, runAfter, runMutation };
+    };
+
+    it("looks again in an hour while the upload was written within the hour", async () => {
+        const { args, head, runAfter, runMutation } = await run(NOW - 3 * HOUR, NOW - HOUR + 60_000);
+
+        expect(head).toHaveBeenCalledExactlyOnceWith(STATE_KEY);
+        expect(runAfter).toHaveBeenCalledExactlyOnceWith(HOUR, internal.knowledge.uploads.reapKnowledgeUpload, args, { shardKey: ALICE });
+        expect(runMutation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["sat untouched for an hour", 3, NOW - HOUR - 60_000],
+        ["has no upload state left", 3, undefined],
+        ["is a day old, however lately it moved", 25, NOW],
+    ])("discards an upload that %s", async (_, hoursOld, writtenAt) => {
+        const { runAfter, runMutation } = await run(NOW - hoursOld * HOUR, writtenAt);
+
+        expect(runMutation).toHaveBeenCalledExactlyOnceWith(internal.knowledge.uploads.discardUnclaimedUpload, { uploadId: UPLOAD, userId: ALICE });
+        expect(runAfter).not.toHaveBeenCalled();
+    });
+});
+
+describe("the backstop for a lost reap", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("discards reservations over 25 hours old, and leaves the younger ones", async () => {
+        await reserve({ createdAt: Date.now() - 25 * 60 * 60 * 1000 - 60_000, uploadId: "bcdefghijklmnopqrstuv" });
+
+        await expect(runInternal("runMutation", sweepKnowledgeUploadReservations, {})).resolves.toStrictEqual({ discarded: 1 });
+        expect(await reservations()).toEqual([expect.objectContaining({ uploadId: UPLOAD })]);
+        expect(deletedKeys()).toEqual([`knowledge/${ALICE}/bcdefghijklmnopqrstuv`, `${uploadStatePrefixFor(ALICE)}bcdefghijklmnopqrstuv.json`]);
+    });
+});
+
+describe("account erasure with an upload under way", () => {
+    it("removes the reservation and deletes what was uploaded", async () => {
+        await harness.run(async (ctx: any) => await eraseKnowledgeForUser(ctx, ALICE));
+
+        expect(await reservations()).toEqual([]);
         expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
     });
 });
@@ -429,6 +661,7 @@ describe("an upload finalized from a sign-in not the owner's own", () => {
                 await ctx.db.delete("knowledgeFiles", row._id);
             }
         });
+        await reserve();
         await finalize(setup().ctx);
         await expect(flagOf()).resolves.toBeUndefined();
     });

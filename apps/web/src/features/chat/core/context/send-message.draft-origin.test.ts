@@ -2,6 +2,7 @@
  * A send carries its draft's not-typed mark (`draftFrom`) to the server, and a send that fails hands the draft back with it, so
  * a resend is marked too.
  */
+import { quotePullRequestLines } from "@neore/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "../stores/chat-ui-store";
@@ -16,6 +17,15 @@ vi.mock("@/lib/analytics", () => {
 });
 vi.mock("@/features/auth/stores/login-prompt-store", () => {
     return { openLoginPrompt: vi.fn() };
+});
+
+const LINES = quotePullRequestLines({ sha: "abcdef0", url: "https://github.com/octo/hello/pull/12" }, "src/a.ts", {
+    from: 1,
+    hunk: "@@ -0,0 +1 @@",
+    lineIds: [],
+    quoted: ["+one"],
+    side: "new",
+    to: 1,
 });
 
 const gatewayReply = () =>
@@ -60,8 +70,10 @@ const makeEnv = (overrides: Record<string, unknown> = {}): SendMessageEnv =>
         texts: {
             bannedContent: () => "",
             guestNoteNotLocal: () => "",
+            localNoLines: () => "no lines",
             localTextOnly: () => "",
             ownerRequestOpen: () => "",
+            pageNotesRefused: () => "page notes refused",
             paused: () => "paused",
             sessionNotReady: () => "",
         },
@@ -94,6 +106,38 @@ describe("runSendMessage not-typed mark", () => {
         await runSendMessage(makeEnv(), "what is the weather");
 
         expect(sentBody()).not.toHaveProperty("draftFrom");
+    });
+
+    it("sends lines of a pull request as a page, apart from the person's words, and hands the whole draft back when the send fails", async () => {
+        const draft = `${LINES}\n\nwhy?`;
+
+        await runSendMessage(makeEnv(), draft);
+
+        expect(sentBody()).toMatchObject({ pageContext: { text: LINES, url: "https://github.com/octo/hello/pull/12" }, prompt: "why?" });
+
+        fetchMock.mockClear();
+        fetchMock.mockRejectedValueOnce(new Error("offline"));
+        await runSendMessage(makeEnv(), draft);
+
+        expect(useChatUIStore.getState().composerText).toBe(draft);
+    });
+
+    it("sends all of a queued message as a page when its lines are no longer to be told from the rest", async () => {
+        await runSendMessage(makeEnv(), "+one, why?", undefined, { linesOf: "https://github.com/octo/hello/pull/12" });
+
+        expect(sentBody()).toMatchObject({ pageContext: { text: "+one, why?" }, prompt: "+one, why?" });
+    });
+
+    it("gives no lines of a pull request to a local model, whose turn is saved as the person's words", async () => {
+        const sendLocalTurn = vi.fn();
+        const handleError = vi.fn();
+        const environment = makeEnv({ handleError, localTarget: {}, sendLocalTurn });
+
+        await runSendMessage(environment, LINES);
+
+        expect(sendLocalTurn).not.toHaveBeenCalled();
+        expect(handleError).toHaveBeenCalledOnce();
+        expect(useChatUIStore.getState().composerText).toBe(LINES);
     });
 
     it("hands a failed send's draft back with its mark", async () => {

@@ -108,7 +108,9 @@ vi.mock("./shell-inbox", () => {
 
             return () => {};
         },
+        onNativePageNotes: none,
         onNativeSignIn: none,
+        settleNativePageNotes: async () => {},
     };
 });
 

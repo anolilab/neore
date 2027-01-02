@@ -23,10 +23,13 @@ import { enabledModelOf } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
+import { pullRequestOfLines } from "@neore/client-runtime";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
+import type { PageNote } from "@/features/chat/core/utils/page-note";
+import { pageNoteOf } from "@/features/chat/core/utils/page-note";
 import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
 import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
@@ -80,6 +83,12 @@ export interface QueuedPrompt<A> {
     id: string;
 
     /**
+     * The pull request whose lines it held when it was queued, empty when it named none. Strangers wrote those, and its send says so however the text was
+     * edited since (`pull-request-lines.ts` in the client runtime).
+     */
+    linesOf?: string;
+
+    /**
      * A media run from a gallery tile's preview dialog, queued behind a reply or an earlier run: it carries what it generates with (the tile's
      * own mode, model, references and settings), so it runs later exactly as configured, not as the composer then is. Mirrored to the tab's
      * storage with the rest of the item (it is small: a reference is an id, a type and a URL, and the server checks each on send), and read back
@@ -130,7 +139,10 @@ export const EMPTY_PROMPT_QUEUE: PromptQueueState<never> = Object.freeze({ items
 
 /** A queued text is sent later, possibly after a reload, so no hidden character rides along (`@neore/ai/utils`). */
 const withoutHidden = <A>(item: QueuedPrompt<A>): QueuedPrompt<A> => {
-    return { ...item, text: stripHiddenText(item.text).text };
+    const { text } = stripHiddenText(item.text);
+    const linesOf = item.linesOf ?? pullRequestOfLines(text);
+
+    return { ...item, ...(linesOf !== undefined && { linesOf }), text };
 };
 
 /** The text a person means by a message: hidden characters gone, then trimmed. Empty means there is nothing to send. */
@@ -306,6 +318,8 @@ export interface StoredAttachment {
     kind: "document" | "file" | "image";
     mediaType: string;
     name: string;
+    /** The page words of a note on a place of a page: the send carries them beside the picture. */
+    pageNote?: PageNote;
     /** The uploaded file's size in bytes, so the composer can still estimate what it adds to the context. */
     size: number;
     /** A voice note's words: the send carries them, so without them a model that cannot hear would get nothing. */
@@ -322,6 +336,7 @@ interface StoredPromptQueue {
         droppedAttachments: number;
         heldAt?: number;
         id: string;
+        linesOf?: string;
         media?: MediaRunOverrides;
         model?: string;
         own?: true;
@@ -336,11 +351,13 @@ const ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["document", "file", "imag
 
 /** Storage is read back as untrusted: an entry missing a field, or with a blank file id, is not an attachment. */
 const readStoredAttachment = (value: unknown): StoredAttachment | undefined => {
-    const { fileId, kind, mediaType, name, size, voiceNote } = (value ?? {}) as Partial<Record<keyof StoredAttachment, unknown>>;
+    const { fileId, kind, mediaType, name, pageNote, size, voiceNote } = (value ?? {}) as Partial<Record<keyof StoredAttachment, unknown>>;
 
     if (typeof fileId !== "string" || fileId === "" || typeof kind !== "string" || !ATTACHMENT_KINDS.has(kind) || typeof name !== "string") {
         return undefined;
     }
+
+    const page = pageNoteOf(pageNote);
 
     return {
         fileId,
@@ -348,6 +365,7 @@ const readStoredAttachment = (value: unknown): StoredAttachment | undefined => {
         mediaType: typeof mediaType === "string" ? mediaType : "",
         name,
         size: typeof size === "number" && Number.isFinite(size) && size > 0 ? Math.floor(size) : 0,
+        ...(page !== undefined && { pageNote: page }),
         ...(isVoiceNote(voiceNote) && { voiceNote: { transcript: voiceNote.transcript, ...(voiceNote.isCut === true && { isCut: true }) } }),
     };
 };
@@ -380,6 +398,7 @@ export const serializePromptQueue = <A>(
                 droppedAttachments: item.attachments.length - attachments.length + (item.droppedAttachments ?? 0),
                 ...(item.heldAt !== undefined && { heldAt: item.heldAt }),
                 id: item.id,
+                ...(item.linesOf !== undefined && { linesOf: item.linesOf }),
                 ...(item.media !== undefined && { media: item.media }),
                 ...(item.model !== undefined && { model: item.model }),
                 ...(item.own === true && { own: true as const }),
@@ -615,12 +634,13 @@ export const restorePromptQueue = <A = never>(
     const items: QueuedPrompt<A>[] = [];
 
     for (const candidate of rawItems as unknown[]) {
-        const { attachments, draftFrom, droppedAttachments, heldAt, id, media, model, own, searchMode, steer, text, tried } = (candidate ?? {}) as {
+        const { attachments, draftFrom, droppedAttachments, heldAt, id, linesOf, media, model, own, searchMode, steer, text, tried } = (candidate ?? {}) as {
             attachments?: unknown;
             draftFrom?: unknown;
             droppedAttachments?: unknown;
             heldAt?: unknown;
             id?: unknown;
+            linesOf?: unknown;
             media?: unknown;
             model?: unknown;
             own?: unknown;
@@ -656,6 +676,7 @@ export const restorePromptQueue = <A = never>(
 
         // An unknown mark still marks: the message is not read as typed because its mark is unreadable.
         const mark = parseNotTypedDraft(draftFrom);
+        const lines = linesOf === undefined ? pullRequestOfLines(clean) : String(linesOf);
 
         items.push({
             attachments: kept,
@@ -663,10 +684,11 @@ export const restorePromptQueue = <A = never>(
             ...(dropped > 0 && { droppedAttachments: dropped }),
             ...(typeof heldAt === "number" && Date.now() - heldAt < HELD_FOR_MS && { heldAt }),
             id,
+            ...(lines !== undefined && { linesOf: lines }),
             ...(restoredMedia && { media: restoredMedia }),
             ...readOverrides(model, searchMode),
             // Not once a mark says that others wrote in it.
-            ...(own === true && mark === undefined && { own: true }),
+            ...(own === true && mark === undefined && lines === undefined && { own: true }),
             ...(restoredSteer && { steer: restoredSteer }),
             text: clean,
             ...((tried === true || legacy) && { tried: true }),

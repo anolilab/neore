@@ -86,6 +86,7 @@ const preloadEntries = [
     ["device window preload", path.join(root, "src/device/window/preload.ts"), path.join(dist, "device-window", "preload.cjs")],
     ["terminal window preload", path.join(root, "src/terminal/window/preload.ts"), path.join(dist, "terminal-window", "preload.cjs")],
     ["browser controls preload", path.join(root, "src/browser/window/preload.ts"), path.join(dist, "browser-window", "preload.cjs")],
+    ["browser picker preload", path.join(root, "src/browser/window/picker-preload.ts"), path.join(dist, "browser-window", "picker-preload.cjs")],
     ["recording window preload", path.join(root, "src/browser/recording/window/preload.ts"), path.join(dist, "recording-window", "preload.cjs")],
     ["simulator window preload", path.join(root, "src/simulator/window/preload.ts"), path.join(dist, "simulator-window", "preload.cjs")],
     ["dictation window preload", path.join(root, "src/dictation/window/preload.ts"), path.join(dist, "dictation-window", "preload.cjs")],
@@ -169,7 +170,18 @@ await esbuild.build({
     logLevel: "info",
 });
 
-for (const file of ["browser.html", "browser.css"]) {
+await esbuild.build({
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    entryPoints: [path.join(root, "src/browser/window/picker.ts")],
+    outfile: path.join(dist, "browser-window", "picker.js"),
+    sourcemap: !release,
+    logLevel: "info",
+});
+
+for (const file of ["browser.html", "browser.css", "picker.html", "picker.css"]) {
     copyFileSync(path.join(root, "src/browser/window", file), path.join(dist, "browser-window", file));
 }
 

@@ -73,6 +73,7 @@ export const METHOD = {
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
     setMode: "session/set_mode",
+    setTitle: "session/set_title",
     steer: "neore/steer",
     stopProcess: "neore/stopProcess",
     terminalCreate: "terminal/create",
@@ -394,6 +395,11 @@ export const setConfigOption = async (
     const params: SetSessionConfigOptionRequest = { configId, sessionId, value };
 
     return await withTimeout(connection.request(METHOD.setConfigOption, params), timeoutMs, "the agent did not answer", onLate);
+};
+
+/** `session/set_title`, an extension codex-acp takes: the name the agent keeps of the session. */
+export const setSessionTitle = async (connection: JsonRpcConnection, sessionId: string, title: string): Promise<void> => {
+    await withTimeout(connection.request(METHOD.setTitle, { sessionId, title }), SET_OPTION_TIMEOUT_MS, "the agent did not answer");
 };
 
 /**

@@ -25,13 +25,6 @@ const client = vi.hoisted(() => {
     return { __loaded: true, config: {} as Record<string, unknown>, set_config: vi.fn() };
 });
 
-vi.mock("@c15t/react", () => {
-    return {
-        useEffectivePermissions: () => {
-            return { measurement: true };
-        },
-    };
-});
 vi.mock("@tanstack/react-router", () => {
     return {
         useRouter: () => {

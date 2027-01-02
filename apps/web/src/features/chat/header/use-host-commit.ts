@@ -6,13 +6,36 @@ import type { Id } from "@neore/backend/dataModel";
 import type { CommitRefusal, HostCommitState, PullRequestState } from "@neore/client-runtime";
 import { COMMIT_POLL_MS, COMMIT_WAIT_MS, commitStateOf, pullRequestStateOf, refusalOf } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
 export type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "@neore/client-runtime";
 export { COMMIT_POLL_MS } from "@neore/client-runtime";
+
+type Outcome = "done" | "failed" | "unknown";
+
+const OUTCOMES: ReadonlySet<string> = new Set<Outcome>(["done", "failed", "unknown"]);
+const isOutcome = (kind: string): kind is Outcome => OUTCOMES.has(kind);
+
+/** Tells the person how what they asked for ended; the desktop shell drops it while its window is focused, and the web build has no shell. */
+export const useCommitNotice = () => {
+    const { t } = useLingui();
+
+    return (outcome: Outcome) => {
+        // An outcome the page could not read is not told as a failure.
+        let title = t`Commit did not finish`;
+
+        if (outcome === "done") {
+            title = t`Commit finished`;
+        } else if (outcome === "unknown") {
+            title = t`Commit outcome not known`;
+        }
+
+        void notifyNative({ title });
+    };
+};
 
 /**
  * One commit-and-push of a host chat's files, and the pull request after it: the mutation that queues the commit, the status read (asked
@@ -30,6 +53,8 @@ const useHostCommit = (threadId: string) => {
     const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
     const [pullRequest, setPullRequest] = useState<PullRequestState>({ kind: "idle" });
     const [stopFailed, setStopFailed] = useState(false);
+    // A commit of a series: the series tells how it ended, once for all of them.
+    const [isQuiet, setIsQuiet] = useState(false);
     // Which commit the page is on: an answer of the pull-request action for an earlier one is dropped.
     const generation = useRef(0);
 
@@ -54,12 +79,13 @@ const useHostCommit = (threadId: string) => {
         return () => clearTimeout(timer);
     }, [waiting, callId]);
 
-    const start = (input: { message: string; paths: string[] }) => {
+    const start = (input: { message: string; paths: string[]; planToken?: string }, options: { isQuiet?: boolean } = {}) => {
         if (send.isPending) {
             return;
         }
 
         generation.current += 1;
+        setIsQuiet(options.isQuiet === true);
         setCallId(undefined);
         setRefused(undefined);
         setUnreachable(false);
@@ -127,8 +153,9 @@ const useHostCommit = (threadId: string) => {
         send.reset();
     };
 
-    const open = async (input: { body: string; title: string }) => {
-        if (callId === undefined || pullRequest.kind === "opening") {
+    // `from` names an earlier commit of this chat to open it for: of several commits, the last one made where a later one failed.
+    const open = async (input: { body: string; title: string }, from: string | undefined = callId) => {
+        if (from === undefined || pullRequest.kind === "opening") {
             return;
         }
 
@@ -137,7 +164,7 @@ const useHostCommit = (threadId: string) => {
         setPullRequest({ kind: "opening" });
 
         try {
-            const result = await openPullRequest({ ...input, callId, threadId: threadId as Id<"threads"> });
+            const result = await openPullRequest({ ...input, callId: from, threadId: threadId as Id<"threads"> });
 
             if (generation.current === mine) {
                 setPullRequest(pullRequestStateOf(result));
@@ -151,14 +178,12 @@ const useHostCommit = (threadId: string) => {
 
     const state: HostCommitState = commitStateOf({ callId, isSending: send.isPending, refused, status, statusFailed, timedOut, unreachable });
 
-    // The desktop shell tells the person when a commit they watched run has ended, once per call; it drops the notice while its window is
-    // focused, and the web build has no shell.
-    const { t } = useLingui();
+    // Once per call, for a commit the person watched run.
+    const notice = useCommitNotice();
     const announceable = useRef<string | undefined>(undefined);
     const { kind } = state;
-
-    useEffect(() => {
-        if (callId === undefined) {
+    const announce = useEffectEvent(() => {
+        if (callId === undefined || isQuiet) {
             return;
         }
 
@@ -168,22 +193,17 @@ const useHostCommit = (threadId: string) => {
             return;
         }
 
-        if (announceable.current === callId && ["done", "failed", "unknown"].includes(kind)) {
+        if (announceable.current === callId && isOutcome(kind)) {
             announceable.current = undefined;
-            // An outcome the page could not read is not told as a failure.
-            let title = t`Commit did not finish`;
-
-            if (kind === "done") {
-                title = t`Commit finished`;
-            } else if (kind === "unknown") {
-                title = t`Commit outcome not known`;
-            }
-
-            void notifyNative({ title });
+            notice(kind);
         }
-    }, [callId, kind, t]);
+    });
 
-    return { cancel, open, pullRequest, reset, start, state, stopFailed };
+    useEffect(() => {
+        announce();
+    }, [callId, kind]);
+
+    return { callId, cancel, open, pullRequest, reset, start, state, stopFailed };
 };
 
 export default useHostCommit;

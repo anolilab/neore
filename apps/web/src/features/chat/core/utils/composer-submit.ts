@@ -4,12 +4,12 @@
  * construction: nothing in the web app calls `requestComposerSubmit`, so no
  * browser flow ever sends a message the user did not type and submit.
  *
- * The request is held by a request channel (`core/stores/request-channel-store.ts`)
+ * The request is held by a request channel (`lib/request-channel.ts`)
  * until the NEW-thread composer takes it, so a request made while `/chat` is
  * still loading is sent once that composer mounts and is ready, not dropped.
  */
 
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
+import { createRequestChannel } from "@/lib/request-channel";
 
 export interface ComposerSubmitRequest {
     text: string;

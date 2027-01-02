@@ -18,7 +18,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
-    rmSync(folder, { force: true, recursive: true });
+    rmSync(folder, { force: true, maxRetries: 3, recursive: true });
 });
 
 const MARKER = "sleep-may-be-off";
@@ -379,16 +379,28 @@ describe.runIf(process.platform !== "win32")("the watchdog script", () => {
         put("on");
     });
 
-    afterEach(() => {
-        for (const child of children) {
-            child.kill("SIGKILL");
-        }
+    // Killing a shell leaves the command it was running, which still writes into the folder while that is removed. Every
+    // process is started as the leader of a group of its own, and the whole group is ended.
+    afterEach(async () => {
+        await Promise.all(
+            children.map(async (child) => {
+                const ended = child.exitCode === null && child.signalCode === null ? once(child, "exit") : undefined;
+
+                try {
+                    process.kill(-(child.pid as number), "SIGKILL");
+                } catch {
+                    // Nothing of the group is left.
+                }
+
+                await ended;
+            }),
+        );
 
         children = [];
     });
 
     const app = (): ChildProcess => {
-        const child = spawn("/bin/sleep", ["30"]);
+        const child = spawn("/bin/sleep", ["30"], { detached: true });
 
         children.push(child);
 
@@ -399,7 +411,7 @@ describe.runIf(process.platform !== "win32")("the watchdog script", () => {
         // The stand-ins come first: the script's own list of folders has none of them.
         const script = WATCHDOG.split("PATH=/usr/bin:/bin:/usr/sbin").join(`PATH='${folder}':/usr/bin:/bin`);
         const end = Math.floor(Date.now() / 1000) + seconds;
-        const child = spawn("/bin/sh", ["-c", script, "neore-lid", String(pid), file("on"), file("running"), String(end), "0.05"]);
+        const child = spawn("/bin/sh", ["-c", script, "neore-lid", String(pid), file("on"), file("running"), String(end), "0.05"], { detached: true });
 
         children.push(child);
 

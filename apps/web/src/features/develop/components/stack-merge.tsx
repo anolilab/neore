@@ -253,6 +253,7 @@ const StackMerge = ({
                 </Alert>
             )}
             <ConfirmDialog
+                className="ph-no-capture"
                 confirmLabel={mergeLabel}
                 confirmShortcut="mod-enter"
                 description={description}
