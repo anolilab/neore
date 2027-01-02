@@ -358,6 +358,6 @@ describe("the person's tab and an agent", () => {
         expect(answers).toEqual([{ error: "No page is open. Open one first." }, { error: "No page is open. Open one first." }]);
 
         expect(given).not.toContain(mine);
-        expect(panel.profileOf(mine)).toBe("person");
+        expect(panel.view().tabs.find((tab) => tab.id === mine)?.profile).toBe("person");
     });
 });

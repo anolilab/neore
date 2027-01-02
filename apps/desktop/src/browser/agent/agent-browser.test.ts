@@ -479,6 +479,36 @@ describe("a person pointing at an agent's tab", () => {
         driver.afterStep = settle;
     });
 
+    it("stays refused for a newer start when an older one gives up waiting", async () => {
+        const browser = await opened();
+        const { ok } = await describeCall(browser, "browser_act", click);
+        const settle = driver.afterStep;
+
+        driver.afterStep = async () => await new Promise<undefined>(() => {});
+        void run(browser, ok?.token);
+        await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
+
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+
+        const older = browser.point("tab-1", true);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        await browser.point("tab-1", false);
+
+        const newer = browser.point("tab-1", true);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        await expect(older).resolves.toBe(false);
+        // The newer one still waits, and the tab is still refused.
+        await expect(describeCall(browser, "browser_read", {})).resolves.toHaveProperty("error");
+        await vi.advanceTimersByTimeAsync(5000);
+        await expect(newer).resolves.toBe(false);
+        driver.afterStep = settle;
+    });
+
     it("does not start when a call does not end in time", async () => {
         const browser = await opened();
         const { ok } = await describeCall(browser, "browser_act", click);

@@ -161,6 +161,29 @@ describe("pointing at a page", () => {
         expect(agents).toHaveBeenLastCalledWith("tab-1", false);
     });
 
+    it("keeps the agents refused when it is stopped and started again while the first start still waits", async () => {
+        let free = (_value: boolean): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const waiting = new Promise<boolean>((resolve) => {
+            free = resolve;
+        });
+
+        agents.mockImplementationOnce(async () => await waiting);
+
+        const made = create();
+        const first = made.start(target());
+
+        made.stop();
+        await made.start(target());
+        free(true);
+        await first;
+
+        // The first start ran its course and gave nothing back that is the second one's.
+        expect(agents.mock.calls.map(([, isOn]) => isOn)).toEqual([true, false, true]);
+        expect(made.state().isActive).toBe(true);
+        expect(done).toEqual(["start"]);
+    });
+
     it("lets go of the page and then takes agents' calls again when it ends", async () => {
         const made = await pointing();
 

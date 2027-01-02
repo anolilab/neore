@@ -346,8 +346,8 @@ export class AgentBrowser {
 
     private readonly plans = new Map<string, Plan>();
 
-    /** The tabs a person points at. */
-    private readonly pointed = new Set<string>();
+    /** The tabs a person points at, each under a mark of the time it began: one that waited too long takes back its own mark only. */
+    private readonly pointed = new Map<string, symbol>();
 
     /** The calls and descriptions under way, by tab: each resolves when it no longer touches the page. */
     private readonly underWay = new Map<string, Set<Promise<void>>>();
@@ -415,7 +415,9 @@ export class AgentBrowser {
             return true;
         }
 
-        this.pointed.add(tab);
+        const mark = Symbol("pointing");
+
+        this.pointed.set(tab, mark);
 
         const timer: { id?: NodeJS.Timeout } = {};
         const drained = async (): Promise<boolean> => {
@@ -431,6 +433,11 @@ export class AgentBrowser {
         ]);
 
         clearTimeout(timer.id);
+
+        // Taken back, or taken over by a newer start, while this one waited.
+        if (this.pointed.get(tab) !== mark) {
+            return false;
+        }
 
         if (!isDrained) {
             this.pointed.delete(tab);

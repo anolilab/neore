@@ -116,7 +116,8 @@ export const readPlace = (value: unknown, view: Size): Box | undefined => {
 export class Pointing {
     private session: Session | undefined;
 
-    private starting: string | undefined;
+    /** A start on its way: waiting for an agent's call, then attaching. */
+    private starting: { isAttaching: boolean; target: PointTarget } | undefined;
 
     /** Moves with every start and end: what was under way for another one is dropped. */
     private turn = 0;
@@ -148,7 +149,7 @@ export class Pointing {
 
     /** The tab that is pointed at, or about to be. */
     public get tab(): string | undefined {
-        return this.session?.target.tabId ?? this.starting;
+        return (this.session ?? this.starting)?.target.tabId;
     }
 
     public state(): PointingState {
@@ -181,15 +182,16 @@ export class Pointing {
 
         const { turn } = this;
 
-        this.starting = target.tabId;
+        const starting = { isAttaching: false, target };
+
+        this.starting = starting;
         this.message = "";
         this.options.onChange();
 
         const isFree = await this.options.agents(target.tabId, true);
 
+        // Stopped meanwhile: `stop` has let go of all of it, and a newer start may be under way for the same tab.
         if (turn !== this.turn) {
-            await this.options.agents(target.tabId, false);
-
             return;
         }
 
@@ -199,18 +201,19 @@ export class Pointing {
             return;
         }
 
+        starting.isAttaching = true;
+
         try {
             await target.driver.startPointing(target.isAsking);
         } catch {
-            await this.giveUp(target.tabId, NO_POINTING);
+            if (turn === this.turn) {
+                await this.giveUp(target.tabId, NO_POINTING);
+            }
 
             return;
         }
 
         if (turn !== this.turn) {
-            target.driver.stopPointing();
-            await this.options.agents(target.tabId, false);
-
             return;
         }
 
@@ -223,8 +226,9 @@ export class Pointing {
     /** Pointing ends. The notes stay. */
     public stop(): void {
         const { session, starting } = this;
+        const target = (session ?? starting)?.target;
 
-        if (session === undefined && starting === undefined) {
+        if (target === undefined) {
             return;
         }
 
@@ -237,11 +241,15 @@ export class Pointing {
 
         if (session !== undefined) {
             this.options.picker.close();
-            session.target.driver.stopPointing();
-            // After the page is let go of, so no agent's call begins before.
-            void this.options.agents(session.target.tabId, false);
         }
 
+        // A start that still waits for an agent's call has not attached: letting go would cut that call.
+        if (session !== undefined || starting?.isAttaching === true) {
+            target.driver.stopPointing();
+        }
+
+        // After the page is let go of, so no agent's call begins before.
+        void this.options.agents(target.tabId, false);
         this.options.onChange();
     }
 

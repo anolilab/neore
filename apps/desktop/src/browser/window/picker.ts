@@ -41,9 +41,8 @@ const now: {
     /** Where a box starts, drawn with the mouse or with Space. */
     from?: { x: number; y: number };
     isKeyboard: boolean;
-    notes: number;
     outline?: PickerOutline;
-} = { isKeyboard: false, notes: 0 };
+} = { isKeyboard: false };
 
 const place = (element: HTMLElement, box: { height: number; width: number; x: number; y: number }): void => {
     Object.assign(element.style, { height: `${String(box.height)}px`, left: `${String(box.x)}px`, top: `${String(box.y)}px`, width: `${String(box.width)}px` });
@@ -325,7 +324,6 @@ const showNotes = (state: PickerState): void => {
             return item;
         }),
     );
-    now.notes = state.notes.length;
     $("strip").hidden = state.notes.length === 0;
     handOver.disabled = state.isSending;
     handOver.textContent = `Put ${String(state.notes.length)} ${state.notes.length === 1 ? "note" : "notes"} in message`;

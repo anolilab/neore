@@ -219,11 +219,6 @@ export class BrowserPanel {
         return tab === undefined || tab.profile === PERSON_PROFILE ? undefined : tab.page;
     }
 
-    /** The profile of a tab. */
-    public profileOf(id: string): string | undefined {
-        return this.find(id)?.profile;
-    }
-
     /** What an agent does in its tab now. */
     public markAgent(id: string, mark: AgentMark): void {
         const tab = this.find(id);

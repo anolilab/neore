@@ -5,7 +5,7 @@
 import { focusedThreadIdOf, openThreadIds } from "@/features/chat/split/split-layout";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 
-import { isPageNote, pageNoteOf } from "./page-note";
+import { pageNoteOf } from "./page-note";
 import type { IncomingPageNote, PageNoteResult } from "./page-note-requests";
 import { requestPageNotes } from "./page-note-requests";
 
@@ -24,7 +24,7 @@ const readNote = (value: unknown): IncomingPageNote | undefined => {
     // A number of one, so the rest is checked; the composer gives it its own.
     const words = pageNoteOf({ number: 1, page, spot });
 
-    if (typeof note !== "string" || note.trim() === "" || note.length > MAX_NOTE || words === undefined || !isPageNote(words)) {
+    if (typeof note !== "string" || note.trim() === "" || note.length > MAX_NOTE || words === undefined) {
         return undefined;
     }
 
