@@ -33,6 +33,12 @@ describe("the blocks of a patch", () => {
         expect(diffBlocks(PATCH)[1]?.text).toBe("@@ -40,0 +41,1 @@\n+added\n\\ No newline at end of file");
     });
 
+    it("read a header that gives no count as the one line git means, as the page draws it", () => {
+        const [block] = diffBlocks(["--- a/x", "+++ b/x", "@@ -5 +5 @@", "-a", "+b", ""].join("\n"));
+
+        expect(block).toMatchObject({ newCount: 1, newStart: 4, oldCount: 1, oldStart: 4, text: "@@ -5 +5 @@\n-a\n+b" });
+    });
+
     it("are none of a new or a deleted file", () => {
         expect(diffBlocks(PATCH).map(({ path }) => path)).toStrictEqual(["src/a.ts", "src/a.ts"]);
     });
