@@ -423,6 +423,41 @@ describe("KeyboardShortcutsManager", () => {
     });
 });
 
+describe("Escape", () => {
+    it("is left to a dialog that covers the page, and taken elsewhere", async () => {
+        const user = userEvent.setup();
+        const onShortcut = vi.fn();
+        const cancelled: boolean[] = [];
+        const record = (event: KeyboardEvent) => {
+            cancelled.push(event.defaultPrevented);
+        };
+
+        render(
+            <KeyboardShortcutsManager onShortcut={onShortcut}>
+                <div aria-label="Document" aria-modal="true" role="dialog">
+                    <button type="button">Inside</button>
+                </div>
+                <button type="button">Outside</button>
+            </KeyboardShortcutsManager>,
+        );
+        globalThis.addEventListener("keydown", record);
+
+        screen.getByText("Inside").focus();
+        await user.keyboard("{Escape}");
+
+        expect(onShortcut).not.toHaveBeenCalled();
+
+        screen.getByText("Outside").focus();
+        await user.keyboard("{Escape}");
+
+        expect(onShortcut).toHaveBeenCalledWith("escape", expect.anything());
+        // Cancelled for the page only.
+        expect(cancelled).toStrictEqual([false, true]);
+
+        globalThis.removeEventListener("keydown", record);
+    });
+});
+
 describe("F6 between screen areas", () => {
     const mounted: HTMLElement[] = [];
 

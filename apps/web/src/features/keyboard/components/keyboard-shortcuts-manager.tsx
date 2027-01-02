@@ -396,6 +396,8 @@ const KeyboardShortcutsHandler: React.FC<{
             enabled: !!shortcuts.escape && typeof shortcuts.escape === "string",
             enableOnContentEditable: false,
             enableOnFormTags: false,
+            // A dialog that covers the page closes itself on the key it gets (`useFocusTrap`), not on the one the handler sends to the document.
+            ignoreEventWhen: (event: KeyboardEvent) => event.target instanceof Element && event.target.closest('[aria-modal="true"]') !== null,
             preventDefault: true,
         },
         [convertedShortcuts.escape, handleEscape],
