@@ -7,7 +7,7 @@ Cookie and analytics consent for the web app, on c15t 3.
 - The consent code loads after the page. `src/routes/__root.tsx` mounts `consent-host.tsx`, which imports `consent-island.tsx`
   once the page has appeared: c15t's `ConsentProvider` and `ConsentBanner`, `PostHogConsentSync`, `MeasurementConsentRecord`
   and our `consent-dialog.tsx`. It sits beside the app, not around it, and renders nothing on the server.
-- **Only the island may import `@c15t/*`.** An import from eagerly loaded code puts about 85 KiB gzip back on the first load,
+- **Only the island may import `@c15t/*`.** An import from eagerly loaded code puts about 87 KiB gzip back on the first load,
   which `scripts/check-web-bundle.ts` fails.
 - What stands outside and needs consent asks through `consent-requests.ts`: the settings "Manage consent preferences"
   button requests the dialog, and the request waits until the code has arrived.

@@ -18,7 +18,7 @@ const analytics = vi.hoisted(() => {
     return {
         apply: vi.fn(),
         client: { __loaded: true },
-        setMeasurementConsent: vi.fn(),
+        setMeasurementConsent: vi.fn<(granted: boolean) => void>(),
     };
 });
 
@@ -31,7 +31,7 @@ vi.mock("./analytics-provider", () => {
 });
 
 /** Every answer PostHog got, in order. */
-const answers = (): boolean[] => analytics.setMeasurementConsent.mock.calls.map(([granted]) => granted as boolean);
+const answers = (): boolean[] => analytics.setMeasurementConsent.mock.calls.map(([granted]) => granted);
 
 const Controls: FC = () => {
     const save = useSaveConsents();
@@ -202,9 +202,9 @@ const consentBackend = (revision: string) =>
         });
     });
 
-/** A visitor who chose on an earlier page, under the backend's policy of `revision`. */
 const policyStatus = () => screen.getByTestId("policy").textContent;
 
+/** A visitor who chose on an earlier page, under the backend's policy of `revision`. */
 const chooseAtTheBackend = async (button: "Grant" | "Withdraw" | undefined, revision = "a"): Promise<void> => {
     vi.stubGlobal("fetch", consentBackend(revision));
     const user = userEvent.setup();

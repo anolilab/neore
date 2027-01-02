@@ -19,11 +19,11 @@ const CONSENT_CATEGORIES: ("experience" | "functionality" | "marketing" | "measu
     "marketing",
 ];
 
-const IS_HOSTED = env.VITE_C15T_MODE === "c15t" && Boolean(env.VITE_C15T_BACKEND_URL);
+const BACKEND_URL = env.VITE_C15T_MODE === "c15t" ? env.VITE_C15T_BACKEND_URL : undefined;
 
 // Built once: c15t 3 reads `mode` only when the provider mounts. Local mode (the default) resolves the policy in
 // the browser with no geolocation, so every visitor is treated as an unknown location and asked to opt in.
-const CONSENT_MODE = IS_HOSTED ? hosted({ backendURL: env.VITE_C15T_BACKEND_URL as string }) : local();
+const CONSENT_MODE = BACKEND_URL ? hosted({ backendURL: BACKEND_URL }) : local();
 
 export interface ConsentIslandProps {
     /** Only reads the stored choice, for a page whose app is gone (the global error fallback): no banner, dialog or server record. */
@@ -34,7 +34,7 @@ export interface ConsentIslandProps {
 
 const ConsentIsland = ({ headless = false, nonce }: ConsentIslandProps) => (
     <ConsentProvider options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce }}>
-        <PostHogConsentSync isHosted={IS_HOSTED} />
+        <PostHogConsentSync isHosted={Boolean(BACKEND_URL)} />
         {!headless && (
             <>
                 <MeasurementConsentRecord />

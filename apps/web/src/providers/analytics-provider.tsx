@@ -92,7 +92,7 @@ const BEARER_PAGE_OPTIONS = {
 } as const satisfies Partial<PostHogConfig>;
 
 /** Where PostHog keeps its consent on a page that could not read the visitor's choice. Emptied before each such start. */
-export const UNREAD_CONSENT_KEY = "neore:posthog-consent-unread";
+const UNREAD_CONSENT_KEY = "neore:posthog-consent-unread";
 
 /**
  * For a page whose stored choice cannot be read (the consent code did not load): PostHog starts as for a visitor who has not agreed,

@@ -43,7 +43,6 @@ interface Page {
     flags: () => string | null;
     modules: typeof import("@/lib/analytics/posthog-client");
     requests: string[];
-    /** Loses the consent code for good, as a blocked chunk does. */
     unmount: () => void;
 }
 
@@ -94,17 +93,18 @@ const loadPage = async ({ isChunkBlocked = false }: { isChunkBlocked?: boolean }
         });
     }) as PostHog["init"];
 
-    for (const method of ["opt_in_capturing", "opt_out_capturing"] as const) {
-        const original = client[method].bind(client);
+    const optIn = client.opt_in_capturing.bind(client);
+    const optOut = client.opt_out_capturing.bind(client);
 
-        client[method] = ((...args: unknown[]) => {
-            calls.push(method);
+    client.opt_in_capturing = (options) => {
+        calls.push("opt_in_capturing");
+        optIn(options);
+    };
+    client.opt_out_capturing = () => {
+        calls.push("opt_out_capturing");
+        optOut();
+    };
 
-            return (original as (...rest: unknown[]) => void)(...args);
-        }) as never;
-    }
-
-    vi.doMock("./analytics-provider", async (importOriginal) => await importOriginal());
     vi.doMock("@/lib/analytics/posthog-js", () => {
         return { posthog: client };
     });
@@ -224,10 +224,10 @@ describe("PostHog and a consent code that has not arrived", () => {
 
     it("then starts an accepting visitor opted in, never opted out, with the page view and what was queued", async () => {
         await visitAndChoose("Accept All");
+        reportFirstNativeLaunch.mockClear();
         const page = await loadPage();
 
         page.modules.queueEvent("probe", {});
-        reportFirstNativeLaunch.mockClear();
 
         expect(reportFirstNativeLaunch).not.toHaveBeenCalled();
 
