@@ -96,7 +96,6 @@ const useWorkflowSync = (projectId: string | undefined, workflow: WorkflowRead |
             engine.receive(arrivalOf(workflowRef.current));
         }
 
-        // Steps that were waiting for a choice when the workflow was left are offered again.
         engine.restoreHeld(readHeldDraft(userId, projectId));
 
         return () => {
