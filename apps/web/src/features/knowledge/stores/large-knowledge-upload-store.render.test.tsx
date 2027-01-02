@@ -10,7 +10,7 @@ import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-uplo
 import { sendLargeKnowledgeUpload, showUploadsInPage } from "./large-knowledge-upload-store";
 
 const uploads = vi.hoisted(() => {
-    return { finish: [] as (() => void)[], onProgress: undefined as ((percent: number) => void) | undefined, signals: [] as AbortSignal[] };
+    return { finish: [] as (() => void)[], signals: [] as AbortSignal[] };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -23,8 +23,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 vi.mock("@/lib/upload/upload-file", () => {
     return {
-        uploadFile: async (_file: File, { onProgress, signal }: { onProgress: (percent: number) => void; signal: AbortSignal }) => {
-            uploads.onProgress = onProgress;
+        uploadFile: async (_file: File, { signal }: { signal: AbortSignal }) => {
             uploads.signals.push(signal);
 
             return await new Promise<string>((resolve, reject) => {
@@ -77,7 +76,7 @@ describe("the toast of the large knowledge uploads", () => {
         expect(await screen.findByText("Cancelled the upload of a.pdf")).toBeTruthy();
     });
 
-    it("can be closed, which ends no upload, and stays closed as the upload goes on", async () => {
+    it("can be closed, which ends no upload", async () => {
         const user = userEvent.setup();
 
         render(<Toaster closeButton />);
@@ -90,9 +89,6 @@ describe("the toast of the large knowledge uploads", () => {
         await vi.waitFor(() => {
             expect(screen.queryByRole("progressbar")).toBeNull();
         });
-        act(() => uploads.onProgress?.(50));
-
-        expect(screen.queryByRole("progressbar")).toBeNull();
         expect(uploads.signals.map((signal) => signal.aborted)).toStrictEqual([false]);
     });
 

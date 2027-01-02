@@ -170,14 +170,19 @@ const sized = (size: number): File => {
     return file;
 };
 
-const drop = (...files: File[]) => {
-    const view = render(<KnowledgeBaseSettings />, { wrapper: Providers });
+const dropOnZone = (...files: File[]) => {
     const items = files.map((file) => {
         return { getAsFile: () => file, kind: "file", type: file.type };
     });
     const dataTransfer = { files, items, types: ["Files"] };
 
     fireEvent.drop(screen.getByText("Drag & drop files here, or click to browse"), { dataTransfer });
+};
+
+const drop = (...files: File[]) => {
+    const view = render(<KnowledgeBaseSettings />, { wrapper: Providers });
+
+    dropOnZone(...files);
 
     return view;
 };
@@ -361,13 +366,7 @@ describe("a large upload under way", () => {
         const { unmount } = render(<KnowledgeBaseSettings />, { wrapper: Providers });
 
         await user.click(await screen.findByRole("button", { name: "manuals" }));
-        fireEvent.drop(screen.getByText("Drag & drop files here, or click to browse"), {
-            dataTransfer: {
-                files: [sized(6 * MEGABYTE)],
-                items: [{ getAsFile: () => sized(6 * MEGABYTE), kind: "file", type: "application/pdf" }],
-                types: ["Files"],
-            },
-        });
+        dropOnZone(sized(6 * MEGABYTE));
         await screen.findByRole("progressbar");
         unmount();
 
