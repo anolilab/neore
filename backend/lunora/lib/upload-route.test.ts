@@ -26,6 +26,7 @@ import { fakeBucket } from "../../test/fake-upload-bucket";
 import {
     KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
     KNOWLEDGE_UPLOAD_IDLE_MS,
+    LARGE_STAGING_TTL_MS,
     stagingKeyFor,
     stagingPrefixFor,
     UPLOAD_LEASE_MS,
@@ -36,7 +37,7 @@ import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-
 import { purgeStagedUploads } from "./chat-upload";
 import { finalizeStagedReferenceMedia } from "./reference-media-upload";
 import { UPLOAD_PATH } from "./upload-paths";
-import { MAX_KNOWLEDGE_JOB_UPLOAD_BYTES } from "./document-limits";
+import { MAX_JOB_DOCUMENT_BYTES, MAX_KNOWLEDGE_JOB_UPLOAD_BYTES } from "./document-limits";
 import { allowedTypesFor, handleUploadRequest, refuseDeclaredPurpose, serveUserUpload } from "./upload-route";
 
 const ORIGIN = "http://localhost:8788";
@@ -955,5 +956,77 @@ describe("a reference-media upload, from its create to finalize", () => {
         expect(objects.has(stagingKeyFor(ALICE, uploadId, "reference-media"))).toBe(false);
         expect(objects.has(`${stagingPrefixFor(ALICE)}${uploadId}`)).toBe(false);
         expect([...objects.keys()].filter((key) => key.startsWith(uploadStatePrefixFor(ALICE)))).toStrictEqual([]);
+    });
+});
+
+describe("a chat document over 25 MB", () => {
+    afterEach(() => {
+        flagged.clear();
+    });
+
+    const createChat = async (bucket: R2UploadBucket, size: number, type: string, bound = true) => {
+        const { context, runAfter } = contextFor(ALICE);
+        const response = await handleUploadRequest(context as never, createFor(size, type), bucket, undefined, bound ? { fetch: vi.fn() } : undefined);
+
+        return { response, runAfter };
+    };
+
+    it.each([
+        ["the chat flag and the binding", "documentParserJobs", true, 201],
+        ["no flag", undefined, true, 413],
+        ["only the knowledge flag", "knowledgeParserJobs", true, 413],
+        ["no binding", "documentParserJobs", false, 413],
+    ])("is admitted at the create only with %s", async (_, flag, bound, status) => {
+        if (flag) {
+            flagged.add(`${flag}:${ALICE}`);
+        }
+
+        const { response } = await createChat(fakeBucket().bucket, 26 * MB, "application/pdf", bound);
+
+        expect(response.status).toBe(status);
+    });
+
+    it.each([
+        ["an image", "image/png", 21 * MB, 413],
+        ["a video, which a chat does not take", "video/mp4", 26 * MB, 413],
+        ["a document nothing reads", "application/javascript", 26 * MB, 413],
+    ])("leaves the cap of %s alone", async (_, type, size, status) => {
+        flagged.add(`documentParserJobs:${ALICE}`);
+
+        const { response } = await createChat(fakeBucket().bucket, size, type);
+
+        expect(response.status).toBe(status);
+    });
+
+    it("may weigh 2 GiB and no more", async () => {
+        flagged.add(`documentParserJobs:${ALICE}`);
+
+        const atCap = await createChat(fakeBucket().bucket, MAX_JOB_DOCUMENT_BYTES, "application/pdf");
+        const overCap = await createChat(fakeBucket().bucket, MAX_JOB_DOCUMENT_BYTES + 1, "application/pdf");
+
+        expect(atCap.response.status).toBe(201);
+        expect(overCap.response.status).toBe(413);
+    });
+
+    it("takes its chunks past 50 MiB, and is reaped after a day rather than an hour", async () => {
+        flagged.add(`documentParserJobs:${ALICE}`);
+
+        const { bucket, objects } = fakeBucket();
+        const bytes = pdf(60 * MB);
+        const { response, runAfter } = await createChat(bucket, bytes.byteLength, "application/pdf");
+
+        expect(response.status).toBe(201);
+        expect(runAfter).toHaveBeenCalledWith(LARGE_STAGING_TTL_MS, internal.lib.storage_cleanup.deleteObjects, expect.anything());
+
+        const location = response.headers.get("Location")!;
+
+        // A continuation names no purpose and needs no gate: the length was decided at the create.
+        for (let offset = 0; offset < bytes.byteLength; offset += 5 * MB) {
+            expect(await statusOf(bucket, ALICE, patch(location, offset, bytes.subarray(offset, offset + 5 * MB)))).toBe(204);
+        }
+
+        const uploadId = location.split("/").pop()!;
+
+        expect(objects.get(stagingKeyFor(ALICE, uploadId))?.bytes.byteLength).toBe(bytes.byteLength);
     });
 });

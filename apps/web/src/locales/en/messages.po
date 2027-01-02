@@ -13,18 +13,6 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/features/chat/core/context/chat-context.tsx
-msgid "Local models cannot be asked about these lines. Choose another model to send them."
-msgstr "Local models cannot be asked about these lines. Choose another model to send them."
-
-#: src/features/develop/components/ask-about-file-dialog.tsx
-msgid "Ask about lines"
-msgstr "Ask about lines"
-
-#: src/features/chat/thread/composer-input.tsx
-msgid "A message cannot hold more quoted lines. Send the ones in it first."
-msgstr "A message cannot hold more quoted lines. Send the ones in it first."
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -984,6 +972,11 @@ msgstr "{0} more"
 msgid "{0} more skills are on this computer and not listed."
 msgstr "{0} more skills are on this computer and not listed."
 
+#. placeholder {0}: device.relayRttMs
+#: src/features/devices/components/devices-settings.tsx
+msgid "{0} ms to Neore"
+msgstr "{0} ms to Neore"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
@@ -1770,6 +1763,10 @@ msgstr "{device} can't be reached now. The command ends soon after it is back."
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "{device} can't be reached, so nothing was stopped."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, one {# done} other {# done}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{done} of {total} entries processed"
@@ -1822,6 +1819,7 @@ msgstr "{editorNames} is editing this page. If you both change the same version,
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, one {# failed} other {# failed}}"
@@ -1958,6 +1956,10 @@ msgstr "{hostLabel} could not merge these: {0}"
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} could not merge these."
+
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "{hostLabel} did not answer, so your reason may be posted. Dismiss it again to find out: it is not posted twice."
+msgstr "{hostLabel} did not answer, so your reason may be posted. Dismiss it again to find out: it is not posted twice."
 
 #: src/features/develop/components/more-context.tsx
 msgid "{hostLabel} did not find this file, or does not show it to your account."
@@ -2323,6 +2325,7 @@ msgstr "{more, plural, one {# more file. Type more of its path.} other {# more f
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# more} other {# more}}"
@@ -2789,6 +2792,10 @@ msgstr "{rowsNeeded, plural, one {We need # additional row to paste everything f
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2890,6 +2897,10 @@ msgstr "{stateLabel} Stop hands-free voice mode"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "{STEP} lines up"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, one {# stopped} other {# stopped}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3006,6 +3017,10 @@ msgstr "{toSet, plural, one {# file says nothing about when it applies} other {#
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, one {# comment} other {# comments}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, one {# helper} other {# helpers}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, one {# issue} other {# issues}}"
@@ -3046,6 +3061,7 @@ msgstr "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, one {# not finished} other {# not finished}}"
@@ -3920,6 +3936,10 @@ msgstr "A merge, a rebase or something similar is in progress there."
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "A message cannot hold more quoted lines. Send the ones in it first."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "A message needs a title."
@@ -7310,6 +7330,7 @@ msgstr "ask"
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Ask"
 msgstr "Ask"
@@ -7333,11 +7354,15 @@ msgstr "Ask a side question"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "Ask a side question without interrupting the reply"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Ask about lines"
+
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Ask about lines {lines}"
 
-#: src/features/develop/components/ask-about-file.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 msgid "Ask about lines of {path}"
 msgstr "Ask about lines of {path}"
 
@@ -9218,6 +9243,7 @@ msgstr "Canada"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
@@ -9246,7 +9272,6 @@ msgstr "Canada"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9315,7 +9340,7 @@ msgstr "Cancel Selection"
 msgid "Cancel the clone"
 msgstr "Cancel the clone"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Cancel upload of {name}"
 msgstr "Cancel upload of {name}"
 
@@ -9682,6 +9707,10 @@ msgstr "Changes in the folder that are not committed are not in the worktrees."
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
 msgstr "Changes in this turn"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "Changes of {file} to undo"
 
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
@@ -16480,6 +16509,7 @@ msgstr "Don't use your default instructions in this project"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16506,6 +16536,10 @@ msgstr "Done automatically"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "Done on {device}"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "Done, {duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19135,6 +19169,7 @@ msgstr "Fail"
 msgid "failed"
 msgstr "failed"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19973,6 +20008,10 @@ msgstr "Failed to upload file. Please try again."
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "Failed to upload files. Please try again."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "Failed, {duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22868,6 +22907,14 @@ msgstr "Help me write a professional email to my manager"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "Helper agent"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "Helper agents"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -25936,6 +25983,11 @@ msgstr "Last run"
 msgid "Last seen"
 msgstr "Last seen"
 
+#. placeholder {0}: formatTimeAgo(device.lastSeenAt, i18n.locale, now)
+#: src/features/devices/components/devices-settings.tsx
+msgid "Last seen: {0}"
+msgstr "Last seen: {0}"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Last seen: {lastSeen}"
 msgstr "Last seen: {lastSeen}"
@@ -26536,6 +26588,10 @@ msgstr "Line {0}: {1}"
 msgid "Line {0}: not valid JSON"
 msgstr "Line {0}: not valid JSON"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "Line {from}"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "Line {line}, column {column}"
@@ -26586,6 +26642,10 @@ msgstr "Linear issue {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "Linear multistep"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "Lines {from} to {to}"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -27330,6 +27390,10 @@ msgstr "local"
 #: src/features/chat/thread/message-item.tsx
 msgid "Local"
 msgstr "Local"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Local models cannot be asked about these lines. Choose another model to send them."
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
@@ -30536,6 +30600,7 @@ msgstr "New case"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/ask-about-file.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
@@ -33554,6 +33619,10 @@ msgstr "Only you see the team notes until you turn sharing on."
 msgid "Only you see this."
 msgstr "Only you see this."
 
+#: src/features/develop/components/finding-dismiss.tsx
+msgid "Only you see this. Its comment is taken out of your review."
+msgstr "Only you see this. Its comment is taken out of your review."
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Only you."
 msgstr "Only you."
@@ -34279,6 +34348,7 @@ msgstr "Opening a {requestNoun} — progress is in the log"
 msgid "Opening a blank chat"
 msgstr "Opening a blank chat"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
@@ -37299,6 +37369,14 @@ msgstr "Push notifications on this browser"
 msgid "Pushed {0} as {1}."
 msgstr "Pushed {0} as {1}."
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "Put back"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "Put back the change at {where} of {file}"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "Put in “{name}”"
@@ -37338,6 +37416,10 @@ msgstr "Puts a prompt in the composer to rebase this branch on {base}, resolve c
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "Putting the change back…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -40215,6 +40297,7 @@ msgstr "Run workflow"
 msgid "Run your workflow to see execution history here."
 msgstr "Run your workflow to see execution history here."
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -44893,8 +44976,8 @@ msgid "Status"
 msgstr "Status"
 
 #: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
-msgstr "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgstr "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
@@ -45139,6 +45222,7 @@ msgstr "Stop what “{name}” left running?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -48181,6 +48265,10 @@ msgstr "The fields a run is started with"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "The file {hostLabel} has does not match this diff, so no more of it is shown."
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "The file changed since this turn, so nothing was done."
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "The file changed since this was suggested, so it can no longer be applied."
@@ -49581,6 +49669,10 @@ msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "The text is too long. The limit is {bodyLimit} bytes."
 
 #: src/features/develop/lib/use-finding-moves.ts
+msgid "The thread does not tell whether your reason was posted. Look at it on {hostLabel}, and reply or close it there."
+msgstr "The thread does not tell whether your reason was posted. Look at it on {hostLabel}, and reply or close it there."
+
+#: src/features/develop/lib/use-finding-moves.ts
 msgid "The thread is open again. The reply you posted stays on {hostLabel}."
 msgstr "The thread is open again. The reply you posted stays on {hostLabel}."
 
@@ -50234,6 +50326,10 @@ msgstr "This cannot be added any more."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "This cannot be added to this chat."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "This change cannot be undone on its own. Restore the files instead."
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53371,6 +53467,7 @@ msgstr "Underline"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "Undo"
 
@@ -53378,9 +53475,21 @@ msgstr "Undo"
 msgid "Undo (Ctrl+Z)"
 msgstr "Undo (Ctrl+Z)"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "Undo the change at {where} of {file}"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "Undoing the change…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "Undone"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"
@@ -54008,7 +54117,7 @@ msgstr "Uploaded video"
 msgid "Uploading {attachmentName}"
 msgstr "Uploading {attachmentName}"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Uploading {name}"
 msgstr "Uploading {name}"
 
@@ -54020,6 +54129,10 @@ msgstr "Uploading {percent}%"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Uploading data for import from {0}..."
 msgstr "Uploading data for import from {0}..."
+
+#: src/features/knowledge/stores/large-knowledge-upload-store.tsx
+msgid "Uploading to your knowledge base"
+msgstr "Uploading to your knowledge base"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
@@ -58080,6 +58193,10 @@ msgstr "Your provider must sign its assertions and send the person's email addre
 msgid "Your rating"
 msgstr "Your rating"
 
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your reason is being posted already. Wait a moment, then look again."
+msgstr "Your reason is being posted already. Wait a moment, then look again."
+
 #: src/features/develop/components/finding-dismiss.tsx
 msgid "Your reason is posted as a reply and the thread is closed."
 msgstr "Your reason is posted as a reply and the thread is closed."
@@ -58087,6 +58204,10 @@ msgstr "Your reason is posted as a reply and the thread is closed."
 #: src/features/develop/components/finding-item.tsx
 msgid "Your reason is posted, the thread is still open."
 msgstr "Your reason is posted, the thread is still open."
+
+#: src/features/develop/components/finding-item.tsx
+msgid "Your reason was sent, and {hostLabel} did not say whether it is posted. Dismiss it again to find out: it is not posted twice."
+msgstr "Your reason was sent, and {hostLabel} did not say whether it is posted. Dismiss it again to find out: it is not posted twice."
 
 #: src/features/projects/components/project-usage-summary.tsx
 msgid "Your replies, tokens and spend in this project over the last 30 days."
@@ -58102,6 +58223,10 @@ msgstr "Your review"
 #: src/features/develop/lib/use-finding-moves.ts
 msgid "Your review already holds as many comments as {hostLabel} takes in one review."
 msgstr "Your review already holds as many comments as {hostLabel} takes in one review."
+
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your review is being submitted with this in it. Try again when it is done."
+msgstr "Your review is being submitted with this in it. Try again when it is done."
 
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/lib/use-finding-moves.ts

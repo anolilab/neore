@@ -491,6 +491,49 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   last row naming it (`isStorageKeyNamed`: every page of the hash from the primary; past the page cap the object is
   kept). No new row names an old key, so once none does, none will. Readers parse both forms (`chatFileKeyHash`).
 
+### File counts are never too low
+
+- `chatFiles.refcount` says who uses a stored file, and the unused-file sweep deletes a file at 0 (`isUnusedFileDue`). `chatFiles` and `projects`
+  are `.global()`: a throw does not undo what was written, while a shard row a mutation wrote does come back when it throws later. So too high
+  is allowed and too low is not, and every writer follows one order: **count before the row that names the file is written, release after
+  the row that named it is gone or changed**. `changeRefcount` counts first and never throws from a release (the count stays high).
+- A release must be due from the stored rows, so a retry releases once: a graph is emptied in a write guarded on its revision
+  (`projects.ts#emptyCountedGraph`), and only the files that write found are released. A delete (`deleteProject`) and an erasure step
+  (`releaseProjectImagesForUser`) do it; a save does the same by writing the new graph (`workflow/write-graph.ts`). A write that lost the
+  guard releases nothing, and a release that fails is not made again, so the file stays counted too long. The trade: the graph is emptied
+  just before the row is deleted, so a delete that fails between the two leaves a live workflow with an empty graph (its files still counted).
+  The erasure step costs 26 D1 statements for one project with ten files, and a round takes up to 20 projects.
+- Shard rows. A message row is in the shard's transaction and its counts are not. A message update counts, writes the row, then schedules the
+  release; a delete schedules it after the rows are gone. **Nothing releases inside the mutation that removes the rows**
+  (`agent/file-release.ts`): a release made there stays when a later step of the same mutation throws, the rows come back, and the retry
+  releases again, so the count ends too LOW. Every deleter goes through `messages.ts#deleteMessages` (the chat's delete page, the account
+  walk, `deleteByIds`, `deleteByOrder`, a stopped run's empty row, a rolled-back wake, a revived host reply) and every edit through
+  `releaseMessageFiles`; each schedules ONE job for its page, none when no message held a file.
+- The job is held in the shard's own outbox (`__schedule_outbox`, written in the mutation's transaction) until the mutation commits, so a
+  mutation that throws drops it with its rows (`lib/job-queue.test.ts`, `agent/file-release.test.ts`). It is an action that cuts the page into
+  chunks (`releaseChunks`: at most 50 messages and 20 files, so a release call is at most 41 of the invocation's 50 D1 statements, when none of its writes has to be tried again) and for each chunk commits
+  `claimFileReleases` (`claimOnce("file-release", <message id>)`, shard rows, no D1), then `applyFileReleases`: one conditional write for
+  each file, folded over the messages of the chunk that named it (two messages of one chunk that share a file write one count, not two). The claim has to commit
+  FIRST and alone: a claim and a D1 count are not one transaction, so claiming and releasing in one mutation would lose the claim when the
+  mutation fails after the count moved, and the retry would release twice. A job killed between the two leaves that chunk counted too long
+  (never too low); one that runs again skips every claimed message and releases the rest. A release that fails is logged and not repeated. One run makes at most 30 shard calls (`planRun`; an action's budget is 40) and, as its last step, schedules a job for the chunks it left, so a wide page takes several runs (100 messages of 12 files: 7) and a retry re-spends only a claim call on each chunk already done.
+- A claim row lives a week (`FILE_RELEASE_CLAIM_TTL_MS`: the job retries five times over about half an hour, and a longer life only covers
+  one parked job run by hand), one row for each message that named a file, reaped by the shard's hourly sweep. It carries no `userId`: the
+  erasure deletes tagged claims, and a job may still be waiting then. The job reads no thread, message or account, so an erasure or a
+  deleted chat changes nothing about it; if its shard's jobs are gone too, the files stay counted too long.
+- What a person sees: the count falls some seconds after the delete, not inside it. Only the sweep reads it (`deleteFiles` and
+  `discardUnsavedFiles` skip a file above 0), behind a grace window of a day, so nothing depends on the count being right at once. The page
+  itself makes no `chatFiles` statement (for 100 messages of 12 files that was 2,500 D1 statements, 25 a message, inside one mutation; the job
+  spends the same in 100 calls of 25), so a delete page is cheaper for the person.
+  A copy or fork made meanwhile counts before its rows are written, so the late release only brings the count to what the rows need.
+- Not counted, so a file they alone name can go after its last other user: a saved version (`workflowVersions.content`), the graph of a run
+  (`workflowExecutions`), and a file a graph named before its owner held a grant for (`chatFileAccess`): when the grant arrives nobody counts
+  it, and a save that then drops the node releases a count it never added. Each needs a record of what was counted (a column or a table).
+- Too high is not corrected anywhere. A recount reads every stored message (per shard, in `shardSweeps()`) and every graph (one pass over
+  `projects`), so it costs a paged scan of both plus one read per distinct file. It may only lower a count that was above the rows it found in two
+  passes a day apart with the same value, written with `patchIf` on that value: a count is added before its row is written, so one pass alone
+  would take off a count that is in flight.
+
 ### Archived flag on thread vectors
 
 - Vectorize metadata on `embeddings-1024` only (metadata index in `alchemy.run.ts`). Lunora's vector sync writes it

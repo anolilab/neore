@@ -55,9 +55,17 @@ const NEEDS_EXTRACTION = new Set([
  */
 export const unreadDocumentPart = (
     filename: string | undefined,
-    file: { extractionJobId?: string; extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
+    file: { extractionJobId?: string; extractionReason?: unknown; extractionStatus?: string; isTooLargeToSend?: boolean; mediaType?: string },
 ): { text: string; type: "text" } | undefined => {
-    if (file.extractionStatus !== "failed" || !NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase())) {
+    // A file too large to send gets a note whatever its type, and before its reading has ended.
+    if (file.isTooLargeToSend && file.extractionStatus !== "failed") {
+        return documentTextPart(
+            filename,
+            `${filename ?? "This document"} had not been read yet when this message was sent, and is too large to send as a file, so its contents are not included.`,
+        );
+    }
+
+    if (file.extractionStatus !== "failed" || !(file.isTooLargeToSend || NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase()))) {
         return undefined;
     }
 

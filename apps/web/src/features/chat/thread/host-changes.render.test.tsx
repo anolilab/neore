@@ -17,6 +17,11 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+// Asks the computer about one block of the diff, over the chat and the backend: neither is here (`block-undo.stories.tsx`).
+vi.mock("@/features/chat/checkpoints/block-undo", () => {
+    return { BlockUndoProvider: ({ children }: { children: unknown }) => children };
+});
+
 // The draft reaches for the backend; it has its own suite (`host/diff-comments.render.test.tsx`).
 vi.mock("@/features/chat/host/diff-comments-draft", () => {
     return { default: () => null };

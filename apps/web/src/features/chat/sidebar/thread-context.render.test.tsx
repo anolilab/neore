@@ -55,6 +55,10 @@ vi.mock("@/lib/lunora/crpc", () => {
 vi.mock("@/features/chat/sidebar/host-context-rows", () => {
     return { HostBranchRow: () => null, LatestChangesRow: () => null, PlanLeftRow: () => null, SideQuestionsRow: () => null };
 });
+// The agents the computer's agent started: its own row, tested in `helper-agents-row.render.test.tsx`.
+vi.mock("@/features/chat/sidebar/helper-agents-row", () => {
+    return { default: () => null };
+});
 vi.mock("@/components/model-picker/utilities", () => {
     return { formatTokenCount: String };
 });

@@ -42,7 +42,7 @@
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
 //! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |
-//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results, the model catalog and, with a folder for saved sessions, the `recall` tool and handles on results: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`; `s10`: the project's instruction files read again when one changed, `acp/refresh.rs`; `s11`: a message sent while a turn runs is added at the next safe point, `neore/steer`, `acp/steer.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval, a standalone launch, or, for `s11` alone, the person's switch in the device window (`agent_steering`; `acp.rs#first_party_launch`) |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results, the model catalog and, with a folder for saved sessions, the `recall` tool and handles on results: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`; `s10`: the project's instruction files read again when one changed, `acp/refresh.rs`; `s11`: a message sent while a turn runs is added at the next safe point, `neore/steer`, `acp/steer.rs`; `s12`: the project's own `oxfmt` or `prettier` runs on a file after an edit has written it, for the command the person was shown, `toolkit/format.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval, a standalone launch, or, for `s11` alone, the person's switch in the device window (`agent_steering`; `acp.rs#first_party_launch`) |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -72,7 +72,9 @@ mod locks;
 mod loop_guard;
 mod openai;
 mod provider;
+mod repair;
 mod replay;
+mod retry;
 mod secrets;
 mod toolkit;
 mod tools;
@@ -492,11 +494,9 @@ pub fn main() -> ExitCode {
 
     apply_standalone(&mut config, &kit, standalone.as_ref());
 
-    if arms.s3a {
-        // Leftovers of agents that ended without cleaning up go by age; a running agent's folder is never one (its process
-        // is alive), this one's included.
-        Toolkit::sweep_stale_scratch();
-    }
+    // Leftovers of agents that ended without cleaning up go by age, whatever arms are on: `bash` keeps its cut output there
+    // too. A running agent's folder is never one (its process is alive), this one's included.
+    Toolkit::sweep_stale_scratch();
 
     // Saved sessions (`acp/saved.rs`): the person's own folder, or the one the starter names. The retention cap is applied here,
     // at every start, whatever else is on.

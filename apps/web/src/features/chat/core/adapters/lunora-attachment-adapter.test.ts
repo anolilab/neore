@@ -528,6 +528,65 @@ describe(attachmentSizeLimit, () => {
     });
 });
 
+describe("a document over 25 MB", () => {
+    /** A file that reports `size` without holding it, and counts a read of its bytes. */
+    const sized = (name: string, type: string, size: number) => {
+        const file = new File(["%PDF-1.7"], name, { type });
+        const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
+
+        Object.defineProperties(file, { arrayBuffer: { value: arrayBuffer }, size: { value: size } });
+
+        return { arrayBuffer, file };
+    };
+
+    it.each([
+        ["on", true, 2048 * MB],
+        ["off", false, 25 * MB],
+        ["still loading", undefined, 25 * MB],
+    ])("is limited by the flag (%s)", (_, flag, maxBytes) => {
+        expect(attachmentSizeLimit({ name: "a.pdf", type: "application/pdf" }, flag)).toStrictEqual({ isDocument: true, maxBytes });
+    });
+
+    it("keeps an image's limit with the flag on", () => {
+        expect(attachmentSizeLimit({ name: "a.png", type: "image/png" }, true)).toStrictEqual({ isDocument: false, maxBytes: 20 * MB });
+    });
+
+    it("is attached with the flag on, and refused with the old words without it", async () => {
+        const { file } = sized("big.pdf", "application/pdf", 42 * MB);
+        const withFlag = createLunoraAttachmentAdapter(
+            client().lunora,
+            () => undefined,
+            () => true,
+        );
+
+        await expect(withFlag.add({ file })).resolves.toMatchObject({ name: "big.pdf" });
+        await expect(createLunoraAttachmentAdapter(client().lunora).add({ file })).rejects.toMatchObject({ isDocument: true, maxMegabytes: 25 });
+    });
+
+    it("names the 25 MB limit when the server refuses the upload", async () => {
+        uploadFile.mockRejectedValueOnce(new UploadFailedError("too-large", 413));
+
+        const { file } = sized("big.pdf", "application/pdf", 42 * MB);
+
+        await expect(uploadChatAttachment(client().lunora, file)).rejects.toMatchObject({ isDocument: true, maxMegabytes: 25 });
+    });
+
+    it("is not read into the page as text, nor counted as typed text", async () => {
+        const { arrayBuffer, file } = sized("big.txt", "text/plain", 42 * MB);
+        const adapter = createLunoraAttachmentAdapter(
+            client().lunora,
+            () => undefined,
+            () => true,
+        );
+
+        const sent = await adapter.upload({ file });
+
+        expect(arrayBuffer).not.toHaveBeenCalled();
+        expect(sent.content).toStrictEqual([{ text: "[Document: big.txt]", type: "text" }]);
+        expect(attachmentTextChars(file)).toBe(0);
+    });
+});
+
 describe(attachmentTextChars, () => {
     it.each([
         [{ name: "rows.jsonl", size: 120, type: "" }, 120],

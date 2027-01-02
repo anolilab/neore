@@ -54,6 +54,22 @@ vi.mock("@lingui/core/macro", () => {
         plural: (value: number, { other }: { other: string }) => other.split("#").join(String(value)),
     };
 });
+// The provider asks the computer. Its rows are drawn with a block of the file, since their labels hold the path.
+vi.mock("@/features/chat/checkpoints/block-undo", async () => {
+    const { BlockUndoContext } = await import("@/features/chat/checkpoints/block-undo-rows");
+    const { useMemo } = await import("react");
+    const toggle = () => {};
+
+    return {
+        BlockUndoProvider: ({ children }: { children: ReactNode }) => {
+            const value = useMemo(() => {
+                return { blocks: [{ from: 1, id: "b", isUndone: false, path: PATH, to: 1 }], isBusy: false, said: undefined, toggle };
+            }, []);
+
+            return <BlockUndoContext value={value}>{children}</BlockUndoContext>;
+        },
+    };
+});
 vi.mock("@tanstack/react-router", () => {
     return {
         Link: ({ children, className }: { children: ReactNode; className?: string }) => (

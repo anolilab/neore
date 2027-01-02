@@ -40,6 +40,8 @@ export interface Row {
     discussion?: Discussion;
     finding?: StoreFinding;
     id: string;
+    /** A reply with the reason was sent to this thread, and nobody knows whether the host posted it. */
+    isReplyUnsure?: true;
     key: string;
     kind: "discussion" | "finding" | "thread";
     /** The commit an open finding of Neore's was last read at, when that is not the reading's head. */
@@ -206,7 +208,8 @@ const findingRow = (finding: StoreFinding, reading: Reading | null): Row => {
 };
 
 const standingOfHost = (resolved: boolean, recorded: Store["threads"][number] | undefined): FindingStanding => {
-    if (recorded !== undefined) {
+    // Until the reply is known to be posted, the thread is as the host has it.
+    if (recorded !== undefined && recorded.isReplyUnsure !== true) {
         return resolved
             ? { kind: "dismissed", note: recorded.note, reason: recorded.reason }
             : { kind: "posted", note: recorded.note, reason: recorded.reason };
@@ -229,6 +232,7 @@ export const shelvesOf = ({ discussions, fallbackTitle, store, threads }: Findin
             arrivedAt: first?.createdAt ?? 0,
             author: authorOf(first),
             id: thread.id,
+            ...(recorded.get(thread.id)?.isReplyUnsure === true && { isReplyUnsure: true }),
             key: `thread:${thread.id}`,
             kind: "thread",
             notReadSince: null,
@@ -253,6 +257,7 @@ export const shelvesOf = ({ discussions, fallbackTitle, store, threads }: Findin
             author: authorOf(first),
             discussion,
             id: discussion.id,
+            ...(recorded.get(discussion.id)?.isReplyUnsure === true && { isReplyUnsure: true }),
             key: `discussion:${discussion.id}`,
             kind: "discussion",
             notReadSince: null,

@@ -92,6 +92,11 @@ export class TurnChannel {
     /** Whether any of the dropped output was the agent's answer. */
     private droppedText = false;
 
+    /** Whether any of it came from the agent's own children. */
+    private droppedHelperEvent = false;
+
+    private helperEvents: TurnEndEvent["helperEvents"];
+
     /** The batch being sent, or waiting for its retry. It is never changed or merged into. */
     private inflight: Inflight | undefined;
 
@@ -168,6 +173,7 @@ export class TurnChannel {
         if (event.kind !== "turn_start" && event.kind !== "turn_end" && this.pendingJson > MAX_PENDING_JSON) {
             this.dropped += 1;
             this.droppedText ||= event.kind === "text";
+            this.droppedHelperEvent ||= event.kind.startsWith("child_");
 
             return false;
         }
@@ -200,6 +206,11 @@ export class TurnChannel {
         }
     }
 
+    /** Whether all the agent's own children sent reached this channel, for the turn's end to say. */
+    public noteHelperEvents(isWhole: boolean): void {
+        this.helperEvents = isWhole ? "whole" : "lost";
+    }
+
     /** Queues the end of the turn. The channel takes nothing after it. */
     public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "askingMode" | "durationMs" | "run" | "stop" | "summary" | "usageLimit">): void {
         if (this.sealed) {
@@ -208,7 +219,7 @@ export class TurnChannel {
 
         const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
 
-        this.enqueue(turnEndEvent(reason, error ?? lost, { ...details, dropped: this.dropped > 0 }));
+        this.enqueue(turnEndEvent(reason, error ?? lost, { ...details, dropped: this.dropped > 0, helperEvents: this.droppedHelperEvent ? "lost" : this.helperEvents }));
         this.sealed = true;
     }
 

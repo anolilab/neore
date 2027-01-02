@@ -27,7 +27,7 @@ const KINDS: ReadonlySet<string> = new Set(STEP_KINDS);
 
 const isKnownKind = (toolKind: string): toolKind is StepKind => KINDS.has(toolKind);
 
-const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+export const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /** The counts of the turn's own calls (a sub-agent's are not its steps), or undefined when it made none or they are not known. */
 export const hostStepsOf = (calls: CheckCalls | undefined, durationMs: number | undefined): HostSteps | undefined => {

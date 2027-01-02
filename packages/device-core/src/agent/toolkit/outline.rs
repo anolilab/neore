@@ -300,10 +300,16 @@ impl Toolkit {
         };
         let read =
             read_text(&active.roots, &path).map_err(|skip| format!("{shown}: {}", why(&skip)))?;
-        let found = declarations(language, &read.text);
+        // The first MiB of a longer file may end inside a held key, whose half no scrub of a line can see: it goes.
+        let text = if read.too_long {
+            self.scrubber.without_cut_value(&read.text)
+        } else {
+            &read.text
+        };
+        let found = declarations(language, text);
         let mut out = format!(
             "{shown}: {} lines, {label}, {} declaration(s) (found by line, not parsed: one in an unusual layout can be missed, one in a string or comment shown)",
-            line_count(&read.text),
+            line_count(text),
             found.len()
         );
         let mut listed = 0;

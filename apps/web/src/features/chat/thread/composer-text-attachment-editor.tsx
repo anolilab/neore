@@ -7,6 +7,7 @@
  */
 
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { exceedsDocumentLimit } from "@neore/backend/document-limits";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogDescription, DialogPopup } from "@neore/ui/components/dialog";
 import { InlineEdit } from "@neore/ui/components/inline-edit";
@@ -385,6 +386,11 @@ const EDITABLE_TYPES = new Set([
 ]);
 
 const isEditable = (file: File): boolean => {
+    // A file only the container reader takes is not opened in the editor: it would be held whole in the page.
+    if (exceedsDocumentLimit(file.size)) {
+        return false;
+    }
+
     if (EDITABLE_TYPES.has(file.type)) {
         return true;
     }

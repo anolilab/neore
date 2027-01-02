@@ -17,6 +17,7 @@ import type { EndPhrase, PlanRow, StartReason } from "./restore-plan";
 /** The phrases that end a restore, one line each. `interrupted` is finished on the computer, never from here. */
 const endPhraseLines = (): Record<EndPhrase, MessageDescriptor> => {
     return {
+        block_unavailable: msg`This change cannot be undone on its own. Restore the files instead.`,
         checkpoint_gone: msg`The saved state for this turn is gone.`,
         failed: msg`The restore did not run. Try again.`,
         folder_changed: msg`The folder changed since the list was made. Check again.`,

@@ -30,6 +30,9 @@ const settle = async (): Promise<void> => {
     await new Promise<void>(whenSettled);
 };
 
+/** A line without the NULs in it: on a dumb terminal readline takes a key it does not know for a letter. */
+const withoutNuls = (line: string): string => line.replaceAll("\0", "");
+
 /**
  * Linux hands on a Ctrl-D that was typed before the terminal is read key by key as a NUL, which readline does not know. Only what was typed
  * before counts: later a NUL is a Ctrl-Space. Returns what stops the listening, for a prompt that closes sooner.
@@ -113,7 +116,7 @@ export const readLineFrom = async (
                 stderr.write("\n");
             }
 
-            resolve(line);
+            resolve(withoutNuls(line));
         });
         // Ctrl-C at a prompt ends input (the REPL exits) instead of pausing readline.
         rl.once("SIGINT", () => {
@@ -129,7 +132,7 @@ export const readLineFrom = async (
         if (isTerminal && !options.discardTyped) {
             const stopListening = onEarlyEnd(
                 input,
-                () => rl.line === "",
+                () => withoutNuls(rl.line) === "",
                 () => {
                     stderr.write("\n");
                     rl.close();

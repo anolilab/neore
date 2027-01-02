@@ -4,9 +4,12 @@
  * parallel read the same count N times and wrote one decrement: the file was
  * never reaped.
  */
+import { DatabaseSync } from "node:sqlite";
+
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fileReleaseFunctions } from "../../test/file-release-functions";
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import schema from "../schema";
@@ -23,7 +26,7 @@ import {
     STORE_INTENT_MS,
     useExistingFile,
 } from "./files";
-import { deleteByIds } from "./messages";
+import { deleteByIds, updateMessage } from "./messages";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -39,8 +42,8 @@ beforeAll(async () => {
     registerModule(registry, "agent_files", await import("./files"));
 });
 
-beforeEach(() => {
-    harness = lunoraTest(schema as never);
+beforeEach(async () => {
+    harness = lunoraTest(schema as never, { functions: await fileReleaseFunctions() });
 });
 
 afterEach(() => {
@@ -89,6 +92,9 @@ describe("deleteByIds", () => {
         expect(before).toBeGreaterThanOrEqual(MESSAGES);
 
         await harness.run(async (ctx: any) => await ctx.runMutation(deleteByIds, { messageIds }));
+
+        // The release is a job that runs once the delete has committed.
+        await harness.scheduler.runPending();
 
         expect(await refcountOf(fileId)).toBe(before - MESSAGES);
     });
@@ -470,5 +476,62 @@ describe("deleteFiles", () => {
 
         expect(scheduled).toStrictEqual({ calls: 0, deleted: [unused.fileId] });
         expect(await objectDeletes()).toStrictEqual([]);
+    });
+});
+
+const MESSAGE_WRITE = /^\s*UPDATE "messages"/u;
+
+describe("updateMessage", () => {
+    it("keeps a file counted that the row still names when the write of the row fails", async () => {
+        const store = async (hash: string) =>
+            (
+                (await harness.run(
+                    async (ctx: any) =>
+                        await ctx.runMutation(addFile, {
+                            filename: `${hash}.png`,
+                            hash,
+                            mediaType: "image/png",
+                            storageId: `agent-files/${hash}`,
+                            userId: OWNER,
+                        }),
+                )) as { fileId: string }
+            ).fileId;
+        const held = await store("held");
+        const added = await store("added");
+        const messageId = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { model: "m", status: "active", title: "t", userId: OWNER });
+
+            await changeRefcount(ctx, [], [held] as never);
+
+            return await ctx.db.insert("messages", {
+                fileIds: [held],
+                message: { content: "see file", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                text: "see file",
+                threadId,
+                tool: false,
+                userId: OWNER,
+            });
+        });
+        const { prepare } = DatabaseSync.prototype;
+        const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function prepareFailingRowWrite(this: DatabaseSync, sql: string) {
+            if (MESSAGE_WRITE.test(sql)) {
+                throw new Error("the row could not be written");
+            }
+
+            return prepare.call(this, sql);
+        });
+
+        try {
+            await expect(harness.run(async (ctx: any) => await ctx.runMutation(updateMessage, { messageId, patch: { fileIds: [added] } }))).rejects.toThrow(
+                "the row could not be written",
+            );
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(await refcountOf(held)).toBe(1);
     });
 });

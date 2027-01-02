@@ -2,8 +2,9 @@
 //!
 //! A restore puts the files of one folder back to a recorded state (the desktop's `checkpoints/`). The backend names ids
 //! only: the folder (and its worktree), the checkpoint, whether this is the dry run, and for an apply the plan token and
-//! which rows of the plan the person ticked, as indexes. No path comes in with the call: the root is the approval's, and
-//! the paths are the computer's own, found by diffing recorded states. A call is refused unless the folder's checkpoints
+//! which rows of the plan the person ticked, as indexes; or the fingerprint of one block of the turn's diff to undo
+//! (`apps/desktop/src/acp/checkpoints/block.ts`), with no plan. No path and no file content comes in with the call: the
+//! root is the approval's, and the paths and bytes are the computer's own, found by diffing recorded states. A call is refused unless the folder's checkpoints
 //! switch is on (set only in the local window).
 //!
 //! The answer is not one of the fixed phrases of the other `acp_*` calls: a dry run has to carry the list of files a
@@ -23,7 +24,8 @@ const TOKEN_LEN: usize = 64;
 const ID_HEX_LEN: usize = 40;
 
 /// The fixed phrases a restore ends with. The backend and the web match them, so they are tokens, not sentences.
-pub const PHRASES: [&str; 11] = [
+pub const PHRASES: [&str; 12] = [
+    "block_unavailable",
     "checkpoint_gone",
     "folder_changed",
     "git_missing",
@@ -178,11 +180,13 @@ mod command {
     }
 
     /// Every key a restore call may carry. Anything else, a `path` above all, refuses the call.
-    const KEYS: [&str; 6] = [
+    const KEYS: [&str; 8] = [
+        "block",
         "checkpointId",
         "dryRun",
         "folderId",
         "planToken",
+        "redo",
         "selected",
         "worktreeId",
     ];
@@ -340,7 +344,24 @@ mod command {
                 Some(Value::String(id)) if crate::acp_worktree::valid_id(id) => Some(id.as_str()),
                 Some(_) => return refusal("not approved on this computer"),
             };
-            let (plan_token, selected) = if dry_run {
+            let block = match input.get("block") {
+                None => None,
+                Some(Value::String(id)) if token_ok(id) => Some(id.clone()),
+                Some(_) => return refusal("a block is named by its fingerprint"),
+            };
+            let redo = match input.get("redo") {
+                None => false,
+                Some(Value::Bool(redo)) if block.is_some() => *redo,
+                Some(Value::Bool(_)) => return refusal("only a block is put back"),
+                Some(_) => return refusal("a block is undone or put back"),
+            };
+            let (plan_token, selected) = if block.is_some() {
+                if dry_run || object.contains_key("planToken") || object.contains_key("selected") {
+                    return refusal("a block is undone at once, with no plan");
+                }
+
+                (None, Vec::new())
+            } else if dry_run {
                 if object.contains_key("planToken") || object.contains_key("selected") {
                     return refusal("a dry run carries no plan");
                 }
@@ -376,12 +397,14 @@ mod command {
 
             match self.checkpoint_session_root(&folder_id, worktree_id) {
                 Ok(SessionRoot { consent, worktree }) => Ok(AcpCommand::Restore {
+                    block,
                     checkpoint_id,
                     dry_run,
                     folder_id,
                     folder_label: consent.folder_label,
                     folder_path: consent.folder_path,
                     plan_token,
+                    redo,
                     selected,
                     worktree: worktree.map(|worktree| CommitWorktree {
                         id: worktree.id,

@@ -2,9 +2,11 @@
 //! which decides whether it may replace one whole.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{json, Value};
 
+use super::format::Approval;
 use super::{digest, edit, line_count, notes, number_arg, refuse_in_plan_mode, text_arg, Toolkit};
 use crate::actions::{self, Action};
 use crate::agent::tools::Ctx;
@@ -62,7 +64,7 @@ impl Reading {
 
 /// Holds a planned write to the text it was made from, not to what the file held when the write was planned a moment later.
 /// A text with a replacement character may be a lossy copy of the file, so it proves nothing: the plan's own look stands.
-fn hold_to(planned: &mut Action, text: &str) {
+pub(super) fn hold_to(planned: &mut Action, text: &str) {
     if let Action::Write { expected, .. } = planned {
         if !text.contains('\u{FFFD}') {
             *expected = fs::Expected::Holds(fs::Fingerprint::of(text.as_bytes()));
@@ -154,6 +156,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         let cwd = self.working(ctx)?;
         let (path, contents) = self.read_contents(&cwd, text_arg(input, "path")?)?;
@@ -161,12 +164,20 @@ impl Toolkit {
             Contents::Binary(size) => return Ok(format!("[binary file, {size} bytes]")),
             Contents::Text { text, size } => (text, size),
         };
-        let lines: Vec<&str> = text
+        let too_long = size > fs::MAX_FILE_BYTES;
+        // The first MiB of a longer file ends wherever it ends, perhaps inside a held key that no scrub can then see: what is shown
+        // is without it. `text` stays what was read, for the digest of the read.
+        let shown = if too_long {
+            self.scrubber.without_cut_value(&text)
+        } else {
+            &text
+        };
+        let lines: Vec<&str> = shown
             .strip_suffix('\n')
-            .unwrap_or(&text)
+            .unwrap_or(shown)
             .split('\n')
             .collect();
-        let total = line_count(&text);
+        let total = line_count(shown);
         let from = number_arg(input, "offset").unwrap_or(1).max(1);
         let limit = number_arg(input, "limit")
             .unwrap_or(DEFAULT_LINES)
@@ -179,7 +190,8 @@ impl Toolkit {
             .skip(from - 1)
             .take(end.saturating_sub(from - 1))
             .map(|(index, line)| {
-                let line = line.trim_end_matches('\r');
+                // Scrubbed before it is cut, so a key that straddles the cut is not left half in the line.
+                let line = self.scrubber.scrub(line.trim_end_matches('\r'));
 
                 if line.chars().count() > LINE_CHARS {
                     cut_line = true;
@@ -196,7 +208,6 @@ impl Toolkit {
             .collect();
         // The model is shown the scrubbed text, so a file it sees with a secret left out is not one it may write back.
         let hides_secrets = self.scrubber.scrub(&text) != text;
-        let too_long = size > fs::MAX_FILE_BYTES;
         let mut out = body.join("\n");
 
         if too_long {
@@ -221,8 +232,12 @@ impl Toolkit {
         }
 
         // A kept result is read in parts: its own read is cut without a second copy (`spill.rs`).
-        let (shown, cut) =
-            self.cap_result(ctx, out, !path.starts_with(self.active()?.scratch.path()));
+        let (shown, cut) = self.cap_result(
+            ctx,
+            out,
+            !path.starts_with(self.active()?.scratch.path()),
+            cancel,
+        );
 
         // A read the result cap cut (arm `s3a`) shows the model only a head and a tail: it covers nothing and blocks nothing,
         // since the lines can still be read in parts that fit. Reads that together cover the file whole make it known whole,
@@ -248,6 +263,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
@@ -302,7 +318,19 @@ impl Toolkit {
             return Err(error);
         }
 
-        self.remember_whole(ctx, &path, content);
+        // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
+        let formatted = self.format_after(cancel, &path, content, |formatter| {
+            Approval::of(ctx.approved.as_deref(), formatter)
+        });
+        let changed = formatted
+            .as_ref()
+            .is_some_and(|formatted| formatted.changed);
+
+        // A file the formatter changed is not one the agent wrote itself: the model has not seen that text.
+        if !changed {
+            self.remember_whole(ctx, &path, content);
+        }
+
         self.wrote(
             facts,
             &path,
@@ -311,10 +339,17 @@ impl Toolkit {
                 _ => None,
             }
             .map(String::as_str),
-            content,
+            formatted
+                .as_ref()
+                .map_or(content, |formatted| formatted.text.as_str()),
         );
 
-        Ok(outcome.output.unwrap_or_default())
+        let output = outcome.output.unwrap_or_default();
+
+        Ok(match formatted {
+            Some(formatted) => format!("{output}\n{}", formatted.note),
+            None => output,
+        })
     }
 
     pub(super) fn edit_file(
@@ -322,6 +357,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
@@ -360,15 +396,30 @@ impl Toolkit {
             return Err(error);
         }
 
+        // The project's formatter, with the arm `s12`: the file is the formatted text from here on.
+        let formatted = self.format_after(cancel, &path, &edited.text, |formatter| {
+            Approval::of(ctx.approved.as_deref(), formatter)
+        });
+        let changed = formatted
+            .as_ref()
+            .is_some_and(|formatted| formatted.changed);
+
         // An edit does not make a file the model has not read whole into one it has: only a file that was known whole
-        // stays known, as the new text.
-        if was_read {
+        // stays known, as the new text; one the formatter changed is not the text the model wrote.
+        if was_read && !changed {
             self.remember_whole(ctx, &path, &edited.text);
         }
 
-        self.wrote(facts, &path, Some(&current), &edited.text);
+        self.wrote(
+            facts,
+            &path,
+            Some(&current),
+            formatted
+                .as_ref()
+                .map_or(edited.text.as_str(), |formatted| formatted.text.as_str()),
+        );
 
-        Ok(format!(
+        let said = format!(
             "edited {} ({} replaced){}",
             path.display(),
             edited.replaced,
@@ -376,7 +427,12 @@ impl Toolkit {
                 .note
                 .map(|note| format!("; {note}"))
                 .unwrap_or_default()
-        ))
+        );
+
+        Ok(match formatted {
+            Some(formatted) => format!("{said}\n{}", formatted.note),
+            None => said,
+        })
     }
 
     pub(super) fn list(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {

@@ -328,6 +328,203 @@ fn a_busy_model_is_asked_again_after_a_pause_shown_as_progress() {
     assert_eq!(mock.posts().len(), 2, "one try and one retry");
 }
 
+/// The notice of the first retry, once it is shown.
+fn first_retry_notice(client: &Client) -> String {
+    client.wait("a retry notice", |frame| {
+        frame["params"]["update"]["content"]["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("trying again"))
+    })["params"]["update"]["content"]["text"]
+        .as_str()
+        .unwrap()
+        .trim_end()
+        .to_owned()
+}
+
+/// A busy answer with headers, then a cancel as soon as its retry notice is shown: what the notice says is the wait the agent
+/// chose, and no test sleeps through it. With a wait of a second or less the next try may be made before the cancel arrives.
+fn wait_chosen_for(reply: Reply, config: impl FnOnce(&Mock) -> Config) -> (String, usize) {
+    let mock = Mock::start(vec![reply, a_text("ok", "end_turn")]);
+    let mut client = Client::start(config(&mock));
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+    let notice = first_retry_notice(&client);
+
+    client.write(json!({ "method": "session/cancel", "params": { "sessionId": session } }));
+
+    assert!(["cancelled", "end_turn"].contains(&stop_reason(&client.response(id))));
+
+    (notice, mock.posts().len())
+}
+
+const BUSY_BODY: &str = r#"{"error":{"message":"slow down"}}"#;
+
+#[test]
+fn a_retry_after_is_waited_for_and_the_ladder_is_kept_when_there_is_none() {
+    let with = |headers: &'static [(&'static str, &'static str)], status| {
+        wait_chosen_for(Reply::ErrorWith(status, headers, BUSY_BODY), config)
+    };
+
+    // The first rung of the ladder is the backoff; a header longer than it wins, one shorter does not.
+    assert_eq!(
+        with(&[("retry-after", "30")], 429),
+        (
+            "the model is busy (HTTP 429): slow down; trying again in 30 s (try 1 of 4)".into(),
+            1
+        )
+    );
+    assert!(with(&[("retry-after-ms", "45000")], 503)
+        .0
+        .contains("in 45 s"));
+    assert!(with(&[("retry-after", "120")], 429).0.contains("in 120 s"));
+    assert!(with(&[("retry-after", "0")], 429).0.contains("in 1 s"));
+    assert!(with(&[], 429).0.contains("in 1 s"));
+    // A date in the past asks for nothing.
+    assert!(
+        with(&[("retry-after", "Sun, 06 Nov 1994 08:49:37 GMT")], 429)
+            .0
+            .contains("in 1 s")
+    );
+    // The reset headers of the protocol, only when there is no `retry-after`.
+    assert!(with(
+        &[
+            ("x-ratelimit-reset-requests", "1m0s"),
+            ("x-ratelimit-reset-tokens", "17s")
+        ],
+        429
+    )
+    .0
+    .contains("in 17 s"));
+    assert!(with(
+        &[
+            ("retry-after", "20"),
+            ("x-ratelimit-reset-requests", "1m0s")
+        ],
+        429
+    )
+    .0
+    .contains("in 20 s"));
+}
+
+#[test]
+fn only_a_429_and_a_503_are_read_by_their_retry_after() {
+    for status in [500, 502, 529] {
+        let (notice, _) = wait_chosen_for(
+            Reply::ErrorWith(status, &[("retry-after", "60")], BUSY_BODY),
+            config,
+        );
+
+        assert!(notice.contains("in 1 s"), "{status}: {notice}");
+    }
+}
+
+#[test]
+fn a_retry_after_longer_than_the_agent_waits_is_reported_and_never_slept() {
+    let mock = Mock::start(vec![
+        Reply::ErrorWith(429, &[("retry-after", "3600")], BUSY_BODY),
+        a_text("ok", "end_turn"),
+    ]);
+    let mut client = Client::start(config(&mock));
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+    let answer = client.response(id);
+
+    assert_eq!(
+        answer["result"]["_meta"]["neore/turnFailed"]["reason"],
+        "rate_limited"
+    );
+
+    let said = told(&client, id);
+
+    assert!(said.contains("asks to wait 1 h"), "{said}");
+    assert!(said.contains("at most 2 min"), "{said}");
+    assert_eq!(mock.posts().len(), 1, "no second try was made");
+    assert!(thoughts(&client).is_empty(), "no pause was announced");
+
+    // Just over the ceiling.
+    for reply in [
+        Reply::ErrorWith(503, &[("retry-after", "121")], BUSY_BODY),
+        Reply::ErrorWith(503, &[("retry-after-ms", "120001")], BUSY_BODY),
+    ] {
+        let mock = Mock::start(vec![reply]);
+        let mut client = Client::start(config(&mock));
+        let session = client.open();
+        let id = client.prompt(&session, "hi");
+
+        assert!(told(&client, id).contains("asks to wait"));
+        assert_eq!(mock.posts().len(), 1);
+    }
+}
+
+#[test]
+fn a_throttled_call_is_asked_again_and_the_turn_goes_on() {
+    let mock = Mock::start(vec![
+        Reply::ErrorWith(429, &[("retry-after-ms", "40")], BUSY_BODY),
+        a_text("ok", "end_turn"),
+    ]);
+    let mut client = Client::start(config(&mock));
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+    assert_eq!(mock.posts().len(), 2);
+    assert!(thoughts(&client)[0].contains("trying again"));
+}
+
+#[test]
+fn an_ask_over_the_ceiling_is_reported_on_the_last_try_too_and_a_reset_header_never_ends_a_turn() {
+    let mock = Mock::start(vec![Reply::ErrorWith(
+        429,
+        &[("retry-after", "3600")],
+        BUSY_BODY,
+    )]);
+    let mut last_try = config(&mock);
+
+    last_try.retries = 0;
+
+    let mut client = Client::start(last_try);
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+
+    assert!(told(&client, id).contains("asks to wait 1 h"));
+
+    // A reset header names when a bucket is full again: the agent waits the most it waits and asks again.
+    let (notice, posts) = wait_chosen_for(
+        Reply::ErrorWith(429, &[("x-ratelimit-reset-tokens", "6m0s")], BUSY_BODY),
+        config,
+    );
+
+    assert!(notice.contains("in 120 s"), "{notice}");
+    assert_eq!(posts, 1);
+}
+
+#[test]
+fn a_chat_completions_server_is_read_the_same_way() {
+    let (notice, posts) = wait_chosen_for(
+        Reply::ErrorWith(429, &[("retry-after", "25")], BUSY_BODY),
+        openai_config,
+    );
+
+    assert!(notice.contains("in 25 s"), "{notice}");
+    assert_eq!(posts, 1);
+}
+
+#[test]
+fn a_refused_key_or_request_is_never_asked_again_whatever_it_says_about_waiting() {
+    for status in [400, 401, 403, 404, 422] {
+        let mock = Mock::start(vec![
+            Reply::ErrorWith(status, &[("retry-after", "1")], BUSY_BODY),
+            a_text("ok", "end_turn"),
+        ]);
+        let mut client = Client::start(config(&mock));
+        let session = client.open();
+        let id = client.prompt(&session, "hi");
+
+        assert!(told(&client, id).contains("could not answer"), "{status}");
+        assert_eq!(mock.posts().len(), 1, "{status}");
+    }
+}
+
 #[test]
 fn a_model_that_never_starts_answering_is_given_up_on() {
     let mock = Mock::start(vec![Reply::After(
@@ -623,4 +820,49 @@ fn an_empty_tool_result_is_sent_as_an_empty_string() {
 
     assert_eq!(result["tool_call_id"], "c1");
     assert_eq!(result["content"], "", "{result}");
+}
+
+#[test]
+fn a_host_that_wants_nine_character_ids_is_sent_them_and_the_result_still_names_its_call() {
+    // The ids of the call and of its result in the second request, for a provider given a host profile or none.
+    let ids_sent = |profile: Option<&str>| {
+        let mock = Mock::start(vec![
+            openai_call("echo", Some("tool_calls")),
+            openai_text("ok", Some("stop")),
+        ]);
+        let mut provider = OpenAi::new(&mock.url, None, limits()).unwrap();
+
+        if let Some(name) = profile {
+            provider = provider.with_profile(name).unwrap();
+        }
+
+        let mut config = Config::new(vec![Arc::new(provider)]);
+
+        config.backoff = Duration::from_millis(5);
+        with_tool(&mut config, "echo", false);
+
+        let mut client = Client::start(config);
+        let session = client.open();
+        let id = client.prompt(&session, "go");
+
+        assert_eq!(stop_reason(&client.response(id)), "end_turn");
+
+        let second = mock.posts()[1]["messages"].clone();
+        let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+
+        (
+            text(&second[2]["tool_calls"][0]["id"]),
+            text(&second[3]["tool_call_id"]),
+        )
+    };
+
+    let (call, result) = ids_sent(Some("mistral"));
+
+    assert_eq!(call, result);
+    assert!(
+        call.len() == 9 && call.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "{call}"
+    );
+    // With no profile, and a host the table does not name, the id goes back as the model sent it.
+    assert_eq!(ids_sent(None), ("c1".to_owned(), "c1".to_owned()));
 }

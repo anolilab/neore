@@ -10,6 +10,7 @@ import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-sess
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
 import { dropTaskHandOff } from "@/features/tasks/lib/task-hand-off";
 import { resetAnalyticsIdentity, trackEvent } from "@/lib/analytics";
@@ -40,6 +41,8 @@ const SignOut = () => {
         // the session, as no composer may have shown on this page load; when it cannot tell whose, every account's go.
         dropStoredDrafts(authClient.$store.atoms.session?.get().data?.user.id);
         dropTaskHandOff();
+        // While the session still authenticates the request that frees what they reserved.
+        cancelLargeKnowledgeUploads();
 
         // A full load of sign-in, not a reload: reloading `/auth/sign-out` would
         // mount this view again and sign out in a loop. A full load (rather than

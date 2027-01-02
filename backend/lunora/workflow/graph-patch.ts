@@ -201,7 +201,7 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         }
     };
 
-    // Groups first, each after the group it is put into: a step is put only into a group that was taken, never into one that was refused.
+    // Groups first, each after the group it is put into: a step is put into a group that is still there as stored, whatever became of the put of the group itself.
     let waiting = [...putsById.values()].filter((put) => put.type === "group");
 
     while (waiting.length > 0) {

@@ -14,6 +14,7 @@ import { claimFence, releaseClaim } from "../lib/claim-once";
 import { inBatches, rowsByIds } from "../lib/id-batches";
 import { isThreadLocked } from "../lib/thread-lock";
 import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
+import { scheduleFileReleases } from "./file-release";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
@@ -792,11 +793,12 @@ export const isUnusedFileDue = (file: RefcountedFile, now: number): boolean =>
 const REFCOUNT_ATTEMPTS = 4;
 
 /**
- * Moves one file's count by one, written only while it is still the number that was read: `chatFiles` is `.global()`, so the read and the write are
- * not one transaction, and a count worked out from an old read would lose what another writer did meanwhile. On a miss the file is read again.
+ * Moves one file's count by `by` (a release takes off as many as the messages that named the file), written only while it is still the number
+ * that was read: `chatFiles` is `.global()`, so the read and the write are not one transaction, and a count worked out from an old read would
+ * lose what another writer did meanwhile. On a miss the file is read again. A release never takes the count below zero.
  * Returns whether the count moved; false means it kept changing, or the file is gone (or, for a count added, marked for deletion).
  */
-const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"chatFiles">, by: 1 | -1): Promise<boolean> => {
+const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"chatFiles">, by: number): Promise<boolean> => {
     let current: Doc<"chatFiles"> | null = file;
 
     for (let attempt = 0; attempt < REFCOUNT_ATTEMPTS && current !== null; attempt += 1) {
@@ -812,7 +814,7 @@ const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"cha
             return false;
         }
 
-        const change = refcountChange(current, current.refcount + by);
+        const change = refcountChange(current, Math.max(0, current.refcount + by));
         // A count that is added clears `unreferencedSince`; `null` removes a column that takes none.
         const patch = {
             refcount: change.refcount,
@@ -846,8 +848,9 @@ const moveRefcount = async (context: Pick<MutationContext, "db">, file: Doc<"cha
 
 /**
  * Adds one to the count of each file in `next` that is not in `previous`, and takes one off each in `previous` that is not in `next`. Every
- * change is conditional on the count it read and is tried again, {@link REFCOUNT_ATTEMPTS} times at most: a count that cannot be added fails
- * the call, one that cannot be released is left too high, never too low. `onCounted` hears of each count added as soon as it is.
+ * change is conditional on the count it read and is tried again, {@link REFCOUNT_ATTEMPTS} times at most. The counts are added first: one that
+ * cannot be added fails the call before anything is released. A release never fails the call: one that cannot be made, or that the database
+ * refuses, is logged and leaves the count too high, never too low. `onCounted` hears of each count added as soon as it is.
  */
 export const changeRefcount = async (
     context: Pick<MutationContext, "db">,
@@ -859,16 +862,6 @@ export const changeRefcount = async (
     const counted = [...new Set(next)].filter((fileId) => !previous.includes(fileId));
     const files = await rowsByIds([...released, ...counted], async (batch) => await context.db.chatFiles.findMany({ where: { _id: { in: batch } } }));
 
-    for (const fileId of released) {
-        const file = files.get(fileId);
-
-        if (file === undefined) {
-            console.error(`File ${fileId} not found when decrementing refcount`);
-        } else if (!(await moveRefcount(context, file, -1))) {
-            console.error(`File ${fileId} kept changing when its count was decremented; the count stays too high`);
-        }
-    }
-
     for (const fileId of counted) {
         const file = files.get(fileId);
 
@@ -877,6 +870,44 @@ export const changeRefcount = async (
         }
 
         options.onCounted?.(fileId);
+    }
+
+    for (const fileId of released) {
+        await releaseRefcount(context, fileId, files.get(fileId), 1);
+    }
+};
+
+/** Takes `by` off one file's count. Never throws: a release that cannot be made is logged and leaves the count too high, never too low. */
+const releaseRefcount = async (
+    context: Pick<MutationContext, "db">,
+    fileId: Id<"chatFiles">,
+    file: Doc<"chatFiles"> | undefined,
+    by: number,
+): Promise<void> => {
+    if (file === undefined) {
+        console.error(`File ${fileId} not found when decrementing refcount`);
+
+        return;
+    }
+
+    try {
+        if (!(await moveRefcount(context, file, -by))) {
+            console.error(`File ${fileId} kept changing when its count was decremented; the count stays too high`);
+        }
+    } catch (error) {
+        console.error(`File ${fileId} could not be released; the count stays too high:`, error);
+    }
+};
+
+/**
+ * Takes each file's amount off its count: what the claimed messages of one job named, folded into one conditional write for each file
+ * (`agent/file-release.ts`). Reads the rows a batch at a time; costs one read a batch and two D1 statements a file, and never throws.
+ */
+export const releaseRefcounts = async (context: Pick<MutationContext, "db">, amounts: ReadonlyMap<Id<"chatFiles">, number>): Promise<void> => {
+    const files = await rowsByIds([...amounts.keys()], async (batch) => await context.db.chatFiles.findMany({ where: { _id: { in: batch } } }));
+
+    for (const [fileId, by] of amounts) {
+        await releaseRefcount(context, fileId, files.get(fileId), by);
     }
 };
 
@@ -914,9 +945,35 @@ export const linkChatFiles = async (context: MutationContext, threadId: Id<"thre
 };
 
 /**
- * `changeRefcount` for a message's files, plus the links for the files it adds to
- * `threadId`. A link is never removed when a message drops a file: the thread may
- * still hold it through another message, and a stale link only over-gates.
+ * Counts the files a message newly names and links them to `threadId`: before the row that names them is written. A link is never removed when
+ * a message drops a file: the thread may still hold it through another message, and a stale link only over-gates.
+ */
+export const countMessageFiles = async (
+    context: MutationContext,
+    threadId: Id<"threads">,
+    previous: Id<"chatFiles">[],
+    next: Id<"chatFiles">[],
+): Promise<void> => {
+    const previousSet = new Set(previous);
+    const added = next.filter((fileId) => !previousSet.has(fileId));
+
+    await changeRefcount(context, [], added);
+    await linkChatFiles(context, threadId, added);
+};
+
+/**
+ * Releases the files a message no longer names, by a job that runs once the mutation has committed (`agent/file-release.ts`): a later step
+ * of the same mutation that throws takes the row back and the job with it, so the count is never lower than the rows that name the file.
+ */
+export const releaseMessageFiles = async (context: MutationContext, previous: Id<"chatFiles">[], next: Id<"chatFiles">[]): Promise<void> => {
+    const dropped = [...new Set(previous)].filter((fileId) => !next.includes(fileId));
+
+    await scheduleFileReleases(context, [{ fileIds: dropped, key: `edit:${context.newId()}` }]);
+};
+
+/**
+ * Counts, then schedules the release of, the files of a message (see {@link countMessageFiles} and {@link releaseMessageFiles}), for a writer that
+ * has no row write between them: a new row counts. A writer that changes a row counts, writes it, then releases. A delete is `deleteMessages`.
  */
 export const changeMessageFiles = async (
     context: MutationContext,
@@ -924,15 +981,8 @@ export const changeMessageFiles = async (
     previous: Id<"chatFiles">[],
     next: Id<"chatFiles">[],
 ): Promise<void> => {
-    await changeRefcount(context, previous, next);
-
-    const previousSet = new Set(previous);
-
-    await linkChatFiles(
-        context,
-        threadId,
-        next.filter((fileId) => !previousSet.has(fileId)),
-    );
+    await countMessageFiles(context, threadId, previous, next);
+    await releaseMessageFiles(context, previous, next);
 };
 
 /**
@@ -964,10 +1014,8 @@ export async function copyFileHandler(context: MutationContext, args: { fileId: 
         throw new Error("File not found");
     }
 
-    await context.db.patch("chatFiles", args.fileId, {
-        lastTouchedAt: Date.now(),
-        refcount: file.refcount + 1,
-    });
+    await changeRefcount(context, [], [args.fileId]);
+    await context.db.patch("chatFiles", args.fileId, { lastTouchedAt: Date.now() });
 
     return null;
 }

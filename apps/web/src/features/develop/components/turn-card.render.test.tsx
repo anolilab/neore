@@ -289,14 +289,15 @@ describe("TurnCard", () => {
         expect(say()).toBe("Not known whether this can merge");
     });
 
-    it("keeps what it found when a source failed, and says at least", () => {
+    it("keeps what it found when a source failed, says at least, and offers to read again instead of the merge", () => {
         reads.findings = findingsRead({ open: { count: 2, mustFix: 0, state: "at_least" }, sources: { store: "ready", threads: "partial" } });
         asAuthor();
 
         renderCard();
 
         expect(within(row("Findings")).getByText("At least 2 are open. Only the first of the review threads were read.")).toBeTruthy();
-        expect(say()).toBe("1 thing is worth a look");
+        expect(say()).toBe("Not known whether this can merge");
+        expect(screen.getByRole("button", { name: "Read them again" })).toBeTruthy();
     });
 
     it("says that Neore has not read the change, without holding the merge", () => {

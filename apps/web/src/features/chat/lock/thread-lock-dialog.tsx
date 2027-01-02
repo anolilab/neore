@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { forgetUnlockProof, rememberUnlockProof } from "@neore/client-runtime";
+import { forgetUnlockProof, rememberUnlockProof, retryWhileBusy } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
@@ -8,8 +8,9 @@ import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { isModelRequestBusy } from "@/features/chat/core/utils/model-request-busy";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /** What the dialog does: set a passcode, unlock, change it, or remove it. */
@@ -25,6 +26,15 @@ interface LockOutcome {
 
 const MIN_PASSCODE_LENGTH = 6;
 const CURRENT_PASSCODE_MODES = new Set<ThreadLockMode>(["change", "remove", "unlock"]);
+
+/** The lock, asked again while a model request is being sent for the chat. The error is returned, so the form reads it outside its `try`. */
+const lockWhenFree = async (run: () => Promise<LockOutcome>, signal: AbortSignal): Promise<{ error: unknown } | { outcome: LockOutcome }> => {
+    try {
+        return { outcome: await retryWhileBusy(run, isModelRequestBusy, { signal }) };
+    } catch (error) {
+        return { error };
+    }
+};
 
 const waitMinutes = (retryAfterMs: number): number => Math.max(1, Math.ceil(retryAfterMs / 60_000));
 
@@ -46,6 +56,24 @@ export const ThreadLockDialog = ({ mode, onOpenChange, open, threadId }: ThreadL
     const [next, setNext] = useState("");
     const [confirm, setConfirm] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const [waiting, setWaiting] = useState(false);
+    const retrying = useRef<AbortController | null>(null);
+
+    // A dialog that is closed, or gone, asks no more: a lock that landed after the person gave up would leave them a passcode to forget.
+    useEffect(
+        () => () => {
+            retrying.current?.abort();
+        },
+        [],
+    );
+
+    const changeOpen = (nextOpen: boolean) => {
+        if (!nextOpen) {
+            retrying.current?.abort();
+        }
+
+        onOpenChange(nextOpen);
+    };
 
     const enable = useMutation(crpc.agent.thread_lock.enableThreadLock.mutationOptions());
     const unlock = useMutation(crpc.agent.thread_lock.unlockThread.mutationOptions());
@@ -94,7 +122,33 @@ export const ThreadLockDialog = ({ mode, onOpenChange, open, threadId }: ThreadL
                     return;
                 }
 
-                await finish(await enable.mutateAsync({ passcode: next, threadId: threadId as Id<"threads"> }));
+                const controller = new AbortController();
+
+                retrying.current = controller;
+                setWaiting(true);
+                // A title, a suggestion or a remember request is being sent for the chat: the lock lands once it is answered.
+                const result = await lockWhenFree(
+                    async () => await enable.mutateAsync({ passcode: next, threadId: threadId as Id<"threads"> }),
+                    controller.signal,
+                );
+
+                setWaiting(false);
+
+                if (controller.signal.aborted) {
+                    return;
+                }
+
+                if ("error" in result) {
+                    if (isModelRequestBusy(result.error)) {
+                        setError(t`This chat is still being worked on. Try again in a moment.`);
+                    } else {
+                        setError(t`Something went wrong. Nothing was changed. Try again.`);
+                    }
+
+                    return;
+                }
+
+                await finish(result.outcome);
 
                 return;
             }
@@ -155,7 +209,7 @@ export const ThreadLockDialog = ({ mode, onOpenChange, open, threadId }: ThreadL
     } as const;
 
     return (
-        <Dialog onOpenChange={onOpenChange} open={open}>
+        <Dialog onOpenChange={changeOpen} open={open}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{titles[mode]}</DialogTitle>
@@ -208,11 +262,11 @@ export const ThreadLockDialog = ({ mode, onOpenChange, open, threadId }: ThreadL
                         </p>
                     )}
                     <DialogFooter>
-                        <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
+                        <Button onClick={() => changeOpen(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <DialogAction disabled={pending} type="submit">
-                            {pending ? t`Checking…` : titles[mode]}
+                        <DialogAction disabled={pending || waiting} type="submit">
+                            {pending || waiting ? t`Checking…` : titles[mode]}
                         </DialogAction>
                     </DialogFooter>
                 </form>

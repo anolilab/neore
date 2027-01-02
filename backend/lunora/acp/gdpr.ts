@@ -102,6 +102,8 @@ const vExportCheckpoint = v.object({
     messageId: v.string(),
     state: v.union(v.literal("expired"), v.literal("ready"), v.literal("restored")),
     turnId: v.string(),
+    // The fingerprints of the blocks of the turn's diff the person undid.
+    undoneBlocks: v.optional(v.array(v.string())),
 });
 
 /** Checkpoints exported per session: the computer keeps 100 per folder, and the rows are dropped after 30 days. */
@@ -277,7 +279,7 @@ export const collectAcpSessionsForExport = internalQuery
 
                 checkpointsOf.set(
                     session._id as string,
-                    checkpoints.map(({ after: last, before: first, capturedAt, lastRestore, messageId, state, turnId }) => {
+                    checkpoints.map(({ after: last, before: first, capturedAt, lastRestore, messageId, state, turnId, undoneBlocks }) => {
                         return {
                             before: first,
                             capturedAt,
@@ -286,6 +288,7 @@ export const collectAcpSessionsForExport = internalQuery
                             turnId,
                             ...(last !== undefined && { after: last }),
                             ...(lastRestore !== undefined && { lastRestore }),
+                            ...(undoneBlocks !== undefined && { undoneBlocks }),
                         };
                     }),
                 );

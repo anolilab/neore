@@ -830,6 +830,7 @@ export class AgentSession {
         this.guidanceSent = options.guidanceMayBeHeld === true && (options.resumeSessionId !== undefined || options.forkSessionId !== undefined);
         this.children = new ChildLedger({
             emit: (spawnId, event) => this.emitChild(spawnId, event),
+            isOwnCall: (id) => this.tools.has(id),
             log: options.log,
             scrub: options.process.scrub,
             secretLength: options.process.secretLength,
@@ -2640,6 +2641,7 @@ export class AgentSession {
             // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
             const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
 
+            this.closeChildren(turn, "failed");
             void this.observeEnd(turn, this.options.process.scrub(failure));
             await this.exitStatus();
             this.end(failure, "agent_ended");
@@ -2995,6 +2997,8 @@ export class AgentSession {
         turn.end(this.endOf(turn, reason));
         this.observeUnanswered(turn);
 
+        this.closeChildren(turn, reason);
+
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
         const delivered = this.observeEnd(turn, this.guard.cutReasonOf(turn) ?? error, true);
@@ -3009,9 +3013,6 @@ export class AgentSession {
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
-        // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        this.children.endAll(childEndOf(reason, this.cancelRequested));
-        this.children.discardUnclaimed();
 
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;
 
@@ -3036,6 +3037,20 @@ export class AgentSession {
         } else {
             void this.startNextAfter(delivered, settled);
         }
+    }
+
+    /**
+     * Closes the agent's own children at a turn's end, and says whether all they sent was posted. Before that end is queued:
+     * the turn's channel takes nothing after it. A child whose spawn call never reported its end is over with the turn: it
+     * must not take output from a later one.
+     */
+    private closeChildren(turn: Turn, reason: StopReason): void {
+        this.children.endAll(childEndOf(reason, this.cancelRequested));
+        this.children.discardUnclaimed();
+
+        const isWhole = !this.children.takeLost();
+
+        this.observe((observer) => observer.childrenClosed?.(this.id, turn.id, isWhole));
     }
 
     /** How a turn that ends for `reason` is told: a Stop is the person's wish, one because the agent left its mode is a failure with that reason. */
@@ -3139,7 +3154,10 @@ export class AgentSession {
         this.knownCalls.clear();
         this.toolTerminal.clear();
 
-        this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
+        if (wasRunning !== undefined) {
+            this.closeChildren(wasRunning, "failed");
+        }
+
         this.finishChildren();
 
         wasRunning?.end(this.endOf(wasRunning, "failed"));

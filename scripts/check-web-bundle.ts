@@ -36,7 +36,8 @@ const ENTRY_GZIP_BUDGET_KIB = 132;
 // 677 -> 678 with the add-project picker: its native-bridge check and the thread list's store state add ~0.1 KiB,
 // but the CI build measured 677.0 for this change, just over the old line.
 // 678 -> 485 with the consent code loading after the page: 573.6 -> 484.3 measured.
-const CLOSURE_GZIP_BUDGET_KIB = 485;
+// 485 -> 486 after several small additions, the last the upload limits of large documents (~0.1 KiB): 485.2 measured.
+const CLOSURE_GZIP_BUDGET_KIB = 486;
 
 interface ManifestChunk {
     file: string;

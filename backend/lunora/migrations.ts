@@ -1249,6 +1249,37 @@ export const dropHelperTranscripts = defineMigration({
     },
 });
 
+/** The same additive change for the agent's own helpers: an optional `durationMs` on the stored `child_end` event and `helperEvents` on `turn_end`. Nothing is rewritten. */
+export const addHelperDurationToHostEventChunks = defineMigration({
+    id: "add-helper-duration-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A checkpoint gained the optional `undoneBlocks`. A row from before has none, so nothing is rewritten: the migration only records the new shape. */
+export const addUndoneBlocksToCheckpoints = defineMigration({
+    id: "add-undone-blocks-acp-checkpoints",
+    table: "acpCheckpoints",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A stored restore phrase gained `block_unavailable` on `lastRestore`. Every stored row still fits: nothing is rewritten. */
+export const addBlockPhraseToCheckpoints = defineMigration({
+    id: "add-block-phrase-acp-checkpoints",
+    table: "acpCheckpoints",
+    up: () => undefined,
+});
+
+/** A computer gained the optional `blockUndo`, from its signed manifest. A row from before has none: the migration only records the new shape. */
+export const addDeviceBlockUndo = defineMigration({
+    id: "add-device-block-undo",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
 /**
  * `payment_customers.by_reference` became unique on `(provider, referenceId)`, so a reference has at most one customer for each provider (`@lunora/payment`
  * alpha.293 to 295). A shard builds the index only while no two rows share that pair; with a pair shared it keeps the old index, refuses requests and

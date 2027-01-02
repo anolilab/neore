@@ -145,8 +145,8 @@ const readySession = async (protocol: number | null = MIN_CHECKPOINT_PROTOCOL) =
     return { device, threadId: opened.threadId as string };
 };
 
-const post = async (device: Device, threadId: string, turnId: string, firstSeq: number, events: Row[], deviceId = device.deviceId) =>
-    await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId, events, firstSeq, sessionId: "host-s1", threadId, turnId } as never));
+const post = async (device: Device, threadId: string, turnId: string, firstSeq: number, events: Row[], deviceId = device.deviceId, extra: Row = {}) =>
+    await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId, events, firstSeq, sessionId: "host-s1", threadId, turnId, ...extra } as never));
 
 const idOf = (n: number): string => `ckpt_${String(n).padStart(2, "0").repeat(20)}`;
 const before = (n: number, extra: Row = {}) => {
@@ -1012,6 +1012,177 @@ describe("what runs beside a restore", () => {
         expect(claimed).toEqual({ claimed: false });
         expect(await callRow(callId)).toMatchObject({ status: "failed" });
         expect(await readPlan(threadId, callId)).toEqual({ phrase: "session_running", state: "failed" });
+    });
+});
+
+describe("undoing one block of a turn's diff", () => {
+    const BLOCK = "c".repeat(64);
+    const OTHER = "d".repeat(64);
+    const RESTORED = { counts: { restored: 1, skipped: 0 }, phrase: "restored" };
+
+    const undo = async (threadId: string, messageId: string, extra: Row = {}, userId = ownerId) =>
+        (await as(userId).mutation(checkpoints.undoHostBlock as never, { block: BLOCK, messageId, redo: false, threadId, ...extra } as never)) as {
+            callId: string;
+            reason?: string;
+            sent: boolean;
+        };
+    const finish = async (device: Device, callId: string, document: unknown = RESTORED) =>
+        await answer(device, callId, { output: JSON.stringify(document), status: "completed" });
+    const listed = async (threadId: string) =>
+        ((await as(ownerId).query(checkpoints.listHostCheckpoints as never, { threadId } as never)) as { checkpoints: Row[] }).checkpoints[0] as Row;
+    let manifests = 0;
+    /** The computer's app is replaced by one that does, or does not, say it takes a block. */
+    const reports = async (device: Device, takesBlocks: boolean) => {
+        manifests += 1;
+
+        const payload = JSON.stringify({
+            acpOffers: [OFFER],
+            deviceId: device.deviceId,
+            issuedAt: Date.now() + 5000 + manifests,
+            kind: "manifest",
+            protocol: MIN_CHECKPOINT_PROTOCOL,
+            tools: [],
+            v: 1,
+            ...(takesBlocks && { acpBlockUndo: true }),
+        });
+
+        await as(ownerId).mutation(
+            devices.updateDeviceManifest as never,
+            { deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "manifest", payload) } as never,
+        );
+    };
+    const ready = async (takesBlocks = true) => {
+        const { device, threadId } = await readySession();
+        const turn = await recordedTurn(device, threadId, 1);
+
+        await reports(device, takesBlocks);
+
+        return { ...turn, device, threadId };
+    };
+
+    it("signs ids and the block's fingerprint, never a path or a plan", async () => {
+        const { checkpointId, messageId, threadId } = await ready();
+
+        await expect(undo(threadId, messageId)).resolves.toMatchObject({ sent: true });
+
+        const [call] = await restoreCalls();
+
+        expect(JSON.parse((call as Row).input as string)).toStrictEqual({ block: BLOCK, checkpointId, dryRun: false, folderId: "f1" });
+    });
+
+    it("is not offered to, and never sent to, a computer that cannot compare the file itself", async () => {
+        const { messageId, threadId } = await ready(false);
+
+        expect(await listed(threadId)).toMatchObject({ restorable: true });
+        expect(await listed(threadId)).not.toHaveProperty("blocks");
+        await expect(undo(threadId, messageId)).resolves.toEqual({ reason: "outdated", sent: false });
+        expect(await restoreCalls()).toHaveLength(0);
+    });
+
+    it.each(["at a first claim", "when the same window asks again", "after the lease lapsed"] as const)("is handed to no older app %s", async (when) => {
+        const { device, messageId, threadId } = await ready();
+        const { callId } = await undo(threadId, messageId);
+        const take = async (claimId: string) =>
+            await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId, deviceId: device.deviceId } as never);
+
+        if (when !== "at a first claim") {
+            expect(await take("window-1")).toEqual({ claimed: true });
+        }
+
+        if (when === "after the lease lapsed") {
+            await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "pending" }));
+        }
+
+        await reports(device, false);
+
+        expect(await take(when === "after the lease lapsed" ? "window-2" : "window-1")).toEqual({ claimed: false });
+        expect(await callRow(callId)).toMatchObject({ error: OUTDATED_NOTICE, status: "failed" });
+    });
+
+    it("refuses another person, a fingerprint that is none, and a turn whose end was not recorded", async () => {
+        const { device, messageId, threadId } = await ready();
+
+        await expect(undo(threadId, messageId, {}, await insertUser())).rejects.toThrow(NOT_FOUND);
+        await expect(undo(threadId, messageId, { block: "src/a.ts" })).resolves.toEqual({ reason: "invalid", sent: false });
+
+        await post(device, threadId, "turn-2", 0, [{ kind: "turn_start", text: "cut short" }, before(2), { kind: "turn_end", reason: "finished" }]);
+
+        const [stream] = await rows("persistentStreams", { hostTurnId: "turn-2" });
+
+        await expect(undo(threadId, stream?.messageId as string)).resolves.toEqual({ reason: "not_recorded", sent: false });
+        expect(await restoreCalls()).toHaveLength(0);
+    });
+
+    it("keeps which blocks are undone, and leaves the file restore offered with no mark of a restored folder", async () => {
+        const { device, messageId, threadId } = await ready();
+
+        await finish(device, (await undo(threadId, messageId)).callId);
+        await finish(device, (await undo(threadId, messageId, { block: OTHER })).callId);
+
+        expect(await listed(threadId)).toMatchObject({ blocks: { undone: [BLOCK, OTHER] }, restorable: true, state: "ready" });
+        expect(await listed(threadId)).not.toHaveProperty("lastRestore");
+        expect(await session(threadId)).toMatchObject({ restoreNoticePending: true });
+
+        await finish(device, (await undo(threadId, messageId, { redo: true })).callId);
+
+        expect(await listed(threadId)).toMatchObject({ blocks: { undone: [OTHER] } });
+    });
+
+    it("records nothing for a file that changed, and forgets the blocks once the folder's files are restored", async () => {
+        const { device, messageId, threadId } = await ready();
+        const refused = await undo(threadId, messageId);
+
+        await answer(device, refused.callId, { error: "refused: folder_changed", status: "failed" });
+
+        expect(await listed(threadId)).toMatchObject({ blocks: { undone: [] } });
+        expect(await readPlan(threadId, refused.callId)).toEqual({ phrase: "folder_changed", state: "failed" });
+
+        await finish(device, (await undo(threadId, messageId)).callId);
+        await answerPlan(device, ((await plan(threadId, messageId)) as { callId: string }).callId);
+        await finish(device, ((await apply(threadId, messageId)) as { callId: string }).callId);
+
+        expect(await listed(threadId)).toMatchObject({ state: "restored" });
+        expect(await listed(threadId)).not.toHaveProperty("blocks");
+        expect((await rows("acpCheckpoints", { threadId }))[0]).toMatchObject({ undoneBlocks: [] });
+    });
+
+    it("is found by the page from a reply: the reply shares its prompt's order, and the checkpoint names the prompt", async () => {
+        const { device, messageId, threadId } = await ready();
+
+        // A turn the agent began itself opens with a divider, not a prompt: its checkpoint names the divider.
+        await post(
+            device,
+            threadId,
+            "turn-own",
+            0,
+            [
+                { agentLabel: "Claude Code", kind: "turn_start", text: "" },
+                before(2),
+                { kind: "text", text: "on my own" },
+                after(2),
+                { kind: "turn_end", reason: "finished" },
+            ],
+            device.deviceId,
+            { ownTurn: true },
+        );
+
+        const messages = await rows("messages", { threadId });
+        const checkpointRows = await rows("acpCheckpoints", { threadId });
+        const replyOf = (openerId: string) => {
+            const opener = messages.find((row) => row._id === openerId) as Row;
+
+            return messages.find((row) => row.order === opener.order && (row.message as Row | undefined)?.role === "assistant");
+        };
+
+        expect(checkpointRows.map((row) => row.messageId)).toContain(messageId);
+
+        for (const row of checkpointRows) {
+            expect(replyOf(row.messageId as string), row.checkpointId as string).toBeDefined();
+        }
+
+        expect(messages.find((row) => row._id === checkpointRows.find((found) => found.checkpointId === idOf(2))?.messageId)?.message).toMatchObject({
+            role: "system",
+        });
     });
 });
 

@@ -18,7 +18,7 @@ import { MAX_COLLECTED_THREADS_READ, MAX_COLLECTIONS_PER_USER } from "../chat/co
 import { capSearchTerms, matchesPhrases, phraseTermsOf } from "../chat/lib/search-terms";
 import { isChildRunThread, ownChatsFirst } from "../chat/lib/typed-chat-kind";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
-import { refuseWhileModelRequestInFlight } from "./model-requests";
+import { cancelModelRequests, refuseWhileModelRequestInFlight } from "./model-requests";
 import { threadSharedWithOthers } from "./live-grant";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
@@ -47,7 +47,7 @@ import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { threadUsageOf } from "./message-cost";
 import { BRANCH_CURSOR_PREFIX } from "./branches";
-import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
+import { deleteMessages, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
 import { isThreadLocked, throwThreadLocked, toLockedThreadStub } from "../lib/thread-lock";
@@ -848,6 +848,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
 
+        await cancelModelRequests(context, args.threadId);
+
         let claimStatements = 0;
 
         if (host) {
@@ -895,10 +897,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             numItems: args.limit ?? 100,
         });
 
-    // One at a time: parallel deletes lose `chatFiles` refcount decrements.
-    for (const m of messages.page as unknown as Doc<"messages">[]) {
-        await deleteMessage(context, m);
-    }
+    await deleteMessages(context, messages.page as unknown as Doc<"messages">[]);
 
     if (messages.isDone) {
         // Approval snapshots hold the run's system prompt; they go with the thread.
@@ -1235,6 +1234,8 @@ export const softDeleteThread = internalMutation
         if (oldThread.userId !== undefined && (await wakeLeaseHeld(ctx, oldThread.userId, args.threadId, ctx.now))) {
             throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
+
+        await cancelModelRequests(ctx, args.threadId);
 
         // `snapshotsEndedAt` is the durable end of the chat's snapshot links: a restore makes it shareable again but never
         // revives the links of this stretch (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run.

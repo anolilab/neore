@@ -93,8 +93,10 @@ pub(super) struct Planned {
 #[derive(Debug)]
 pub(super) struct Plan {
     pub files: Vec<Planned>,
-    /// Over every file's path and new text: what the person's yes is bound to.
+    /// Over every file's path and new text, and (arm `s12`) the formatter each is followed by: what the person's yes is bound to.
     pub digest: String,
+    /// The formatter planned for each file, in the order of `files`; all `None` with the arm off.
+    pub formatters: Vec<Option<super::format::Formatter>>,
 }
 
 enum Body<'a> {
@@ -238,17 +240,36 @@ impl Toolkit {
             .filter_map(|(_, file)| file.ok())
             .collect();
         let mut hash = String::new();
+        // A patch that touches a config of a tool is not formatted at all: the tool would load the text the patch just wrote.
+        let touches_a_config = files
+            .iter()
+            .any(|file| super::format::names_a_config(&file.change.path));
+        let formatters: Vec<_> = files
+            .iter()
+            .map(|file| {
+                (!touches_a_config)
+                    .then(|| self.formatter_for(&file.change.path))
+                    .flatten()
+            })
+            .collect();
 
-        for file in &files {
+        for (file, formatter) in files.iter().zip(&formatters) {
             hash.push_str(&file.change.path.to_string_lossy());
             hash.push('\0');
             hash.push_str(&file.change.after);
             hash.push('\0');
+
+            // Only a file with a formatter adds to it, so with the arm off the digest is what it always was.
+            if let Some(formatter) = formatter {
+                hash.push_str(&formatter.digest());
+                hash.push('\0');
+            }
         }
 
         Ok(Plan {
             files,
             digest: to_hex(&digest(&hash)),
+            formatters,
         })
     }
 
@@ -318,8 +339,30 @@ impl Toolkit {
     ) -> Result<Option<Preview>, String> {
         let plan = self.plan_patch(ctx, input)?;
 
+        let mut content: Vec<Shown> = plan.files.iter().map(|file| shown(&file.change)).collect();
+
+        // The command of each formatter, after the files: what the person is also saying yes to.
+        // The files that have a formatter come first and the limit is applied to them, as `apply_patch` applies it, so what runs is
+        // what is shown.
+        content.extend(
+            plan.files
+                .iter()
+                .zip(&plan.formatters)
+                .filter_map(|(file, formatter)| {
+                    formatter.as_ref().map(|formatter| (file, formatter))
+                })
+                .take(super::format::MAX_PATCH_FILES)
+                .map(|(file, formatter)| {
+                    Shown::Text(format!(
+                        "{}: {}",
+                        plain(&file.change.path).display(),
+                        formatter.describe()
+                    ))
+                }),
+        );
+
         Ok(Some(Preview {
-            content: plan.files.iter().map(|file| shown(&file.change)).collect(),
+            content,
             digest: plan.digest,
             locations: plan
                 .files
@@ -334,6 +377,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<super::notes::Fact>,
+        cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<String, String> {
         super::refuse_in_plan_mode(ctx)?;
 
@@ -358,10 +402,37 @@ impl Toolkit {
         )?;
 
         let mut lines = vec![format!("applied {} file(s)", plan.files.len())];
+        // The person said yes to the whole plan, formatters included (`plan.digest` covers them).
+        let approved = ctx.approved.as_deref() == Some(plan.digest.as_str());
+        let mut formatted_files = 0;
 
-        for file in &plan.files {
-            // A file stays known whole only if it was; one the agent made is known, as `write_file` leaves it.
-            if file.was_read || file.change.before.is_none() {
+        for (file, formatter) in plan.files.iter().zip(&plan.formatters) {
+            let formatted = match formatter {
+                Some(_) if formatted_files >= super::format::MAX_PATCH_FILES => {
+                    Some(super::format::Formatted::left_out(&file.change.after))
+                }
+                // The formatter the person was shown, and no other: the patch may itself have written a config or a tool that
+                // makes the table answer differently now.
+                Some(planned) => {
+                    formatted_files += 1;
+
+                    self.format_after(cancel, &file.change.path, &file.change.after, |now| {
+                        if approved && now.digest() == planned.digest() {
+                            super::format::Approval::Shown
+                        } else {
+                            super::format::Approval::NotShown
+                        }
+                    })
+                }
+                None => None,
+            };
+            let changed = formatted
+                .as_ref()
+                .is_some_and(|formatted| formatted.changed);
+
+            // A file stays known whole only if it was; one the agent made is known, as `write_file` leaves it. One the
+            // formatter changed is not the text the model wrote.
+            if (file.was_read || file.change.before.is_none()) && !changed {
                 self.remember_whole(ctx, &file.change.path, &file.change.after);
             }
 
@@ -369,9 +440,17 @@ impl Toolkit {
                 facts,
                 &file.change.path,
                 file.change.before.as_deref(),
-                &file.change.after,
+                formatted
+                    .as_ref()
+                    .map_or(file.change.after.as_str(), |formatted| {
+                        formatted.text.as_str()
+                    }),
             );
             lines.push(format!("{}: {}", file.change.path.display(), file.summary));
+
+            if let Some(formatted) = formatted {
+                lines.push(formatted.note);
+            }
         }
 
         Ok(lines.join("\n"))

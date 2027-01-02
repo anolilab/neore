@@ -3,7 +3,7 @@ import { api } from "@neore/backend/api";
 
 import { ago, DAY, HOUR, MINUTE } from "../clock";
 import type { LunoraFixture } from "../lunora";
-import { lunora, lunoraError, lunoraPending } from "../lunora";
+import { lunora, lunoraError, lunoraPending, onStoryReset } from "../lunora";
 import { HEAD_SHA, REVIEW_HOST, THREADS } from "./develop-review";
 
 type Answer = NonNullable<ReturnOf<typeof api.source_control.findings_functions.getFindings>>;
@@ -164,15 +164,23 @@ export interface FindingsStoryOptions {
 
 /**
  * What the findings tab reads, and what its actions do, with the store's state kept between calls: a dismissal is read back, an undo too.
- * Created once per story, so one story's dismissals are not another's.
+ * Created once per story, so one story's dismissals are not another's, and started over each time the story is shown.
  */
 export const developFindingsFixtures = (options: FindingsStoryOptions = {}): LunoraFixture[] => {
     const reading = options.reading === undefined ? READING : options.reading;
-    const state = {
-        findings: [...(options.findings ?? NORMAL_FINDINGS)],
-        recorded: [] as { at: number; note: string; reason: "accepted" | "later" | "not_a_problem"; threadId: string }[],
-        resolved: new Set<string>(),
+    const initial = () => {
+        return {
+            findings: [...(options.findings ?? NORMAL_FINDINGS)],
+            recorded: [] as { at: number; note: string; reason: "accepted" | "later" | "not_a_problem"; threadId: string }[],
+            resolved: new Set<string>(),
+        };
     };
+    const state = initial();
+
+    onStoryReset(() => {
+        Object.assign(state, initial());
+    });
+
     const threadsNow = (): Threads => (options.threads ?? THREADS).map((thread) => (state.resolved.has(thread.id) ? { ...thread, isResolved: true } : thread));
     const store = (): Answer | null =>
         reading === null && state.findings.length === 0 ? null : { findings: state.findings, reading, threads: state.recorded };

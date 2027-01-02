@@ -11,6 +11,8 @@
  *   complete cleanly keeps none. It is a query and a separate acknowledgement, not one mutation that returns and clears, because the runtime keeps a
  *   mutation's result for a day (`docs/agents/acp-context.md`), which would leave the paths behind the cleared output.
  * - `applyHostRestore` names the plan's token and the ticked rows. Its answer is reduced to a phrase and two counts on the checkpoint (`lastRestore`).
+ * - `undoHostBlock` names one block of the turn's diff by fingerprint, to undo it or put it back, with no dry run: the computer finds the block in its
+ *   own recorded states and writes only if the file is exactly what it knows. The checkpoint keeps which fingerprints are undone, for the page.
  * - The conversation goes back through the send path, not through a procedure here: `sendToHost` takes `fromMessageId` and saves the new prompt beside the
  *   chosen one (`lib/edit-target.ts`), so it becomes the thread's leaf and the later turns stay on their own branch. A stored leaf cannot be pointed at an
  *   earlier message to hide what follows, because every read descends from it by latest child (`agent/branch-rows.ts#resolveLeafRow`).
@@ -26,7 +28,7 @@ import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
 import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
-import { isCheckpointCapable } from "../devices/lib/state";
+import { isBlockUndoCapable, isCheckpointCapable } from "../devices/lib/state";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
@@ -48,7 +50,8 @@ import { vCheckpointStateRecord, vLastRestore, vRestoreEndPhrase } from "./valid
 /** Newest checkpoints a thread lists: the computer keeps 100 per root, so a thread never shows more. */
 const LISTED_CHECKPOINTS = 100;
 
-const PLAN_TOKEN = /^[0-9a-f]{64}$/u;
+/** A plan's token and a block's fingerprint: a SHA-256 in lower-case hex. */
+const HEX_256 = /^[0-9a-f]{64}$/u;
 
 /** Why a restore was not started. Fixed tokens the web matches. */
 const vStartReason = v.union(
@@ -115,7 +118,12 @@ const startReasonOf = (error: "busy" | "context_unsupported" | "ineligible" | "i
 const startRestore = async (
     ctx: MutationCtx,
     caller: Caller,
-    args: { apply?: { planToken: string; selected: ReadonlyArray<number> }; messageId: string; threadId: Parameters<typeof ownHostThread>[1] },
+    args: {
+        apply?: { planToken: string; selected: ReadonlyArray<number> };
+        block?: { id: string; redo: boolean };
+        messageId: string;
+        threadId: Parameters<typeof ownHostThread>[1];
+    },
 ): Promise<{ callId: string; sent: true } | { reason: StartReason; sent: false }> => {
     const { userId } = caller;
     const { now } = ctx;
@@ -159,6 +167,11 @@ const startRestore = async (
         return { reason: "invalid", sent: false };
     }
 
+    // A block of a turn's diff is made of both its states.
+    if (args.block !== undefined && row.after?.status !== "recorded") {
+        return { reason: "not_recorded", sent: false };
+    }
+
     // From the primary: the pairing decides whether the computer is still the caller's and is the desktop app itself.
     const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
 
@@ -187,8 +200,10 @@ const startRestore = async (
         {
             deviceId: session.deviceId,
             input: {
+                ...(args.block !== undefined && { block: args.block.id }),
+                ...(args.block?.redo === true && { redo: true }),
                 checkpointId: row.checkpointId,
-                dryRun: args.apply === undefined,
+                dryRun: args.apply === undefined && args.block === undefined,
                 folderId: row.folderId,
                 ...(args.apply !== undefined && { planToken: args.apply.planToken, selected: args.apply.selected }),
                 ...(row.worktreeId !== undefined && { worktreeId: row.worktreeId }),
@@ -207,7 +222,7 @@ const startRestore = async (
     }
 
     // The latest dry run is the one whose list this row can still hold: an earlier one is blanked now.
-    if (args.apply === undefined) {
+    if (args.apply === undefined && args.block === undefined) {
         if (row.planCallId !== undefined) {
             await clearRestorePlanOutput(ctx, row.planCallId);
         }
@@ -255,7 +270,7 @@ export const applyHostRestore = authMutation
         const rows = [...new Set(args.selected)].toSorted((a, b) => a - b);
 
         if (
-            !PLAN_TOKEN.test(args.planToken) ||
+            !HEX_256.test(args.planToken) ||
             rows.length !== args.selected.length ||
             rows.some((row) => !Number.isSafeInteger(row) || row < 0 || row >= RESTORE_PLAN_MAX_ROWS)
         ) {
@@ -269,6 +284,26 @@ export const applyHostRestore = authMutation
         });
 
         ctx.log.event("acp.apply_host_restore", { rows: rows.length, sent: result.sent });
+
+        return result;
+    });
+
+/**
+ * Asks the computer to undo one block of what a prompt's turn changed, or with `redo` to put it back. `block` is the block's fingerprint
+ * (`@neore/ai/utils/diff-blocks`): no path and no line of a file goes through here. How it ended is read with `getRestorePlan`.
+ */
+export const undoHostBlock = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({ block: v.string().max(64), messageId: v.string().max(MAX_LENGTH.id), redo: v.boolean(), threadId: v.id("threads") })
+    .output(vStartResult)
+    .mutation(async ({ args, ctx }) => {
+        if (!HEX_256.test(args.block)) {
+            return { reason: "invalid" as const, sent: false };
+        }
+
+        const result = await startRestore(ctx, ctx.user, { block: { id: args.block, redo: args.redo }, messageId: args.messageId, threadId: args.threadId });
+
+        ctx.log.event("acp.undo_host_block", { redo: args.redo, sent: result.sent });
 
         return result;
     });
@@ -390,6 +425,8 @@ export const sweepCheckpoints = internalMutation
 const vListedCheckpoint = v.object({
     after: v.optional(vCheckpointStateRecord),
     before: vCheckpointStateRecord,
+    // One block of this prompt's diff may be undone on the thread's computer, with the fingerprints of those that are. Absent: not offered.
+    blocks: v.optional(v.object({ undone: v.array(v.string()) })),
     // Editing and resending this prompt is offered: it was sent to the thread's newest agent session (`editTargetOf`).
     canEdit: v.boolean(),
     capturedAt: v.number(),
@@ -422,6 +459,7 @@ export const listHostCheckpoints = authQuery
         const session = await sessionOfThread(ctx, args.threadId);
         const device = session ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId, userId } }) : null;
         const capable = session !== null && session.status !== "ended" && device !== null && isCheckpointCapable(device);
+        const undoes = capable && device !== null && isBlockUndoCapable(device);
         const { page } = await ctx.db.acpCheckpoints.findMany({
             limit: LISTED_CHECKPOINTS,
             orderBy: [{ capturedAt: "desc" }],
@@ -444,6 +482,15 @@ export const listHostCheckpoints = authQuery
                     capturedAt: row.capturedAt,
                     messageId: row.messageId,
                     restorable: capable && live && here && row.before.status === "recorded",
+                    // Not once a restore has put files back: which of the turn's blocks still stand is not known here then.
+                    ...(undoes &&
+                        live &&
+                        row.state === "ready" &&
+                        here &&
+                        row.before.status === "recorded" &&
+                        row.after?.status === "recorded" && {
+                            blocks: { undone: row.undoneBlocks ?? [] },
+                        }),
                     state: live ? row.state : ("expired" as const),
                     turnId: row.turnId,
                     ...(row.after !== undefined && { after: row.after }),

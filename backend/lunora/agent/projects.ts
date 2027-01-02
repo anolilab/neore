@@ -27,27 +27,50 @@ import { withoutRevs } from "../workflow/graph-patch";
 import { withNormalizedGroups } from "../workflow/group-shape";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount } from "./files";
+import { patchProjectGraphIf } from "./table-writes";
 import { listThreadItem } from "./threads";
 import { markProjectNotesErasing } from "../project-notes/gdpr";
 import { eraseProjectRepositories, eraseProjectRuleFiles, markProjectRuleFilesErasing } from "../projects/gdpr";
 import { mayEditProject } from "../projects/edit-access";
 import { forViewer } from "../projects/machine-location";
 import type { ProjectSubAgentRoles, SubAgentRoleName } from "../sub-agents/roles";
+
+/** A workflow with no nodes: what a graph becomes once the files it counted are released. */
+const EMPTY_WORKFLOW = { edges: [], nodes: [] };
+
+/** Times a graph is read and emptied again when another save lands between the read and the write. */
+const EMPTY_GRAPH_ROUNDS = 3;
+
 /**
- * A workflow keeps its images and reference media as chat-file references
- * (`imageFileId`, a file node's `fileId`), and a chat file nothing counts is
- * deleted by the unused-file sweep. So every write of `workflowContent` retains
- * the owner-granted files it adds and releases the ones it drops — as message
- * `fileIds` do.
+ * Empties the graph of `project` in a write guarded on the revision that was read, and returns the files it counted, which the caller
+ * releases once the row that named them is gone or changed. The release is due from that write, so a step that runs again finds an empty
+ * graph and releases nothing, and a save that landed meanwhile keeps its own release. `null`: writes kept getting in, nothing was emptied.
+ * A chat file nothing counts is deleted by the unused-file sweep (`docs/agents/backend-lunora.md`).
  */
-const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefined, previousContent: unknown, nextContent: unknown): Promise<void> => {
+export const emptyCountedGraph = async (ctx: Pick<MutationCtx, "db" | "now">, project: Doc<"projects">): Promise<Id<"chatFiles">[] | null> => {
+    const ownerId = project.userId ?? undefined;
+
     if (!ownerId) {
-        return;
+        return [];
     }
 
-    const { next, previous } = await countedWorkflowFileIds(ctx.db, ownerId, previousContent, nextContent);
+    let current: Doc<"projects"> | null = project;
 
-    await changeRefcount(ctx, previous, next);
+    for (let round = 0; round < EMPTY_GRAPH_ROUNDS && current !== null; round += 1) {
+        const { previous } = await countedWorkflowFileIds(ctx.db, ownerId, current.workflowContent, undefined);
+
+        if (previous.length === 0) {
+            return [];
+        }
+
+        if (await patchProjectGraphIf(ctx.db, current, { content: EMPTY_WORKFLOW, revision: (current.workflowRevision ?? 0) + 1, updatedAt: ctx.now })) {
+            return previous;
+        }
+
+        current = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: project._id } });
+    }
+
+    return current === null ? [] : null;
 };
 
 /**
@@ -238,15 +261,19 @@ export const createProject = internalMutation
     .input({ ...vProjectCreateFields, ruleFilesByOthersAt: v.optional(v.number()) })
     .output(v.from(vProjectDocument))
     .mutation(async ({ args, ctx }) => {
-        const insertedId = await ctx.db.insert("projects", {
-            ...args,
-            createdAt: ctx.now,
-            // A graph made here starts with no `rev`s: a copy or an import carries those of the graph it came from (`workflow/graph-patch.ts`).
-            ...(args.workflowContent && { workflowContent: withoutRevs(withNormalizedGroups(args.workflowContent)) }),
-        });
-        const projectId = insertedId as Id<"projects">;
+        // A graph made here starts with no `rev`s: a copy or an import carries those of the graph it came from (`workflow/graph-patch.ts`).
+        const workflowContent = args.workflowContent && withoutRevs(withNormalizedGroups(args.workflowContent));
 
-        await recountWorkflowImages(ctx, args.userId, undefined, args.workflowContent);
+        // Counted before the row that names them is written: a failure from here on leaves them counted too long, never a graph that names
+        // files nobody counts (`projects` and `chatFiles` are `.global()`, so nothing is undone).
+        if (args.userId && workflowContent) {
+            const { next } = await countedWorkflowFileIds(ctx.db, args.userId, undefined, workflowContent);
+
+            await changeRefcount(ctx, [], next);
+        }
+
+        const insertedId = await ctx.db.insert("projects", { ...args, createdAt: ctx.now, ...(workflowContent && { workflowContent }) });
+        const projectId = insertedId as Id<"projects">;
 
         const project = await ctx.db.projects.findFirst({ where: { _id: projectId } });
 
@@ -357,7 +384,7 @@ export const deleteProject = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const project = await ctx.db.projects.findFirst({ where: { _id: args.projectId } });
+        const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: args.projectId } });
 
         assert(project, `Project ${args.projectId} not found`);
 
@@ -389,6 +416,8 @@ export const deleteProject = internalMutation
         // Its team notes the same way: their state row is marked before the row goes, so a write refuses meanwhile and a sweep finishes
         // an erase that fails after it (`project-notes/gdpr.ts`); the erase itself is queued, as a project may hold up to 180 rows.
         const hadNotes = await markProjectNotesErasing(ctx, args.projectId);
+        // Emptying the graph makes the release due: a retry or an overlapping delete finds nothing left to release.
+        const counted = await emptyCountedGraph(ctx, project);
 
         await ctx.db.delete("projects", args.projectId);
         await eraseProjectRuleFiles(ctx, args.projectId);
@@ -407,7 +436,8 @@ export const deleteProject = internalMutation
             await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId: args.projectId });
         }
 
-        await recountWorkflowImages(ctx, project.userId, project.workflowContent, undefined);
+        // After the row is gone: a failure before this leaves the files counted too long.
+        await changeRefcount(ctx, counted ?? [], []);
 
         return null;
     });

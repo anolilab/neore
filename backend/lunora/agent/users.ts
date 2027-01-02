@@ -14,8 +14,8 @@ import { stream } from "../lib/streams";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteMcpEventsOfThread } from "../public-api/events-log";
-import { deleteMessage } from "./messages";
-import { modelRequestInFlight } from "./model-requests";
+import { deleteMessages } from "./messages";
+import { cancelModelRequests, modelRequestInFlight } from "./model-requests";
 import { revokeOrgShare } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
@@ -176,6 +176,8 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
                 return at(false, true);
             }
 
+            await cancelModelRequests(context, firstThread._id);
+
             threadInProgress = firstThread._id;
             isStreamsInProgress = false;
         } else {
@@ -194,10 +196,7 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
                 numItems: 100,
             });
 
-        // One at a time: parallel deletes lose `chatFiles` refcount decrements.
-        for (const m of messages.page) {
-            await deleteMessage(context, m as unknown as Doc<"messages">);
-        }
+        await deleteMessages(context, messages.page as unknown as Doc<"messages">[]);
 
         if (messages.isDone) {
             isStreamsInProgress = true;

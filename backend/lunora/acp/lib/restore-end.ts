@@ -1,7 +1,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
-import { recordRestoreEnd } from "./checkpoint-rows";
+import { recordBlockEnd, recordRestoreEnd } from "./checkpoint-rows";
 import { RESTORE_PLAN_KEEP_MS } from "./constants";
 import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { phraseOfRefusal } from "./restore-reasons";
@@ -24,7 +24,8 @@ export const restoreOutputToKeep = (input: string, status: "completed" | "denied
 /**
  * What the end of an `acp_restore` call means (run by `onAcpCallEnded` with the call as it was BEFORE its terminal write, so `input` is still the signed
  * input). A dry run that answered schedules the clearing of its list. An apply records how it ended on its checkpoint (a phrase and two counts, never a
- * path), and when files were put back it marks the session so the agent's next prompt carries the one fixed notice. The device's answer is untrusted: a
+ * path), and when files were put back it marks the session so the agent's next prompt carries the one fixed notice. A call that names a `block` records
+ * only which blocks are undone. The device's answer is untrusted: a
  * phrase off the list, or a document that is not the closed shape, is `failed`.
  */
 export const onRestoreEnded = async (
@@ -51,13 +52,18 @@ export const onRestoreEnded = async (
     const answered = isAnswer(parsed) ? parsed : undefined;
     const phrase = answered?.phrase ?? (end.status === "expired" ? "no_answer" : phraseOfRefusal(end.error));
 
-    await recordRestoreEnd(
-        ctx,
-        input.checkpointId,
-        call.userId,
-        { at: now, phrase, ...(answered?.counts !== undefined && { counts: answered.counts }) },
-        restoredFiles(phrase),
-    );
+    // One block leaves no mark of a restored folder: "Restore files" stays offered and no divider says the files were put back.
+    if (typeof input.block !== "string") {
+        await recordRestoreEnd(
+            ctx,
+            input.checkpointId,
+            call.userId,
+            { at: now, phrase, ...(answered?.counts !== undefined && { counts: answered.counts }) },
+            restoredFiles(phrase),
+        );
+    } else if (restoredFiles(phrase)) {
+        await recordBlockEnd(ctx, input.checkpointId, call.userId, input.block, input.redo === true);
+    }
 
     // The call names the thread, so neither write depends on the checkpoint having outlived the restore (retention may have removed it).
     const session = call.threadId === undefined ? null : await sessionOfThread(ctx, call.threadId);

@@ -676,7 +676,9 @@ describe("the step counts of a coding agent's reply", () => {
     it("are not sent on a message: they are the chat owner's", () => {
         const hostSteps = { declined: 0, durationMs: 73_000, failed: 1, kinds: { execute: 3 }, unfinished: 0 };
 
-        expect(orgReaderUiMessage({ hostSteps, id: "m1" })).toEqual({ id: "m1" });
+        const hostHelpers = { done: 1, failed: 0, stopped: 0, times: [{ durationMs: 58_000, result: "done" }], unfinished: 0 };
+
+        expect(orgReaderUiMessage({ hostHelpers, hostSteps, id: "m1" })).toEqual({ id: "m1" });
     });
 });
 

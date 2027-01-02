@@ -1,10 +1,16 @@
 //! OpenAI-compatible Chat Completions, streaming. Also what a local or LAN inference server speaks.
+//!
+//! Hosts that are not OpenAI's refuse some of what OpenAI's accepts: `compat.rs` says which host or model needs what, and
+//! changes nothing for one it does not name.
+
+mod compat;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 
 use serde_json::{json, Value};
 
+use self::compat::Quirks;
 use super::provider::{
     check_base_url, fetch_models, http_agent, incomplete, normal_end, send, stream_events, Block,
     CachePrice, Completion, Delta, Effort, Limits, ModelInfo, Provider, ProviderError, Request,
@@ -18,6 +24,8 @@ pub struct OpenAi {
     /// A local server needs none.
     key: Option<String>,
     limits: Limits,
+    /// What the person or the starter named (`with_profile`), which goes before the table's guess from the host and the model.
+    named: Option<Quirks>,
 }
 
 impl OpenAi {
@@ -26,7 +34,27 @@ impl OpenAi {
             base: check_base_url(base_url)?,
             key,
             limits,
+            named: None,
         })
+    }
+
+    /// Names the kind of host this is, for one the table of `compat.rs` does not know by its address or its models: `mistral`,
+    /// `claude`, `gemini`, `capped`, or `none` for a host that takes what OpenAI's does even where the table would say otherwise.
+    pub fn with_profile(mut self, name: &str) -> Result<OpenAi, String> {
+        self.named = Some(if name == "none" {
+            Quirks::NONE
+        } else {
+            compat::profile_named(name)
+                .ok_or_else(|| format!("no host profile is named {name}"))?
+                .quirks()
+        });
+
+        Ok(self)
+    }
+
+    fn quirks_for(&self, model: &str) -> Quirks {
+        self.named
+            .unwrap_or_else(|| compat::quirks(&self.base, model))
     }
 }
 
@@ -38,7 +66,7 @@ fn effort_name(effort: Effort) -> Option<&'static str> {
 }
 
 /// The messages as chat completions has them: a tool result is a message of its own.
-fn messages_json(request: &Request) -> Vec<Value> {
+fn messages_json(request: &Request, quirks: &Quirks) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": request.system })];
 
     for message in &request.messages {
@@ -99,10 +127,10 @@ fn messages_json(request: &Request) -> Vec<Value> {
         }
     }
 
-    out
+    compat::fit_messages(out, quirks)
 }
 
-pub fn request_body(request: &Request) -> Value {
+fn request_body(request: &Request, quirks: &Quirks) -> Value {
     let mut body = json!({
         "model": request.model,
         "stream": true,
@@ -110,7 +138,7 @@ pub fn request_body(request: &Request) -> Value {
         // `max_completion_tokens`: hosted models of the reasoning kind refuse `max_tokens`, and a server that does not
         // know the newer name ignores it (and keeps its own limit).
         "max_completion_tokens": request.max_tokens,
-        "messages": messages_json(request),
+        "messages": messages_json(request, quirks),
     });
 
     if !request.tools.is_empty() {
@@ -118,9 +146,15 @@ pub fn request_body(request: &Request) -> Value {
             .tools
             .iter()
             .map(|tool| {
+                let parameters = if quirks.gemini_schema {
+                    compat::gemini_schema(&tool.schema)
+                } else {
+                    tool.schema.clone()
+                };
+
                 json!({
                     "type": "function",
-                    "function": { "name": tool.name, "description": tool.description, "parameters": tool.schema },
+                    "function": { "name": tool.name, "description": tool.description, "parameters": parameters },
                 })
             })
             .collect();
@@ -151,7 +185,11 @@ impl Provider for OpenAi {
         }
 
         let secrets: Vec<&str> = self.key.iter().map(String::as_str).collect();
-        let body = send(call, &request_body(request), &secrets)?;
+        let body = send(
+            call,
+            &request_body(request, &self.quirks_for(&request.model)),
+            &secrets,
+        )?;
         let mut text = String::new();
         let mut tools: BTreeMap<u64, ToolCall> = BTreeMap::new();
         let mut finish = None;
@@ -327,7 +365,10 @@ mod tests {
             cache: false,
         };
 
-        assert_eq!(request_body(&request).to_string(), GOLDEN_BODY);
+        assert_eq!(
+            request_body(&request, &Quirks::NONE).to_string(),
+            GOLDEN_BODY
+        );
     }
 
     const GOLDEN_BODY: &str = r#"{"max_completion_tokens":4096,"messages":[{"content":"sys","role":"system"},{"content":"fix the tests","role":"user"},{"content":"step 0","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f0.rs\"}","name":"read_file"},"id":"call0","type":"function"}]},{"content":"result text","role":"tool","tool_call_id":"call0"},{"content":"step 1","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f1.rs\"}","name":"read_file"},"id":"call1","type":"function"}]},{"content":"Error: result text","role":"tool","tool_call_id":"call1"},{"content":"step 2","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f2.rs\"}","name":"read_file"},"id":"call2","type":"function"}]},{"content":"result text","role":"tool","tool_call_id":"call2"},{"content":"done","role":"assistant"},{"content":"thanks, now the docs","role":"user"}],"model":"m","reasoning_effort":"low","stream":true,"stream_options":{"include_usage":true},"tools":[{"function":{"description":"reads","name":"read_file","parameters":{"type":"object"}},"type":"function"}]}"#;
@@ -360,7 +401,7 @@ mod tests {
             max_tokens: 100,
             cache: false,
         };
-        let body = request_body(&request);
+        let body = request_body(&request, &Quirks::NONE);
         let messages = body["messages"].as_array().unwrap();
 
         assert_eq!(
@@ -372,5 +413,238 @@ mod tests {
             json!({ "role": "tool", "tool_call_id": "c1", "content": "Error: boom" })
         );
         assert_eq!(body["reasoning_effort"], "medium");
+    }
+
+    fn request_of(model: &str, messages: Vec<Message>, schema: Value) -> Request {
+        Request {
+            model: model.into(),
+            system: "s".into(),
+            messages,
+            tools: vec![crate::agent::provider::ToolSpec {
+                name: "f".into(),
+                description: "d".into(),
+                schema,
+            }],
+            effort: Effort::Default,
+            max_tokens: 100,
+            cache: false,
+        }
+    }
+
+    fn a_call_and_its_result(id: &str) -> Vec<Message> {
+        vec![
+            Message {
+                role: Role::Assistant,
+                blocks: vec![Block::ToolUse {
+                    id: id.into(),
+                    name: "f".into(),
+                    input: json!({}),
+                }],
+            },
+            Message {
+                role: Role::User,
+                blocks: vec![
+                    Block::ToolResult {
+                        id: id.into(),
+                        content: "ok".into(),
+                        is_error: false,
+                    },
+                    Block::Text("and then?".into()),
+                ],
+            },
+        ]
+    }
+
+    #[test]
+    fn a_provider_picks_its_quirks_from_its_host_and_the_model_and_a_named_profile_goes_first() {
+        let limits = Limits {
+            connect: std::time::Duration::from_secs(1),
+            read: std::time::Duration::from_secs(1),
+            total: std::time::Duration::from_secs(1),
+        };
+        let unlisted = OpenAi::new("https://llm.internal.example/v1", None, limits).unwrap();
+        let local = OpenAi::new("http://localhost:8000/v1", None, limits).unwrap();
+
+        assert_eq!(unlisted.quirks_for("gpt-5"), Quirks::NONE);
+        assert_eq!(local.quirks_for("llama3"), Quirks::NONE);
+        assert_ne!(local.quirks_for("mistral-large"), Quirks::NONE);
+
+        let named = OpenAi::new("http://localhost:8000/v1", None, limits)
+            .unwrap()
+            .with_profile("gemini")
+            .unwrap();
+
+        assert!(named.quirks_for("llama3").gemini_schema);
+        assert!(named.quirks_for("mistral-large").gemini_schema);
+
+        let off = OpenAi::new("https://api.mistral.ai/v1", None, limits)
+            .unwrap()
+            .with_profile("none")
+            .unwrap();
+
+        assert_eq!(off.quirks_for("mistral-large"), Quirks::NONE);
+        assert!(OpenAi::new("http://localhost:8000/v1", None, limits)
+            .unwrap()
+            .with_profile("nobody")
+            .is_err());
+    }
+
+    #[test]
+    fn a_mistral_request_has_ids_of_nine_characters_and_an_assistant_message_before_the_person() {
+        let request = request_of(
+            "mistral-large",
+            a_call_and_its_result("call_abc123"),
+            json!({ "type": "object" }),
+        );
+        let quirks = compat::quirks("http://localhost:8000/v1", &request.model);
+        let body = request_body(&request, &quirks);
+        let messages = body["messages"].as_array().unwrap();
+        let roles: Vec<&str> = messages
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
+
+        assert_eq!(roles, ["system", "assistant", "tool", "assistant", "user"]);
+        assert_eq!(messages[1]["tool_calls"][0]["id"], "KZXsqjnao");
+        assert_eq!(messages[2]["tool_call_id"], "KZXsqjnao");
+        // What the host is not named for is not touched: the arguments, the text, the tool.
+        assert_eq!(messages[1]["tool_calls"][0]["function"]["arguments"], "{}");
+        assert_eq!(messages[4]["content"], "and then?");
+        assert_eq!(
+            body["tools"][0]["function"]["parameters"],
+            json!({ "type": "object" })
+        );
+    }
+
+    #[test]
+    fn the_same_request_for_a_host_that_is_not_listed_is_what_it_always_was() {
+        let request = request_of(
+            "gpt-5",
+            a_call_and_its_result("call_abc123"),
+            json!({ "type": "object", "required": ["gone"] }),
+        );
+        let quirks = compat::quirks("https://llm.internal.example/v1", &request.model);
+        let body = request_body(&request, &quirks);
+        let roles: Vec<&str> = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
+
+        assert_eq!(roles, ["system", "assistant", "tool", "user"]);
+        assert_eq!(body["messages"][1]["tool_calls"][0]["id"], "call_abc123");
+        assert_eq!(body, request_body(&request, &Quirks::NONE));
+        assert_eq!(
+            body["tools"][0]["function"]["parameters"]["required"],
+            json!(["gone"])
+        );
+    }
+
+    #[test]
+    fn a_gemini_request_sends_the_tools_in_the_schema_it_reads_and_nothing_else_differs() {
+        let schema = json!({ "type": "object", "properties": { "a": { "type": "string" } }, "required": ["a", "gone"] });
+        let request = request_of(
+            "gemini-2.5-pro",
+            a_call_and_its_result("call_abc123"),
+            schema,
+        );
+        let quirks = compat::quirks(
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            &request.model,
+        );
+        let mut body = request_body(&request, &quirks);
+        let plain = request_body(&request, &Quirks::NONE);
+
+        assert_eq!(
+            body["tools"][0]["function"]["parameters"]["required"],
+            json!(["a"])
+        );
+
+        body["tools"] = plain["tools"].clone();
+
+        assert_eq!(body, plain);
+    }
+
+    /// The tools the agent offers with every arm that adds one, as a model is sent them.
+    fn every_tool() -> Vec<crate::agent::provider::ToolSpec> {
+        let kit = crate::agent::toolkit::Toolkit::with_arms(
+            Err("no policy".into()),
+            crate::agent::Scrubber::default(),
+            crate::agent::Arms {
+                s4a: true,
+                s4b: true,
+                ..crate::agent::Arms::default()
+            },
+        );
+        let tools = kit.tools();
+
+        assert!(tools.len() >= 11, "the arms add their tools");
+
+        tools.iter().map(|tool| tool.spec()).collect()
+    }
+
+    /// What an ordinary session sends: ids that fit every host, text in every message, and the person's words only after the
+    /// assistant has answered.
+    fn an_ordinary_conversation(id: &str) -> Vec<Message> {
+        let mut messages = vec![Message {
+            role: Role::User,
+            blocks: vec![Block::Text("fix it".into())],
+        }];
+
+        messages.extend([
+            Message {
+                role: Role::Assistant,
+                blocks: vec![
+                    Block::Text("looking".into()),
+                    Block::ToolUse {
+                        id: id.into(),
+                        name: "read_file".into(),
+                        input: json!({ "path": "a.rs" }),
+                    },
+                ],
+            },
+            Message {
+                role: Role::User,
+                blocks: vec![Block::ToolResult {
+                    id: id.into(),
+                    content: "fn main() {}".into(),
+                    is_error: false,
+                }],
+            },
+            Message {
+                role: Role::Assistant,
+                blocks: vec![Block::Text("done".into())],
+            },
+            Message {
+                role: Role::User,
+                blocks: vec![Block::Text("thanks".into())],
+            },
+        ]);
+
+        messages
+    }
+
+    #[test]
+    fn an_ordinary_session_sends_the_same_body_to_every_kind_of_host_as_with_no_quirks() {
+        for (profile, id) in [
+            ("mistral", "Ab3dE6gH9"),
+            ("claude", "toolu_01A09q90qw90lq917835lq9"),
+            ("gemini", "call_abc123"),
+            ("capped", "call_abc123"),
+        ] {
+            let mut request = request_of("m", an_ordinary_conversation(id), json!({}));
+
+            request.tools = every_tool();
+
+            let quirks = compat::profile_named(profile).unwrap().quirks();
+
+            assert_ne!(quirks, Quirks::NONE);
+            assert_eq!(
+                request_body(&request, &quirks),
+                request_body(&request, &Quirks::NONE),
+                "{profile}"
+            );
+        }
     }
 }

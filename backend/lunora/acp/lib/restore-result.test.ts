@@ -65,7 +65,7 @@ describe("what the computer signs for a restore", () => {
 describe("the notice that files were restored", () => {
     it("is one fixed sentence that names no path, no file and nothing of the restore", () => {
         expect(RESTORE_NOTICE).toBe(
-            "Note from the app: the person restored the files of the working folder to an earlier point, outside this conversation. Files may differ from what you remember; read a file again before relying on it.",
+            "Note from the app: the person put files of the working folder, or single changes in them, back to an earlier state, outside this conversation. Files may differ from what you remember; read a file again before relying on it.",
         );
     });
 });

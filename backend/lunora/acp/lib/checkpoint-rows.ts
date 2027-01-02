@@ -207,6 +207,21 @@ export const recordRestoreEnd = async (
     const row = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId } });
 
     if (row && row.userId === userId) {
-        await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const }) });
+        // No block is offered once files were put back, so what was undone one by one is not kept.
+        await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const, undoneBlocks: [] }) });
+    }
+};
+
+/** How many blocks of one turn are remembered as undone, the latest kept. */
+const MAX_UNDONE_BLOCKS = 500;
+
+/** A block was undone, or with `redo` put back: only what the page offers changes, since the computer keeps its own record of it. */
+export const recordBlockEnd = async (ctx: Pick<MutationCtx, "db">, checkpointId: string, userId: string, block: string, redo: boolean): Promise<void> => {
+    const row = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId } });
+
+    if (row && row.userId === userId) {
+        const others = (row.undoneBlocks ?? []).filter((id) => id !== block);
+
+        await patchRow(ctx.db, "acpCheckpoints", row, { undoneBlocks: redo ? others : [...others, block].slice(-MAX_UNDONE_BLOCKS) });
     }
 };

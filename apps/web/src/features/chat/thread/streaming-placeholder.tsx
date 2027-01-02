@@ -19,7 +19,6 @@
  */
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Id } from "@neore/backend/dataModel";
 import { ImageOpenContext } from "@neore/chat-ui/chat/image-open-context";
 import { HOST_RUN_METADATA } from "@neore/chat-ui/utils/host-run-text";
 import type { StreamSpeaker, ToolProgressEvent } from "@neore/chat-ui/utils/stream-line";
@@ -29,13 +28,12 @@ import { applyToolProgress, NO_TOOL_PROGRESS, toolProgressOfBody } from "@neore/
 import { Message, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import cn from "@neore/ui/utils/cn";
 import { formatFixed } from "@neore/ui/utils/locale-format";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC, RefObject } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import useStreamBody from "@/features/chat/core/hooks/use-stream-body";
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
 import type { UIMessage } from "@/lib/agent";
-import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { HostActivityBody } from "./host-activity";
 import { HostActivity } from "./host-activity";
@@ -70,8 +68,6 @@ type StreamDelta = { reasoning: string; restart?: true; speaker?: StreamSpeaker;
 type StreamUpdate = StreamDelta & { toolProgress?: ToolProgressEvent };
 
 const STREAM_BODY_POLL_MS = 1000;
-
-const isStreamOpen = (status: StreamStatus): boolean => status === "pending" || status === "streaming";
 
 const MAX_RECONNECT_ATTEMPTS = 3;
 /** Base delay for exponential backoff (ms) */
@@ -357,9 +353,10 @@ const useStream = (
         onFirstToken?: () => void;
         /** HMAC stream token for gateway auth */
         streamToken?: string;
+        /** The chat the stream is of: its unlock proof reads a locked chat's body. */
+        threadId?: string;
     },
 ): StreamBody & { isReconnecting?: boolean; toolProgress: ToolProgressState } => {
-    const crpc = useCRPC();
     const [streamEnded, setStreamEnded] = useState<boolean | null>(null);
     const [isReconnecting, setIsReconnecting] = useState(false);
     // The MCP tool calls running right now (newest report each). Cleared when the reply restarts or the stream ends.
@@ -377,15 +374,10 @@ const useStream = (
     const isUsePersistence = streamEnded === false || !driven;
 
     // `StreamId` is the local brand for a `persistentStreams` id, from `getActiveStreamForThread`.
-    // Polled rather than live: a live push re-reads every chunk on each write.
-    const { data: persistentBody, isError: persistentReadFailed } = useQuery({
-        ...crpc.chat.streaming.getStreamBody.queryOptions(
-            isUsePersistence && streamId ? { streamId: streamId as unknown as Id<"persistentStreams"> } : skipToken,
-            { live: false },
-        ),
-        // A failed read (locked thread, lost access, missing stream) would fail again every second.
-        refetchInterval: (query) =>
-            query.state.status === "error" || (query.state.data && !isStreamOpen(query.state.data.status)) ? false : STREAM_BODY_POLL_MS,
+    const { data: persistentBody, isError: persistentReadFailed } = useStreamBody({
+        interval: STREAM_BODY_POLL_MS,
+        streamId: isUsePersistence ? streamId : undefined,
+        threadId: options.threadId,
     });
     const [streamBody, setStreamBody] = useState<StreamDelta>({ reasoning: "", text: "" });
 
@@ -616,6 +608,8 @@ interface StreamingPlaceholderProps {
     streamId: string;
     /** HMAC stream token for gateway auth. Omit to read the persisted stream body instead. */
     streamToken?: string;
+    /** The chat the stream is of. */
+    threadId?: string;
 }
 
 /**
@@ -652,7 +646,7 @@ const HostStateLine: FC<{ state: HostState | undefined }> = ({ state }) => {
     }
 };
 
-export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(({ className, compact, gatewayUrl, onText, streamId, streamToken }) => {
+export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(({ className, compact, gatewayUrl, onText, streamId, streamToken, threadId }) => {
     // Gateway edge streaming URL. Absent when the caller has no stream token for this
     // stream (comparison columns), in which case the persisted body is polled instead.
     // Relative join: `gatewayUrl` may carry a path (`/llm-gateway` behind the dev
@@ -696,6 +690,7 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(({ class
         {
             onFirstToken: handleFirstToken,
             streamToken,
+            threadId,
         },
     );
 

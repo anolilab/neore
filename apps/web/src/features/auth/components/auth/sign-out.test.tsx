@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { releaseThreadListWrites, writeThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
+import { registerLargeUploadStore } from "@/features/knowledge/lib/large-upload-session";
 
 import SignOut from "./sign-out";
 
@@ -81,6 +82,22 @@ describe("SignOut", () => {
             expect(globalThis.location.replace).toHaveBeenCalledWith("/auth/sign-in");
         });
         expect(globalThis.location.replace).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancels the large knowledge uploads while the session can still free them", async () => {
+        const cancelAll = vi.fn();
+
+        auth.outcome = "success";
+        auth.signOut.mockClear();
+        registerLargeUploadStore(cancelAll);
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => {
+            expect(auth.signOut).toHaveBeenCalled();
+        });
+        expect(cancelAll).toHaveBeenCalledTimes(1);
+        expect(cancelAll.mock.invocationCallOrder[0]).toBeLessThan(auth.signOut.mock.invocationCallOrder[0]!);
     });
 
     it("drops the signed-in account's unsent drafts, with no composer shown on this page load, and leaves another account's", async () => {

@@ -759,6 +759,16 @@ has no way to name another `session/update`, which is why the hook returns plan 
 - **Reading is scrubbing a window.** A read asks for the bytes before the offset too, so an offset inside a key shows none of what is left of it; at the front of a tail whose start was dropped a run that is the end of a held key (four bytes or more) is not shown, since nothing says where it began; a cut by size never ends inside a key and, while the process runs, bytes that could be the start of one, or of a character, are held back (the reply says output may still be arriving, which is not the same as more to read now). `Scrubber::safe_end`, `finish_len`, `leading_end`, `trailing_start`.
 - **Not built.** Standard input and a terminal (they contradict rule 1), a command that passes its timeout moving to the background, readiness checks, a stop that tries `TERM` first. On Windows the shell's exit-code trailer is taken off the whole output when the process has ended (so offsets handed out before can shift: a read clamps at the end), the lifetime counts from the shell's own start signal and a shell that never ran the command says so in the output; none of it has run on Windows, only type-checked.
 
+## Repairing a tool call
+
+Models slip in small ways: a tool named `Bash` or `shell`, `"limit": "10"`, `"replace_all": "true"`, an object sent as a JSON string, `null` for a property they meant to leave out. Before this, a name in another case was found (`tools::find`), the text of the arguments was mended when it was not valid JSON (`tools::repair_json`), and an unknown name was answered with the list of the tools; nothing else was read. A string where an integer or a boolean was asked for was silently ignored by the tools (`number_arg` and `replace_all` read only the right type), so the call ran with the default. `agent/repair.rs` closes that, in `Agent::lookup`, which both the one-at-a-time path and `together.rs` go through, before the tool is asked whether it needs permission: the person is asked about the call as it will run, never about the call as it was sent. It is not an arm: a call that is right is byte for byte as before (pinned by `tests/agent_repair.rs`), and a repaired one is a call that would otherwise have failed or run with a default.
+
+- **A name** is matched exactly, then ignoring case and blanks, then by `ALIASES` (`shell`, `terminal`, `read`, `ls`, `grep`, `glob`, …). A step runs only when the one before found nothing, and a step that finds two tools is no match (two tools named `Grep` and `GREP` are not guessed between: the model gets the error that lists the tools). An alias counts only when exactly one of its targets is offered; the shell is `bash` or `powershell` by platform, so `bash` reaches `powershell` where that is the tool. A connected server's tools are `<server>__<tool>` and no alias reaches one. The record keeps the name as the model sent it.
+- **An argument** changes only where the tool's own schema says one plain `type` (no `anyOf`, `oneOf`, `allOf`, `enum`, `const`, `$ref` or list of types) and the value is the other spelling of it: a whole number in a string (digits and a minus sign only: no `1e3`, no `+`, no blanks, no leading zero) or written with a fraction (`10.0`), a plain decimal in a string for a number, exactly `"true"` or `"false"` for a boolean, JSON text of the right kind for an object or a list (read by the strict parser, nothing mended; what is inside is read by the same rules, six levels deep at most), and `null` for a property the schema does not require (the property is left out). A value that cannot be read so is passed on as sent, and the tool gives the answer it gave before.
+- **Never a string, never a place.** No value is made into a string or changed when it is one, and a property named like a place, a command or a patch (`GUARDED` in `repair.rs`: `path`, `file`, `cwd`, `command`, `patch`, `diff`, … in any case, at any depth) is not touched at all, its `null` included. A list of changes sent as JSON text (`apply_patch`'s `changes`) is unwrapped and every string inside it is byte for byte what was sent (tested); the person is shown the unwrapped call.
+- **The model is told.** One line is added to the result of a repaired call, after the loop guard has looked at it: `[called as Shell; ran as bash; arguments read as the schema asks: limit "10" as 10]`. The lines name the arguments and repeat only short numbers, never a path or text. A call that did not run (declined, refused before it was asked about, or cut short by a cancel) gets no such line. At most four changed arguments are named, then "and N more". Arguments that are not JSON even after the old syntax repair get today's error, now with the list of the tools, as an unknown name does.
+- **Not built.** No validation of a schema (a call the repair cannot fix is not newly refused), no number into a string, no `"True"`, no wrapping of a single value into a list, no repair of the name by distance.
+
 ## Parallel calls
 
 The calls a model writes in one reply run together only with the `s4b` arm (`Config::parallel`, set in `agent/mod.rs#equip`); with it off, and for a reply of one call, the loop of `acp/exec.rs` runs them one at a time, exactly as before. Rules are in `packages/device-core/AGENTS.md`, the reasoning is here.
@@ -780,6 +790,18 @@ A person allows what they read, so what they read must be what runs. A command, 
 - **A typed mark is not a mark.** In a plain string the text's own `<U+` is written `<U+003C>U+`, since no hidden character has the code 3C; on a page each mark is an element of its own (the web, desktop window and phone), so a command that has `U+202E` typed in it looks different from one that holds the character.
 - **The prompt.** `Action::detail()` (and a server's `describe_call`, and the panel's words) are written out in the core; `PromptBody::Call.hidden_characters` says an alarm is in `detail` or `input`. The window shows one warning line and gives it to the Allow button as its description. The arguments are judged on their strings (`unseen::input_alarm`, twin `inputTexts`), never on the JSON they are written as, where a carriage return is already `\r` and an escape character `\u001b`; the JSON text is only what the person reads, and each string in it is drawn as it is judged (`markPrintedInput`, from what the JSON stands for, so a mark never looks milder than what raised the warning). A coding agent's request is judged once: by the core for the window (`PendingView.hides_text`), by the backend for the web and the phone (`acp/lib/waiting-requests.ts`), whatever the version of the computer; a client whose server does not say judges it itself (`requestHidesText`). A request with an alarm (in the call, the panel's words, the arguments, or the name of an option a coding agent offers) offers no "Always allow" (and the web card no period either), and a coding agent's request with one is never `batchable`. What "Always allow" matches is the tool's name (`decide`, `allow_rules`), never the arguments, so it was never keyed on the text; withholding it is for the person who has not read this one. For the same reason a rule that already exists does not skip such a request: `decide` is given the alarm like a taint (`tainted || hidden_characters`), so the call asks, and an answer cannot save a rule. The cloud side matches it: the backend refuses an `always`, `hour` or `today` answer for a call whose arguments hold such a character (`respondToToolApproval`, `inputHidesText`), a tool at `auto` or inside a time-boxed allow asks for a call whose arguments hide or reorder text by the narrower rule (`concealsText`, `inputConcealsText`), and a run nobody can answer refuses it (`heldToHiddenText` in `backend/lunora/chat/lib/tool-permissions.ts`).
 - **A file's content is cut in the middle.** The prompt shows the first and last 1000 bytes, on character boundaries, with `[… N bytes left out of TOTAL …]` between them (`actions::preview_ends`); a text of 2000 bytes or less is shown whole. The content is judged once, whole, and only what is drawn is cut (a cut between a carriage return and its line feed is no hidden character); a hidden character in the part left out raises the warning, and the line says `; N hidden characters are among them`. A shell command is never cut (over 8000 bytes it is refused), a coding agent's request that is cut is flagged `detailsComplete: false`, and a new file in a patch says how much of it is the start (`patch.rs`).
+
+## Hosts that are not OpenAI's
+
+`agent/openai.rs` speaks Chat Completions, which a hosted model of another maker, a gateway and a local server also speak, each with its own limits. `agent/openai/compat.rs` makes a request fit the host it goes to. It is **off unless the table names the host or the model**, never a guess from a failing answer, and for a host and a model it does not name the body is byte for byte what it was (`the_request_body_without_the_context_arm_is_what_it_always_was`, `an_ordinary_session_sends_the_same_body_to_every_kind_of_host_as_with_no_quirks`: every profile, ids that fit, every tool of every arm).
+
+- **Selection.** `compat::PROFILES` is the one table: a profile names hosts (the base URL's name: itself or any name under it, port ignored) and model-id prefixes (tried on the whole id and on what follows its last `/`, so `mistralai/mistral-large` and a `mistral-large` on a local server both match). The first profile that matches wins. `OpenAi::with_profile(name)` names one outright for a host the table does not know (`mistral`, `claude`, `gemini`, `capped`), and `none` turns the table off for one provider. No environment variable or setting reaches it yet. The gateway route builds its provider with `OpenAi::new`, so a model id the table names is normalised there too.
+- **Tool-call ids** (`IdMap`). `mistral`: exactly nine letters and digits; `claude`: letters, digits, `_` and `-`; `capped` (`api.openai.com` and Azure's `openai.azure.com`): at most 40 characters. An id that already fits is never changed; one that does not is made over from the id alone (a SHA-256 of it for the nine and the cap, its bad characters turned into `_` for the charset), so the same id is the same everywhere in a request and a result still names its call; two ids never become one (a made id that another took is made again with a counter, and what fits keeps its name first); and a conversation that grows keeps the ids it has sent, since the map is a function of the ids in the order they first appear. `IdMap::original` turns a sent id back into the conversation's (used by the tests: the conversation itself is never rewritten).
+- **Empty text** (`drop_empty_text`, `mistral` and `claude`). An assistant message whose text is blank has no `content` (the call beside it stays), and one with neither text nor call is not sent. Nothing the person or a tool wrote is touched.
+- **A tool result and then the person** (`assistant_after_tool`, `mistral`). A `tool` message directly followed by a `user` one gets a short assistant message ("Understood.") between them: such a host refuses the order. The record and the stored conversation are unchanged.
+- **Tool schemas** (`gemini`, `compat::gemini_schema`). The root is an object with `properties`; `required` names only properties that exist (and is left out when none do); draft-4 `minimum` with `exclusiveMinimum: true` becomes `exclusiveMinimum: <number>` (and the same for the maximum; `false` is dropped); a tuple (`items` as an array, or `prefixItems`) becomes `items` of the one schema its places share, or an `anyOf` of them; each `$ref` to `#/$defs/…` or `#/definitions/…` is written out where it stands with its neighbours (a description) kept, one that leads back into itself becomes `{"type": "object"}`, one that leads nowhere `{}`, and the depth is cut at 32; `$schema`, `$id`, `$defs` and `definitions` go. The built-in tools' schemas already fit, so they pass through unchanged.
+- **Where the limits come from, and what was not confirmed.** Looked up, not measured: Anthropic documents `^[a-zA-Z0-9_-]+$` for a tool-use id and a text block of at least one character; the 40-character cap on `tool_calls[].id` is reported by several issue trackers as an HTTP 400 from OpenAI and Azure OpenAI and is in no official page found; Mistral's own fine-tuning guide says nine characters and a tool message followed by an assistant one, and the current chat reference states neither; Google's pages do not list which schema keywords its OpenAI-compatible endpoint takes, so the Gemini rewrite (object root, existing `required`, numeric exclusive bounds, no tuples, no `$ref`) is the conservative subset, and whether it takes a numeric `exclusiveMinimum` is not confirmed. The fixtures are written by hand from those limits: no recording and no live call.
+- **Not built.** No change to the replies (the ids a host makes are kept as they come and mapped only on the way back out), no other host quirk (temperature limits, `tool_choice`, parallel calls), and nothing in the Anthropic provider.
 
 ## The gateway route
 
@@ -925,10 +947,35 @@ The floor is the most a shell result is (`SHELL_RESULT_MAX`, from `bash`'s own c
 before it is cut and before it is written; the cut is on characters and whole lines and never between a CR and its LF; the file is
 in the agent's scratch folder (private, under the person's home, never in an approved folder, made again if it is gone), which
 `read_file` may read, and its own read is cut without a second copy. `Kept` bounds the files in total (`MAX_TOTAL`, oldest first) with
-the arm on, and `bash` saves through the same `keep_whole` (its files, and its cut, are as they were with the arm off). A read the
-cap cut covers no lines and blocks nothing, so it cannot license `write_file`. At start `sweep_stale_scratch` removes the folders of
-agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
+the arm on, and `bash` saves through the same `keep_whole` (its cut is as it was with the arm off). A read the
+cap cut covers no lines and blocks nothing, so it cannot license `write_file`. A fold note of a kept result
 names the file and the whole size (`fold::kept_whole`).
+
+*What the cap covers.* Every built-in tool's result and error passes `cap_result` (`builtin.rs#run_kind`), so `list`, `search`,
+`find_files`, `outline`, `process` and a read that is cut are kept whole the same way when one is over the cap; the limit is `ContextPolicy::result_cap`
+(10% of the window at three bytes to a token: 38,400 bytes at 128,000 tokens, never under `SHELL_RESULT_MAX` and never over
+160,000), and with `s3a` off nothing is capped or kept beyond what each tool always did (`bash` 30,000 bytes, `search` 16 KiB,
+`read_file` 2,000 lines). `search`, `find_files` and `outline` stop at 16 KiB and a `process` read at 30,000 bytes, all below the
+cap's floor, so they never spill; in practice it is a long `read_file`, a `list` of a folder with many long names (1,000 entries)
+or a long error text that does; the tests give the call a cap of their own size.
+Not covered: a connected MCP tool's result, which `connected.rs` cuts at 64 KiB without a file.
+
+*The file.* Written by `keep_whole` from text the scrubber has already cleaned: a key in the left-out middle or across the cut is not
+in the file or the answer, and nor is half a key at a cut that was made before the scrub, which no scrub can see. Those are the
+2,000-character cut of a long line of `read_file`, which is scrubbed first; the first MiB of a longer file shown by `read_file` or
+`outline`, and the capture limit of a shell command (8 MiB), where what could be the start of a held key at the end goes, and a whole
+key that the cut went into with it (`Scrubber::without_cut_value`: `trailing_start`, then `safe_end`). One case is not covered: the
+note a filtering proxy adds to the output of a command that failed (`refused_note`) is put after the cut, so a half key just before
+it stays (only with the "common dependencies only" network tier, a non-zero exit and a cut inside a key). It goes into
+`<prefix>-<n>.txt.part` (mode 0600, in a 0700 folder, in chunks with the cancel flag read before each) and renamed at the end: a cancel or a failed write removes the part, so the model is never pointed at a partial file, and only a whole
+file counts toward the bound. Who may read it is unchanged: `read_file` alone, through `read_contents` (a path whose real path is in
+the agent's own folder; another agent's folder beside it, a link that leads out and a `..` are refused), never `search`,
+`find_files`, `outline`, `list`, `write_file` or `edit_file`.
+
+*The sweep.* The agent's own folder goes with the agent (`Toolkit::shutdown`). The folders of agents that crashed or were killed
+(`agent-<pid>-…`, no process with the pid, untouched for `STALE_AFTER`, three days) are removed by `sweep_stale_scratch` at **every**
+start: `bash` keeps its cut output there whatever arm is on, so the sweep does not wait for `s3a` (it did until then, and a crash's
+`bash` output stayed for good).
 
 **Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the prompt-cache prices of the models the gateway lists,
 compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (a file marked `seed` holds no prices). Beside the
@@ -941,6 +988,15 @@ default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is th
 before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
 mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
 `MIN_WINDOW`, and a price only with both halves above zero; the two cache prices are optional (a file without them loads), and 0 is a price.
+
+## Asking a busy model again
+
+`acp/model.rs#model_step` asks again after a busy or dropped model (`ProviderError::Transient`: a 408, 409, 425, 429 or 5xx status, a connection that failed or stalled, a stream that ended early) up to `Config::retries` (4) times, after 2 s, 4 s, 8 s, 16 s (`pause_before`: `Config::backoff`, doubling, never over 30 s), and up to `Config::empty_retries` (5) times after an empty reply. Every ask counts against the 50 calls of a prompt. A retry is shown as a line of the agent's reasoning, never as a tool call, and a cancel ends the pause. Before this, a header naming a wait was not read, so a 429 that said "wait a minute" was asked again after 2 s, and a certificate the provider's host did not have accepted was asked again four times (30 s) before it was reported.
+
+- **What is read** (`agent/retry.rs`, pure functions of the header text and a clock that is passed in): on a 429 or a 503 only, `retry-after-ms`, else `retry-after` (whole or decimal seconds, or an HTTP date, a date that has passed meaning now), else the reset headers of the two protocols, the earliest of them (`anthropic-ratelimit-*-reset`, RFC 3339 times; `x-ratelimit-reset-requests` and `-tokens`, durations such as `6m0s` or `20ms`). A header that cannot be read is skipped, and a number over a day counts as a day. The reset headers name when a bucket is full again, not which bucket was spent, hence the earliest, and not when a try will be let through, hence what they ask is never more than the 120 s below: only `retry-after` and `retry-after-ms` can make a turn end. Every other status keeps its meaning whatever it says about waiting: a 5xx or 529 is still the ladder's.
+- **What is done**: the wait is the longer of the ladder's pause for that try and the asked one (`ProviderError::Throttled`, `retry::pause`), so a server that says `0` is still given the ladder's time and one that asks for 30 s gets 30 s. A wait over `retry::MAX_WAIT` (120 s, longer than any rung of the ladder) is not slept, at any try, the last one included: the turn ends as any failed turn does, with the reason `rate_limited` and the words "it asks to wait N before the next try, and this agent waits at most 2 min: try again then", and the person decides. Nothing here changes the ladder when no header is there.
+- **Never asked again**: a refused key (401, 403), a request the provider refused (400, 404, 422 and the other 4xx not listed above), a conversation too long after the shrinks, and a certificate that was not accepted (`net::is_certificate`, a `Fatal` error).
+- **Tests** do not sleep through a wait: `tests/agent_robustness.rs` cancels the turn as soon as the retry notice, which names the pause the agent chose, is shown; the parsers are tested with a clock that is passed in.
 
 ## What a session cost
 
@@ -1142,6 +1198,105 @@ success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reporte
 - **The report** (protocol 16, `acp_call.rs#send_steer`): `steer` may also carry `report: true` (the key is a boolean `true` or absent; `false`, another type or any other key is refused), and then `AcpCommand::Send.steer_report` is set: the desktop tells the backend what became of the words (`steer`, `steer_outcome` events, `docs/agents/backend-acp.md`) instead of quoting them in the turn's text. The backend signs it only for a computer that reports protocol 16 or more.
 - **The person's switch** (decision 5 of the steering plan: a local, off-by-default setting may turn this arm on, and no other arm has one): `Settings::agent_steering` (`store.rs`), changed only by `settings_update` from the local window (`agentSteering`; turning it on names the `expectPairingEpoch` the window read, like `acp_remote_sign_in`) and switched off by a pairing or an unpair (`revoke_account_consents`). `first_party_launch` (`acp.rs`) removes any `NEORE_AGENT_ARMS` from the environment and, with the switch on, sets it to `s11` (`agent_policy::{ARMS_VARIABLE, STEERING_ARM}`, pinned to `Arms::VARIABLE` by a test). Only a start of Neore's own agent on this computer: another agent, a probe's other arms and a server are untouched, and an eval that sets `NEORE_AGENT_ARMS` itself sets it after the plan, as before. The switch changes nothing for a session that is already running. With the switch on and a computer at protocol 15, the web's "Add to this turn" is offered for a running turn of such a session (the desktop's report says `followUp: steer`); a message typed in this app's own window, on the phone or in any other client still waits for the turn to end.
 - **Left out on purpose**: withdrawing a steer, hooks that steer, images, the cloud loop, teammate steering.
+
+## The `s12` arm (a formatter after an edit)
+
+Off unless `NEORE_AGENT_ARMS` names `s12`; it adds no tool (`toolkit/format.rs`). After `write_file`, `edit_file` or `apply_patch`
+has written a file, the project's own formatter is run on that one file, so the text the model wrote matches the style the
+project's hooks would enforce, and what the model sees next is the formatted result.
+
+**Only a program file of the project.** The formatters are the project's own `node_modules/.bin/oxfmt` and
+`node_modules/.bin/prettier`, and nothing that is found by a name. **Rust and Go are deliberately not included** (a possible later
+change): `rustfmt` and `gofmt` are found by name on a `PATH`; what `rustfmt` then runs is decided by rustup (the person's toolchain,
+or a `rust-toolchain` file of the project, which may name a `path` in more than one spelling) and by an edition that has to be read
+from a manifest (`edition = "2021" # comment`, `edition.workspace = true`, a manifest above the approved folder). None of that is a
+program file that a question can show and a digest can cover, and the first version of this arm had to handle each of them.
+
+**The table** (`format.rs`; an extension with no row here is never formatted). Every row is a formatter that reads the file on
+standard input and prints the result on standard output, never one that rewrites the file itself, so the file is replaced by the
+agent, through the same write as `edit_file`. **That is not a confinement of the program:** it is the project's own code, run in
+the sandbox of `bash`, and inside the approved folders it can change any file, as a command of `bash` can (and on Linux, and
+wherever there is no sandbox, it is not kept from `.git/hooks` and the shell start-up files either: `sandbox::protect_gap`). The
+prompt says so. Each row was run inside the agent's own sandbox on macOS (standard input in, `2>/dev/null`).
+
+| Extension | Formatter | Found by | Command |
+| --- | --- | --- | --- |
+| `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .jsonc .css` | `oxfmt`, else `prettier` | a config of that formatter (`oxfmt.config.{ts,mts,cts,js,mjs,cjs}`, `.oxfmtrc.json`, `.oxfmtrc.jsonc`; `.prettierrc`, `.prettierrc.{json,json5,yml,yaml,toml,js,cjs,mjs,ts,cts,mts}`, `prettier.config.{js,cjs,mjs,ts,cts,mts}`) in the file's folder or above it, **and** the tool itself at `node_modules/.bin/<tool>` in the same way; its real path must lie inside the approved folder, and the file must be readable and at most 64 MiB (it is hashed in full, as a stream) | `<real path of the tool> --stdin-filepath=<path> < <path>`, run **from the highest folder (inside the approved one) that holds the tool's config, a `.prettierignore` or a `.gitignore`**, with the file's path from there |
+
+**Ignore files.** The tool reads its ignore file (`.prettierignore`, and `.gitignore`) from the folder it is run in, and from no other.
+It is run from the highest folder with a config or an ignore file, so that the project's own root ignore rules apply. An ignore file
+that lies **nearer the file than that folder** (a `pkg/.prettierignore` with `gen/`, a nested `.gitignore`; a link named like one
+counts too) is not read by the tool, so what it leaves out cannot be told: **no formatter is planned for a file below one.** Its
+patterns are not judged (a plain skip; `src/gitignore.rs` could check them later). An ignore file that is a link **above** the folder the tool runs in
+plans none either: a file that is not a link would have been that folder, and the tool does not read a link from below it.
+
+**The `PATH`.** The project's tool is a script that finds `node` or `sh` on the `PATH` the command gets (the agent's own, kept by the
+cleared environment). **No formatter is planned if that `PATH` has a relative entry (an empty one is the working folder), one
+inside an approved folder (a link into it counts), or is not set at all** (a shell then has a default of its own, which on some
+systems holds the working folder): a file of the project could then stand in for `node`, and no question shows that. The
+alternative, to resolve and stamp the program the script starts, was not taken. **Not covered, and not refused:** the shim that a
+package manager writes into `node_modules/.bin` (pnpm's) starts `$basedir/node`, the file next to it, before it looks at the
+`PATH`, so an executable `node_modules/.bin/node` of the project stands in for `node`. It is the project's own file like the tool;
+the prompt says the program is the project's own code.
+
+**Config files.** The tool loads the nearest config, and a config is itself a file the tool formats (`.prettierrc.mjs`,
+`oxfmt.config.ts`): formatting it would run the text that was just written. **No formatter is planned for a file named like a config of
+either tool** (`names_a_config`), and none for a patch that touches one (`plan_patch`, the title and the footprint agree). A config
+the model wrote in an earlier call is the person's own yes to that write, not to a formatter run.
+
+Left out, because the invocation cannot be verified here: the `package.json` `prettier` key, `pnpm exec` and `npx` (a package
+manager may fetch a program), any other language, and a formatter found only on the person's `PATH`.
+
+**Permission flow.** No command runs silently. A write, an edit and a patch already ask every time (a request never offers
+"Always allow"). With the arm on and a formatter planned for the file, the request also carries a `Preview` that names the
+formatter and the exact command line, its limits and the file, and the request's title says "then formatted by `<tool>`".
+The digest of the plan is what the person said yes to (`Ctx::approved`): the tool, the working folder, the command line and a
+fingerprint of the whole program file (its SHA-256, read as a stream; a file that cannot be read, or is over 64 MiB, is no formatter). The run formats only if the plan made again at that
+moment has that digest, so a config that appeared **and selects the other tool**, a tool that was swapped and a program file that
+changed between the question and the run mean "not formatted", said in one line. **Not covered:** what the program loads (its plugins,
+the modules it imports, a helper it runs, the config it reads: **a nearer config of the same tool leaves the digest unchanged**),
+and a change to the program file between the hash (made when the plan is made) and the start of the run, which a command of the
+project that is still running (a background `process`, arm `s4b`) can make. A program path that is not UTF-8 plans no formatter,
+so the path that is run is the one that was hashed. The prompt says "your yes covers this command and the program file as it is now, not the code that program
+loads". The request's text says plainly that this is the project's own code that can read and change any file in the approved
+folders, and not a fixed command of Neore's. `apply_patch`'s digest also covers the formatter of every file. The title of a patch names the formatters of the files that are formatted, the first five that have one, as the run does. A request that carries a preview has
+`content` and `locations` besides the fields of a plain change, so the reader of fixed rules (`request_rules/reader.rs#neore`),
+which knows only the bare shape, reads it as "ask": no run nobody is there for can allow a formatter. A call with a formatter
+planned is a barrier for the calls of one reply that run together (`Footprint::Exclusive`), as a command is. **A formatter is
+planned only where it can be run** (`plan_run` at selection: a sandbox that can be planned and one that blocks the network), so
+no command is promised where none would run. A write or an edit that was asked about whole without a formatter and is over the
+size the person is shown (15 KiB) only because of the formatter's text is asked **bare**, with the title it always had (the
+pending card too: the preview and the title are settled before the card is sent), and is not formatted (nothing was said yes to;
+`Ctx::approved` holds `PREVIEW_DROPPED`, and the model is told `not formatted: the request was too large to show the command with
+it`, not that it was another formatter); `apply_patch`, which is always shown, is refused for its size as before.
+
+**The run.** The command goes through `actions::plan_builtin_with("shell_run")` and `actions::run_as`, the way `bash` does, with
+what the person's settings say replaced: the network is `Off` whatever tier they chose, and a run with no sandbox, or with
+`network_gap`, is not made (never `allow_unsandboxed`). Timeout 10 s, output capped (2 MiB; a cut output is a failure), the
+run belongs to the session's shell group, so a cancel ends it, and the environment is the agent's cleared one. The path in the
+command is quoted strictly (single quotes; a name with a control character is never formatted). Standard error is discarded
+(`2>/dev/null`), since the outcome's text mixes it with the output.
+
+**What is written back.** The formatter's text replaces the file only through `fs::write_with`, held to the fingerprint of the
+bytes the tool had just written (set directly, so a text with a replacement character is held too), with the tool's own write rules: a file that changed in between is left as it is
+(said in one line). Line endings and a byte order mark are restored: a file that is all LF or all CRLF keeps it (a file with
+both is not formatted), a BOM is kept or left out as it was. Nothing is formatted when the name matches the secret-name rules
+(`looks_secret`, the files view's list), when the text is not valid UTF-8, or when it is over 1 MiB. A formatter that exits
+non-zero, prints nothing for a non-empty file, prints text that is not UTF-8, is cut at the output cap or runs out of time leaves the
+text as written, and the result says so in one line (`not formatted: <reason>`).
+
+**What the model sees.** One line, `formatted with <tool>: N line(s) removed, M added`, and the diff of the formatter's change
+(`hunks::unified`, at most 60 lines), or `not formatted: <reason>`. A formatter that changes more than half of the lines (changed
+lines over the larger of the two line counts) is applied and the line says so (`rewrote N% of the lines`), not hidden. A file the
+formatter changed is **not** recorded as read whole (the model never wrote that text): `write_file` over it needs a new
+`read_file`, while `edit_file` works on what is there. The notes of arm `s2` are made from the formatted text.
+
+**Platforms.** The step is gated by a **run-time** check (`cfg!(unix)` in `find`; the code is compiled everywhere): the command is a
+POSIX shell line with a redirection, and the Windows confinement has its own tiers and shell. On Windows the arm is accepted and
+does nothing: no formatter is found, so no preview and no command. macOS:
+`sandbox-exec` denies the network and every write outside the approved folders and the run's temp folder; a program under the
+home is allowed where the profile lists it. Linux: Landlock and the seccomp filter; on a CPU the filter does not cover, the
+policy carries `network_gap` and the formatter is not run. Only macOS was run for this change.
 
 ## A standalone start of the first-party agent
 

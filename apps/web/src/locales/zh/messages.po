@@ -14,18 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/core/context/chat-context.tsx
-msgid "Local models cannot be asked about these lines. Choose another model to send them."
-msgstr "无法向本地模型询问这些行。请选择其他模型来发送。"
-
-#: src/features/develop/components/ask-about-file-dialog.tsx
-msgid "Ask about lines"
-msgstr "询问这些行"
-
-#: src/features/chat/thread/composer-input.tsx
-msgid "A message cannot hold more quoted lines. Send the ones in it first."
-msgstr "一条消息无法容纳更多引用行。请先发送其中已有的行。"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -985,6 +973,11 @@ msgstr "另外 {0} 个"
 msgid "{0} more skills are on this computer and not listed."
 msgstr "这台电脑上还有 {0} 个技能未列出。"
 
+#. placeholder {0}: device.relayRttMs
+#: src/features/devices/components/devices-settings.tsx
+msgid "{0} ms to Neore"
+msgstr "到 Neore {0} 毫秒"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
@@ -1771,6 +1764,10 @@ msgstr "目前无法连接 {device}。它恢复连接后，该命令很快就会
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "无法连接到 {device}，因此未停止任何内容。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{done, plural, one {# done} other {# done}}"
+msgstr "{done, plural, other {# 个已完成}}"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "已处理 {done} / {total} 条"
@@ -1823,6 +1820,7 @@ msgstr "{editorNames} 正在编辑此页面。如果你们修改了同一个版�
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, other {+另外 # 行}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, other {# 个失败}}"
@@ -1959,6 +1957,10 @@ msgstr "{hostLabel}无法合并这些：{0}"
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel}无法合并这些。"
+
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "{hostLabel} did not answer, so your reason may be posted. Dismiss it again to find out: it is not posted twice."
+msgstr "{hostLabel} 没有响应，你的理由可能已发布。再次忽略即可查明：理由不会发布两次。"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{hostLabel} did not find this file, or does not show it to your account."
@@ -2324,6 +2326,7 @@ msgstr "{more, plural, other {还有 # 个文件。请输入更多路径。}}"
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {另有 # 个工具未列出。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {另外 # 个}}"
@@ -2790,6 +2793,10 @@ msgstr "{rowsNeeded, plural, other {需要再添加 # 行才能粘贴剪贴板�
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, other {其中 # 个以后可能会自行运行，例如脚本或设置。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{running, plural, one {Helper agents · # running} other {Helper agents · # running}}"
+msgstr "{running, plural, other {辅助智能体 · # 个运行中}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -2891,6 +2898,10 @@ msgstr "{stateLabel} 停止免提语音模式"
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
 msgstr "向上 {STEP} 行"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{stopped, plural, one {# stopped} other {# stopped}}"
+msgstr "{stopped, plural, other {# 个已停止}}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3007,6 +3018,10 @@ msgstr "{toSet, plural, other {# 个文件未说明何时适用}}：请设置描
 msgid "{total, plural, one {# comment} other {# comments}}"
 msgstr "{total, plural, other {# 条评论}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "{total, plural, one {# helper} other {# helpers}}"
+msgstr "{total, plural, other {# 个辅助智能体}}"
+
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, other {# 个 Issue}}"
@@ -3047,6 +3062,7 @@ msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}�
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {# 个批准，但不知道针对哪个提交。}}"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
 msgstr "{unfinished, plural, other {# 个未完成}}"
@@ -3921,6 +3937,10 @@ msgstr "那里正在进行合并、变基或类似操作。"
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "消息从聊天应用发出，一个小圆点传递给智能体，回复随即出现在同一个聊天中。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "一条消息无法容纳更多引用行。请先发送其中已有的行。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "A message needs a title."
@@ -7311,6 +7331,7 @@ msgstr "询问"
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Ask"
 msgstr "询问"
@@ -7334,11 +7355,15 @@ msgstr "提出旁支问题"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "在不打断回复的情况下提出旁支问题"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "询问这些行"
+
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "询问第 {lines} 行"
 
-#: src/features/develop/components/ask-about-file.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 msgid "Ask about lines of {path}"
 msgstr "询问 {path} 中的行"
 
@@ -9219,6 +9244,7 @@ msgstr "加拿大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
@@ -9247,7 +9273,6 @@ msgstr "加拿大"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9316,7 +9341,7 @@ msgstr "取消选择"
 msgid "Cancel the clone"
 msgstr "取消克隆"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Cancel upload of {name}"
 msgstr "取消上传 {name}"
 
@@ -9683,6 +9708,10 @@ msgstr "文件夹中未提交的更改不会包含在工作树中。"
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
 msgstr "本轮的更改"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Changes of {file} to undo"
+msgstr "可撤销的 {file} 更改"
 
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Changes of the agents of this message"
@@ -16481,6 +16510,7 @@ msgstr "在此项目中不使用你的默认指令"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -16507,6 +16537,10 @@ msgstr "自动执行"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "已在 {device} 上完成"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Done, {duration}"
+msgstr "完成，{duration}"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Done. 3 files moved to the trash."
@@ -19136,6 +19170,7 @@ msgstr "失败"
 msgid "failed"
 msgstr "失败"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
@@ -19974,6 +20009,10 @@ msgstr "上传文件失败，请重试。"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Failed to upload files. Please try again."
 msgstr "上传文件失败，请重试。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Failed, {duration}"
+msgstr "失败，{duration}"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Failing checks: {checks}"
@@ -22869,6 +22908,14 @@ msgstr "帮我给经理写一封专业的邮件"
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "分享一些关于你的信息，帮助 AI 更好地了解你。这些信息会用于在所有任务中个性化回复。"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agent"
+msgstr "辅助智能体"
+
+#: src/features/chat/sidebar/helper-agents-row.tsx
+msgid "Helper agents"
+msgstr "辅助智能体"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "Here is a summary, with the open items first."
@@ -25937,6 +25984,11 @@ msgstr "上次运行"
 msgid "Last seen"
 msgstr "最后在线"
 
+#. placeholder {0}: formatTimeAgo(device.lastSeenAt, i18n.locale, now)
+#: src/features/devices/components/devices-settings.tsx
+msgid "Last seen: {0}"
+msgstr "最后在线：{0}"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Last seen: {lastSeen}"
 msgstr "最后在线：{lastSeen}"
@@ -26537,6 +26589,10 @@ msgstr "第 {0} 行：{1}"
 msgid "Line {0}: not valid JSON"
 msgstr "第 {0} 行：不是有效的 JSON"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Line {from}"
+msgstr "第 {from} 行"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Line {line}, column {column}"
 msgstr "第 {line} 行，第 {column} 列"
@@ -26587,6 +26643,10 @@ msgstr "Linear 议题 {0}"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Linear multistep"
 msgstr "线性多步"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Lines {from} to {to}"
+msgstr "第 {from} 至 {to} 行"
 
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Lines {from} to {to} are not part of this step."
@@ -27331,6 +27391,10 @@ msgstr "本地"
 #: src/features/chat/thread/message-item.tsx
 msgid "Local"
 msgstr "本地"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "无法向本地模型询问这些行。请选择其他模型来发送。"
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
@@ -30537,6 +30601,7 @@ msgstr "新建用例"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/ask-about-file.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
@@ -33555,6 +33620,10 @@ msgstr "开启共享之前，只有你能看到团队笔记。"
 msgid "Only you see this."
 msgstr "只有你能看到。"
 
+#: src/features/develop/components/finding-dismiss.tsx
+msgid "Only you see this. Its comment is taken out of your review."
+msgstr "只有你能看到。其评论会从你的审查中移除。"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Only you."
 msgstr "仅你自己。"
@@ -34280,6 +34349,7 @@ msgstr "正在创建{requestNoun}——进度见日志"
 msgid "Opening a blank chat"
 msgstr "正在打开空白对话"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
@@ -37300,6 +37370,14 @@ msgstr "此浏览器上的推送通知"
 msgid "Pushed {0} as {1}."
 msgstr "已将 {0} 推送为 {1}。"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back"
+msgstr "恢复"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Put back the change at {where} of {file}"
+msgstr "恢复 {file} {where}的更改"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in “{name}”"
 msgstr "放入“{name}”"
@@ -37339,6 +37417,10 @@ msgstr "在输入框中填入一条提示，将此分支变基到 {base}、解�
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "在输入框中填入一条提示，在本地副本中将此复刻的分支变基到 {base}、解决冲突并检查构建和测试。不会推送。不会发送任何内容。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Putting the change back…"
+msgstr "正在恢复更改…"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 #: src/features/organization-security/components/second-factor-setup.tsx
@@ -40216,6 +40298,7 @@ msgstr "运行工作流"
 msgid "Run your workflow to see execution history here."
 msgstr "运行你的工作流后，可在此查看执行历史。"
 
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -44894,8 +44977,8 @@ msgid "Status"
 msgstr "状态"
 
 #: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
-msgstr "上传完成前，请停留在设置的此页面。关闭设置或打开其他页面会取消上传。"
+#~ msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgstr "上传完成前，请停留在设置的此页面。关闭设置或打开其他页面会取消上传。"
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
@@ -45140,6 +45223,7 @@ msgstr "停止“{name}”留下的程序？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/sidebar/helper-agents-row.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -48182,6 +48266,10 @@ msgstr "启动运行时使用的字段"
 msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
 msgstr "{hostLabel} 上的文件与此差异不一致，因此不再显示更多内容。"
 
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "The file changed since this turn, so nothing was done."
+msgstr "此轮之后文件已更改，因此未做任何操作。"
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "提出建议后文件已发生变化，无法再应用。"
@@ -49582,6 +49670,10 @@ msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "正文过长。上限为 {bodyLimit} 字节。"
 
 #: src/features/develop/lib/use-finding-moves.ts
+msgid "The thread does not tell whether your reason was posted. Look at it on {hostLabel}, and reply or close it there."
+msgstr "从讨论中无法判断你的理由是否已发布。请在 {hostLabel} 上查看，并在那里回复或关闭讨论。"
+
+#: src/features/develop/lib/use-finding-moves.ts
 msgid "The thread is open again. The reply you posted stays on {hostLabel}."
 msgstr "讨论已重新打开。你发布的回复仍保留在 {hostLabel} 上。"
 
@@ -50235,6 +50327,10 @@ msgstr "无法再添加此内容。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "无法将此内容添加到此聊天。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This change cannot be undone on its own. Restore the files instead."
+msgstr "无法单独撤销此更改。请改为还原文件。"
 
 #: src/features/develop/components/more-context.tsx
 msgid "This change has been updated since, so no more lines of this version can be shown."
@@ -53372,6 +53468,7 @@ msgstr "下划线"
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/develop/components/findings-tab.tsx
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
+#: src/features/chat/checkpoints/block-undo-rows.tsx
 msgid "Undo"
 msgstr "撤销"
 
@@ -53379,9 +53476,21 @@ msgstr "撤销"
 msgid "Undo (Ctrl+Z)"
 msgstr "撤销（Ctrl+Z）"
 
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undo the change at {where} of {file}"
+msgstr "撤销 {file} {where}的更改"
+
 #: src/features/develop/components/findings-tab.tsx
 msgid "Undoing opens the thread again. The reply you posted stays on {hostLabel}."
 msgstr "撤销会重新打开讨论。你发布的回复仍保留在 {hostLabel} 上。"
+
+#: src/features/chat/checkpoints/block-undo.tsx
+msgid "Undoing the change…"
+msgstr "正在撤销更改…"
+
+#: src/features/chat/checkpoints/block-undo-rows.tsx
+msgid "Undone"
+msgstr "已撤销"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unfollow chat"
@@ -54009,7 +54118,7 @@ msgstr "上传的视频"
 msgid "Uploading {attachmentName}"
 msgstr "正在上传 {attachmentName}"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Uploading {name}"
 msgstr "正在上传 {name}"
 
@@ -54021,6 +54130,10 @@ msgstr "正在上传 {percent}%"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Uploading data for import from {0}..."
 msgstr "正在上传来自 {0} 的数据以便导入..."
+
+#: src/features/knowledge/stores/large-knowledge-upload-store.tsx
+msgid "Uploading to your knowledge base"
+msgstr "正在上传到你的知识库"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
@@ -58081,6 +58194,10 @@ msgstr "你的提供商必须对断言签名，并发送此人的邮箱地址。
 msgid "Your rating"
 msgstr "你的评分"
 
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your reason is being posted already. Wait a moment, then look again."
+msgstr "你的理由正在发布。请稍等片刻再查看。"
+
 #: src/features/develop/components/finding-dismiss.tsx
 msgid "Your reason is posted as a reply and the thread is closed."
 msgstr "你的理由将作为回复发布，并关闭讨论。"
@@ -58088,6 +58205,10 @@ msgstr "你的理由将作为回复发布，并关闭讨论。"
 #: src/features/develop/components/finding-item.tsx
 msgid "Your reason is posted, the thread is still open."
 msgstr "你的理由已发布，但讨论仍未关闭。"
+
+#: src/features/develop/components/finding-item.tsx
+msgid "Your reason was sent, and {hostLabel} did not say whether it is posted. Dismiss it again to find out: it is not posted twice."
+msgstr "你的理由已发送，但 {hostLabel} 没有说明是否已发布。再次忽略即可查明：理由不会发布两次。"
 
 #: src/features/projects/components/project-usage-summary.tsx
 msgid "Your replies, tokens and spend in this project over the last 30 days."
@@ -58103,6 +58224,10 @@ msgstr "你的审核"
 #: src/features/develop/lib/use-finding-moves.ts
 msgid "Your review already holds as many comments as {hostLabel} takes in one review."
 msgstr "你的审查已包含 {hostLabel} 在一次审查中所能接收的最多评论数。"
+
+#: src/features/develop/lib/use-finding-moves.ts
+msgid "Your review is being submitted with this in it. Try again when it is done."
+msgstr "包含此评论的审查正在提交。请在完成后重试。"
 
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/lib/use-finding-moves.ts

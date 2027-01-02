@@ -182,6 +182,9 @@
         "apps/web/src/lib/analytics/posthog-bearer-extensions.test.ts": 1,
         "apps/web/src/lib/native/shell-inbox.navigate.test.ts": 1
     },
+    "sibling-elements-share-a-key": {
+        "apps/web/src/features/tasks/components/task-form-dialog.tsx": 1
+    },
     "slice-splits-surrogate-pair": {},
     "unmasked-token-argument": {}
 }

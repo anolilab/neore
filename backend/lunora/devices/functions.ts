@@ -26,6 +26,7 @@ import { sessionOfThread } from "../acp/lib/sessions";
 import { othersPlaceRefusal, placeRefusal } from "../acp/lib/run-place";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
+import { namesBlock } from "../acp/lib/restore-result";
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSessionNotOwn, callerSignInStanding } from "../auth/lib/caller-session";
@@ -51,6 +52,7 @@ import {
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
+import { relayRttOf } from "./lib/relay-rtt";
 import { readCommandEnd, takeCommandEnd } from "./lib/wake";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
@@ -69,6 +71,7 @@ import {
     isAcpAuthTool,
     isAcpUsageTool,
     isAcpTool,
+    isBlockUndoCapable,
     isCheckpointCapable,
     folderFactsOf,
     isHandoffCapable,
@@ -269,6 +272,7 @@ export const listDevices = authQuery
                 ...(isKeyStartCapable(device) && { keyStarts: keySwitchOf(device) !== undefined }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(load !== undefined && { load }),
+                ...(device.relayRttMs !== undefined && { relayRttMs: device.relayRttMs }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
                     scopeProjects: device.projectIds.flatMap((id) => {
@@ -478,6 +482,8 @@ export const heartbeatDevice = authMutation
     .input({
         deviceId: v.id("devices"),
         load: v.optional(v.object({ payload: v.string().max(512), signature: vSignature })),
+        // How long this page's previous beat took to come back (ms). A bad value is dropped, never an error (`lib/relay-rtt.ts`).
+        rttMs: v.optional(v.number()),
         viaDeviceId: vViaDeviceId,
     })
     .output(v.object({ paired: v.boolean() }))
@@ -495,7 +501,10 @@ export const heartbeatDevice = authMutation
             windowMs: DEVICE_SIGNATURE_WINDOW_MS,
         });
 
-        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
+        // A server's beat is sent by the desktop that holds it, so its round trip is the desktop's, not the server's: none is kept for it.
+        const relayRttMs = args.viaDeviceId === undefined ? relayRttOf(args.rttMs) : undefined;
+
+        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, relayRttMs, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
         await ensureDeviceRoute(ctx, device._id as string, ctx.user.userId, ctx.now);
 
         ctx.log.event("devices.heartbeat_device", { paired: true });
@@ -590,6 +599,8 @@ export const storeSignedManifest = async (
         acpOffers: offers,
         // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
         acpRemoteSignIn: remoteSignIn,
+        // `undefined` clears it: an app put back to an earlier build no longer says it takes a block.
+        blockUndo: facts.acpBlockUndo === true ? true : undefined,
         // `undefined` clears it: an app that stops saying so is not still taken to do it.
         codexSearchOff: facts.codexSearchOff === true ? true : undefined,
         // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
@@ -848,6 +859,13 @@ const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, dev
     return (await liveHostStream(ctx, call.threadId)) || (await hasOpenCommit(ctx, call.deviceId, call.threadId, ctx.now)) ? RESTORE_BUSY_REASON : undefined;
 };
 
+/**
+ * Why a block undo is not handed out, or `undefined`. Unlike the rest of a restore's checks this is asked at every hand-out, a reclaim of a
+ * lapsed lease included: a computer that cannot compare the file for itself never gets the call.
+ */
+const blockRefusalNow = (call: Doc<"deviceCalls">, device: Doc<"devices">): string | undefined =>
+    call.toolName === "acp_restore" && namesBlock(call.input) && !isBlockUndoCapable(device) ? OUTDATED_NOTICE : undefined;
+
 /** The mode a move's or a handoff's signed input asks for. */
 const modeOfCarry = (input: string): unknown => {
     try {
@@ -995,7 +1013,10 @@ export const claimDeviceCall = authMutation
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
             const retryRefusal =
-                (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder)) ?? (await continuedRefusalNow(ctx, call, holder));
+                (await guidanceRefusal(ctx, call, holder)) ??
+                (await originRefusalNow(ctx, call, holder)) ??
+                (await continuedRefusalNow(ctx, call, holder)) ??
+                blockRefusalNow(call, holder);
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -1034,7 +1055,10 @@ export const claimDeviceCall = authMutation
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
         const refusal =
-            (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device)) ?? (await continuedRefusalNow(ctx, call, device));
+            (await guidanceRefusal(ctx, call, device)) ??
+            (await originRefusalNow(ctx, call, device)) ??
+            (await continuedRefusalNow(ctx, call, device)) ??
+            blockRefusalNow(call, device);
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);

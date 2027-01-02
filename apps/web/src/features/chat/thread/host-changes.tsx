@@ -8,6 +8,7 @@ import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { BlockUndoProvider } from "@/features/chat/checkpoints/block-undo";
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
@@ -188,12 +189,13 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                         </DialogHeader>
                         <DialogPanel>
                             <AskAboutLinesContext value={ask}>
-                                <HostDiffViewer
-                                    comment={commentable ? { messageId, threadId } : undefined}
-                                    focusPath={focusPath}
-                                    patch={patch}
-                                    search={search}
-                                />
+                                {commentable ? (
+                                    <BlockUndoProvider changes={changes} messageId={messageId} threadId={threadId}>
+                                        <HostDiffViewer comment={{ messageId, threadId }} focusPath={focusPath} patch={patch} search={search} />
+                                    </BlockUndoProvider>
+                                ) : (
+                                    <HostDiffViewer focusPath={focusPath} patch={patch} search={search} />
+                                )}
                             </AskAboutLinesContext>
                             {commentable && <DiffCommentsDraft threadId={threadId} />}
                         </DialogPanel>

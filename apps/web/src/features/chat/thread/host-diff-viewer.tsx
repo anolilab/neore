@@ -27,6 +27,7 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from "react-dom";
 
 import FindFile from "@/components/diff/find-file";
+import { BlockUndoRows } from "@/features/chat/checkpoints/block-undo-rows";
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
@@ -493,6 +494,7 @@ const DiffFileView = memo(
                         </Button>
                     )}
                 </div>
+                <BlockUndoRows path={file.path} />
                 <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
                 <div data-wrap={isSideBySide ? "" : undefined}>
                     {!quiet.isAll && (

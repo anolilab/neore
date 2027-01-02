@@ -163,7 +163,7 @@ export const THREAD_CASCADE_PAGE = 25;
  * account. A host thread (a coding agent on a paired computer) is ended here first (`endHostThread`: queued worker
  * runs cancelled, live turns ended, undelivered calls withdrawn), while its streams and runs still exist for that to
  * find; the later steps then delete rows nothing is still working on. The threads themselves are deleted by a LATER step
- * (`agent_users.deleteAllForUserIdAsync`, through `deleteMessage`, which
+ * (`agent_users.deleteAllForUserIdAsync`, through `deleteMessages`, which
  * drops file refcounts), so this walk still finds them.
  */
 export const deleteUserThreadCascade = internalMutation

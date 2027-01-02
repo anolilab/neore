@@ -193,6 +193,20 @@ impl Scrubber {
         }
     }
 
+    /// `text`, which a cut ended (the capture limit of a command, the first MiB of a file), without what the cut may have left of a
+    /// held value: the end of it that could be the start of one goes, and then a whole value that the first cut went into, so no
+    /// scrub of what is left sees half a key it cannot match. `text` is not cut where it holds nothing of the kind.
+    pub(in crate::agent) fn without_cut_value<'a>(&self, text: &'a str) -> &'a str {
+        let bytes = text.as_bytes();
+        let mut end = self.safe_end(bytes, bytes.len() - self.trailing_start(bytes));
+
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+
+        &text[..end]
+    }
+
     /// How many leading bytes of `window` are the rest of a held value that began in `before`, the bytes just ahead of it: a
     /// read that starts inside a key must not show what is left of it.
     pub(in crate::agent) fn finish_len(&self, before: &[u8], window: &[u8]) -> usize {
