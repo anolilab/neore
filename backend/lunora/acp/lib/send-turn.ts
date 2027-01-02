@@ -65,10 +65,10 @@ export const queueHostTurn = async (
         keyWords?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
-        /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
-        origin: TurnOrigin | undefined;
         /** The person runs or sends again a key's prompt that names no key: it is saved as an outside agent's still, and never as typed. */
         ofKey?: boolean;
+        /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
+        origin: TurnOrigin | undefined;
         /** Nothing but what the owner typed, and commands they picked, is in the text: what `typed` says, or a little less. Saved as `messages.ownHere`. */
         own?: boolean;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
