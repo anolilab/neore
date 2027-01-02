@@ -142,7 +142,7 @@ const PanelItem: FC<PanelItemProps> = ({ onStopped, openChatLinkProps, rootThrea
             toggleRef={toggleRef}
         />
         {row.nested.length > 0 && (
-            // eslint-disable-next-line jsx-a11y/no-redundant-roles
+            // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a styled list loses its list semantics in some browsers, so the role is said out loud
             <ul className="mt-1 ml-6 flex flex-col gap-1" role="list">
                 {row.nested.map((nested) => (
                     <li key={nested.runId}>
@@ -228,7 +228,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 {activeLabel}
             </span>
             {isOpen && (
-                // eslint-disable-next-line jsx-a11y/no-redundant-roles
+                // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a styled list loses its list semantics in some browsers, so the role is said out loud
                 <ul className="flex flex-col gap-1" id={listId} role="list">
                     {rows.map((row) => (
                         <PanelItem

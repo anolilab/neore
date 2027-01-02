@@ -1,5 +1,4 @@
-// Benchmarks run only under `vitest bench`, so the devDependency is correct here.
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line import/no-extraneous-dependencies -- benchmarks run only under `vitest bench`, so the devDependency is correct here
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
