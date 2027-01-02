@@ -28,7 +28,7 @@ import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
 import { FORK_HOLD_DEADLINE_MS, HookRunner } from "./hooks/runner";
 import type { HooksView } from "./hooks/types";
-import type { ForkRenewal } from "./host-events";
+import type { ForkHoldReserved, ForkRenewal } from "./host-events";
 import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
