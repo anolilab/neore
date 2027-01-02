@@ -301,7 +301,7 @@ const DropdownMenuCheckboxItem = ({
     if (isMobile) {
         return (
             <button
-                aria-checked={checked}
+                aria-checked={checked ?? false}
                 className={cn(
                     "focus:bg-accent focus:text-accent-foreground active:bg-accent relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm/relaxed outline-hidden select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
                     className,
@@ -350,7 +350,8 @@ const DropdownMenuRadioGroup = ({ children, ...props }: React.ComponentProps<typ
     if (isMobile) {
         return (
             <RadioGroupContext value={groupValue}>
-                <div data-slot="dropdown-menu-radio-group" role="radiogroup" {...(rest as React.ComponentProps<"div">)}>
+                {/* A menu may hold a `group`, not a `radiogroup`: its items say that they are radios. */}
+                <div data-slot="dropdown-menu-radio-group" role="group" {...(rest as React.ComponentProps<"div">)}>
                     {children}
                 </div>
             </RadioGroupContext>
