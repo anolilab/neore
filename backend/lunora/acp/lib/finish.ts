@@ -33,7 +33,7 @@ import { settleRun } from "./run-origin";
 import {
     addMediaToTranscript,
     addSteerToTranscript,
-    appendChildEvent,
+    noteChildEvent,
     appendToTranscript,
     buildHostReply,
     changesCountText,
@@ -79,7 +79,7 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
                 appendToTranscript(transcript, chunk);
             }
         } else if (isChildEvent(chunk.event)) {
-            appendChildEvent(transcript, chunk.event);
+            noteChildEvent(transcript, chunk.event);
         }
 
         transcript.calls ??= new Map();

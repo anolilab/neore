@@ -247,6 +247,12 @@ Both sides are allowlists (`check-command.ts`). A new program or flag is added t
 - **Not seen**: what a check's own script does (a `test` script that rewrites snapshots), a terminal the agent ran and showed in no call, and a change made from outside the turn. Order is judged by a call's first report, not by when its terminal started: a terminal begun before the last edit and shown by a later call counts as run after it. A check behind a script that is not recognised (`./scripts/ci.sh`) reads "no check seen".
 - **Older desktop**: it sends neither mark, so nothing reads "passed"; deploy the backend before the desktop release.
 
+## What an agent's own helpers did
+
+Only that they did it reaches a saved reply. Their text, thinking and tool titles travel as `child_*` events for the live view, are stored on the stream's chunks like every event (purged about 7 days after the stream expires, `chat/streaming/persistent/purge.ts`), and are not put on the message: `reply.ts` keeps the ids of the calls that started a child that spoke, for the one rule that needs it (a turn with such a child is not empty, `hasNoAnswer`).
+
+Replies saved before 2027-01 held them at `providerMetadata.neore.subagentTranscripts`. The `drop-helper-transcripts` migration (`migrations.ts`) removes that key from every stored message and nothing else, and cannot be undone. `deploy.yml` runs it after the deploy, so it needs no command. Its log line says `drop-helper-transcripts: completed, … failed 0` when every shard is done; `lunora migrate up drop-helper-transcripts --prod --dry-run` then reports no row to change. A Durable Object's point-in-time recovery can still restore a shard to a state from before it for 30 days.
+
 ## Steps above a reply
 
 A coding agent's reply says how many tool calls its turn made and, where known, how long the turn was; on opening it, what completed and what did not (`acp/lib/reply-steps.ts`, `providerMetadata.neore.hostSteps`). The tool calls themselves stay live only. The rule is **right or absent**.

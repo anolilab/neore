@@ -4,10 +4,10 @@ import { isForwardHostState } from "../../chat/streaming/persistent/host";
 import { MAX_HOST_REPLY_CHARS } from "./constants";
 import type { HostMedia } from "./reply";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
-import { addMediaToTranscript, appendChildEvent, appendToTranscript, buildHostReply, emptyTranscript, hostResultText, hostStopOf } from "./reply";
+import { addMediaToTranscript, appendToTranscript, buildHostReply, emptyTranscript, hostResultText, hostStopOf, noteChildEvent } from "./reply";
 
 const transcript = (text: string, reasoning = "", media: HostMedia[] = []) => {
-    return { children: [], media, reasoning, text };
+    return { children: new Set<string>(), media, reasoning, text };
 };
 
 const HOST_TEXT = { neore: { runner: "host" } };
@@ -317,101 +317,46 @@ describe("appendToTranscript", () => {
 });
 
 describe("an agent's own children", () => {
-    const text = (spawnId: string, value: string, field: "reasoning" | "text" = "text") => {
-        return { field, kind: "child_text" as const, spawnId, text: value };
+    const words = (spawnId: string) => {
+        return { field: "text" as const, kind: "child_text" as const, spawnId, text: "secret child words" };
+    };
+    /** Every kind of thing a child sends, each holding something that must not be kept. */
+    const spoke = () => {
+        const body = emptyTranscript();
+
+        noteChildEvent(body, words("task1"));
+        noteChildEvent(body, { field: "reasoning", kind: "child_text", spawnId: "task1", text: "secret child thought" });
+        noteChildEvent(body, { id: "c1", kind: "child_tool", spawnId: "task1", status: "completed", title: "cat secret.env", toolKind: "execute" });
+        noteChildEvent(body, { kind: "child_end", spawnId: "task1", status: "completed", text: "secret child report" });
+
+        return body;
     };
 
-    it("are kept per spawn call, in order, with their tools and how they ended", () => {
-        const body = emptyTranscript();
+    it("are noted once each by the call that started them, and nothing they sent is held", () => {
+        const body = spoke();
 
-        appendChildEvent(body, text("task1", "looking "));
-        appendChildEvent(body, { id: "c1", kind: "child_tool", spawnId: "task1", status: "pending", title: "Read a.ts", toolKind: "read" });
-        appendChildEvent(body, { id: "c1", kind: "child_tool", spawnId: "task1", status: "completed", title: "Read a.ts", toolKind: "read" });
-        appendChildEvent(body, text("task1", "found it"));
-        appendChildEvent(body, text("task2", "other"));
-        appendChildEvent(body, { kind: "child_end", spawnId: "task1", status: "completed" });
+        noteChildEvent(body, words("task2"));
 
-        expect(body.children).toEqual([
-            {
-                reasoning: "",
-                spawnId: "task1",
-                status: "completed",
-                text: "looking found it",
-                tools: [{ id: "c1", status: "completed", title: "Read a.ts", toolKind: "read" }],
-            },
-            { reasoning: "", spawnId: "task2", text: "other", tools: [] },
-        ]);
+        expect([...body.children]).toStrictEqual(["task1", "task2"]);
+        expect(JSON.stringify({ ...body, children: [...body.children] })).not.toContain("secret");
     });
 
-    it("end once: a repeated end and anything after it change nothing, so nothing is kept twice", () => {
-        const body = emptyTranscript();
+    it("leave nothing of theirs on the reply", () => {
+        const body = spoke();
 
-        appendChildEvent(body, text("task1", "done"));
-        appendChildEvent(body, { kind: "child_end", spawnId: "task1", status: "completed" });
-        appendChildEvent(body, { kind: "child_end", spawnId: "task1", status: "failed", text: "again" });
-        appendChildEvent(body, text("task1", " and more"));
-
-        expect(body.children).toEqual([{ reasoning: "", spawnId: "task1", status: "completed", text: "done", tools: [] }]);
-    });
-
-    it("keep a completion's full text only for a child that streamed none", () => {
-        const silent = emptyTranscript();
-        const talkative = emptyTranscript();
-
-        appendChildEvent(silent, { id: "c1", kind: "child_tool", spawnId: "t", status: "completed", title: "Read", toolKind: "read" });
-        appendChildEvent(silent, { kind: "child_end", spawnId: "t", status: "completed", text: "Two files changed." });
-        appendChildEvent(talkative, text("t", "Two files changed."));
-        appendChildEvent(talkative, { kind: "child_end", spawnId: "t", status: "completed", text: "Two files changed." });
-
-        expect(silent.children.at(0)?.text).toBe("Two files changed.");
-        expect(talkative.children.at(0)?.text).toBe("Two files changed.");
-    });
-
-    it("are capped on the backend, whatever the host sent", () => {
-        const body = emptyTranscript();
-
-        appendChildEvent(body, text("t", "a".repeat(70_000)));
-
-        for (let index = 0; index < 20; index += 1) {
-            appendChildEvent(body, text(`spawn${String(index)}`, "x"));
-        }
-
-        expect(body.children.at(0)?.text).toHaveLength(64_000);
-        expect(body.children).toHaveLength(16);
-    });
-
-    it("share one budget across all of them, so a child-heavy turn cannot outgrow the reply's row", () => {
-        const body = emptyTranscript();
-
-        for (let index = 0; index < 20; index += 1) {
-            const spawnId = `spawn${String(index)}`;
-
-            appendChildEvent(body, text(spawnId, "t".repeat(64_000)));
-            appendChildEvent(body, text(spawnId, "r".repeat(64_000), "reasoning"));
-
-            for (let tool = 0; tool < 60; tool += 1) {
-                appendChildEvent(body, { id: `c${String(tool)}`, kind: "child_tool", spawnId, status: "completed", title: "T".repeat(500), toolKind: "read" });
-            }
-
-            appendChildEvent(body, { kind: "child_end", spawnId, status: "completed", text: "e".repeat(64_000) });
-        }
-
-        const chars = body.children.reduce((sum, child) => sum + child.text.length + child.reasoning.length, 0);
-        const reply = buildHostReply({ agentKey: "claude", reason: "finished", transcript: body });
-
-        expect(chars).toBeLessThanOrEqual(128_000);
-        expect(body.children.reduce((sum, child) => sum + child.tools.length, 0)).toBeLessThanOrEqual(200);
-        expect(JSON.stringify(reply?.providerMetadata).length).toBeLessThan(400_000);
-    });
-
-    it("ride with the reply, and a turn that only had children still saves one", () => {
-        const body = emptyTranscript();
-
-        appendChildEvent(body, text("task1", "hello"));
+        appendToTranscript(body, { text: "Done." });
 
         const reply = buildHostReply({ agentKey: "claude", reason: "finished", transcript: body });
 
-        expect(reply?.providerMetadata.neore).toMatchObject({ billed: false, subagentTranscripts: [{ spawnId: "task1", text: "hello" }] });
+        expect(reply?.providerMetadata.neore).toStrictEqual({ billed: false, runtime: "acp-host" });
+        expect(JSON.stringify(reply)).not.toContain("secret");
+    });
+
+    it("are an answer on their own: a turn that only had children still saves one, and is not empty", () => {
+        const body = spoke();
+
+        expect(hostStopOf({ opener: "prompt", questionCount: 0, reason: "finished", transcript: body })).toBeUndefined();
+        expect(buildHostReply({ agentKey: "claude", reason: "finished", transcript: body })).toMatchObject({ message: { content: [] }, status: "success" });
     });
 });
 

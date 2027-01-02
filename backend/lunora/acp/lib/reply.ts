@@ -35,16 +35,6 @@ export interface HostUsageLimit {
 
 const USAGE_LIMITED = "The agent stopped because its account reached a usage limit.";
 
-/** What one of the agent's own children did, keyed by the tool call that spawned it (§4.7). */
-export interface ChildTranscript {
-    reasoning: string;
-    spawnId: string;
-    /** Unset while the child had not ended when the turn did. */
-    status?: "cancelled" | "completed" | "failed";
-    text: string;
-    tools: { id: string; status: string; title: string; toolKind: string }[];
-}
-
 /** A file the reply refers to, as its `media` event was stored: attached when the ingest finalized its upload. */
 export interface HostMedia {
     contentType?: string;
@@ -59,7 +49,11 @@ export interface HostMedia {
 export interface HostTranscript {
     /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
     calls?: CheckCalls;
-    children: ChildTranscript[];
+    /**
+     * The tool calls that started a child of the agent's own that said or did something (§4.7). Only that it did: what a child wrote, thought or ran is
+     * the person's own computer's and is never kept with the reply.
+     */
+    children: Set<string>;
     /** The turn ran on the person's own model server (`linked_server` events). */
     linkedServer?: true;
     media: HostMedia[];
@@ -69,22 +63,11 @@ export interface HostTranscript {
     text: string;
 }
 
-/** A reply keeps at most this many children, and each of them this much. The host cuts to the same. */
-const MAX_CHILDREN = 16;
-const MAX_CHILD_CHARS = 64_000;
-const MAX_CHILD_TOOLS = 50;
-/**
- * All children together: the reply's own text and reasoning may take 2 x 256 000 characters of the same message row, so
- * the children add at most this much text (half of one of those) and this many tool cards, not 16 times their own caps.
- */
-const MAX_CHILDREN_TOTAL_CHARS = 128_000;
-const MAX_CHILDREN_TOTAL_TOOLS = 200;
-
 /** A file name as inline code: the name is the agent's text, and must not become Markdown, a link or an image. */
 const asCode = (name: string): string => `\`${name.replaceAll(/[`\r\n]/gu, " ").trim()}\``;
 
 export const emptyTranscript = (): HostTranscript => {
-    return { children: [], media: [], reasoning: "", text: "" };
+    return { children: new Set(), media: [], reasoning: "", text: "" };
 };
 
 /**
@@ -140,54 +123,9 @@ export const addMediaToTranscript = (transcript: HostTranscript, media: HostMedi
 
 type ChildEvent = Extract<Doc<"persistentChunks">["event"], { spawnId: string }>;
 
-const charsOf = (children: ChildTranscript[]): number => children.reduce((sum, child) => sum + child.text.length + child.reasoning.length, 0);
-
-const toolsOf = (children: ChildTranscript[]): number => children.reduce((sum, child) => sum + child.tools.length, 0);
-
-/**
- * Adds one child event to its child's transcript. The first event for a spawn call makes the child; once it has
- * ended nothing more is added (a repeated end and a late word are ignored), and the completion's own text is kept
- * only for a child that streamed none.
- */
-export const appendChildEvent = (transcript: HostTranscript, event: ChildEvent): void => {
-    let child = transcript.children.find((candidate) => candidate.spawnId === event.spawnId);
-
-    if (!child) {
-        if (transcript.children.length >= MAX_CHILDREN) {
-            return;
-        }
-
-        child = { reasoning: "", spawnId: event.spawnId, text: "", tools: [] };
-        transcript.children.push(child);
-    }
-
-    if (child.status !== undefined) {
-        return;
-    }
-
-    if (event.kind === "child_text") {
-        const field = event.field === "text" ? "text" : "reasoning";
-
-        child[field] += event.text.slice(
-            0,
-            Math.max(0, Math.min(MAX_CHILD_CHARS - child[field].length, MAX_CHILDREN_TOTAL_CHARS - charsOf(transcript.children))),
-        );
-    } else if (event.kind === "child_tool") {
-        const known = child.tools.find((tool) => tool.id === event.id);
-        const next = { id: event.id, status: event.status, title: event.title, toolKind: event.toolKind };
-
-        if (known) {
-            Object.assign(known, next);
-        } else if (child.tools.length < MAX_CHILD_TOOLS && toolsOf(transcript.children) < MAX_CHILDREN_TOTAL_TOOLS) {
-            child.tools.push(next);
-        }
-    } else {
-        child.status = event.status;
-
-        if (child.text === "" && event.text !== undefined) {
-            child.text = event.text.slice(0, Math.max(0, Math.min(MAX_CHILD_CHARS, MAX_CHILDREN_TOTAL_CHARS - charsOf(transcript.children))));
-        }
-    }
+/** Notes that a child spoke, by the call that spawned it. Nothing of the event itself is kept. */
+export const noteChildEvent = (transcript: HostTranscript, event: ChildEvent): void => {
+    transcript.children.add(event.spawnId);
 };
 
 export const isChildEvent = (event: Doc<"persistentChunks">["event"]): event is ChildEvent =>
@@ -301,15 +239,14 @@ const finishReasonOf = (reason: HostReplyReason): "error" | "other" | "stop" => 
 };
 
 /**
- * Whether a turn left nothing the chat counts as an answer: no words, no sub-agent transcript, no file, no changed files and no form question.
+ * Whether a turn left nothing the chat counts as an answer: no words, no sub-agent that spoke, no file, no changed files and no form question.
  * Thinking, tool cards and a plan are not an answer. One rule for the saved reply and for the lead of a worker.
  */
 export const hasNoAnswer = (
     transcript: Pick<HostTranscript, "children" | "media" | "text">,
     changes: HostChanges | undefined,
     questionCount: number,
-): boolean =>
-    transcript.text.trim() === "" && transcript.children.length === 0 && transcript.media.length === 0 && changes === undefined && questionCount === 0;
+): boolean => transcript.text.trim() === "" && transcript.children.size === 0 && transcript.media.length === 0 && changes === undefined && questionCount === 0;
 
 /**
  * What the turn was asked with. `command`: one of the agent's own slash commands, which may end without a word. `nothing`: no prompt waits for an answer
@@ -382,7 +319,7 @@ export const buildHostReply = (input: {
     const { hostStop } = input;
     // Only a failure can be one: a Stop that raced the limit is a Stop.
     const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
-    const { children, media, reasoning, text } = input.transcript;
+    const { media, reasoning, text } = input.transcript;
     // A turn that only asked a question is saved too: the record lives on the reply. What does not fit is dropped, never the turn.
     const questions = savedQuestionsOf(input.questions ?? []);
 
@@ -476,14 +413,10 @@ export const buildHostReply = (input: {
         message: { content: parts, role: "assistant" as const },
         model: input.agentKey,
         provider: HOST_PROVIDER,
-        // The children's transcripts ride beside the reply, keyed by the call that spawned each. The reply has no tool
-        // parts to hang them on (a host turn keeps text and reasoning only), and a content part type of their own would
-        // touch every reader of message content.
         providerMetadata: {
             neore: {
                 billed: false,
                 runtime: HOST_PROVIDER,
-                ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(hostCheck !== undefined && { hostCheck }),
                 ...(hostSteps !== undefined && { hostSteps }),
