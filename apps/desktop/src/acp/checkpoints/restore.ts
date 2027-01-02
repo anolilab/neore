@@ -469,7 +469,8 @@ export interface ApplyInput {
     checkpointId: string;
     /** The pre-restore capture of the folder: the plan was made again from it and matched the token. */
     current: Captured;
-    plan: Plan;
+    /** The rows to choose from: all `applyPlan` reads of a row is what to do and where. */
+    rows: ReadonlyArray<Pick<PlanRow, "op" | "path">>;
     restoreId: string;
     selected: ReadonlyArray<number>;
     target: Map<string, Entry>;
@@ -481,7 +482,7 @@ export interface ApplyInput {
  * that changed since is skipped, not overwritten. Which rows ran is journaled after each file.
  */
 export const applyPlan = async (env: Environment, input: ApplyInput): Promise<ApplyResult | "checkpoint_gone" | "folder_changed" | Stopped> => {
-    const { rows } = input.plan;
+    const { rows } = input;
     const picked = [...new Set(input.selected)].toSorted((left, right) => left - right);
 
     if (picked.some((index) => !Number.isSafeInteger(index) || index < 0 || index >= rows.length)) {

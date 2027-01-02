@@ -10,7 +10,8 @@ import { blockId, diffBlocks } from "@neore/ai/utils/diff-blocks";
 import { MAX_FILE_BYTES, textOf } from "../folder-files";
 import { newDiffLimits, recordedDiff } from "../unified-diff";
 import type { RunGit } from "./git";
-import { isRegularMode, listTree, readSides, statSides } from "./tree";
+import { blobOid, isRegularMode, listTree, readSides, statSides } from "./tree";
+import type { Entry } from "./tree";
 import type { BlockWrite, CheckpointRecord } from "./types";
 
 /** How many changed files of a turn are looked at together, how many have their bytes read at once, and how many writes a record keeps. */
@@ -63,6 +64,34 @@ export const withUndone = ({ after, before, blocks, ids }: FoundBlock, undone: R
     parts.push(...newLines.slice(at));
 
     return Buffer.concat(parts);
+};
+
+/** One state the file may be in before an undo or a redo, and what it is after: the record then holds `blocksUndone`. */
+export interface BlockCandidate {
+    blocksUndone: string[];
+    /** What the file is after (`to`), as the journal and the record hold it. */
+    entry: Entry;
+    /** The bytes the file must have now for this candidate to apply. */
+    from: Buffer;
+    to: Buffer;
+}
+
+/**
+ * The states a file may be in before undoing (or with `redo`, putting back) `block`, in the order they are tried: with the file's other
+ * blocks as the record has them undone, else with none undone, the person having taken them back by hand. What the record holds for
+ * other files stays as it is.
+ */
+export const blockCandidates = (found: FoundBlock, recorded: ReadonlySet<string>, block: string, redo: boolean, mode: Entry["mode"]): BlockCandidate[] => {
+    const others = found.ids.filter((id) => id !== block && recorded.has(id));
+    const elsewhere = [...recorded].filter((id) => !found.ids.includes(id));
+
+    return [others, []].map((undone) => {
+        const without = withUndone(found, new Set(undone));
+        const withIt = withUndone(found, new Set([...undone, block]));
+        const [from, to] = redo ? [withIt, without] : [without, withIt];
+
+        return { blocksUndone: [...elsewhere, ...undone, ...(redo ? [] : [block])], entry: { mode, oid: blobOid(to) }, from, to };
+    });
 };
 
 /** The blocks of one file, made the way its turn's summary made them (`changes.ts`); undefined when it has none to undo. */

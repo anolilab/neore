@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 
 import { loadSecretPath } from "../../device/addon";
 import { folderKey, worktreeKey, WorktreeLocks } from "../worktree-locks";
-import { blockWritten, findBlock, withUndone } from "./block";
+import { blockCandidates, blockWritten, findBlock } from "./block";
 import type { CacheEntry, Captured } from "./capture";
 import { capture, CaptureRefused, entryOnDisk } from "./capture";
 import type { SecretTest } from "./exclude";
@@ -23,11 +23,11 @@ import { CAPTURE_MS } from "./exclude";
 import { GitError } from "./git";
 import type { PruneLimits } from "./prune";
 import { orUndefined } from "./quiet";
-import type { ApplyResult, Environment, Plan } from "./restore";
+import type { ApplyInput, ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
 import { CheckpointStore, pin, pinnedTrees, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { blobOid, listTree, readSides, statSides, writeBlob, writeTree } from "./tree";
-import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RecordedSides, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
+import type { BlockWrite, CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RecordedSides, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
 import type { RootIds } from "./upkeep";
 import { StoreUpkeep } from "./upkeep";
@@ -82,6 +82,16 @@ export type PlanResult = { phrase: Refusal; status: "refused" } | { plan: Plan; 
 /** `stopped`: a refusal that can pass came up on the way. The restore can be finished or undone in the local window. */
 export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped"; why: StopReason };
 
+/** What a plan, an apply and a block undo all start from: the store, the record and the folder as it is now. */
+interface Prepared {
+    checkpoint: CheckpointRecord;
+    current: Captured;
+    index: Awaited<ReturnType<CheckpointStore["readIndex"]>>;
+    phrase?: undefined;
+    plain: Environment["plain"];
+    store: CheckpointStore;
+}
+
 const newId = (): string => `ckpt_${randomBytes(20).toString("hex")}`;
 
 const latestTree = (records: ReadonlyArray<CheckpointRecord>): string | undefined => {
@@ -122,6 +132,12 @@ const STORE_READ_MS = 5000;
 /** How often every store is looked at while the app is open; it is at launch too. */
 const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
 
+/** What a turn's record takes once a block of it was written (`blockWritten`), saved. */
+const recordBlock = async (store: CheckpointStore, index: Prepared["index"], checkpoint: CheckpointRecord, blocksUndone: string[], write: BlockWrite): Promise<void> => {
+    Object.assign(checkpoint, blockWritten(checkpoint, blocksUndone, write));
+    await store.writeIndex(index);
+};
+
 /**
  * A block undo the app stopped in is on its turn's record only once it is finished. The journal of an undo of it copies `blocksUndone`, but
  * what it finishes is the file given back: it records nothing.
@@ -137,8 +153,7 @@ const noteFinishedBlock = async (store: CheckpointStore, { blocksUndone, checkpo
     const checkpoint = index.checkpoints.find((record) => record.id === checkpointId);
 
     if (checkpoint !== undefined) {
-        Object.assign(checkpoint, blockWritten(checkpoint, blocksUndone, { ...op.entry, path: op.path }));
-        await store.writeIndex(index);
+        await recordBlock(store, index, checkpoint, blocksUndone, { ...op.entry, path: op.path });
     }
 };
 
@@ -442,41 +457,25 @@ export class Checkpoints {
             }
 
             // Refused above without a file touched, so the root's hooks were not held for it: from here files change.
-            return await this.holding(root, async () => {
-                const restoreId = randomBytes(8).toString("hex");
+            const restoreId = randomBytes(8).toString("hex");
 
-                await pin(plain, `pre-${restoreId}`, current.tree);
-
+            return await this.restoring(root, prepared, { checkpointId, current, restoreId, rows: outcome.plan.rows, selected, target: outcome.target }, {
                 // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
-                index.used = [...index.used, token].slice(-500);
-                await store.writeIndex(index);
-
-                const result = await applyPlan(this.environment(root, store, plain), {
-                    checkpointId,
-                    current,
-                    plan: outcome.plan,
-                    restoreId,
-                    selected,
-                    target: outcome.target,
-                });
-
-                if (typeof result === "string") {
-                    // Refused before any file changed: the token and the safety copy go back.
-                    await unpin(plain, `pre-${restoreId}`);
-                    index.used = index.used.filter((spent) => spent !== token);
+                before: async () => {
+                    index.used = [...index.used, token].slice(-500);
+                    await store.writeIndex(index);
+                },
+                done: async (result) => {
+                    checkpoint.state = "restored";
                     await store.writeIndex(index);
 
-                    return { phrase: result, status: "refused" };
-                }
-
-                if ("stopped" in result) {
-                    return { status: "stopped", why: result.stopped };
-                }
-
-                checkpoint.state = "restored";
-                await store.writeIndex(index);
-
-                return { result, status: "done" };
+                    return { result, status: "done" };
+                },
+                // Refused before any file changed: the token goes back.
+                refused: async () => {
+                    index.used = index.used.filter((spent) => spent !== token);
+                    await store.writeIndex(index);
+                },
             });
         });
     }
@@ -513,21 +512,10 @@ export class Checkpoints {
                 return { phrase: "folder_changed", status: "refused" };
             }
 
-            const recorded = new Set(checkpoint.undone);
-            const others = found.ids.filter((id) => id !== block && recorded.has(id));
-            const elsewhere = [...recorded].filter((id) => !found.ids.includes(id));
             const restoreId = randomBytes(8).toString("hex");
 
-            for (const undone of [others, []]) {
-                const without = withUndone(found, new Set(undone));
-                const withIt = withUndone(found, new Set([...undone, block]));
-                const [from, to] = redo ? [withIt, without] : [without, withIt];
-                const entry = { mode: now.mode, oid: blobOid(to) };
-                const blocksUndone = [...elsewhere, ...undone, ...(redo ? [] : [block])];
-                const record = async (): Promise<void> => {
-                    Object.assign(checkpoint, blockWritten(checkpoint, blocksUndone, { ...entry, path: found.path }));
-                    await store.writeIndex(index);
-                };
+            for (const { blocksUndone, entry, from, to } of blockCandidates(found, new Set(checkpoint.undone), block, redo, now.mode)) {
+                const record = async (): Promise<void> => await recordBlock(store, index, checkpoint, blocksUndone, { ...entry, path: found.path });
 
                 // Already so: an answer that was lost, asked again. Said as done, and written down.
                 if (now.oid === entry.oid) {
@@ -546,41 +534,30 @@ export class Checkpoints {
                 }
 
                 // eslint-disable-next-line no-await-in-loop -- the first candidate that fits ends the loop
-                return await this.holding(root, async () => {
-                    await pin(plain, `pre-${restoreId}`, current.tree);
-                    await writeBlob(store.gitDir, entry.oid, to);
-                    await pin(plain, `new-${restoreId}`, await writeTree(store, new Map([...current.entries, [found.path, entry]])));
+                return await this.restoring(
+                    root,
+                    prepared,
+                    { blocksUndone, checkpointId, current, restoreId, rows: [{ op: "restore", path: found.path }], selected: [0], target: new Map([[found.path, entry]]) },
+                    {
+                        before: async () => {
+                            await writeBlob(store.gitDir, entry.oid, to);
+                            await pin(plain, `new-${restoreId}`, await writeTree(store, new Map([...current.entries, [found.path, entry]])));
+                        },
+                        done: async (result) => {
+                            // The one file changed between the compare and the write: the writer left it as it was.
+                            if (result.restored === 0) {
+                                return { phrase: "folder_changed", status: "refused" };
+                            }
 
-                    const result = await applyPlan(this.environment(root, store, plain), {
-                        blocksUndone,
-                        checkpointId,
-                        current,
-                        plan: { otherSession: false, rows: [{ conflict: false, edited: false, op: "restore", path: found.path }], token: "" },
-                        restoreId,
-                        selected: [0],
-                        target: new Map([[found.path, entry]]),
-                    });
+                            await record();
 
-                    if (typeof result === "string") {
-                        await unpin(plain, `pre-${restoreId}`);
-                        await unpin(plain, `new-${restoreId}`);
-
-                        return { phrase: result, status: "refused" };
-                    }
-
-                    if ("stopped" in result) {
-                        return { status: "stopped", why: result.stopped };
-                    }
-
-                    // The one file changed between the compare and the write: the writer left it as it was.
-                    if (result.restored === 0) {
-                        return { phrase: "folder_changed", status: "refused" };
-                    }
-
-                    await record();
-
-                    return { result, status: "done" };
-                });
+                            return { result, status: "done" };
+                        },
+                        refused: async () => {
+                            await unpin(plain, `new-${restoreId}`);
+                        },
+                    },
+                );
             }
 
             return { phrase: "folder_changed", status: "refused" };
@@ -751,6 +728,34 @@ export class Checkpoints {
         }
     }
 
+    /**
+     * Puts files back under the root's hooks being held: the safety copy of the folder as it is, then the steps' `before`, then the rows. A
+     * refusal before any file changed takes the safety copy back, then `refused`; a restore the app stops in is `stopped`, and anything else
+     * is `done`.
+     */
+    private async restoring(
+        root: CheckpointRoot,
+        { plain, store }: Pick<Prepared, "plain" | "store">,
+        input: ApplyInput,
+        steps: { before: () => Promise<void>; done: (result: ApplyResult) => Promise<ApplyOutcome>; refused: () => Promise<void> },
+    ): Promise<ApplyOutcome> {
+        return await this.holding(root, async () => {
+            await pin(plain, `pre-${input.restoreId}`, input.current.tree);
+            await steps.before();
+
+            const result = await applyPlan(this.environment(root, store, plain), input);
+
+            if (typeof result === "string") {
+                await unpin(plain, `pre-${input.restoreId}`);
+                await steps.refused();
+
+                return { phrase: result, status: "refused" };
+            }
+
+            return "stopped" in result ? { status: "stopped", why: result.stopped } : await steps.done(result);
+        });
+    }
+
     private unavailable(root: CheckpointRoot): NotRecordedReason | undefined {
         if (this.deps.platform === "win32") {
             return "unsupported_platform";
@@ -828,13 +833,7 @@ export class Checkpoints {
     }
 
     /** What a plan and an apply both need: the checks that refuse them, the store, the record and the folder as it is now. */
-    private async prepare(
-        root: CheckpointRoot,
-        checkpointId: string,
-    ): Promise<
-        | { checkpoint: CheckpointRecord; current: Captured; index: Awaited<ReturnType<CheckpointStore["readIndex"]>>; phrase?: undefined; plain: Environment["plain"]; store: CheckpointStore }
-        | { phrase: Refusal }
-    > {
+    private async prepare(root: CheckpointRoot, checkpointId: string): Promise<Prepared | { phrase: Refusal }> {
         const blocked = this.callBlockedFor(root);
 
         if (blocked !== undefined) {
