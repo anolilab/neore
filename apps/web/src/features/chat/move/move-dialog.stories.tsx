@@ -133,7 +133,23 @@ export const ManyChanges: Story = {
 };
 
 /** On a phone the list is longer than the sheet, and the keys reach it. */
-export const ManyChangesPhone: Story = { ...ManyChanges, ...PHONE };
+export const ManyChangesPhone: Story = {
+    ...ManyChanges,
+    ...PHONE,
+    play: async (context) => {
+        await ManyChanges.play?.(context);
+
+        const list = screen.getByText("module-13.ts").closest<HTMLElement>("[data-slot=responsive-dialog-body]") as HTMLElement;
+
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        for (let stop = 0; stop < 10 && document.activeElement !== list; stop += 1) {
+            await userEvent.tab();
+        }
+
+        await expect(list).toHaveFocus();
+    },
+};
 
 /** Nothing to copy. */
 export const NoChanges: Story = {

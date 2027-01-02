@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 
 import { HexViewer } from "./hex-viewer";
 
@@ -36,8 +36,14 @@ export const Default: Story = {
 
 /** Wider than a phone: the keys scroll it. */
 export const Phone: Story = {
-    ...Default,
     globals: { viewport: { isRotated: false, value: "mobile" } },
+    play: async ({ canvas }) => {
+        const offset = await canvas.findByText("00000000");
+        const area = offset.closest(".overflow-auto");
+
+        // The page has just become this narrow, and the area learns of it a frame later.
+        await waitFor(() => expect(area).toHaveAttribute("tabindex", "0"));
+    },
 };
 
 /** The first bytes name a known file type. */

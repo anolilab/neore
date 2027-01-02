@@ -886,10 +886,14 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                         // A design has no reading direction, and right to left its scroll position would count backwards.
                         dir="ltr"
                         onScroll={({ currentTarget: view }) => {
-                            centreRef.current = {
-                                x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
-                                y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight,
-                            };
+                            // Where the design fits, the browser puts the scroll position back to 0, and the point that was in the middle is kept.
+                            if (view.scrollWidth > view.clientWidth) {
+                                centreRef.current.x = (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth;
+                            }
+
+                            if (view.scrollHeight > view.clientHeight) {
+                                centreRef.current.y = (view.scrollTop + view.clientHeight / 2) / view.scrollHeight;
+                            }
                         }}
                         ref={containerRef}
                         role="region"

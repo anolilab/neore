@@ -88,4 +88,22 @@ describe("useScrollTabStop", () => {
 
         form.remove();
     });
+
+    it("becomes one when the last control inside is turned off, and is none again once it is back", async () => {
+        const form = render(<button type="button">Save</button>, 300);
+        const button = form.area.querySelector("button") as HTMLButtonElement;
+
+        button.disabled = true;
+        // Changes are reported in a microtask.
+        await Promise.resolve();
+
+        expect(form.area.tabIndex).toBe(0);
+
+        button.disabled = false;
+        await Promise.resolve();
+
+        expect(form.area.hasAttribute("tabindex")).toBe(false);
+
+        form.remove();
+    });
 });

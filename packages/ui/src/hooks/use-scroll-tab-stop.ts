@@ -19,7 +19,10 @@ const useScrollTabStop = (area: RefObject<HTMLElement | null>): void => {
             const isScrolled = element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth;
 
             if (isScrolled && tabbablesIn(element).length === 0) {
-                element.tabIndex = 0;
+                // Set once: it is among the attributes watched below.
+                if (element.tabIndex !== 0) {
+                    element.tabIndex = 0;
+                }
             } else if (document.activeElement !== element) {
                 element.removeAttribute("tabindex");
             }
@@ -32,15 +35,18 @@ const useScrollTabStop = (area: RefObject<HTMLElement | null>): void => {
                 sizes.observe(child);
             }
         };
-        // What is loaded later is watched as well; to be watched for the first time reports a size, which updates.
-        const children = new MutationObserver(watch);
+        // What is loaded later is watched as well, and a control inside that comes, goes or is turned off changes whether the area is a stop.
+        const content = new MutationObserver(() => {
+            watch();
+            update();
+        });
 
         watch();
-        children.observe(element, { childList: true });
+        content.observe(element, { attributeFilter: ["disabled", "hidden", "tabindex"], childList: true, subtree: true });
 
         return () => {
             sizes.disconnect();
-            children.disconnect();
+            content.disconnect();
         };
     }, [area]);
 };
