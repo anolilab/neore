@@ -8,7 +8,7 @@
 
 import { isGuestTextPart } from "@neore/backend/guest-text";
 import { draftFromOfMarks } from "@neore/backend/not-typed-text";
-import { isCommandReport } from "@neore/chat-ui/utils/command-report";
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { isViewersOwnMessage } from "@neore/chat-ui/utils/message-author";
 import type { FC } from "react";
 
@@ -38,7 +38,7 @@ const RestoreToInputItem: FC<{ message: UIMessage }> = ({ message }) => {
     const { data: sessionData } = useAuthSession();
 
     // In the composer a guest's words, or a command's output, would go out again as the owner's own.
-    if (carriesGuestText(message) || message.parts.some((part) => isCommandReport(part))) {
+    if (carriesGuestText(message) || isCommandReportMessage(message)) {
         return null;
     }
 

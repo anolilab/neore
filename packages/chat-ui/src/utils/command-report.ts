@@ -13,6 +13,8 @@ interface PartLike {
 export const isCommandReport = (part: PartLike): boolean =>
     part.type === "text" && (part.providerMetadata as { neore?: { commandOutput?: unknown } } | undefined)?.neore?.commandOutput === true;
 
+export const isCommandReportMessage = ({ parts }: { parts: ReadonlyArray<PartLike> }): boolean => parts.some((part) => isCommandReport(part));
+
 /** The JSON string a line ends in, `undefined` when it ends in none. */
 const quoted = (line: string | undefined): string | undefined => {
     try {

@@ -4,13 +4,14 @@
  * request watch's does; it gets no tools, so it can start nothing and no other wake follows from it.
  */
 import { internal } from "../../_generated/internal";
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { threadIsShared } from "../../agent/live-grant";
 import { setInputNeeded } from "../../agent/table-writes";
 import { modelOfThread } from "../../agent/thread-model";
 import { activeGoalsOf } from "../../chat/goals/rows";
 import { ownerRequestOpen } from "../../chat/lib/owner-run-guard";
+import { hasStreamingEdit } from "../../chat/lib/streaming-edit";
 import { cutText } from "../../lib/cut-text";
 import { enqueueJobAfterCommit } from "../../lib/job-queue";
 import { JOB_LEASE_MS } from "../../lib/job-once";
@@ -33,14 +34,31 @@ const GIVE_UP_AFTER_SECONDS = 55 * 60;
 /** How long a wake that waits for a busy chat stays shown and stoppable; renewed as the computer asks again, every 30 s. */
 const WAITING_SHOWN_MS = 5 * 60_000;
 
+/** Pending rows one check reads; a chat has one per reply being written. */
+const PENDING_ROWS = 20;
+
+/** A reply whose row is still unfinished. Rows after `ownAfterOrder` are the asking wake's own. */
+const hasPendingReply = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, ownAfterOrder: number | undefined): Promise<boolean> => {
+    const rows = await ctx.db
+        .query("messages")
+        .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", threadId).eq("status", "pending"))
+        .take(PENDING_ROWS);
+
+    return rows.some((row) => ownAfterOrder === undefined || row.order <= ownAfterOrder);
+};
+
 /**
- * The chat is at something a woken turn would talk over: a reply running or paused, a request or question that waits for
- * the owner, or a goal at work.
+ * The chat is at something a woken turn would talk over: a reply or an edit running or paused, a request or question that
+ * waits for the owner, or a goal at work. A wake asking about its own run passes the `order` its prompt follows.
  */
-export const isChatBusy = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"threads">, now: number): Promise<boolean> => {
+export const isChatBusy = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"threads">, now: number, ownAfterOrder?: number): Promise<boolean> => {
     const liveReply = await ctx.db.persistentStreams.findFirst({ where: { status: { in: ["pending", "streaming"] }, threadId: thread._id as string } });
 
-    if (liveReply !== null || (await ownerRequestOpen(ctx, thread, now))) {
+    if (liveReply !== null || (await hasStreamingEdit(ctx, thread._id)) || (await hasPendingReply(ctx, thread._id, ownAfterOrder))) {
+        return true;
+    }
+
+    if (await ownerRequestOpen(ctx, thread, now)) {
         return true;
     }
 
@@ -128,8 +146,8 @@ export const takeCommandEnd = async (ctx: MutationCtx, device: Doc<"devices">, e
 
     if (isBusy && ended.endedSecondsAgo < GIVE_UP_AFTER_SECONDS) {
         // Still owed, so its row must not lapse: it is counted against the chat's limit and the person can still stop it.
-        if ((call.jobExpiresAt ?? 0) < ctx.now + WAITING_SHOWN_MS / 2) {
-            await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: ctx.now + WAITING_SHOWN_MS });
+        if (call.jobEndedAt === undefined || (call.jobExpiresAt ?? 0) < ctx.now + WAITING_SHOWN_MS / 2) {
+            await ctx.db.patch("deviceCalls", call._id, { jobEndedAt: ctx.now - ended.endedSecondsAgo * 1000, jobExpiresAt: ctx.now + WAITING_SHOWN_MS });
         }
 
         return false;

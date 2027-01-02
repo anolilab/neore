@@ -215,6 +215,34 @@ const approvalWaiting = async () =>
         });
     });
 
+/** An edit's reply streams in `streamingMessages`, not as a persistent stream. */
+const editRunning = async () =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("streamingMessages", {
+                order: 0,
+                state: { kind: "streaming", lastHeartbeat: Date.now() },
+                stateKind: "streaming",
+                stepOrder: 0,
+                threadId,
+                userId: ownerId,
+            }),
+    );
+
+const insertRow = async (row: { content?: string; order: number; parentMessageId?: string; role?: string; status?: string; stepOrder?: number }) =>
+    await run<string>(
+        async (ctx) =>
+            await ctx.db.insert("messages", {
+                message: { content: row.content ?? "", role: row.role ?? "assistant" },
+                order: row.order,
+                ...(row.parentMessageId !== undefined && { parentMessageId: row.parentMessageId }),
+                status: row.status ?? "success",
+                stepOrder: row.stepOrder ?? 0,
+                threadId,
+                userId: ownerId,
+            }),
+    );
+
 const goalAtWork = async () =>
     await run(
         async (ctx) =>
@@ -441,6 +469,8 @@ describe("the computer's report of a command's end", () => {
         ["a reply runs", replyRunning],
         ["a request waits for the owner", approvalWaiting],
         ["a goal is at work", goalAtWork],
+        ["an edit streams its reply", editRunning],
+        ["a reply's row is unfinished", async () => await insertRow({ order: 0, status: "pending" })],
     ])("asks again while %s in the chat, and charges nothing yet", async (_when, busy) => {
         const callId = await waking();
 
@@ -463,16 +493,23 @@ describe("the computer's report of a command's end", () => {
         // The command ran past the half hour its row was given.
         await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { jobExpiresAt: Date.now() - 1 }));
 
+        const shown = async () => await signedIn(harness, ownerId).query(functions.getDeviceCallByToolCall as never, { toolCallId: "tool-1" } as never);
+
+        await expect(shown()).resolves.not.toHaveProperty("jobEnded");
+
         await report(callId);
 
         const row = await readCall(callId);
 
+        await expect(shown()).resolves.toMatchObject({ jobEnded: true, jobWakes: true });
         expect(row.jobExpiresAt).toBeGreaterThan(Date.now());
         await expect(createCall({ command: "make", wake: true })).resolves.toStrictEqual({ error: "wake_limit" });
 
         const stopped = await signedIn(harness, ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tool-1" } as never);
 
         expect(stopped).toStrictEqual({ requested: true });
+        // Called off: nothing is left to show for a command that ran no more.
+        await expect(shown()).resolves.not.toHaveProperty("jobExpiresAt");
         await expect(report(callId)).resolves.toStrictEqual({ settled: true });
         expect(enqueued).toHaveLength(0);
     });
@@ -644,6 +681,56 @@ describe("the woken turn", () => {
         await wakeOnce();
 
         await expect(texts()).resolves.toStrictEqual(["another reply's prompt"]);
+    });
+
+    it("stays on the older branch the person was on, and keeps a divider written meanwhile", async () => {
+        const question = await insertRow({ order: 0, role: "user" });
+        const older = await insertRow({ order: 0, stepOrder: 1 });
+
+        await insertRow({ order: 1, parentMessageId: "root", role: "user" });
+        await insertRow({ order: 1, stepOrder: 1 });
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: older }));
+
+        let divider = "";
+
+        headless.mockImplementation(async () => {
+            const { messages } = await save("the wake's report", { commandOutput: true });
+
+            await save("half a reply", undefined, messages[0]!._id, "assistant");
+            divider = await insertRow({ order: 2, role: "system", stepOrder: 2 });
+
+            throw new Error("the provider failed");
+        });
+
+        await wakeOnce();
+
+        const rows = await run<any[]>(async (ctx) =>
+            ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+                .collect(),
+        );
+        const thread = await run<any>(async (ctx) => await ctx.db.get("threads", threadId));
+
+        expect(rows).toHaveLength(5);
+        expect(rows.find((row) => row._id === divider)).toMatchObject({ parentMessageId: older });
+        expect(rows.map((row) => row._id)).toContain(question);
+        expect(thread.activeLeafMessageId).toBe(older);
+    });
+
+    it("keeps its charge while only its own reply's row is unfinished", async () => {
+        headless.mockImplementation(async (_ctx: unknown, options: { onModelRequest: () => Promise<void> }) => {
+            const { messages } = await save("the wake's report", { commandOutput: true });
+
+            await insertRow({ order: messages[0]!.order, status: "pending", stepOrder: 1 });
+            await options.onModelRequest();
+        });
+
+        const callId = await wakeOnce();
+        const row = await readCall(callId);
+
+        expect(row.wakeLeaseUntil).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([]);
     });
 
     it("leaves its prompt counted as a computer's output once it is saved, read back and folded", async () => {

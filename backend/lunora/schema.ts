@@ -1543,6 +1543,8 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // When a command that wakes its chat ended, set when its report had to wait for the chat to be free.
+        jobEndedAt: v.optional(v.number()),
         // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
         // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
         jobExpiresAt: v.optional(v.number()),

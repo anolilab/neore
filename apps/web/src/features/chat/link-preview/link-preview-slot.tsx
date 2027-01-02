@@ -8,7 +8,7 @@
  * Nothing renders while the message streams — its links are still changing,
  * and a card per half-typed URL would fetch and flicker.
  */
-import { isCommandReport } from "@neore/chat-ui/utils/command-report";
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import type { FC } from "react";
 import { lazy, Suspense } from "react";
@@ -53,7 +53,7 @@ const LinkPreviewSlot: FC<{ isStreaming?: boolean; message: UIMessage }> = ({ is
     }
 
     // A command's report quotes what a computer printed: an address in it is not fetched for being shown.
-    if (message.parts.some((part) => isCommandReport(part))) {
+    if (isCommandReportMessage(message)) {
         return null;
     }
 

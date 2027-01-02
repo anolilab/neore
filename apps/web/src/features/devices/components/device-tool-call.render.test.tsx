@@ -8,8 +8,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import DeviceToolCall from "./device-tool-call";
 
-const { jobWakes, stopDeviceJob } = vi.hoisted(() => {
+const { jobEnded, jobWakes, stopDeviceJob } = vi.hoisted(() => {
     return {
+        jobEnded: { value: false },
         jobWakes: { value: false },
         stopDeviceJob: vi.fn(async (_variables: unknown) => {
             return { requested: true };
@@ -36,7 +37,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                             queryOptions: (args: unknown) => {
                                 return {
                                     queryFn: async () => {
-                                        return { jobExpiresAt: Date.now() + 60_000, ...(jobWakes.value && { jobWakes: true }) };
+                                        return {
+                                            jobExpiresAt: Date.now() + 60_000,
+                                            ...(jobEnded.value && { jobEnded: true }),
+                                            ...(jobWakes.value && { jobWakes: true }),
+                                        };
                                     },
                                     queryKey: ["call", args],
                                 };
@@ -63,6 +68,7 @@ const part = {
 };
 
 const WAKES_NOTE = /The assistant replies here when it ends/u;
+const STILL_RUNNING = /Still running/u;
 
 describe("<DeviceToolCall> with a command left running", () => {
     it("says that the assistant replies when a command that wakes the chat ends", async () => {
@@ -75,6 +81,21 @@ describe("<DeviceToolCall> with a command left running", () => {
 
         await expect(screen.findByText(WAKES_NOTE)).resolves.toBeTruthy();
         expect(screen.getByRole("button", { name: "Stop command" })).toBeTruthy();
+        jobWakes.value = false;
+    });
+
+    it("says that an ended command waits for the chat, and offers to call the reply off", async () => {
+        jobEnded.value = true;
+        jobWakes.value = true;
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <DeviceToolCall part={part as never} />
+            </QueryClientProvider>,
+        );
+
+        await expect(screen.findByRole("button", { name: "Cancel reply" })).resolves.toBeTruthy();
+        expect(screen.queryByText(STILL_RUNNING)).toBeNull();
+        jobEnded.value = false;
         jobWakes.value = false;
     });
 

@@ -1387,8 +1387,12 @@ export const getDeviceCallByToolCall = authQuery
             deviceName: call.deviceName,
             status: call.status,
             toolName: call.toolName,
-            ...(call.jobExpiresAt !== undefined && call.jobExpiresAt > 0 && { jobExpiresAt: call.jobExpiresAt }),
+            // An ended command stays shown only while a reply about it is still owed.
+            ...(call.jobExpiresAt !== undefined &&
+                call.jobExpiresAt > 0 &&
+                (call.jobEndedAt === undefined || call.jobWake === true) && { jobExpiresAt: call.jobExpiresAt }),
             ...(call.jobWake === true && (call.jobExpiresAt ?? 0) > 0 && { jobWakes: true }),
+            ...(call.jobEndedAt !== undefined && call.jobWake === true && { jobEnded: true }),
             ...(call.phase !== undefined && { phase: call.phase }),
         };
     });

@@ -20,22 +20,8 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { CaseFormValues } from "../lib/evals-format";
 import { EMPTY_CASE, formToCasePayload } from "../lib/evals-format";
+import findPrompt from "../lib/find-prompt";
 import CaseFields from "./case-fields";
-
-/** The user prompt an assistant message answered: the nearest user message before it. */
-const findPrompt = (messages: ReadonlyArray<UIMessage>, messageId: string): string => {
-    const index = messages.findIndex((message) => message.id === messageId);
-
-    for (let position = index - 1; position >= 0; position -= 1) {
-        const candidate = messages[position];
-
-        if (candidate?.role === "user") {
-            return getVisibleUserText(candidate);
-        }
-    }
-
-    return "";
-};
 
 const SaveEvalCaseBody = ({ message, onClose }: { message: UIMessage; onClose: () => void }) => {
     const { t } = useLingui();

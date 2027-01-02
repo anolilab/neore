@@ -11660,6 +11660,12 @@
           "optional": false,
           "unique": false
         },
+        "jobEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "jobExpiresAt": {
           "kind": "number",
           "nullable": false,

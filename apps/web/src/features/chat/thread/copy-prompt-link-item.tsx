@@ -7,6 +7,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import type { FC } from "react";
 
@@ -73,6 +74,11 @@ const CopyPromptLinkItem: FC<{ message: UIMessage }> = ({ message }) => {
 
         showSuccess(model === undefined ? t`Prompt link copied. It names no model, so it opens on the reader's model.` : t`Prompt link copied`);
     };
+
+    // A link is made to be shared, and a command's report is a computer's output, not a prompt.
+    if (isCommandReportMessage(message)) {
+        return null;
+    }
 
     return (
         <MessageEntry

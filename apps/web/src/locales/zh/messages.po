@@ -9250,6 +9250,10 @@ msgstr "取消邀请"
 msgid "Cancel or close"
 msgstr "取消或关闭"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "取消回复"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
 msgstr "取消运行"
@@ -47581,6 +47585,10 @@ msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对�
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "命令行未登录。你可以关闭此标签页。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "{device} 上的命令已结束。聊天空闲后，助手会在这里回复。"
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"

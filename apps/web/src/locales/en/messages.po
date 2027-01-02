@@ -9249,6 +9249,10 @@ msgstr "Cancel invitation"
 msgid "Cancel or close"
 msgstr "Cancel or close"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Cancel reply"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
 msgstr "Cancel run"
@@ -47580,6 +47584,10 @@ msgstr "The command line on the computer below will be signed in as {email}, wit
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "The command line was not signed in. You can close this tab."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "The command on {device} ended. The assistant replies here when the chat is free."
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"

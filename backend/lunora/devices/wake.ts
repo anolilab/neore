@@ -8,7 +8,8 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation } from "../_generated/server";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
-import { deleteMessage, getMaxMessage } from "../agent/messages";
+import { getMaxMessage } from "../agent/messages";
+import { removeTurnRows } from "../agent/turn-removal";
 import { messageCarriesCommandOutput } from "../chat/lib/attached-text";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -87,7 +88,7 @@ export const beginCommandWake = internalMutation
  * chat got busy since the turn began: the turn is not run then, and ending the claim gives the round back.
  */
 export const keepCommandWakeCharge = internalMutation
-    .input({ callId: v.id("deviceCalls"), claim: v.number() })
+    .input({ callId: v.id("deviceCalls"), claim: v.number(), markOrder: v.number() })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId } });
@@ -98,7 +99,7 @@ export const keepCommandWakeCharge = internalMutation
 
         const thread = await ctx.db.get("threads", call.threadId);
 
-        if (thread === null || (await isChatBusy(ctx, thread, ctx.now))) {
+        if (thread === null || (await isChatBusy(ctx, thread, ctx.now, args.markOrder))) {
             return false;
         }
 
@@ -111,8 +112,9 @@ export const keepCommandWakeCharge = internalMutation
 const ROLLBACK_ROWS = 64;
 
 /**
- * Takes a failed wake's own rows back out: its prompt and what answered it share one `order`. A row that another reply saved
- * meanwhile has its own, and stays.
+ * Takes a failed wake's own rows back out: its prompt and the reply under it. Anything else written meanwhile (a "new
+ * context" divider, another reply) stays, now under the row the prompt followed, and a chat the person had moved to an
+ * older branch stays on it.
  */
 export const takeBackCommandWake = internalMutation
     .input({ markOrder: v.number(), threadId: v.id("threads") })
@@ -123,19 +125,26 @@ export const takeBackCommandWake = internalMutation
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId).gt("order", args.markOrder))
             .take(ROLLBACK_ROWS);
         const prompt = rows.find((row) => messageCarriesCommandOutput(row.message as Parameters<typeof messageCarriesCommandOutput>[0]));
-        const own = rows.filter((row) => row.order === prompt?.order);
 
-        // One at a time: a delete releases file references read-modify-write.
-        for (const row of own) {
-            await deleteMessage(ctx, row);
+        if (prompt === undefined) {
+            return null;
         }
+
+        const later = rows.filter((row) => row._id !== prompt._id);
+        const reply = later.filter(
+            (row) => row.order === prompt.order && ["assistant", "tool"].includes((row.message as { role?: string } | undefined)?.role ?? ""),
+        );
+
+        await removeTurnRows(ctx, args.threadId, [prompt, ...reply], later);
 
         return null;
     });
 
 /**
  * Queued as a wake is signed, for when no report can still come: past the command's limit and the time the computer keeps
- * its report (the app quit, or the computer sleeps or is gone), the person is told instead of left waiting.
+ * its report (the app quit, or the computer sleeps or is gone), the person is told instead of left waiting. A computer that
+ * slept counts none of that time, so its report can still arrive later: it is answered as settled and dropped, since this
+ * already cleared `jobWake` and told the person.
  */
 export const expireCommandWake = internalMutation
     .input({ callId: v.id("deviceCalls") })
@@ -200,7 +209,7 @@ export const runCommandWake = internalAction
                 memory: false,
                 model: args.model,
                 onModelRequest: async () => {
-                    if (!(await ctx.runMutation(internal.devices.wake.keepCommandWakeCharge, identity))) {
+                    if (!(await ctx.runMutation(internal.devices.wake.keepCommandWakeCharge, { ...identity, markOrder: may.markOrder }))) {
                         throw new Error("The chat can no longer take the wake");
                     }
                 },

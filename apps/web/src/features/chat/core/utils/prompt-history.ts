@@ -9,7 +9,7 @@
 
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
-import { isCommandReport } from "@neore/chat-ui/utils/command-report";
+import { isCommandReportMessage } from "@neore/chat-ui/utils/command-report";
 import { isViewersOwnMessage } from "@neore/chat-ui/utils/message-author";
 import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 
@@ -64,7 +64,7 @@ export const buildPromptHistoryEntries = (messages: ReadonlyArray<MessageLike>):
         const message = messages[index];
 
         // A command's report is nobody's words: recalled and sent again, its output would count as typed.
-        if (message?.role !== "user" || message.parts?.some((part) => isCommandReport(part))) {
+        if (message?.role !== "user" || isCommandReportMessage({ parts: message.parts ?? [] })) {
             continue;
         }
 

@@ -9250,6 +9250,10 @@ msgstr "Cancelar invitación"
 msgid "Cancel or close"
 msgstr "Cancelar o cerrar"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Cancelar respuesta"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
 msgstr "Cancelar ejecución"
@@ -47581,6 +47585,10 @@ msgstr "La línea de comandos del equipo de abajo tendrá sesión iniciada como 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "La línea de comandos no inició sesión. Puedes cerrar esta pestaña."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "El comando en {device} ha terminado. El asistente responderá aquí cuando el chat esté libre."
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"
