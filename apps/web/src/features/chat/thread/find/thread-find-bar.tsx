@@ -16,14 +16,14 @@ import type { FindPaging } from "./match";
 import { clampIndex, findMatches, MAX_FIND_QUERY_LENGTH, nextFindPaging, stepIndex } from "./match";
 import useFindHighlights from "./use-find-highlights";
 
+/** Rows asked for per page while the search pulls in older messages. */
+const FIND_PAGE_SIZE = 50;
+
 /**
  * Find in thread: a bar pinned to the top of the open thread. Matches come from the message data
  * (`match.ts`), so messages the list has not mounted count; the hit is scrolled to through the list's own
  * jump and painted by `use-find-highlights.ts`. Opened by the `findInThread` shortcut.
  */
-/** Rows asked for per page while the search pulls in older messages. */
-const FIND_PAGE_SIZE = 50;
-
 const ThreadFindBar: FC = () => {
     const { t } = useLingui();
     const { loadMore, messages, messagesStatus } = useChatMessages();

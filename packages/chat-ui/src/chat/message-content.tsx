@@ -737,15 +737,15 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
 
 CodeExecutionResultView.displayName = "CodeExecutionResultView";
 
-/**
- * Browser Tool Result renderer — shows screenshots inline and action summaries.
- */
 /** Tool types whose output renders as a document artifact card. */
 const DOCUMENT_ARTIFACT_TOOLS = new Set(["tool-createDocument", "tool-deepResearch", "tool-updateDocument"]);
 
 /** Tools that render their own card or ask the person something; never folded into a summary. */
 const UNFOLDABLE_TOOLS = new Set(["tool-askUser", "tool-browser", "tool-codeExecution", "tool-createPresentation", "tool-updateSlide"]);
 
+/**
+ * Browser Tool Result renderer — shows screenshots inline and action summaries.
+ */
 const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({ messageId, part }) => {
     const { t } = useLingui();
     const isLoading = part.state === "input-streaming" || part.state === "input-available";
