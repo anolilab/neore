@@ -240,9 +240,17 @@ impl Toolkit {
             .filter_map(|(_, file)| file.ok())
             .collect();
         let mut hash = String::new();
+        // A patch that touches a config of a tool is not formatted at all: the tool would load the text the patch just wrote.
+        let touches_a_config = files
+            .iter()
+            .any(|file| super::format::names_a_config(&file.change.path));
         let formatters: Vec<_> = files
             .iter()
-            .map(|file| self.formatter_for(&file.change.path))
+            .map(|file| {
+                (!touches_a_config)
+                    .then(|| self.formatter_for(&file.change.path))
+                    .flatten()
+            })
             .collect();
 
         for (file, formatter) in files.iter().zip(&formatters) {

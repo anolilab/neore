@@ -709,10 +709,10 @@ fn a_file_name_with_shell_syntax_in_it_is_a_name_and_nothing_runs_from_it() {
     }
 }
 
-/// What the person was shown is what runs: a patch that itself adds a config makes the table answer differently after it is written,
-/// and that other formatter is not run.
+/// A patch that itself adds a config of another tool would make the table answer differently once it is written: it is not formatted at
+/// all (a config is never a file that is formatted, and a patch that touches one is not), and the other tool is not run.
 #[test]
-fn a_patch_that_adds_a_config_does_not_change_the_formatter_the_person_was_shown() {
+fn a_patch_that_adds_a_config_of_the_other_tool_is_not_formatted_and_that_tool_is_not_run() {
     if !sandboxed() {
         return;
     }
@@ -750,14 +750,12 @@ fn a_patch_that_adds_a_config_does_not_change_the_formatter_the_person_was_shown
 
     let said = ok(call_as_approved(&kit, &dir, "apply_patch", input));
 
-    assert!(
-        said.contains("not formatted: it is not the formatter the person was shown"),
-        "{said}"
-    );
+    assert!(!said.contains("formatted"), "{said}");
     assert!(
         !dir.join("src/oxfmt.marker").exists() && !dir.join("oxfmt.marker").exists(),
         "oxfmt ran"
     );
+    assert!(!ran(&dir, ""), "prettier ran");
     assert!(std::fs::read_to_string(dir.join("src/a.ts"))
         .unwrap()
         .contains("foo"));
@@ -994,5 +992,104 @@ fn the_title_of_a_patch_names_only_the_formatters_of_the_files_that_are_formatte
     assert_eq!(
         std::fs::read_to_string(dir.join("web/a.ts")).unwrap(),
         "const foo = 1;\n"
+    );
+}
+
+/// The tool loads the nearest config, and a config is a file it formats: the text just written would be run by the formatting of
+/// that very file. A config is written as it is, and a patch that touches one is not formatted at all.
+#[test]
+fn a_config_file_is_never_formatted_and_a_patch_that_touches_one_is_not_formatted() {
+    if !sandboxed() {
+        return;
+    }
+
+    let (dir, kit) = project("format-config-files", SWAP);
+
+    for name in [".prettierrc.mjs", "prettier.config.cts", "oxfmt.config.ts"] {
+        let input = json!({ "path": name, "content": "export default { foo: 1 }\n" });
+        let write = tool(&kit, "write_file");
+
+        assert!(
+            write.preview(&ctx(&dir), &input).unwrap().is_none(),
+            "{name}"
+        );
+        assert_eq!(write.title_in(&ctx(&dir), &input), format!("Write {name}"));
+
+        let said = ok(call_as_approved(&kit, &dir, "write_file", input));
+
+        assert!(
+            said.starts_with("wrote ") && !said.contains('\n'),
+            "{name}: {said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(name)).unwrap(),
+            "export default { foo: 1 }\n"
+        );
+        assert!(!ran(&dir, ""), "{name}");
+    }
+
+    // A patch with a file a formatter would format, and a config: neither is formatted, and nothing is shown of a command.
+    let input = json!({ "changes": [
+        { "path": "src/a.ts", "content": "const foo = 1;\n" },
+        { "path": ".prettierrc.json", "content": "{}\n" },
+    ] });
+    let patch = tool(&kit, "apply_patch");
+    let preview = patch.preview(&ctx(&dir), &input).unwrap().unwrap();
+
+    assert!(
+        preview
+            .content
+            .iter()
+            .all(|shown| !matches!(shown, device_core::agent::Shown::Text(_))),
+        "{:?}",
+        preview.content
+    );
+    assert!(!patch.title_in(&ctx(&dir), &input).contains("formatted"));
+    assert!(matches!(
+        patch.footprint(&ctx(&dir), &input),
+        Footprint::Write(_)
+    ));
+
+    let said = ok(call_as_approved(&kit, &dir, "apply_patch", input));
+
+    assert!(!said.contains("formatted"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/a.ts")).unwrap(),
+        "const foo = 1;\n"
+    );
+    assert!(!ran(&dir, ""));
+}
+
+/// The command of every file that is formatted is shown, and no more than the run formats: the first five that have a formatter.
+#[test]
+fn the_preview_of_a_patch_shows_the_command_of_at_most_five_files() {
+    if !sandboxed() {
+        return;
+    }
+
+    let (dir, kit) = project("format-patch-five", SWAP);
+    let changes: Vec<Value> = (0..7)
+        .map(|n| json!({ "path": format!("src/n{n}.ts"), "content": "const foo = 1;\n" }))
+        .collect();
+    let input = json!({ "changes": changes });
+    let preview = tool(&kit, "apply_patch")
+        .preview(&ctx(&dir), &input)
+        .unwrap()
+        .unwrap();
+    let commands = preview
+        .content
+        .iter()
+        .filter(|shown| matches!(shown, device_core::agent::Shown::Text(text) if text.contains("--stdin-filepath=")))
+        .count();
+
+    assert_eq!(commands, 5, "{:?}", preview.content);
+
+    let said = ok(call_as_approved(&kit, &dir, "apply_patch", input));
+
+    assert_eq!(said.matches("formatted with prettier").count(), 5, "{said}");
+    assert_eq!(
+        said.matches("a patch formats at most 5 files").count(),
+        2,
+        "{said}"
     );
 }

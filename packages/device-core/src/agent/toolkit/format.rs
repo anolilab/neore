@@ -35,7 +35,7 @@ use crate::actions::{self, Action, RunAs, ShellSettings};
 use crate::agent::secrets::{closed_to_search, looks_secret};
 use crate::agent::tools::{Ctx, Preview, Shown, PREVIEW_DROPPED};
 use crate::fs;
-use crate::sandbox::NetworkTier;
+use crate::sandbox::{self, NetworkTier};
 use sha2::{Digest, Sha256};
 
 /// How long one formatter may run.
@@ -59,7 +59,7 @@ const OXFMT_MARKERS: [&str; 8] = [
     ".oxfmtrc.json",
     ".oxfmtrc.jsonc",
 ];
-const PRETTIER_MARKERS: [&str; 17] = [
+const PRETTIER_MARKERS: [&str; 18] = [
     ".prettierrc",
     ".prettierrc.json",
     ".prettierrc.json5",
@@ -75,6 +75,7 @@ const PRETTIER_MARKERS: [&str; 17] = [
     "prettier.config.js",
     "prettier.config.cjs",
     "prettier.config.mjs",
+    "prettier.config.cts",
     "prettier.config.ts",
     "prettier.config.mts",
 ];
@@ -218,15 +219,35 @@ fn project_tool(dir: &Path, root: &Path, tool: &str) -> Option<PathBuf> {
 /// Whether the `PATH` the command gets (the agent's own, kept by the cleared environment) names only folders that are absolute and
 /// outside the approved ones. The project's tool is a script that finds `node` or `sh` on it: a relative entry (an empty one is the
 /// working folder) or one inside the project would let the project's own file stand in for them, and no question shows that. No
-/// formatter is planned with such a `PATH`.
+/// formatter is planned with such a `PATH`, nor with none at all (a shell then has a default of its own, which on some systems
+/// holds the working folder).
+///
+/// **Not covered, and not refused:** a shim that a package manager writes into `node_modules/.bin` (pnpm's) starts `$basedir/node`,
+/// the file next to it, before it looks at the `PATH`, so an executable `node_modules/.bin/node` of the project stands in for
+/// `node`. It is the project's own file like the tool, the prompt says the program is the project's own code, and the digest
+/// covers the tool and not that file.
 fn path_is_plain(path: Option<&OsStr>, roots: &[PathBuf]) -> bool {
-    path.is_none_or(|path| {
+    path.is_some_and(|path| {
         std::env::split_paths(path).all(|entry| {
             let real = std::fs::canonicalize(&entry).unwrap_or_else(|_| entry.clone());
 
             entry.is_absolute() && !roots.iter().any(|root| real.starts_with(root))
         })
     })
+}
+
+/// Whether `path` is named like a config of either tool. The tool loads the nearest config, and a config file is itself a file the
+/// tool formats (`.prettierrc.mjs`, `oxfmt.config.ts`): the text that was just written would be executed by the run that formats it.
+/// No formatter is planned for such a file, nor for a patch that touches one.
+pub(super) fn names_a_config(path: &Path) -> bool {
+    path.file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| OXFMT_MARKERS.contains(&name) || PRETTIER_MARKERS.contains(&name))
+}
+
+/// Whether the policy of a run denies the network and can enforce it (a policy with a `network_gap` says the opposite in its prompt).
+fn blocks_the_network(policy: &sandbox::Policy) -> bool {
+    policy.network == NetworkTier::Off && policy.network_gap.is_none()
 }
 
 /// The formatter the table names for `path`, or `None`: the arm does not decide that, the file does. `path` is a real path of a
@@ -263,7 +284,10 @@ fn find_with(roots: &[PathBuf], path: &Path, search_path: Option<&OsStr>) -> Opt
 
     let extension = Path::new(file).extension()?.to_str()?.to_ascii_lowercase();
 
-    if !SCRIPT_EXTENSIONS.contains(&extension.as_str()) || !path_is_plain(search_path, roots) {
+    if !SCRIPT_EXTENSIONS.contains(&extension.as_str())
+        || names_a_config(path)
+        || !path_is_plain(search_path, roots)
+    {
         return None;
     }
 
@@ -299,7 +323,18 @@ fn find_with(roots: &[PathBuf], path: &Path, search_path: Option<&OsStr>) -> Opt
                     .any(|name| std::fs::symlink_metadata(folder.join(name)).is_ok())
             });
 
-        if nearer {
+        // An ignore file that is a link, above the folder the tool runs in: a file that is not one would have made that the folder, and
+        // the tool does not read it from there.
+        let above = chain(dir, root)
+            .skip_while(|folder| *folder != anchor)
+            .skip(1)
+            .any(|folder| {
+                IGNORE_FILES
+                    .iter()
+                    .any(|name| std::fs::symlink_metadata(folder.join(name)).is_ok())
+            });
+
+        if nearer || above {
             return None;
         }
 
@@ -307,8 +342,11 @@ fn find_with(roots: &[PathBuf], path: &Path, search_path: Option<&OsStr>) -> Opt
 
         Some(Formatter {
             tool,
+            // Hashed now and run later: a command of the project that is still running (a background `process`, arm `s4b`) can change
+            // the file in between. Not covered.
             stamp: program_stamp(&program)?,
-            program: program.to_string_lossy().into_owned(),
+            // A path that is not UTF-8 would be run as another path than the one that was hashed: no formatter.
+            program: program.to_str()?.to_owned(),
             args: vec![format!("--stdin-filepath={relative}")],
             dir: anchor.to_path_buf(),
             file: relative.to_owned(),
@@ -448,7 +486,7 @@ impl Toolkit {
             Action::Shell {
                 sandbox: Some(policy),
                 ..
-            } if policy.network == NetworkTier::Off && policy.network_gap.is_none() => Ok(planned),
+            } if blocks_the_network(policy) => Ok(planned),
             _ => Err("the network cannot be blocked for it here"),
         }
     }
@@ -481,11 +519,18 @@ impl Toolkit {
             let cwd = self.working(ctx).ok()?;
             let mut tools = Vec::new();
             let mut counted = 0;
+            let paths = super::patch::raw_paths(input)?
+                .into_iter()
+                .map(|raw| self.write_target(&cwd, raw).ok())
+                .collect::<Option<Vec<PathBuf>>>()?;
+
+            // A patch that touches a config of a tool is not formatted at all (`apply_patch` agrees).
+            if paths.iter().any(|path| names_a_config(path)) {
+                return None;
+            }
 
             // Only the first files that have a formatter are formatted, and only those are named.
-            for raw in super::patch::raw_paths(input)? {
-                let path = self.write_target(&cwd, raw).ok()?;
-
+            for path in paths {
                 if let Some(formatter) = self.formatter_for(&path) {
                     if counted < MAX_PATCH_FILES {
                         counted += 1;
@@ -520,12 +565,16 @@ impl Toolkit {
                     return false;
                 };
 
-                paths.into_iter().any(|raw| {
-                    self.write_target(&cwd, raw)
-                        .ok()
-                        .and_then(|path| self.formatter_for(&path))
-                        .is_some()
-                })
+                let Some(paths) = paths
+                    .into_iter()
+                    .map(|raw| self.write_target(&cwd, raw).ok())
+                    .collect::<Option<Vec<PathBuf>>>()
+                else {
+                    return false;
+                };
+
+                !paths.iter().any(|path| names_a_config(path))
+                    && paths.iter().any(|path| self.formatter_for(path).is_some())
             }
             _ => false,
         }
@@ -969,6 +1018,10 @@ mod tests {
         put(&dir, "node_modules/.bin/helper.sh", "echo swapped\n");
         assert_eq!(find(&roots, &file).unwrap().digest(), shown);
 
+        // A nearer config of the same tool is not part of it either: the digest covers the program file, the command and the folder.
+        put(&dir, "sub/.prettierrc", "{}\n");
+        assert_eq!(find(&roots, &file).unwrap().digest(), shown);
+
         // The program file is.
         put(
             &dir,
@@ -1079,8 +1132,8 @@ mod tests {
 
         assert!(find_with(&roots, &file, Some(&path(&["/usr/bin", &outside]))).is_some());
         assert!(
-            find_with(&roots, &file, None).is_some(),
-            "no PATH at all runs nothing, so nothing is lost"
+            find_with(&roots, &file, None).is_none(),
+            "no PATH at all: a shell then has a default of its own, which can hold the working folder"
         );
         assert!(
             find_with(
@@ -1108,6 +1161,92 @@ mod tests {
             find_with(&roots, &file, Some(&path(&[&link]))).is_none(),
             "a link into the project"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_named_like_a_config_of_a_tool_is_never_formatted_and_every_config_name_counts() {
+        let dir = root("format-config-names");
+        let roots = [dir.clone()];
+
+        put(&dir, ".prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+
+        // The tool loads the nearest config, and a config is a file it formats: the text just written would be run.
+        for name in [
+            ".prettierrc.mjs",
+            ".prettierrc.cjs",
+            ".prettierrc.json",
+            "prettier.config.js",
+            "prettier.config.cts",
+            "oxfmt.config.ts",
+            "oxfmt.config.mjs",
+            ".oxfmtrc.json",
+            "sub/.prettierrc.ts",
+        ] {
+            assert_eq!(
+                find(&roots, &put(&dir, name, "export default {}\n")),
+                None,
+                "{name}"
+            );
+            assert!(names_a_config(Path::new(name)), "{name}");
+        }
+
+        assert!(find(&roots, &put(&dir, "prettier.config.txt", "x\n")).is_none());
+        assert!(
+            !names_a_config(Path::new("a.ts")) && !names_a_config(Path::new("my.prettierrc.js"))
+        );
+        assert!(find(&roots, &put(&dir, "a.ts", "const a = 1\n")).is_some());
+
+        // `prettier.config.cts` is a config of the list: alone, it is enough for the tool to be found for another file.
+        let other = root("format-config-cts");
+        let roots = [other.clone()];
+
+        put(&other, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+
+        let file = put(&other, "a.ts", "const a = 1\n");
+
+        assert!(find(&roots, &file).is_none());
+        put(&other, "prettier.config.cts", "export default {}\n");
+        assert!(find(&roots, &file).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_ignore_file_that_is_a_link_above_the_folder_the_tool_runs_in_means_no_formatter() {
+        let dir = root("format-link-above");
+        let roots = [dir.clone()];
+
+        put(&dir, "pkg/.prettierrc", "{}\n");
+        put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+
+        let file = put(&dir, "pkg/src/a.ts", "const a = 1\n");
+
+        assert_eq!(find(&roots, &file).unwrap().dir, dir.join("pkg"));
+
+        // A file that is not a link would be the folder the tool runs in; a link is not one, and it is not read from `pkg`.
+        std::os::unix::fs::symlink("/nonexistent", dir.join(".prettierignore")).unwrap();
+        assert_eq!(find(&roots, &file), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_policy_is_a_network_block_only_when_it_denies_the_network_and_can_enforce_it() {
+        let support = sandbox::support();
+        let Ok(Some(mut policy)) =
+            sandbox::policy_for_call(&support, false, NetworkTier::Off, &[], None)
+        else {
+            return;
+        };
+
+        assert!(blocks_the_network(&policy));
+
+        policy.network_gap = Some("not blocked on this CPU".into());
+        assert!(!blocks_the_network(&policy));
+
+        policy.network_gap = None;
+        policy.network = NetworkTier::On;
+        assert!(!blocks_the_network(&policy));
     }
 
     #[cfg(unix)]

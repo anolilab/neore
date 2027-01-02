@@ -1227,12 +1227,22 @@ prompt says so. Each row was run inside the agent's own sandbox on macOS (standa
 It is run from the highest folder with a config or an ignore file, so that the project's own root ignore rules apply. An ignore file
 that lies **nearer the file than that folder** (a `pkg/.prettierignore` with `gen/`, a nested `.gitignore`; a link named like one
 counts too) is not read by the tool, so what it leaves out cannot be told: **no formatter is planned for a file below one.** Its
-patterns are not judged (a plain skip; `src/gitignore.rs` could check them later).
+patterns are not judged (a plain skip; `src/gitignore.rs` could check them later). An ignore file that is a link **above** the folder the tool runs in
+plans none either: a file that is not a link would have been that folder, and the tool does not read a link from below it.
 
 **The `PATH`.** The project's tool is a script that finds `node` or `sh` on the `PATH` the command gets (the agent's own, kept by the
-cleared environment). **No formatter is planned if that `PATH` has a relative entry (an empty one is the working folder) or one
-inside an approved folder (a link into it counts)**: a file of the project could then stand in for `node`, and no question shows
-that. The alternative, to resolve and stamp the program the script starts, was not taken.
+cleared environment). **No formatter is planned if that `PATH` has a relative entry (an empty one is the working folder), one
+inside an approved folder (a link into it counts), or is not set at all** (a shell then has a default of its own, which on some
+systems holds the working folder): a file of the project could then stand in for `node`, and no question shows that. The
+alternative, to resolve and stamp the program the script starts, was not taken. **Not covered, and not refused:** the shim that a
+package manager writes into `node_modules/.bin` (pnpm's) starts `$basedir/node`, the file next to it, before it looks at the
+`PATH`, so an executable `node_modules/.bin/node` of the project stands in for `node`. It is the project's own file like the tool;
+the prompt says the program is the project's own code.
+
+**Config files.** The tool loads the nearest config, and a config is itself a file the tool formats (`.prettierrc.mjs`,
+`oxfmt.config.ts`): formatting it would run the text that was just written. **No formatter is planned for a file named like a config of
+either tool** (`names_a_config`), and none for a patch that touches one (`plan_patch`, the title and the footprint agree). A config
+the model wrote in an earlier call is the person's own yes to that write, not to a formatter run.
 
 Left out, because the invocation cannot be verified here: the `package.json` `prettier` key, `pnpm exec` and `npx` (a package
 manager may fetch a program), any other language, and a formatter found only on the person's `PATH`.
@@ -1242,9 +1252,12 @@ manager may fetch a program), any other language, and a formatter found only on 
 formatter and the exact command line, its limits and the file, and the request's title says "then formatted by `<tool>`".
 The digest of the plan is what the person said yes to (`Ctx::approved`): the tool, the working folder, the command line and a
 fingerprint of the whole program file (its SHA-256, read as a stream; a file that cannot be read, or is over 64 MiB, is no formatter). The run formats only if the plan made again at that
-moment has that digest, so a config that appeared, a tool that was swapped and a program file that changed between the question
-and the run mean "not formatted", said in one line. **What the program loads is not covered** (its plugins, the modules it imports,
-a helper it runs): the prompt says "your yes covers this command and the program file as it is now, not the code that program
+moment has that digest, so a config that appeared **and selects the other tool**, a tool that was swapped and a program file that
+changed between the question and the run mean "not formatted", said in one line. **Not covered:** what the program loads (its plugins,
+the modules it imports, a helper it runs, the config it reads: **a nearer config of the same tool leaves the digest unchanged**),
+and a change to the program file between the hash (made when the plan is made) and the start of the run, which a command of the
+project that is still running (a background `process`, arm `s4b`) can make. A program path that is not UTF-8 plans no formatter,
+so the path that is run is the one that was hashed. The prompt says "your yes covers this command and the program file as it is now, not the code that program
 loads". The request's text says plainly that this is the project's own code that can read and change any file in the approved
 folders, and not a fixed command of Neore's. `apply_patch`'s digest also covers the formatter of every file. The title of a patch names the formatters of the files that are formatted, the first five that have one, as the run does. A request that carries a preview has
 `content` and `locations` besides the fields of a plain change, so the reader of fixed rules (`request_rules/reader.rs#neore`),
@@ -1278,8 +1291,9 @@ lines over the larger of the two line counts) is applied and the line says so (`
 formatter changed is **not** recorded as read whole (the model never wrote that text): `write_file` over it needs a new
 `read_file`, while `edit_file` works on what is there. The notes of arm `s2` are made from the formatted text.
 
-**Platforms.** The step is compiled for Unix only (`cfg(unix)`): the command is a POSIX shell line with a redirection, and the
-Windows confinement has its own tiers and shell. On Windows the arm is accepted and does nothing: no preview, no command. macOS:
+**Platforms.** The step is gated by a **run-time** check (`cfg!(unix)` in `find`; the code is compiled everywhere): the command is a
+POSIX shell line with a redirection, and the Windows confinement has its own tiers and shell. On Windows the arm is accepted and
+does nothing: no formatter is found, so no preview and no command. macOS:
 `sandbox-exec` denies the network and every write outside the approved folders and the run's temp folder; a program under the
 home is allowed where the profile lists it. Linux: Landlock and the seccomp filter; on a CPU the filter does not cover, the
 policy carries `network_gap` and the formatter is not run. Only macOS was run for this change.

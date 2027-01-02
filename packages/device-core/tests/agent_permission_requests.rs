@@ -11,6 +11,9 @@ mod http_mock;
 mod model_mock;
 #[path = "common/toolkit.rs"]
 mod toolkit;
+#[allow(dead_code)]
+#[path = "common/vectors.rs"]
+mod vectors;
 #[path = "common/wait.rs"]
 mod wait;
 
@@ -162,6 +165,11 @@ fn a_request_that_names_a_formatter_is_not_one_the_fixed_rules_read() {
     use device_core::agent::Arms;
     use device_core::agent_policy::AgentPolicy;
 
+    // No formatter is planned where no sandbox can be had: there is nothing to read then.
+    if vectors::sandbox() != vectors::Sandbox::Confines {
+        return;
+    }
+
     let dir = folder("agent-permission-format");
 
     put(&dir, ".prettierrc", "{}\n");
@@ -253,6 +261,10 @@ fn a_large_write_or_edit_is_asked_bare_when_only_the_formatters_command_makes_it
     use device_core::agent::Arms;
     use device_core::agent_policy::AgentPolicy;
     use std::os::unix::fs::PermissionsExt;
+
+    if vectors::sandbox() != vectors::Sandbox::Confines {
+        return;
+    }
 
     for (tool_name, title) in [("write_file", "Write big.ts"), ("edit_file", "Edit big.ts")] {
         let dir = folder("agent-permission-format-large");
@@ -363,4 +375,63 @@ fn a_large_write_or_edit_is_asked_bare_when_only_the_formatters_command_makes_it
             "{result}"
         );
     }
+}
+
+/// A call that is not asked about (plan mode refuses a write) is not followed by a formatter, and its card says nothing of one.
+#[test]
+fn a_write_refused_in_plan_mode_is_titled_as_a_plain_write() {
+    use device_core::agent::Arms;
+    use device_core::agent_policy::AgentPolicy;
+    use std::os::unix::fs::PermissionsExt;
+
+    if vectors::sandbox() != vectors::Sandbox::Confines {
+        return;
+    }
+
+    let dir = folder("agent-permission-format-plan");
+
+    put(&dir, ".prettierrc", "{}\n");
+    put(&dir, "node_modules/.bin/prettier", "#!/bin/sh\ncat\n");
+    std::fs::set_permissions(
+        dir.join("node_modules/.bin/prettier"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+
+    let kit = device_core::agent::Toolkit::with_arms(
+        AgentPolicy::parse(&json!({ "roots": [&*dir], "dataDir": null }).to_string())
+            .unwrap()
+            .resolve(),
+        Scrubber::default(),
+        Arms {
+            s12: true,
+            ..Arms::default()
+        },
+    );
+    let input = json!({ "path": "a.ts", "content": "const a = 1;\n" });
+    let mock = Mock::start(vec![
+        a_tool("t1", "write_file", &input.to_string(), "tool_use"),
+        a_text("finished", "end_turn"),
+    ]);
+    let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+    let session = client.open_in(&dir.to_string_lossy());
+    let mode = client.request(
+        "session/set_mode",
+        json!({ "sessionId": session, "modeId": "plan" }),
+    );
+
+    client.response(mode);
+
+    let prompt = client.prompt(&session, "go");
+
+    client.response(prompt);
+
+    let card = client
+        .updates()
+        .into_iter()
+        .find(|update| update["sessionUpdate"] == "tool_call" && update["toolCallId"] == "t1")
+        .unwrap();
+
+    assert_eq!(card["title"], "Write a.ts", "{card}");
+    assert!(!dir.join("a.ts").exists(), "plan mode wrote nothing");
 }

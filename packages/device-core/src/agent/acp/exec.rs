@@ -352,7 +352,12 @@ impl Agent {
         asks: bool,
     ) -> Result<Begun, End> {
         let mut ctx = self.ctx(turn);
-        let mut title = tool.title_in(&ctx, input);
+        // A call that is not asked about (plan mode, a tool that is off) is not followed by a formatter: its title says no such thing.
+        let mut title = if asks {
+            tool.title_in(&ctx, input)
+        } else {
+            tool.title(input)
+        };
         // What the request will show and the title the card carries are settled before the card is sent, so the two say the same.
         // Judged on the files as they are now.
         let mut shown = None;
