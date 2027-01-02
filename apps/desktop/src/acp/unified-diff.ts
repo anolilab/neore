@@ -370,6 +370,13 @@ export const unifiedDiff = (
 };
 
 /**
+ * The diff of a file from its two recorded texts, the one reading of them that the turn's change summary shows and the block undo finds
+ * its blocks in: a middle too large to match is `coarse` and not shown, never matched loosely. A change here moves both.
+ */
+export const recordedDiff = (path: string, before: string | null, after: string | null, limits?: DiffLimits): FileDiff =>
+    unifiedDiff(path, before, after, limits, { isExactOnly: true });
+
+/**
  * The heading of a hunk whose texts are a part of a file: its numbers count within the part. `part` keeps the headers of one file apart,
  * which is how the clients tell its hunks. `isPartial`: the file's own diff is known and did not fit. Every reader of a patch takes a heading.
  */

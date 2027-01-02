@@ -33,7 +33,7 @@ import { FolderFiles, MAX_FILE_BYTES, textOf } from "./folder-files";
 import type { ChangedFile, TurnSummary } from "./host-events";
 import { isSummaryPath, MAX_SUMMARY_FILES } from "./host-events";
 import type { DiffLimits, Edit, FileDiff } from "./unified-diff";
-import { excerptDiff, newDiffLimits, unifiedDiff } from "./unified-diff";
+import { excerptDiff, newDiffLimits, recordedDiff, unifiedDiff } from "./unified-diff";
 import { withTimeout } from "./with-timeout";
 
 export type { FileIo } from "./folder-files";
@@ -160,7 +160,7 @@ const storedEdit = (stored: RecordedSides | undefined, reported: Edit): Edit | u
 const diffOf = (relative: string, state: Tracked, stored: RecordedSides | undefined, limits: DiffLimits): FileDiff & { ends: Edit; recorded?: true } => {
     const reported = endsOf(state.edits);
     const recorded = storedEdit(stored, reported);
-    const exact = recorded && unifiedDiff(relative, recorded.before, recorded.after, limits, { isExactOnly: true });
+    const exact = recorded && recordedDiff(relative, recorded.before, recorded.after, limits);
 
     if (recorded !== undefined && exact !== undefined && exact.coarse !== true) {
         if (exact.overflow !== true) {

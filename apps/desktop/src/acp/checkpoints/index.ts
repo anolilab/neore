@@ -26,7 +26,7 @@ import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
 import { CheckpointStore, pin, pinnedTrees, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
-import { blobOid, listTree, readBlobs, statPaths, writeBlob, writeTree } from "./tree";
+import { blobOid, listTree, readSides, statSides, writeBlob, writeTree } from "./tree";
 import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RecordedSides, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
 import type { RootIds } from "./upkeep";
@@ -376,28 +376,8 @@ export class Checkpoints {
             }
 
             const run = store.gitFor(undefined);
-            const before = await statPaths(run, found.before.tree, paths, left());
-            const after = await statPaths(run, found.after.tree, paths, left());
-            const isReadable = (entry: { mode: string; size: number } | undefined): boolean =>
-                entry === undefined || ((entry.mode === "100644" || entry.mode === "100755") && entry.size <= limits.maxFileBytes);
-            const taken: string[] = [];
-            let room = limits.maxBytes;
 
-            for (const file of paths) {
-                const sides = [before.get(file), after.get(file)];
-                const size = (sides[0]?.size ?? 0) + (sides[1]?.size ?? 0);
-
-                if (sides.every((side) => isReadable(side)) && size <= room) {
-                    room -= size;
-                    taken.push(file);
-                }
-            }
-
-            const oids = taken.flatMap((file) => [before.get(file)?.oid, after.get(file)?.oid].filter((oid) => oid !== undefined));
-            const blobs = await readBlobs(run, oids, left);
-            const bytesOf = (oid: string | undefined): Buffer | null => (oid === undefined ? null : (blobs.get(oid) ?? null));
-
-            return new Map(taken.map((file) => [file, { after: bytesOf(after.get(file)?.oid), before: bytesOf(before.get(file)?.oid) }]));
+            return await readSides(run, await statSides(run, [found.before.tree, found.after.tree], paths, limits, left), left);
         });
     }
 
