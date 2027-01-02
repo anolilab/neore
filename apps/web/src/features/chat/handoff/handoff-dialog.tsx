@@ -304,8 +304,7 @@ const TargetBody: FC<TargetProps> = ({ onClose, onRetry, target, threadId }) => 
         }
 
         return forget;
-        // One list per call id: the callbacks are rebuilt each render and read only stable values.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one list per call id: `forget` is rebuilt each render and reads only stable values (the query client, `crpc`, the mutation's `mutate`, the thread id)
     }, [planCallId, taken]);
 
     const workRead = useQuery(crpc.acp.handoff.getHandoffWork.queryOptions(sent ? { threadId: id } : skipToken));

@@ -215,6 +215,16 @@ describe("saveComposerSecret as an MCP header", () => {
         expect((await preferencesOf(OWNER))!.mcpSecretHeaders ?? []).toHaveLength(0);
     });
 
+    it("refuses a header value a coding agent could read off the server's answers or guess, and saves nothing", async () => {
+        await addServer(OWNER);
+
+        for (const value of ["4711", "Bearer 4711", "20270101", "x".repeat(12)]) {
+            await expect(save(OWNER, args({ value })), value).rejects.toMatchObject({ code: "BAD_REQUEST", data: { code: "SECRET_HEADER_WEAK" } });
+        }
+
+        expect((await preferencesOf(OWNER))!.mcpSecretHeaders ?? []).toHaveLength(0);
+    });
+
     it("refuses when the server has moved since the dialog opened, or no address was named", async () => {
         await addServer(OWNER, "https://moved.example.com/mcp");
 

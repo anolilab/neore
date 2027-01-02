@@ -5,12 +5,6 @@ import type { SplitAction, SplitLayout } from "./split-layout";
 import { activeThreadIds } from "./split-layout";
 import { tabRoute, useSplitLayoutStore } from "./split-layout-store";
 
-/**
- * Where focus goes after a tab is closed: the tab that took its place (the next, or the previous when it was the last). It lives with
- * the view, not the strip, because closing the active tab changes the pane's key and remounts its strip, which would lose it. The
- * tab is found by its chat id once the layout that dropped the closed one has rendered. Only a close made from inside the strip moves
- * focus (Delete on a tab, a close button): a pointer close with focus in the composer or elsewhere leaves it there.
- */
 /** Whether focus is inside a pane's tab strip. */
 export const isFocusInStrip = (): boolean => document.activeElement?.closest("[data-pane-strip]") != null;
 
@@ -24,6 +18,12 @@ export const focusSurvivingPane = (pane: HTMLElement | undefined, preferTab: boo
     (tab ?? pane?.querySelector<HTMLElement>("[data-pane-focus]"))?.focus();
 };
 
+/**
+ * Where focus goes after a tab is closed: the tab that took its place (the next, or the previous when it was the last). It lives with
+ * the view, not the strip, because closing the active tab changes the pane's key and remounts its strip, which would lose it. The
+ * tab is found by its chat id once the layout that dropped the closed one has rendered. Only a close made from inside the strip moves
+ * focus (Delete on a tab, a close button): a pointer close with focus in the composer or elsewhere leaves it there.
+ */
 export const useFocusAfterTabClose = (
     layout: SplitLayout,
 ): { cancel: () => void; remember: (from: SplitLayout, paneIndex: number, tab: number) => void; rememberTab: (threadId: string) => void } => {
