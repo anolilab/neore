@@ -260,6 +260,7 @@ describe("the quiet window reservation", () => {
 
 describe("trigger schedules", () => {
     const as = () => signedIn(harness, "user-a");
+    const asKey = () => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId: "user-a" } as never);
     const schedule = (cronExpression?: string) => {
         return { cronExpression, model: "m", name: "Daily", type: "schedule" };
     };
@@ -276,8 +277,6 @@ describe("trigger schedules", () => {
             "empty after removing hidden characters",
         );
     });
-
-    const asKey = () => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId: "user-a" } as never);
 
     it("records that a key made a routine, or edited one the person made", async () => {
         const byKey = (await asKey().mutation(createTrigger as never, schedule("0 9 * * 1") as never)) as { triggerId: string };
