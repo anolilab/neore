@@ -1,4 +1,4 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { ObjectSchema } from "@neore/backend/workflow/value-schema";
 import { parseObjectSchema } from "@neore/backend/workflow/value-schema";
 import { isLunoraId } from "@neore/client-runtime";
@@ -7,37 +7,28 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
-import {
-    CollaboratorFacepile,
-    PublishDialog,
-    useSaveWorkflow,
-    useWorkflow,
-    useWorkflowPresence,
-    useWorkflowRun,
-    useWorkflowSync,
-    WorkflowCanvas,
-} from "@/features/workflow";
+import { CollaboratorFacepile, PublishDialog, useWorkflow, useWorkflowPresence, useWorkflowRun, useWorkflowSync, WorkflowCanvas } from "@/features/workflow";
 import RunInputsDialog from "@/features/workflow/components/run-inputs-dialog";
 import { useResolveWorkflowImages } from "@/features/workflow/hooks/use-resolve-workflow-images";
 import { startHistoryRecording } from "@/features/workflow/stores/history-store";
 import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
+import type { FlushFailure } from "@/features/workflow/utils/sync-engine";
+import { showError } from "@/lib/toast";
 
 const WorkflowPage = () => {
     const workflowId = Route.useParams({ select: ({ workflowId: selected }) => selected });
+    const { t } = useLingui();
 
     useEffect(startHistoryRecording, []);
 
     // Load workflow data into store
-    const { workflow, isLoading } = useWorkflow(workflowId);
+    const { isLoading, loaded, workflow } = useWorkflow(workflowId);
 
-    // Real-time sync (replaces useAutoSaveWorkflow — handles both auto-save and remote changes)
-    useWorkflowSync(workflowId);
+    // The one way the workflow is saved and the one way a change made elsewhere is taken in: autosave, Save, Ctrl+S and Run all use `flush`.
+    const { flush } = useWorkflowSync(workflowId, workflow, loaded);
 
     // Display URLs for images kept by reference (they expire, so they are fetched on load)
     useResolveWorkflowImages();
-
-    // Manual save (for explicit Ctrl+S / button click)
-    const { save } = useSaveWorkflow(workflowId);
 
     // Real-time presence (cursors, selection, node locks)
     const { otherUsers, updateCursor, updateSelectedNode, startEditingNode, stopEditingNode } = useWorkflowPresence(workflowId ?? null);
@@ -75,14 +66,39 @@ const WorkflowPage = () => {
     const route = "/(chat)/workflow/$workflowId";
 
     const handleSave = () => {
-        // A failed save leaves the workflow dirty, and the hook's `error` says so.
-        save().catch(() => {});
+        // A save that fails is tried again, and the save button says so.
+        void flush();
     };
 
-    // A run reads the saved workflow, so what is on the canvas is saved first.
+    // Each reason says what happens next, and only a save that is tried again says so.
+    const notStartedBecause = (reason: FlushFailure): string => {
+        switch (reason) {
+            case "failed": {
+                return t`The workflow could not be saved, so it was not started. It is tried again.`;
+            }
+            case "limited": {
+                return t`Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then.`;
+            }
+            case "offline": {
+                return t`You are offline, so the workflow could not be saved and was not started. It is saved when you are back online.`;
+            }
+            case "refused": {
+                return t`The workflow could not be saved and was not started. Your changes are still on this page.`;
+            }
+            default: {
+                return t`The workflow was not started.`;
+            }
+        }
+    };
+
+    // A run reads the saved workflow, so what is on the canvas is saved first, and it does not start on what is not.
     const handleRun = async () => {
-        if (useWorkflowStore.getState().isDirty) {
-            await save();
+        const saved = await flush();
+
+        if (!saved.ok) {
+            showError(notStartedBecause(saved.reason));
+
+            return;
         }
 
         const { nodes } = useWorkflowStore.getState();

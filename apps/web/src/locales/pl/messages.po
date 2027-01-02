@@ -48,6 +48,75 @@ msgstr "-- NORMALNY --"
 msgid ", unread"
 msgstr ", nieprzeczytane"
 
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "A workflow you left could not be saved, and its last changes are lost."
+msgstr "Przepływ pracy, który opuszczono, nie został zapisany, a jego ostatnie zmiany przepadły."
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "Another workflow was opened while the file was imported, so it was not used."
+msgstr "Podczas importu pliku otwarto inny przepływ pracy, więc nie został użyty."
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "Another workflow was opened while this one was generated, so the result was not used."
+msgstr "Podczas generowania otwarto inny przepływ pracy, więc wynik nie został użyty."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved"
+msgstr "Niezapisane"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, offline"
+msgstr "Niezapisane, brak połączenia"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, trying again"
+msgstr "Niezapisane, ponawianie próby"
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "The canvas was replaced by the generated workflow."
+msgstr "Płótno zastąpiono wygenerowanym przepływem pracy."
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "The canvas was replaced by the imported workflow."
+msgstr "Płótno zastąpiono zaimportowanym przepływem pracy."
+
+#: src/features/workflow/components/template-picker.tsx
+msgid "The canvas was replaced by the template."
+msgstr "Płótno zastąpiono szablonem."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved and was not started. Your changes are still on this page."
+msgstr "Nie udało się zapisać przepływu pracy i nie został uruchomiony. Twoje zmiany są nadal na tej stronie."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved, so it was not started. It is tried again."
+msgstr "Nie udało się zapisać przepływu pracy, więc go nie uruchomiono. Próba zostanie ponowiona."
+
+#. placeholder {0}: i18n.date(new Date(retryAt), { timeStyle: "medium" })
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Trying again at {0}."
+msgstr "Nie udało się zapisać przepływu pracy. Kolejna próba o {0}."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
+msgstr "Nie udało się zapisać przepływu pracy. Twoje zmiany są nadal na tej stronie; Zapisz ponawia próbę."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow was not started."
+msgstr "Przepływ pracy nie został uruchomiony."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
+msgstr "Zbyt wiele zapisów w krótkim czasie, więc przepływ pracy nie został uruchomiony. Zmiany są zachowane i wkrótce zostaną zapisane; uruchom go wtedy ponownie."
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
+msgstr "Brak połączenia, więc nie udało się zapisać przepływu pracy i nie został uruchomiony. Zostanie zapisany po powrocie połączenia."
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "You are offline. Your changes are on this page and are saved when you are back online."
+msgstr "Brak połączenia. Twoje zmiany są na tej stronie i zostaną zapisane po powrocie połączenia."
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {nie pokazano jeszcze # znaku} few {nie pokazano jeszcze # znaków} many {nie pokazano jeszcze # znaków} other {nie pokazano jeszcze # znaku}}; zatwierdzenie uruchamia całe wywołanie)"

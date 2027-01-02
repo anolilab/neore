@@ -22,6 +22,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ui/components/tabs";
 import { useReactFlow } from "@xyflow/react";
 import { useState } from "react";
 
+import { showInfo } from "@/lib/toast";
+
+import { undoWorkflow } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowTemplate } from "../templates";
 import { getTemplatesByCategory, resolveTemplateContent } from "../templates";
@@ -88,12 +91,13 @@ interface TemplatePickerProps {
 const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const [activeCategory, setActiveCategory] = useState<WorkflowTemplate["category"]>("image");
-    const loadContent = useWorkflowStore((state) => state.loadContent);
+    const importContent = useWorkflowStore((state) => state.importContent);
     const { fitView } = useReactFlow();
     const { i18n } = useLingui();
 
     const handleSelect = (template: WorkflowTemplate) => {
-        loadContent(resolveTemplateContent(template, i18n));
+        importContent(resolveTemplateContent(template, i18n));
+        showInfo(i18n._(msg`The canvas was replaced by the template.`), { action: { label: i18n._(msg`Undo`), onClick: undoWorkflow } });
         setIsOpen(false);
         // Give React Flow one frame to process the new nodes before fitting
         requestAnimationFrame(() => {

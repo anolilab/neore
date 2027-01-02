@@ -48,6 +48,75 @@ msgstr "-- ノーマル --"
 msgid ", unread"
 msgstr "、未読"
 
+#: src/features/workflow/hooks/use-workflow-sync.ts
+msgid "A workflow you left could not be saved, and its last changes are lost."
+msgstr "離れたワークフローを保存できず、最後の変更は失われました。"
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "Another workflow was opened while the file was imported, so it was not used."
+msgstr "ファイルのインポート中に別のワークフローが開かれたため、使用されませんでした。"
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "Another workflow was opened while this one was generated, so the result was not used."
+msgstr "生成中に別のワークフローが開かれたため、結果は使用されませんでした。"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved"
+msgstr "未保存"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, offline"
+msgstr "未保存、オフライン"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "Not saved, trying again"
+msgstr "未保存、再試行します"
+
+#: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+msgid "The canvas was replaced by the generated workflow."
+msgstr "キャンバスが生成されたワークフローに置き換えられました。"
+
+#: src/features/workflow/hooks/use-workflow-transfer.ts
+msgid "The canvas was replaced by the imported workflow."
+msgstr "キャンバスがインポートしたワークフローに置き換えられました。"
+
+#: src/features/workflow/components/template-picker.tsx
+msgid "The canvas was replaced by the template."
+msgstr "キャンバスがテンプレートに置き換えられました。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved and was not started. Your changes are still on this page."
+msgstr "ワークフローを保存できず、開始されませんでした。変更はこのページに残っています。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow could not be saved, so it was not started. It is tried again."
+msgstr "ワークフローを保存できなかったため、開始しませんでした。再試行します。"
+
+#. placeholder {0}: i18n.date(new Date(retryAt), { timeStyle: "medium" })
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Trying again at {0}."
+msgstr "ワークフローを保存できませんでした。{0}に再試行します。"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
+msgstr "ワークフローを保存できませんでした。変更はこのページに残っています。「保存」で再試行します。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "The workflow was not started."
+msgstr "ワークフローは開始されませんでした。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Too many saves in a short time, so the workflow was not started. What you changed is kept and saved shortly; run it again then."
+msgstr "短時間に保存が多すぎたため、ワークフローは開始されませんでした。変更は保持され、まもなく保存されます。そのあとでもう一度実行してください。"
+
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "You are offline, so the workflow could not be saved and was not started. It is saved when you are back online."
+msgstr "オフラインのため、ワークフローを保存できず、開始されませんでした。オンラインに戻ると保存されます。"
+
+#: src/features/workflow/components/canvas/save-button.tsx
+msgid "You are offline. Your changes are on this page and are saved when you are back online."
+msgstr "オフラインです。変更はこのページにあり、オンラインに戻ると保存されます。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {残り # 文字は表示されていません}}。承認すると呼び出し全体が実行されます）"

@@ -52,6 +52,17 @@ afterEach(() => {
 });
 
 describe("workflow history recording", () => {
+    it("records a canvas replaced by a template, a generated workflow or an import as one step that undo takes back", () => {
+        useWorkflowStore.getState().importContent(content(node("t1"), node("t2")));
+        vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
+
+        expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toEqual(["t1", "t2"]);
+
+        undoWorkflow();
+
+        expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toEqual(["a"]);
+    });
+
     it("records a drag burst as one step that undo reverts", () => {
         for (let x = 1; x <= 20; x += 1) {
             moveNode(x * 10);
