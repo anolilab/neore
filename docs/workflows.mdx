@@ -235,12 +235,23 @@ with its name and description. They cannot open it, run it or see its steps.
 
 Open in two tabs, or on two devices, each one shows the other as an avatar at the top
 of the page, with its cursor on the canvas and a ring around the node it has selected.
-Nothing is locked and the last save wins, so edit in one place.
+
+Only what you changed is saved, so two tabs that change different steps keep both.
+A change made in the other tab appears within a moment and does not move your canvas:
+your selection, the open step, the zoom and your place stay. If you have changes that
+are not saved yet, the arriving change is added to them.
+
+If both tabs changed the same step, your version stays on the canvas and a message
+above it names the step. Choose **Keep mine** to send your version, or **Use theirs** to
+take the other one. Nothing is lost until you choose, and the rest of the workflow goes
+on being saved. Steps are not locked.
 
 If a save fails, for example offline, the save button says it will try again, and does
 so after a growing pause. Your changes stay on the page, **Ctrl+S** tries at once, and
-**Run** starts only once everything is saved. A template, a generated workflow or an
-imported file is saved like any other change.
+**Run** starts only once everything is saved.
+
+A tab that was opened before this change, and not reloaded, still saves the whole canvas.
+That save replaces what the other tabs saved meanwhile, so reload such a tab.
 
 ## Undo and history
 
@@ -349,7 +360,8 @@ Generate an image, then feed it to an Image-to-Video node.
 - **Solution:** Code runs only where a sandbox is set up, and only when the organization lets tools run without approval. Ask your administrator
 
 **Issue:** A change I made is gone
-- **Solution:** Check whether the workflow is open in another tab or on another device. The last save wins, so close the others and edit in one place
+- **Solution:** If a message above the canvas asked which version of a step to keep, the other version is the one that was saved: choose **Keep mine** to put yours back
+- **Solution:** Check whether a tab opened before the change to saving is still open. It saves the whole canvas and replaces what the others saved, so reload it
 - **Solution:** In the tab where you made the change, open **History** and click the step that still has it. The list is gone after a reload
 
 **Issue:** A single-key shortcut (`H`, `V`, `D`) does nothing

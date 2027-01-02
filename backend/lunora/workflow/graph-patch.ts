@@ -32,7 +32,7 @@ const REV_AND_POSITION: ReadonlySet<string> = new Set(["position", "rev"]);
 const PARENT: ReadonlySet<string> = new Set(["parentId"]);
 
 /** The same step's content: where it is on the canvas is not part of it. */
-const sameContent = (a: WorkflowNode, b: WorkflowNode): boolean => canonical(without(a, REV_AND_POSITION)) === canonical(without(b, REV_AND_POSITION));
+export const sameContent = (a: WorkflowNode, b: WorkflowNode): boolean => canonical(without(a, REV_AND_POSITION)) === canonical(without(b, REV_AND_POSITION));
 
 const revOf = (node: { rev?: number }): number => node.rev ?? 0;
 

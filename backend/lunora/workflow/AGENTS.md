@@ -8,7 +8,7 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - `graph.ts` (pure): what a graph may be, what a step sees, the steps that need no worker. `engine.ts`: the rows and their
   transitions. `run-step.ts`: the job of one step. `executor.ts`: what each worker step does. `launch.ts`: every check before a run.
 - Shapes shared with the editor, the API and the CLI are pure files exported from `backend/package.json`: `predicates.ts`,
-  `value-schema.ts`, `agent-step-shape.ts`, `wait-shape.ts`, `limits.ts`, `group-shape.ts`. They import nothing that reads a database.
+  `value-schema.ts`, `agent-step-shape.ts`, `wait-shape.ts`, `limits.ts`, `group-shape.ts`, `graph-patch.ts` (the editor runs the same merge, `apps/web/src/features/workflow/AGENTS.md`). They import nothing that reads a database.
 
 ## GROUPS
 

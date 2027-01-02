@@ -125,6 +125,7 @@
         "./vault/site-login-shape": "./lunora/vault/lib/site-login-shape.ts",
         "./vault/site-origin": "./lunora/vault/lib/site-origin.ts",
         "./workflow/agent-step-shape": "./lunora/workflow/agent-step-shape.ts",
+        "./workflow/graph-patch": "./lunora/workflow/graph-patch.ts",
         "./workflow/group-shape": "./lunora/workflow/group-shape.ts",
         "./workflow/limits": "./lunora/workflow/limits.ts",
         "./workflow/mentions": "./lunora/workflow/mentions.ts",

@@ -40,7 +40,7 @@ const show = (isDirty: boolean) => {
 
 const say = (status: { attempt: number; phase: "failed" | "pending" | "retrying" | "saved" | "saving"; retryAt: number | null }): void => {
     act(() => {
-        useSyncStore.getState().set(status);
+        useSyncStore.getState().set({ ...status, conflicts: [] });
     });
 };
 

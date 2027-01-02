@@ -8,8 +8,10 @@ import { useEffect, useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import { CollaboratorFacepile, PublishDialog, useWorkflow, useWorkflowPresence, useWorkflowRun, useWorkflowSync, WorkflowCanvas } from "@/features/workflow";
+import WorkflowConflictNotice from "@/features/workflow/components/collab/workflow-conflict-notice";
 import RunInputsDialog from "@/features/workflow/components/run-inputs-dialog";
 import { useResolveWorkflowImages } from "@/features/workflow/hooks/use-resolve-workflow-images";
+import { useWorkflowConflicts } from "@/features/workflow/hooks/use-workflow-conflicts";
 import { startHistoryRecording } from "@/features/workflow/stores/history-store";
 import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
 import { showError } from "@/lib/toast";
@@ -24,7 +26,8 @@ const WorkflowPage = () => {
     const { workflow, isLoading } = useWorkflow(workflowId);
 
     // The one way the workflow is saved and the one way a change made elsewhere is taken in: autosave, Save, Ctrl+S and Run all use `flush`.
-    const { flush } = useWorkflowSync(workflowId, workflow);
+    const { flush, resolve } = useWorkflowSync(workflowId, workflow);
+    const conflicts = useWorkflowConflicts();
 
     // Display URLs for images kept by reference (they expire, so they are fetched on load)
     useResolveWorkflowImages();
@@ -74,7 +77,11 @@ const WorkflowPage = () => {
         const saved = await flush();
 
         if (!saved.ok) {
-            showError(t`The workflow could not be saved, so it was not started. It is tried again.`);
+            showError(
+                saved.reason === "conflict"
+                    ? t`Choose which version to keep of the steps changed in two places, then run.`
+                    : t`The workflow could not be saved, so it was not started. It is tried again.`,
+            );
 
             return;
         }
@@ -113,6 +120,8 @@ const WorkflowPage = () => {
                         />
                     </div>
                 </header>
+
+                <WorkflowConflictNotice conflicts={conflicts} onChoose={resolve} onShow={useWorkflowStore.getState().selectNode} />
 
                 {/* Canvas */}
                 <div className="min-h-0 flex-1">

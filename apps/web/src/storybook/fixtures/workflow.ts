@@ -152,5 +152,6 @@ export const workflowEditorFixtures = (options: WorkflowEditorOptions = {}): Lun
         lunora(api.workflow.presence.heartbeat, null as never),
         lunora(api.workflow.presence.disconnect, null as never),
         lunora(api.workflow.functions.updateWorkflowContent, null as never),
+        lunora(api.workflow.functions.saveWorkflowPatch, { droppedEdges: [], keptEdges: [], refused: [], revision: 1, status: "merged" } as never),
     ];
 };

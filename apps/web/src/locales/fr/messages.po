@@ -36,6 +36,19 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", non lue"
 
+#: src/routes/(chat)/workflow/$workflowId.tsx
+msgid "Choose which version to keep of the steps changed in two places, then run."
+msgstr "Choisissez la version à conserver pour les étapes modifiées à deux endroits, puis lancez."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine"
+msgstr "Garder la mienne"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Keep mine, for “{0}”"
+msgstr "Garder la mienne, pour “{0}”"
+
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved"
 msgstr "Non enregistré"
@@ -43,6 +56,18 @@ msgstr "Non enregistré"
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "Not saved, trying again"
 msgstr "Non enregistré, nouvelle tentative en cours"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Nothing is lost until you choose."
+msgstr "Rien n’est perdu tant que vous n’avez pas choisi."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Show step"
+msgstr "Afficher l’étape"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Steps changed in two places"
+msgstr "Étapes modifiées à deux endroits"
 
 #: src/routes/(chat)/workflow/$workflowId.tsx
 msgid "The workflow could not be saved, so it was not started. It is tried again."
@@ -56,6 +81,31 @@ msgstr "Le workflow n’a pas pu être enregistré. Nouvelle tentative à {0}."
 #: src/features/workflow/components/canvas/save-button.tsx
 msgid "The workflow could not be saved. Your changes are still on this page; Save tries again."
 msgstr "Le workflow n’a pas pu être enregistré. Vos modifications sont toujours sur cette page ; Enregistrer réessaie."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs"
+msgstr "Prendre l’autre"
+
+#. placeholder {0}: row.label
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "Use theirs, for “{0}”"
+msgstr "Prendre l’autre, pour “{0}”"
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "You removed “{label}”, but it was changed somewhere else."
+msgstr "Vous avez supprimé “{label}”, mais il a été modifié ailleurs."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was also changed somewhere else."
+msgstr "“{label}” a aussi été modifié ailleurs."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was put into a group that was removed somewhere else."
+msgstr "“{label}” a été placé dans un groupe qui a été supprimé ailleurs."
+
+#: src/features/workflow/components/collab/workflow-conflict-notice.tsx
+msgid "“{label}” was removed somewhere else, and you changed it."
+msgstr "“{label}” a été supprimé ailleurs, et vous l’avez modifié."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"

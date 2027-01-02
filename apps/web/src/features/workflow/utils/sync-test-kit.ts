@@ -1,86 +1,175 @@
-/** A server for tests of the editor's save, and editors to put in front of it. It keeps the whole graph, as `updateWorkflowContent` does. */
+/**
+ * A server for tests of the editor's save, and editors to put in front of it. The server keeps a graph as the real one does: a save goes through
+ * the real `mergePatch` (or `replaceGraph`, for a tab that sends whole graphs), with the checks `write-graph.ts` makes around it.
+ */
+import { MAX_PATCH_ITEMS, MAX_PATCH_LAG, mergePatch, replaceGraph, withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { vi } from "vitest";
 
 import type { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent, WorkflowNode } from "../types";
-import type { Arrival, SyncOptions, SyncStatus } from "./sync-engine";
+import type { SavedEdge, SavedNode, WorkflowPatch, WorkflowPatchResult } from "./graph-sync";
+import type { Arrival, FlushResult, SyncOptions, SyncStatus } from "./sync-engine";
 import { SyncEngine } from "./sync-engine";
 
-export const step = (id: string, label: string, extra: Record<string, unknown> = {}): WorkflowNode =>
-    ({ data: { label }, id, position: { x: 0, y: 0 }, type: "text", ...extra }) as unknown as WorkflowNode;
+export const step = (id: string, label: string, extra: Record<string, unknown> = {}): SavedNode =>
+    ({ data: { label }, id, position: { x: 0, y: 0 }, type: "text", ...extra }) as unknown as SavedNode;
+
+export const wire = (id: string, source: string, target: string): SavedEdge => {
+    return { id, source, target };
+};
 
 const failure = (code: string, message: string): Error => Object.assign(new Error(message), { code });
 
 const clone = <T>(value: T): T => structuredClone(value);
 
-/** A call that fails as the server's calls do: by rejecting. */
-const attempt = async <T>(call: () => T): Promise<T> => {
-    await Promise.resolve();
-
-    return call();
-};
-
 export class FakeServer {
-    content: Arrival;
+    edges: SavedEdge[];
 
-    /** Saves that fail before they reach the server. */
-    failures = 0;
+    nodes: SavedNode[];
+
+    revision = 0;
 
     /** Saves that reach the server and whose answer is lost on the way back. */
     lostAnswers = 0;
 
-    readonly saves: { content: WorkflowContent; projectId: string }[] = [];
+    /** Saves that fail before they reach the server. */
+    failures = 0;
+
+    /** What each save that reached the server held, and how. */
+    readonly saves: { kind: "patch" | "whole"; patch?: WorkflowPatch; result?: WorkflowPatchResult }[] = [];
 
     private readonly listeners = new Set<(arrival: Arrival) => void>();
 
-    constructor(
-        content: Arrival,
-        readonly projectId = "p1",
-    ) {
-        this.content = content;
+    constructor(graph: { edges?: SavedEdge[]; nodes: SavedNode[] }) {
+        this.nodes = graph.nodes.map((node) => {
+            return { ...node, rev: node.rev ?? 0 };
+        });
+        this.edges = graph.edges ?? [];
     }
 
-    /** What a tab reads. */
+    /** `getWorkflow` with revisions: what a tab reads. */
     read(): Arrival {
-        return clone(this.content);
+        return clone({ edges: this.edges, nodes: this.nodes, revision: this.revision });
     }
 
-    /** Calls `listener` after every change. */
+    /** What a tab that asks for no revisions reads. */
+    readWithoutRevs(): Arrival {
+        const { edges, nodes, revision } = this.read();
+
+        return { edges, nodes: withoutRevs({ nodes }).nodes, revision };
+    }
+
+    /** Calls `listener` with the graph now and after every change. */
     subscribe(listener: (arrival: Arrival) => void): () => void {
         this.listeners.add(listener);
 
         return () => this.listeners.delete(listener);
     }
 
-    /** `updateWorkflowContent`. */
-    saveWhole(content: WorkflowContent): void {
-        if (this.failures > 0) {
-            this.failures -= 1;
+    /** `saveWorkflowPatch`, with the checks of `writeGraph`. */
+    savePatch(baseRevision: number, patch: WorkflowPatch): WorkflowPatchResult {
+        this.enter();
 
-            throw failure("CONFLICT", "The workflow changed while it was being saved; try again.");
+        for (const items of [patch.moveNodes, patch.putEdges, patch.putNodes, patch.removeEdges, patch.removeNodes]) {
+            if ((items?.length ?? 0) > MAX_PATCH_ITEMS) {
+                throw failure("BAD_REQUEST", "Too many changes of a kind in one save");
+            }
         }
 
-        this.content = clone({ edges: content.edges, nodes: content.nodes });
-        this.saves.push({ content: clone(content), projectId: this.projectId });
+        if ([...(patch.putNodes ?? []), ...(patch.removeNodes ?? [])].some((item) => item.rev !== undefined && item.rev > baseRevision)) {
+            throw failure("BAD_REQUEST", "A step starts from a later revision than the save does");
+        }
 
+        const entry: (typeof this.saves)[number] = { kind: "patch", patch: clone(patch) };
+
+        this.saves.push(entry);
+
+        let result: WorkflowPatchResult;
+
+        if (baseRevision > this.revision || this.revision - baseRevision > MAX_PATCH_LAG) {
+            result = { droppedEdges: [], keptEdges: [], refused: [], revision: this.revision, status: "behind" };
+        } else {
+            const merge = mergePatch({ edges: this.edges, nodes: this.nodes }, clone(patch), this.revision + 1);
+
+            if (merge.changed) {
+                this.nodes = merge.content.nodes;
+                this.edges = merge.content.edges;
+                this.revision += 1;
+            }
+
+            result = { droppedEdges: merge.droppedEdges, keptEdges: merge.keptEdges, refused: clone(merge.refused), revision: this.revision, status: "merged" };
+        }
+
+        entry.result = result;
+
+        if (result.status === "merged") {
+            this.publish();
+        }
+
+        this.leave();
+
+        return clone(result);
+    }
+
+    /** `updateWorkflowContent`: the whole graph, as tabs before patches send it. */
+    saveWhole(content: WorkflowContent): void {
+        this.enter();
+
+        const merge = replaceGraph(
+            { edges: this.edges, nodes: this.nodes },
+            clone(content) as unknown as { edges: SavedEdge[]; nodes: SavedNode[] },
+            this.revision + 1,
+        );
+
+        this.saves.push({ kind: "whole" });
+
+        if (merge.changed) {
+            this.nodes = merge.content.nodes;
+            this.edges = merge.content.edges;
+            this.revision += 1;
+            this.publish();
+        }
+
+        this.leave();
+    }
+
+    /** Somebody else's save, as if from another tab: one step put over what it was, with its current `rev`. */
+    put(node: SavedNode): void {
+        const held = this.nodes.find((other) => other.id === node.id);
+
+        this.savePatch(this.revision, { putNodes: [held === undefined ? node : { ...node, rev: held.rev }] });
+    }
+
+    removeStep(id: string): void {
+        const held = this.nodes.find((other) => other.id === id);
+
+        this.savePatch(this.revision, { removeNodes: [{ id, rev: held?.rev }] });
+    }
+
+    private publish(): void {
         for (const listener of this.listeners) {
             listener(this.read());
         }
+    }
 
-        if (this.lostAnswers > 0) {
-            this.lostAnswers -= 1;
-
-            throw new TypeError("Failed to fetch");
+    private enter(): void {
+        if (this.failures <= 0) {
+            return;
         }
+
+        this.failures -= 1;
+
+        throw failure("CONFLICT", "The workflow changed while it was being saved; try again.");
     }
 
-    labelOf(id: string): unknown {
-        return (this.content.nodes.find((node) => node.id === id)?.data as { label?: unknown } | undefined)?.label;
-    }
+    private leave(): void {
+        if (this.lostAnswers <= 0) {
+            return;
+        }
 
-    /** Somebody else's save, as if from another tab. */
-    put(node: WorkflowNode): void {
-        this.saveWhole({ edges: this.content.edges, nodes: this.content.nodes.map((other) => (other.id === node.id ? node : other)) });
+        this.lostAnswers -= 1;
+
+        throw new TypeError("Failed to fetch");
     }
 }
 
@@ -113,43 +202,63 @@ export const freshStore = async (): Promise<typeof useWorkflowStore> => {
     return fresh.useWorkflowStore;
 };
 
+const asNodes = (nodes: SavedNode[]): WorkflowNode[] => nodes.map(({ rev: _rev, ...node }) => node) as unknown as WorkflowNode[];
+
+/** A call that fails as the server's calls do: by rejecting. */
+const attempt = async <T>(call: () => T): Promise<T> => {
+    await Promise.resolve();
+
+    return call();
+};
+
 /** An editor open on the server's workflow: its canvas loaded, its engine started and listening. */
 export const openEditor = (
     server: FakeServer,
     store: typeof useWorkflowStore,
-    options: Partial<Pick<SyncOptions, "debounceMs" | "retryFirstMs" | "retryMaxMs">> = {},
+    options: Partial<Pick<SyncOptions, "debounceMs" | "mode" | "projectId" | "retryFirstMs" | "retryMaxMs">> & { listen?: boolean } = {},
 ): TestEditor => {
     const statuses: SyncStatus[] = [];
+    const { listen = true, ...engineOptions } = options;
     const engine = new SyncEngine({
+        mode: "patch",
         onStatus: (status) => {
             statuses.push(status);
         },
-        projectId: server.projectId,
+        projectId: "p1",
         store,
-        transport: { saveWhole: async (content) => await attempt(() => server.saveWhole(content)) },
-        ...options,
+        transport: {
+            reload: async () => await attempt(() => server.read()),
+            savePatch: async (baseRevision, changes) => await attempt(() => server.savePatch(baseRevision, changes)),
+            saveWhole: async (content) => await attempt(() => server.saveWhole(content)),
+        },
+        ...engineOptions,
     });
     const arrival = server.read();
 
     store.getState().reset();
-    store.getState().setProjectId(server.projectId);
-    store.getState().loadContent(arrival);
+    store.getState().setProjectId(options.projectId ?? "p1");
+    store.getState().loadContent({ edges: arrival.edges, nodes: asNodes(arrival.nodes) });
     engine.start(arrival);
 
-    const unsubscribe = server.subscribe((next) => {
-        engine.receive(next);
-    });
+    const unsubscribe = listen
+        ? server.subscribe((next) => {
+              engine.receive(next);
+          })
+        : () => undefined;
 
     open.push({ engine, unsubscribe });
 
     return { engine, statuses, store };
 };
 
-export const labelsOf = (store: typeof useWorkflowStore): unknown[] => store.getState().nodes.map((node) => (node.data as { label?: unknown }).label);
+export const nodesOf = (store: typeof useWorkflowStore): { id: string; label: unknown; x: number }[] =>
+    store.getState().nodes.map((node) => {
+        return { id: node.id, label: (node.data as { label?: unknown }).label, x: node.position.x };
+    });
 
 /** Changes what a step says, as typing in it does. */
 export const typeInto = (store: typeof useWorkflowStore, id: string, label: string): void => {
     store.getState().updateNode(id, { label });
 };
 
-export { failure };
+export const settled = async (editor: TestEditor): Promise<FlushResult> => await editor.engine.flush();

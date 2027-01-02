@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { withoutRevs } from "@neore/backend/workflow/graph-patch";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
@@ -31,13 +32,15 @@ export const useWorkflow = (projectId: string | undefined) => {
     const shouldQuery = isAuthenticated && !authLoading && !!projectId;
 
     const { data: workflow, isLoading } = useQuery(
-        crpc.workflow.functions.getWorkflow.queryOptions(shouldQuery && projectId ? { projectId: projectId as Id<"projects"> } : skipToken),
+        crpc.workflow.functions.getWorkflow.queryOptions(
+            shouldQuery && projectId ? { projectId: projectId as Id<"projects">, withRevisions: true } : skipToken,
+        ),
     );
 
     const loadedProjectIdRef = useRef<string | undefined>(undefined);
 
     // Load once per project: later live updates (including the echo of our own
-    // save) are taken in by useWorkflowSync, which respects the dirty guard.
+    // save) are merged by useWorkflowSync, which keeps what is unsaved.
     useEffect(() => {
         if (!(workflow && projectId) || loadedProjectIdRef.current === projectId) {
             return;
@@ -50,7 +53,10 @@ export const useWorkflow = (projectId: string | undefined) => {
         // `workflowContent` is a JSON blob column: codegen types `node.data` as
         // `unknown` and widens the node/edge type unions to `string`. It is only ever
         // written by this editor via `getContent()`, so it really is a `WorkflowContent`.
-        withoutHistory(() => loadContent((workflow.workflowContent ?? null) as WorkflowContent | null));
+        // The canvas holds no `rev`: the save engine keeps them (`utils/graph-sync.ts`), so a copy of a step never carries its original's.
+        const content = (workflow.workflowContent ?? null) as WorkflowContent | null;
+
+        withoutHistory(() => loadContent(content === null ? null : withoutRevs(content as never)));
     }, [workflow, projectId, loadContent, resetExecution, setProjectId]);
 
     return {
