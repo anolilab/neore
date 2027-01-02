@@ -20,7 +20,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, exitAnimationEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -343,11 +343,15 @@ export const AccountFromTheRail: Story = {
         await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
+
+        const menu = await page.findByRole("menu", undefined, PAGE_WAIT);
+
         // The menu fades in.
         await waitFor(() => expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible(), PAGE_WAIT);
 
         // The app keeps the list folded for the next visit, and so for the next story.
         await userEvent.keyboard("{Escape}");
+        await exitAnimationEnded(menu);
         await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
         await userEvent.click(toggle);
         await expect(toggle).toHaveAttribute("aria-expanded", "true");

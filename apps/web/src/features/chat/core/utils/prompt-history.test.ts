@@ -14,6 +14,17 @@ describe(buildPromptHistoryEntries, () => {
         ).toStrictEqual(["about the launch"]);
     });
 
+    it("never recalls a command's report", () => {
+        const report = { providerMetadata: { neore: { commandOutput: true } }, text: "[Background command ended]", type: "text" };
+
+        expect(
+            buildPromptHistoryEntries([
+                { role: "user", text: "run the tests" },
+                { parts: [report], role: "user", text: report.text },
+            ]),
+        ).toStrictEqual(["run the tests"]);
+    });
+
     it("returns user messages newest first, skipping assistant and blank ones", () => {
         expect(
             buildPromptHistoryEntries([

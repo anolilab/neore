@@ -537,6 +537,8 @@ export const sendToHost = internalMutation
         requestId: v.string().max(MAX_LENGTH.id),
         // Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`).
         steer: v.optional(v.boolean()),
+        // The text holds what strangers wrote (lines of a pull request): only ever adds to what the session was handed.
+        taint: v.optional(v.literal("web")),
         text: v.string().max(100_000),
         threadId: v.string().max(MAX_LENGTH.id),
         // The client says the person typed all of the text; the marks above still win.
@@ -547,14 +549,20 @@ export const sendToHost = internalMutation
     })
     .output(vSendResult)
     // This is the person's own send, from `/hosts/send`: it carries their account guidance, unless an admin is acting as them.
-    .mutation(async ({ args: { impersonated, ...args }, ctx }) => {
+    .mutation(async ({ args: { impersonated, own, taint, typed, ...args }, ctx }) => {
         // Words added to a running turn save no message, so no mark of an admin acting as the person or of text the person did not type can be kept
         // on them: such a steer is refused, never sent unmarked.
         if (args.steer === true && (impersonated === true || Object.keys(args.notTyped ?? {}).length > 0)) {
             return { outcome: "not_allowed" as const };
         }
 
-        return await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true, origin: undefined });
+        return await sendToHostFor(ctx, {
+            ...args,
+            hostContext: impersonated !== true,
+            origin: undefined,
+            // Text with strangers' words in it is not the person's own, whatever else their client says of it.
+            ...(taint === undefined ? { own, typed } : { taintedBy: [taint] }),
+        });
     });
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
@@ -609,6 +617,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         own,
         requestId,
         steer,
+        taint,
         text: rawText,
         threadId,
         typed,
@@ -630,6 +639,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         (fromMessageId !== undefined && (typeof fromMessageId !== "string" || fromMessageId.length === 0 || fromMessageId.length > MAX_LENGTH.id)) ||
         (steer !== undefined && (steer !== true || fromMessageId !== undefined)) ||
         (own !== undefined && typeof own !== "boolean") ||
+        (taint !== undefined && taint !== "web") ||
         (typed !== undefined && typeof typed !== "boolean") ||
         text.trim() === "" ||
         text.length > MAX_SEND_CHARS ||
@@ -687,6 +697,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         plan,
         requestId,
         ...(steer === true && { steer }),
+        ...(taint === "web" && { taint }),
         text,
         threadId,
         ...(typed === true && { typed }),

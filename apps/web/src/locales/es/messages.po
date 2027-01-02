@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "No se puede preguntar a los modelos locales por estas líneas. Elige otro modelo para enviarlas."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Preguntar por líneas"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "Un mensaje no admite más líneas citadas. Envía primero las que ya contiene."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -3659,6 +3671,11 @@ msgstr "Un chat de agente de programación se ejecuta en tu ordenador y no se pu
 msgid "A collection holds at most 25 chats."
 msgstr "Una colección admite como máximo 25 chats."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "Ha terminado un comando en tu ordenador"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Un comando en tu ordenador te necesita"
@@ -4690,6 +4707,10 @@ msgstr "Añadir un commit"
 msgid "Add a decision"
 msgstr "Añadir una decisión"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "Añadir un dispositivo"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "Añadir un dominio"
@@ -4834,6 +4855,10 @@ msgstr "Añade comentarios en una línea del diff y luego envía."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "Añadir decisión"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "Añadir dispositivo"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -7317,6 +7342,10 @@ msgstr "Hacer una pregunta aparte"
 msgid "Ask about lines {lines}"
 msgstr "Preguntar por las líneas {lines}"
 
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "Preguntar por líneas de {path}"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "Pregunta lo que quieras a todos los modelos..."
@@ -9274,6 +9303,10 @@ msgstr "Cancelar invitación"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "Cancelar o cerrar"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Cancelar respuesta"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
@@ -21407,6 +21440,14 @@ msgstr "De {title}"
 msgid "From my computer"
 msgstr "Desde mi ordenador"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "De la página"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "De la página {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "A partir de entonces, sus solicitudes solo se podrán permitir en tu ordenador, no desde la web ni el teléfono."
@@ -22153,6 +22194,10 @@ msgstr "Ir al paso {0}"
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Go to step {step}"
 msgstr "Ir al paso {step}"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "Ir al formulario de un servidor al que accedes con tu propio cliente SSH y tus claves."
 
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
@@ -24190,6 +24235,10 @@ msgstr "En el mensaje, tal como se escribió"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "Por la mañana"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "En la extensión de Neore, abre el panel lateral y activa «Agents in this browser»."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26353,6 +26402,14 @@ msgstr "Permitir herramientas en las respuestas"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "Permite que el agente use archivos, un terminal y servidores MCP locales en tu propio ordenador mediante la aplicación de escritorio de Neore. Cada acción te pide permiso primero en ese ordenador, y los chats compartidos y las tareas en segundo plano no pueden usarlos."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "Permite que el agente use, a través de la aplicación de escritorio, los archivos, un terminal y los servidores MCP locales de este ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "Permite que el agente use sitios en los que has iniciado sesión, con tu permiso para cada uno."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -32445,6 +32502,10 @@ msgstr "Nota"
 msgid "Note (optional)"
 msgstr "Nota (opcional)"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "Nota {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "Nota para la próxima ejecución (opcional)"
@@ -32477,6 +32538,11 @@ msgstr "Notas y decisiones"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "Notas y decisiones para todas las personas que trabajan en este proyecto. Los chats de este proyecto las leen."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "Las notas sobre una página solo se envían con un mensaje de texto a un modelo en la nube, en un chat que conserva su historial. Quítalas para enviar esto."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -33724,6 +33790,10 @@ msgid "Open model picker"
 msgstr "Abrir selector de modelos"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "Abre Neore en la aplicación de escritorio para vincular este ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "Abre Neore en la aplicación de escritorio para vincular este ordenador. Los dispositivos que ya vinculaste aparecen abajo."
 
@@ -34888,6 +34958,10 @@ msgstr "Emparejar un ordenador"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "Empareja un ordenador en la app de escritorio de Neore para que los agentes puedan trabajar con tus archivos. Confirmas el emparejamiento en ese ordenador, y el paso queda completo cuando cualquier ordenador esté emparejado con tu cuenta."
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "Vincula un ordenador, añade un servidor al que accedes por SSH o usa tu navegador."
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "Empareja uno en Ajustes"
@@ -34895,6 +34969,10 @@ msgstr "Empareja uno en Ajustes"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "Vincula la aplicación de escritorio en Configuración → Dispositivos para importar desde un ordenador."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "Primero vincula este ordenador: un servidor se añade a través de él."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -36243,6 +36321,10 @@ msgstr "Pulsa Shift+Enter para enviar"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "Vuelve a pulsarlo en la página en unos segundos. Justo después de escribir, las respuestas de una página se retienen."
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "Pulsa la primera línea y luego la última, y elige el chat en el que quieres preguntar. Las líneas pasan a su cuadro de mensaje y todavía no se envía nada."
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -42935,6 +43017,10 @@ msgstr "Inicia sesión para bifurcar este flujo de trabajo"
 msgid "Sign in to make your own copy"
 msgstr "Inicia sesión para crear tu propia copia"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "Inicia sesión para vincular un ordenador."
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "Inicia sesión para ver tus chats."
@@ -44900,6 +44986,10 @@ msgstr "sigue en ejecución"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Still running in the background on {device}"
 msgstr "Sigue ejecutándose en segundo plano en {device}"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Sigue ejecutándose en segundo plano en {device}. El asistente responderá aquí cuando termine el comando."
 
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"
@@ -47802,6 +47892,10 @@ msgstr "La línea de comandos del equipo de abajo tendrá sesión iniciada como 
 msgid "The command line was not signed in. You can close this tab."
 msgstr "La línea de comandos no inició sesión. Puedes cerrar esta pestaña."
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "El comando en {device} ha terminado. El asistente responderá aquí cuando el chat esté libre."
+
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"
 msgstr "los comentarios sobre todo el cambio"
@@ -48940,6 +49034,10 @@ msgstr "No se pudo descargar el PDF."
 msgid "The picture is a drawn example."
 msgstr "La imagen es un ejemplo dibujado."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "Se han omitido las imágenes de tus notas: un agente de programación solo acepta texto."
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Los marcadores sustituyen a tus términos sensibles en los prompts de imagen, vídeo y música y en el texto a voz. El modelo que dibuja, filma, compone o pone voz nunca ve las palabras, así que es posible que la imagen, el clip, la pista o la voz no las muestren ni las digan. Desactivado de forma predeterminada."
@@ -49845,6 +49943,10 @@ msgstr "Estos comentarios son demasiado largos para enviarlos como un solo mensa
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "Estas instrucciones tienen {length} caracteres, más de los {INSTRUCTIONS_MAX} que admite una tarea. Acórtalas para guardar la tarea."
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "Estas líneas se envían como un mensaje propio, después de la respuesta."
+
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 msgstr "Estas líneas no pueden compartir un comentario: a una línea eliminada solo pueden seguirle líneas eliminadas; a una añadida, solo añadidas o sin cambios."
@@ -50277,14 +50379,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "Este chat no tiene ninguna {requestNoun} abierta que esperar."
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Elige otro agente en ese ordenador."
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Usa otro agente o empieza un chat nuevo con Codex."
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "Este chat está archivado. Restáuralo e inténtalo de nuevo."
@@ -50375,6 +50469,14 @@ msgstr "Este chat es demasiado largo para compartirlo como instantánea."
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "Este chat se carga cuando está a la vista."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Elige otro agente en ese ordenador."
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "Este chat puede contener un mensaje enviado por una clave de API, así que no puede pasar a Codex, que lee archivos del ordenador sin preguntar. Usa otro agente o empieza un chat nuevo con Codex."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50603,6 +50705,10 @@ msgstr "Este ordenador no tiene un archivo de ajustes para los agentes que elegi
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "Este equipo va holgado"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "Este ordenador ya está vinculado."
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."

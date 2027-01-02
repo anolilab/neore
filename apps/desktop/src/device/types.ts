@@ -470,7 +470,7 @@ export interface DeviceCore {
     hostTerminal: (deviceId: string) => Promise<string>;
     hostTerminalAttach: (deviceId: string) => Promise<string>;
     hostUpgrade: (deviceId: string) => Promise<string>;
-    /** These servers' chats are still there: they may go on without a read. */
+    /** These commands' chats are still there: they may go on without a read. */
     keepShellServers: (ids: string[]) => void;
     manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
     /** The program that connects a coding agent to this app's own MCP server (`neore-host`), after its file was checked; rejects when this build has none. */
@@ -516,8 +516,12 @@ export interface DeviceCore {
     runningShellJobs: () => number;
     settingsGet: () => string;
     settingsUpdate: (update: string) => string;
-    /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+    /** The backend took the end of this command: it is not reported again. */
+    settleShellWakeReport: (jobId: string) => void;
+    /** The shell commands started as servers that still run, and those that wake their chat (`wake`): `[{ id, threadId, wake? }]`, JSON. */
     shellServers: () => string;
+    /** The signed ends of background commands that wake their chat: `[{ jobId, payload, signature }]`, JSON. */
+    shellWakeReports: () => string;
     /** Signs one post to the backend's usage route; refuses anything but numbers of this computer of what is ticked, and a deletion while that very one is owed. */
     signAgentUsage: (payload: string) => string;
 

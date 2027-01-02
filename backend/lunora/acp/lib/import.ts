@@ -24,7 +24,7 @@ import { MAX_LENGTH } from "../../lib/validators";
 import type { vHostEvent } from "../validators";
 import { MAX_IMPORT_TURNS, MAX_IMPORT_TURNS_PER_POST } from "./constants";
 import { isHostRunThread } from "./host-thread";
-import { buildHostReply } from "./reply";
+import { buildHostReply, emptyTranscript } from "./reply";
 import { deleteSessionRow, sessionOfThread } from "./sessions";
 
 type Event = Infer<typeof vHostEvent>;
@@ -145,7 +145,7 @@ const writeTurn = async (ctx: MutationCtx, session: Doc<"acpSessions">, threadId
         agentKey: session.agentKey,
         quietIfEmpty: true,
         reason: "finished",
-        transcript: { children: [], media: [], reasoning: turn.reasoning ?? "", text: turn.text },
+        transcript: { ...emptyTranscript(), reasoning: turn.reasoning ?? "", text: turn.text },
     });
 
     if (reply) {

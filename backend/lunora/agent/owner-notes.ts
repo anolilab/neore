@@ -16,6 +16,12 @@ export const OWNER_NOTE_KEYS: ReadonlyArray<string> = OWNER_NOTES.map(({ key }) 
 
 export const OWNER_NOTE_FIELDS = OWNER_NOTES.map(({ field }) => field);
 
+/**
+ * Keys of `neore` that replies saved once and that nobody is sent, their owner included: what a coding agent's own helpers wrote, thought and ran.
+ * No new reply stores it and `drop-helper-transcripts` removes it from the stored ones; until that has reached a row, reads drop it.
+ */
+export const RETIRED_REPLY_KEYS: ReadonlyArray<string> = ["subagentTranscripts"];
+
 /** `providerMetadata` without these keys of `neore`, whatever they hold; itself where it has none of them. */
 export const withoutNeoreKeys = <T>(providerMetadata: T, keys: ReadonlyArray<string>): T => {
     const neore = (providerMetadata as { neore?: Record<string, unknown> } | null | undefined)?.neore;

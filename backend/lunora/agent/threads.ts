@@ -41,6 +41,7 @@ import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { endHostThread, restoreHostThread } from "../acp/lib/thread-removed";
 import { recordSessionGone } from "../acp/lib/session-over";
 import { recordWorktreesGone } from "../acp/lib/worktree-gone";
+import { stopWakeJobs } from "../devices/lib/jobs";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
@@ -844,7 +845,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // A pull request watch is waking this chat: the delete waits, as it does for a suggestion (`source-control/pr-watch-wake-lease.ts`).
         if (host?.userId !== undefined && (await wakeLeaseHeld(context, host.userId, args.threadId, context.now))) {
-            throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
+            throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
 
         let claimStatements = 0;
@@ -858,6 +859,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             // throws leaves the chat live, and its claim is released or lapses.
             await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.markThreadDeleting, { threadId: args.threadId }, CLEANUP_RETRY);
             await endHostThread(context, host, context.now);
+            // Nor does a command on a computer go on that would wake it.
+            await stopWakeJobs(context, args.threadId, context.now);
 
             // The sessions that link a worktree to this chat go with it: the computer's cleanup is told the chat is gone before they do.
             await recordWorktreesGone(context, host);
@@ -1230,7 +1233,7 @@ export const softDeleteThread = internalMutation
 
         // A pull request watch is waking this chat: the trash waits, as it does for a suggestion (`source-control/pr-watch-wake-lease.ts`).
         if (oldThread.userId !== undefined && (await wakeLeaseHeld(ctx, oldThread.userId, args.threadId, ctx.now))) {
-            throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
+            throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
 
         // `snapshotsEndedAt` is the durable end of the chat's snapshot links: a restore makes it shareable again but never
@@ -1259,6 +1262,7 @@ export const softDeleteThread = internalMutation
         await setLinksThreadDeleted(ctx, oldThread.userId, args.threadId, true);
         // A coding agent's turn does not outlive the thread it writes into, nor does a goal.
         await endHostThread(ctx, oldThread, ctx.now);
+        await stopWakeJobs(ctx, args.threadId, ctx.now);
         await endActiveGoals(ctx, args.threadId, "user");
         await withdrawGuestLinksForThread(ctx, args.threadId);
         // Nor does a public snapshot of it: the job reclaims the rows of the links the stamp above ended.

@@ -14,6 +14,18 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "ローカルモデルにはこれらの行について質問できません。送信するには別のモデルを選んでください。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "行について質問"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "1 件のメッセージにこれ以上の引用行は入りません。先に今ある行を送信してください。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -3659,6 +3671,11 @@ msgstr "コーディングエージェントのチャットはお使いのコン
 msgid "A collection holds at most 25 chats."
 msgstr "コレクションに入れられるチャットは最大 25 件です。"
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "お使いのコンピュータでコマンドが終了しました"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "パソコンで実行中のコマンドがあなたの操作を待っています"
@@ -4690,6 +4707,10 @@ msgstr "コミットを追加"
 msgid "Add a decision"
 msgstr "決定事項を追加"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Add a device"
+msgstr "デバイスを追加"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Add a domain"
 msgstr "ドメインを追加"
@@ -4834,6 +4855,10 @@ msgstr "差分の行にコメントを追加してから、送信してくださ
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add decision"
 msgstr "決定事項を追加"
+
+#: src/features/devices/components/add-device-menu.tsx
+msgid "Add device"
+msgstr "デバイスを追加"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Add documents"
@@ -7317,6 +7342,10 @@ msgstr "サイドクエスチョンをする"
 msgid "Ask about lines {lines}"
 msgstr "{lines} 行について質問"
 
+#: src/features/develop/components/ask-about-file.tsx
+msgid "Ask about lines of {path}"
+msgstr "{path} の行について質問"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "すべてのモデルに何でも質問..."
@@ -9274,6 +9303,10 @@ msgstr "招待を取り消す"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "キャンセルまたは閉じる"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "返信をキャンセル"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
@@ -21407,6 +21440,14 @@ msgstr "{title} から"
 msgid "From my computer"
 msgstr "コンピューターから"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "ページから"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "ページから {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "以後、このチャットのリクエストを許可できるのはお使いのコンピュータだけで、Web やスマートフォンからは許可できません。"
@@ -22153,6 +22194,10 @@ msgstr "ステップ {0} へ移動"
 #: src/features/develop/components/whitespace-notes.tsx
 msgid "Go to step {step}"
 msgstr "ステップ {step} へ"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Go to the form for a server you reach with your own SSH client and keys."
+msgstr "ご自身の SSH クライアントと鍵で接続するサーバー用のフォームに移動します。"
 
 #: src/features/develop/components/finding-coverage.tsx
 msgid "Go to the guide"
@@ -24190,6 +24235,10 @@ msgstr "入力どおりメッセージに入れる"
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "In the morning"
 msgstr "朝には"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "In the Neore extension, open the side panel and turn on “Agents in this browser”."
+msgstr "Neore 拡張機能でサイドパネルを開き、「Agents in this browser」をオンにしてください。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -26353,6 +26402,14 @@ msgstr "返信でツールを使う"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 msgstr "Neore デスクトップアプリを通じて、エージェントがあなたのコンピューター上のファイル、ターミナル、ローカル MCP サーバーを使えるようにします。すべての操作はまずそのコンピューターで確認を求め、共有チャットやバックグラウンドタスクからは使えません。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use its files, a terminal and local MCP servers, through the desktop app."
+msgstr "デスクトップアプリを通じて、このコンピューターのファイル、ターミナル、ローカル MCP サーバーをエージェントが使えるようにします。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Let the agent use sites you are signed in to, with your say on each one."
+msgstr "ログイン済みのサイトをエージェントが使えるようにします。サイトごとに許可を出せます。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -32445,6 +32502,10 @@ msgstr "メモ"
 msgid "Note (optional)"
 msgstr "メモ（任意）"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "メモ {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "次回の実行へのメモ（任意）"
@@ -32477,6 +32538,11 @@ msgstr "メモと決定事項"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "このプロジェクトに携わる全員のためのメモと決定事項です。このプロジェクトのチャットはこれらを読み込みます。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "ページへのメモは、履歴を保持するチャットで、クラウドモデルへのテキストメッセージとしてのみ送信できます。送信するにはメモを削除してください。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -33724,6 +33790,10 @@ msgid "Open model picker"
 msgstr "モデルピッカーを開く"
 
 #: src/features/devices/components/devices-settings.tsx
+msgid "Open Neore in the desktop app to pair this computer."
+msgstr "このコンピューターをペアリングするには、デスクトップアプリで Neore を開いてください。"
+
+#: src/features/devices/components/devices-settings.tsx
 msgid "Open Neore in the desktop app to pair this computer. Devices you paired before are listed below."
 msgstr "このコンピューターをペアリングするには、デスクトップアプリで Neore を開いてください。これまでにペアリングしたデバイスは下に表示されます。"
 
@@ -34888,6 +34958,10 @@ msgstr "コンピューターをペアリング"
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "エージェントがファイルを扱えるように、Neore デスクトップアプリでコンピューターをペアリングしてください。ペアリングはそのコンピューター上で確認します。アカウントに 1 台でもコンピューターがペアリングされると、この手順は完了です。"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair a computer, add a server you reach over SSH, or use your browser."
+msgstr "コンピューターをペアリングするか、SSH 経由のサーバーを追加するか、お使いのブラウザーを使います。"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Pair one in Settings"
 msgstr "設定でペアリングしてください"
@@ -34895,6 +34969,10 @@ msgstr "設定でペアリングしてください"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Pair the desktop app in Settings → Devices to import from a computer."
 msgstr "コンピューターからインポートするには、設定 → デバイスでデスクトップアプリをペアリングしてください。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Pair this computer first: a server is added through it."
+msgstr "先にこのコンピューターをペアリングしてください。サーバーはそれを通じて追加されます。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pair this computer with your account first (Settings → Devices)."
@@ -36243,6 +36321,10 @@ msgstr "Shift+Enter キーで送信"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
 msgstr "数秒後にページ内でもう一度押してください。入力した直後は、ページからの回答が保留されます。"
+
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Press the first line and then the last one, and choose the chat to ask in. The lines go into its message box, and nothing is sent yet."
+msgstr "最初の行、最後の行の順に押し、質問するチャットを選んでください。行はそのメッセージ欄に入り、まだ何も送信されません。"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
@@ -42935,6 +43017,10 @@ msgstr "このワークフローをフォークするにはサインインして
 msgid "Sign in to make your own copy"
 msgstr "サインインして自分用のコピーを作成"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign in to pair a computer."
+msgstr "コンピューターをペアリングするにはサインインしてください。"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "サインインするとチャットが表示されます。"
@@ -44900,6 +44986,10 @@ msgstr "実行中"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Still running in the background on {device}"
 msgstr "{device} でバックグラウンド実行中です"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "{device} でバックグラウンド実行中です。コマンドが終了すると、アシスタントがここで返信します。"
 
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"
@@ -47802,6 +47892,10 @@ msgstr "以下のコンピューターのコマンドラインは {email} とし
 msgid "The command line was not signed in. You can close this tab."
 msgstr "コマンドラインにはサインインされませんでした。このタブは閉じて構いません。"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "{device} のコマンドが終了しました。チャットが空き次第、アシスタントがここに返信します。"
+
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"
 msgstr "変更全体へのコメント"
@@ -48940,6 +49034,10 @@ msgstr "PDF をダウンロードできませんでした。"
 msgid "The picture is a drawn example."
 msgstr "画像は描画した例です。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "メモの画像は省きました。コーディングエージェントはテキストのみを受け取ります。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "画像・動画・音楽のプロンプトと読み上げでは、機密用語の代わりにプレースホルダーが使われます。描画、映像化、作曲、音声化を行うモデルにはその語が渡らないため、画像、映像、楽曲、音声にその語が表示されたり発音されたりしないことがあります。初期設定はオフです。"
@@ -49845,6 +49943,10 @@ msgstr "これらのコメントは長すぎて、1 つのメッセージとし�
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "この指示は {length} 文字あり、タスクが保持できる {INSTRUCTIONS_MAX} 文字を超えています。タスクを保存するには短くしてください。"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "These lines are sent as a message of their own, after the reply."
+msgstr "これらの行は、返信のあとに別のメッセージとして送信されます。"
+
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 msgstr "これらの行を 1 つのコメントにまとめることはできません。削除された行の後には削除された行だけ、追加された行の後には追加された行か変更のない行だけを続けられます。"
@@ -50277,14 +50379,6 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "このチャットには、変更を待てるオープンな{requestNoun}がありません。"
 
 #: src/features/chat/handoff/handoff-copy.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
-msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。そのコンピューターで別のエージェントを選んでください。"
-
-#: src/features/chat/host/switch-refusal.ts
-msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
-msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。別のエージェントを使うか、Codex で新しいチャットを始めてください。"
-
-#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "このチャットはアーカイブされています。復元してから、もう一度お試しください。"
@@ -50375,6 +50469,14 @@ msgstr "このチャットは長すぎて、スナップショットとして共
 #: src/features/chat/split/chat-split-view.tsx
 msgid "This chat loads when it is in view."
 msgstr "このチャットは表示されると読み込まれます。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。そのコンピューターで別のエージェントを選んでください。"
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "このチャットには API キーが送ったメッセージが含まれる可能性があるため、Codex には渡せません。Codex は確認せずにコンピューターのファイルを読むからです。別のエージェントを使うか、Codex で新しいチャットを始めてください。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -50603,6 +50705,10 @@ msgstr "このコンピュータには、選んだエージェントの設定フ
 #: src/features/diagnostics/components/usage-now.tsx
 msgid "This computer has room to spare"
 msgstr "このコンピューターには余裕があります"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "This computer is already paired."
+msgstr "このコンピューターはすでにペアリングされています。"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."

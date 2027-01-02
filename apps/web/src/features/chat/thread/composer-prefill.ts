@@ -90,6 +90,20 @@ const setComposer = (threadId: string, mounted: boolean): void => {
 };
 
 /**
+ * Whether the draft of `threadId` is not ready to take something written for it: a send of the chat is starting, or, with `awaitStoredDraft`, its
+ * stored draft is not back yet.
+ */
+export const isDraftHeld = (threadId: string, awaitStoredDraft: boolean): boolean => {
+    if (isSendStarting(threadId)) {
+        return true;
+    }
+
+    const bound = useBoundDraftStore.getState();
+
+    return awaitStoredDraft && (!bound.owners.has(threadId) || bound.restoreAfterSendFor === threadId);
+};
+
+/**
  * The composer of `threadId` takes each prompt meant for it, in order; `undefined` (a new chat) takes none. With
  * `awaitStoredDraft` (the shared composer, whose draft comes back from storage), it takes them only once that draft is,
  * and after the draft a prefilled message's send brings back. Any composer holds them while a send of its thread is starting.
@@ -114,13 +128,7 @@ export const useComposerPrefill = (
             }
 
             // A failed send gives its text back only to an empty composer: the prompt goes in after it, once the send has ended.
-            if (isSendStarting(threadId)) {
-                return;
-            }
-
-            const bound = useBoundDraftStore.getState();
-
-            if (awaitStoredDraft && (!bound.owners.has(threadId) || bound.restoreAfterSendFor === threadId)) {
+            if (isDraftHeld(threadId, awaitStoredDraft)) {
                 return;
             }
 

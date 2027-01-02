@@ -1,6 +1,7 @@
 //! How an action is put in front of the person who allows it.
 
 use std::path::Path;
+use std::time::Duration;
 
 use super::{tail_utf8, Action, JobCall};
 use crate::unseen::{self, TextKind};
@@ -14,6 +15,16 @@ pub struct Worded {
 }
 
 impl Action {
+    /// [`Action::detail`] of a shell command that stays running and wakes its chat as it ends, `limit` its longest run.
+    pub fn wake_detail(&self, limit: Duration) -> Option<Worded> {
+        matches!(self, Action::Shell { .. }).then(|| {
+            self.worded(&format!(
+                "keeps running in the background after the answer, at most {} minutes; when it ends, the end of its output is sent to the chat and the assistant answers once",
+                limit.as_secs() / 60
+            ))
+        })
+    }
+
     /// [`Action::detail`] of a shell command that may stay running; `now` when it was asked to start that way.
     pub fn background_detail(&self, now: bool) -> Option<Worded> {
         let Action::Shell { timeout, .. } = self else {

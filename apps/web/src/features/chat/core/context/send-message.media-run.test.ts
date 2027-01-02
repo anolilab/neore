@@ -89,6 +89,7 @@ const makeEnv = (): SendMessageEnv =>
             localTextOnly: () => "",
             mediaRunNotSent: () => "not started",
             ownerRequestOpen: () => "",
+            pageNotesRefused: () => "page notes refused",
             sessionNotReady: () => "",
         },
         threadDataRef: { current: undefined },

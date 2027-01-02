@@ -64,8 +64,8 @@ export const OwnerNoPolicy: Story = {
     play: async ({ canvasElement }) => {
         const canvas = await loaded(canvasElement);
 
-        await canvas.findByText("Organization policy", {}, WAIT);
-        await expect(canvas.getByRole("switch", { name: "Allowed models" })).not.toBeChecked();
+        // The title is drawn with the loading skeleton; the rows come a render after the answer.
+        await expect(await canvas.findByRole("switch", { name: "Allowed models" }, WAIT)).not.toBeChecked();
         await expect(canvas.getByRole("button", { name: "Save policy" })).toBeDisabled();
     },
 };

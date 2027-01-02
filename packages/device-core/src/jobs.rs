@@ -12,6 +12,10 @@
 //! ([`Jobs::keep_servers`]). A crash or a kill of the app ends it too (`shell::LIFELINE_WATCHDOG`; on Windows the job
 //! object). A command still inside its own timeout is not a job yet: a stop or narrower settings leave it
 //! running to that timeout, where it is stopped instead of kept. Only quitting ends it early.
+//!
+//! One asked to wake its chat ([`Wake`]) also lives without reads while the backend keeps confirming the chat, up to its own
+//! time limit, and its end is reported once ([`Jobs::wake_reports`], [`Jobs::settle_wake`]). A stop, a read that saw its
+//! end, withdrawn consent and quitting all leave nothing to report.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,6 +36,15 @@ pub const LIFETIME: Duration = Duration::from_secs(30 * 60);
 pub const SERVER_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 /// A background job nobody read, and nobody confirmed, for this long is stopped.
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
+/// The longest a command that wakes its chat may be given, and what one that names no time gets.
+pub const WAKE_LIFETIME: Duration = Duration::from_secs(2 * 60 * 60);
+pub const WAKE_DEFAULT_LIFETIME: Duration = LIFETIME;
+/// Commands of one chat that wake it, each counted until its end was reported.
+pub const MAX_WAKES: usize = 2;
+/// How much of a command's output its report carries: the last of it.
+pub const WAKE_OUTPUT_BYTES: usize = 8 * 1024;
+/// A report the backend did not take is dropped this long after the command ended.
+const REPORT_KEPT: Duration = Duration::from_secs(60 * 60);
 /// Output kept per job (its tail).
 const CAP: usize = 1024 * 1024;
 /// How long a stop waits for a job's processes to end.
@@ -46,6 +59,37 @@ pub type Stopped = Arc<OnceLock<&'static str>>;
 const QUIT: &str = "the app is quitting";
 const RUN_STOPPED: &str = "the run was stopped";
 const TOO_MANY: &str = "too many commands already run in the background on this computer, of this chat or of others: one has to be stopped first";
+const TOO_MANY_WAKES: &str =
+    "two commands of this chat already wake it: wait for one to end, or stop one";
+const UNCONFIRMED: &str = "the app heard nothing of this chat for 10 minutes";
+const TIME_LIMIT: &str = "it ran past its time limit";
+
+/// A command whose end is reported, so that the backend can wake the chat that started it.
+pub struct Wake {
+    /// The call that started it, which the report names.
+    pub call_id: String,
+    pub limit: Duration,
+}
+
+struct Waking {
+    call_id: String,
+    /// Kept in the background: a command that ended within its own call is answered by that call.
+    armed: bool,
+}
+
+/// The end of a command that wakes its chat, as it is reported.
+pub struct Ended {
+    pub call_id: String,
+    pub ended_seconds_ago: u64,
+    pub exit_code: Option<i32>,
+    pub job_id: String,
+    pub output: String,
+    /// Why it was ended from outside, when it was.
+    pub reason: Option<&'static str>,
+    pub thread: String,
+    /// `output` is only the end of what the command wrote.
+    pub truncated: bool,
+}
 
 struct Job {
     /// Counted against [`MAX_RUNNING`]: asked to start in the background, or kept past its timeout.
@@ -65,6 +109,23 @@ struct Job {
     started_at: Instant,
     terminal: Arc<Terminal>,
     thread: String,
+    wake: Option<Waking>,
+}
+
+impl Job {
+    /// Its end is still owed to the backend, or will be.
+    fn owes_wake(&self) -> bool {
+        self.wake.is_some() && !self.report_lapsed(REPORT_KEPT)
+    }
+
+    fn report_lapsed(&self, kept: Duration) -> bool {
+        self.terminal.exited()
+            && self
+                .started_at
+                .elapsed()
+                .saturating_sub(self.terminal.runtime())
+                >= kept
+    }
 }
 
 #[derive(Default)]
@@ -95,6 +156,8 @@ pub struct Start<'a> {
     pub issued_at: u64,
     pub sandbox: Option<&'a Policy>,
     pub thread: &'a str,
+    /// Report its end. Only ever with `background`.
+    pub wake: Option<Wake>,
 }
 
 /// What a read returns.
@@ -123,6 +186,15 @@ impl Jobs {
             Some(RUN_STOPPED)
         } else if start.background && running_in(&inner.jobs) >= MAX_RUNNING {
             Some(TOO_MANY)
+        } else if start.wake.is_some()
+            && inner
+                .jobs
+                .values()
+                .filter(|job| job.thread == start.thread && job.owes_wake())
+                .count()
+                >= MAX_WAKES
+        {
+            Some(TOO_MANY_WAKES)
         } else {
             None
         }
@@ -144,10 +216,10 @@ impl Jobs {
             start.cwd,
             &spec,
             CAP,
-            if start.background {
-                SERVER_LIFETIME
-            } else {
-                LIFETIME
+            match &start.wake {
+                Some(wake) => wake.limit.min(WAKE_LIFETIME),
+                None if start.background => SERVER_LIFETIME,
+                None => LIFETIME,
             },
         )?);
         let mut inner = self.inner.lock().unwrap();
@@ -177,10 +249,14 @@ impl Jobs {
                 cursor: 0,
                 kept_at: None,
                 read_at: Instant::now(),
-                server: start.background,
+                server: start.background && start.wake.is_none(),
                 started_at: Instant::now(),
                 terminal: Arc::clone(&terminal),
                 thread: start.thread.to_owned(),
+                wake: start.wake.as_ref().map(|wake| Waking {
+                    call_id: wake.call_id.clone(),
+                    armed: false,
+                }),
             },
         );
 
@@ -205,6 +281,11 @@ impl Jobs {
         job.background = true;
         job.cursor = cursor;
         job.read_at = Instant::now();
+
+        if let Some(wake) = &mut job.wake {
+            wake.armed = true;
+        }
+
         prune(&mut inner.jobs);
 
         Ok(())
@@ -242,6 +323,11 @@ impl Jobs {
         job.cursor = read.from + end as u64;
         job.read_at = Instant::now();
 
+        // The chat's agent saw that it ended: there is nothing left to tell it.
+        if read.exit.is_some() {
+            job.wake = None;
+        }
+
         let more = job.cursor < read.total;
         let mut output = String::from_utf8_lossy(&read.bytes[..end]).into_owned();
 
@@ -274,9 +360,64 @@ impl Jobs {
     pub fn stop(&self, thread: &str, id: &str) -> Result<(), String> {
         let terminal = self.of(thread, id)?;
 
+        self.settle_wake(id);
         shell::end_now([terminal.as_ref()], END_WAIT);
 
         Ok(())
+    }
+
+    /// The ends not yet taken of commands that wake their chat.
+    pub fn wake_reports(&self) -> Vec<Ended> {
+        self.wake_reports_kept(REPORT_KEPT)
+    }
+
+    fn wake_reports_kept(&self, kept: Duration) -> Vec<Ended> {
+        let mut inner = self.inner.lock().unwrap();
+
+        inner
+            .jobs
+            .iter_mut()
+            .filter_map(|(id, job)| {
+                let exit = job.terminal.wait(Duration::ZERO)?;
+
+                if job.report_lapsed(kept) {
+                    job.wake = None;
+                }
+
+                let call_id = job.wake.as_ref().filter(|wake| wake.armed)?.call_id.clone();
+                let total = job.terminal.read_from(u64::MAX, 0).total;
+                let read = job.terminal.read_from(
+                    total.saturating_sub(WAKE_OUTPUT_BYTES as u64),
+                    WAKE_OUTPUT_BYTES,
+                );
+
+                Some(Ended {
+                    call_id,
+                    ended_seconds_ago: job
+                        .started_at
+                        .elapsed()
+                        .saturating_sub(job.terminal.runtime())
+                        .as_secs(),
+                    exit_code: exit.exit_code,
+                    job_id: id.clone(),
+                    output: String::from_utf8_lossy(&read.bytes).into_owned(),
+                    reason: job
+                        .stopped
+                        .get()
+                        .copied()
+                        .or_else(|| job.terminal.timed_out().then_some(TIME_LIMIT)),
+                    thread: job.thread.clone(),
+                    truncated: read.from > 0,
+                })
+            })
+            .collect()
+    }
+
+    /// Nothing is reported of this command any more: the backend took its end, or somebody stopped it.
+    pub fn settle_wake(&self, id: &str) {
+        if let Some(job) = self.inner.lock().unwrap().jobs.get_mut(id) {
+            job.wake = None;
+        }
     }
 
     /// Stops the background commands of `thread` that the backend signed up to `issued_at`, and refuses any such
@@ -341,33 +482,46 @@ impl Jobs {
 
         for job in inner.jobs.values() {
             let is_kept = job.kept_at.is_some_and(|at| at.elapsed() < idle);
-            let is_over = job.read_at.elapsed() >= idle || job.started_at.elapsed() >= lifetime;
+            // A command that wakes its chat has its own time limit, which its terminal keeps.
+            let is_over = job.read_at.elapsed() >= idle
+                || (job.wake.is_none() && job.started_at.elapsed() >= lifetime);
 
             if job.background && !is_kept && is_over {
+                if job.wake.is_some() && !job.terminal.exited() {
+                    let _ = job.stopped.set(UNCONFIRMED);
+                }
+
                 job.terminal.kill();
             }
         }
     }
 
-    /// The servers still running, each with its chat.
-    pub fn servers(&self) -> Vec<(String, String)> {
+    /// The servers still running, and the commands still running that wake their chat, each with its chat and whether it
+    /// is one of the latter.
+    pub fn servers(&self) -> Vec<(String, String, bool)> {
         self.inner
             .lock()
             .unwrap()
             .jobs
             .iter()
-            .filter(|(_, job)| job.server && job.background && !job.terminal.exited())
-            .map(|(id, job)| (id.clone(), job.thread.clone()))
+            .filter(|(_, job)| {
+                (job.server || job.wake.is_some()) && job.background && !job.terminal.exited()
+            })
+            .map(|(id, job)| (id.clone(), job.thread.clone(), job.wake.is_some()))
             .collect()
     }
 
-    /// The backend said that these servers' chats are still there: they need no read for another [`IDLE`]. Nothing here
-    /// makes one live past [`SERVER_LIFETIME`].
+    /// The backend said that these commands' chats are still there: they need no read for another [`IDLE`]. Nothing here
+    /// makes one live past [`SERVER_LIFETIME`], or past its own limit when it wakes its chat.
     pub fn keep_servers(&self, ids: &[String]) {
         let mut inner = self.inner.lock().unwrap();
 
         for id in ids {
-            if let Some(job) = inner.jobs.get_mut(id).filter(|job| job.server) {
+            if let Some(job) = inner
+                .jobs
+                .get_mut(id)
+                .filter(|job| job.server || job.wake.is_some())
+            {
                 job.kept_at = Some(Instant::now());
             }
         }
@@ -418,7 +572,7 @@ fn end(jobs: &[Job]) -> usize {
 fn prune(jobs: &mut HashMap<String, Job>) {
     let mut ended: Vec<(Instant, String)> = jobs
         .iter()
-        .filter(|(_, job)| job.background && job.terminal.exited())
+        .filter(|(_, job)| job.background && job.terminal.exited() && !job.owes_wake())
         .map(|(id, job)| (job.read_at, id.clone()))
         .collect();
 
@@ -443,8 +597,155 @@ mod tests {
             issued_at: 10,
             sandbox: None,
             thread,
+            wake: None,
         })
         .map(|(id, ..)| id)
+    }
+
+    /// A command that wakes chat `a`, kept in the background as `shell_run` keeps one.
+    fn waking(jobs: &Jobs, dir: &Path, command: &str, limit: Duration) -> Result<String, String> {
+        let (id, ..) = jobs.start(&Start {
+            background: true,
+            command,
+            cwd: dir,
+            epoch: jobs.epoch(),
+            issued_at: 10,
+            sandbox: None,
+            thread: "a",
+            wake: Some(Wake {
+                call_id: "c1".to_owned(),
+                limit,
+            }),
+        })?;
+
+        jobs.keep(&id, 0).unwrap();
+
+        Ok(id)
+    }
+
+    fn ended(jobs: &Jobs, id: &str) -> Ended {
+        jobs.of("a", id).unwrap().wait(Duration::from_secs(30));
+
+        jobs.wake_reports()
+            .into_iter()
+            .find(|report| report.job_id == id)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_waking_command_is_reported_until_settled_with_the_end_of_its_output() {
+        let dir = TestDir::new("jobs-wake");
+        let jobs = Jobs::default();
+        let minute = Duration::from_secs(60);
+        let id = waking(
+            &jobs,
+            dir.path(),
+            "while [ ! -e go ]; do sleep 0.05; done; head -c 20000 /dev/zero | tr '\\0' x; echo END; exit 3",
+            minute,
+        )
+        .unwrap();
+
+        assert!(jobs.wake_reports().is_empty(), "a running command");
+        assert_eq!(jobs.servers(), [(id.clone(), "a".to_owned(), true)]);
+        std::fs::write(dir.path().join("go"), "").unwrap();
+
+        let report = ended(&jobs, &id);
+
+        assert_eq!(
+            (report.call_id.as_str(), report.thread.as_str()),
+            ("c1", "a")
+        );
+        assert_eq!((report.exit_code, report.reason), (Some(3), None));
+        assert_eq!(report.output.len(), WAKE_OUTPUT_BYTES);
+        assert!(report.output.ends_with("xxEND\n") && report.truncated);
+        // Not taken yet: it is told again.
+        assert_eq!(jobs.wake_reports().len(), 1);
+        jobs.settle_wake(&id);
+        assert!(jobs.wake_reports().is_empty());
+        jobs.close();
+    }
+
+    #[test]
+    fn a_waking_command_is_ended_at_its_limit_and_says_so() {
+        let dir = TestDir::new("jobs-wake-limit");
+        let jobs = Jobs::default();
+        let id = waking(&jobs, dir.path(), "sleep 60", Duration::from_millis(300)).unwrap();
+
+        assert_eq!(ended(&jobs, &id).reason, Some(TIME_LIMIT));
+        jobs.close();
+    }
+
+    #[test]
+    fn nothing_is_reported_of_a_command_that_was_stopped_or_seen_to_end() {
+        let dir = TestDir::new("jobs-wake-quiet");
+        let jobs = Jobs::default();
+        let minute = Duration::from_secs(60);
+        let stopped = waking(&jobs, dir.path(), "sleep 60", minute).unwrap();
+
+        jobs.stop("a", &stopped).unwrap();
+        assert!(jobs.wake_reports().is_empty());
+
+        let seen = waking(&jobs, dir.path(), "true", minute).unwrap();
+
+        assert!(!read(&jobs, &seen, 30).running);
+        assert!(jobs.wake_reports().is_empty());
+
+        for end in [
+            (|jobs: &Jobs| {
+                jobs.stop_thread("a", 10);
+            }) as fn(&Jobs),
+            Jobs::revoke,
+            Jobs::close,
+        ] {
+            let jobs = Jobs::default();
+
+            waking(&jobs, dir.path(), "sleep 60", minute).unwrap();
+            end(&jobs);
+            assert!(jobs.wake_reports().is_empty());
+        }
+
+        jobs.close();
+    }
+
+    #[test]
+    fn two_commands_of_a_chat_may_wake_it_and_an_ended_one_counts_until_its_report_is_taken() {
+        let dir = TestDir::new("jobs-wake-cap");
+        let jobs = Jobs::default();
+        let minute = Duration::from_secs(60);
+        let first = waking(&jobs, dir.path(), "true", minute).unwrap();
+
+        waking(&jobs, dir.path(), "sleep 60", minute).unwrap();
+        ended(&jobs, &first);
+        assert_eq!(
+            waking(&jobs, dir.path(), "true", minute),
+            Err(TOO_MANY_WAKES.to_owned())
+        );
+        // Another kind of background command is not counted.
+        assert!(start(&jobs, dir.path(), "a", "true").is_ok());
+
+        // Nobody took it in time: it is dropped, and its place is free.
+        assert!(jobs.wake_reports_kept(Duration::ZERO).is_empty());
+        assert!(waking(&jobs, dir.path(), "true", minute).is_ok());
+        jobs.close();
+    }
+
+    #[test]
+    fn a_waking_command_lives_unread_only_while_its_chat_is_confirmed() {
+        let dir = TestDir::new("jobs-wake-idle");
+        let jobs = Jobs::default();
+        let minute = Duration::from_secs(60);
+        let confirmed = waking(&jobs, dir.path(), "sleep 60", minute).unwrap();
+        let lost = waking(&jobs, dir.path(), "sleep 60", minute).unwrap();
+        let idle = Duration::from_millis(400);
+
+        std::thread::sleep(idle);
+        jobs.keep_servers(std::slice::from_ref(&confirmed));
+        // A lifetime of nothing: it does not apply to a command with its own limit.
+        jobs.reap_after(idle, Duration::ZERO);
+
+        assert_eq!(ended(&jobs, &lost).reason, Some(UNCONFIRMED));
+        assert!(!jobs.of("a", &confirmed).unwrap().exited());
+        jobs.close();
     }
 
     fn read(jobs: &Jobs, id: &str, wait: u64) -> Read {
@@ -465,6 +766,7 @@ mod tests {
                     issued_at: 10,
                     sandbox: None,
                     thread: "a",
+                    wake: None,
                 })
                 .unwrap();
 
@@ -476,8 +778,8 @@ mod tests {
         let idle = Duration::from_millis(400);
         let mut found = jobs.servers();
         let mut expected = vec![
-            (server.clone(), "a".to_owned()),
-            (confirmed.clone(), "a".to_owned()),
+            (server.clone(), "a".to_owned(), false),
+            (confirmed.clone(), "a".to_owned(), false),
         ];
 
         found.sort();
@@ -492,7 +794,7 @@ mod tests {
         assert!(!read(&jobs, &server, 5).running);
         assert!(!read(&jobs, &slow, 5).running);
         assert!(read(&jobs, &confirmed, 0).running);
-        assert_eq!(jobs.servers(), [(confirmed.clone(), "a".to_owned())]);
+        assert_eq!(jobs.servers(), [(confirmed.clone(), "a".to_owned(), false)]);
 
         // Read all the time, but not kept any more: it gets as old as any other command.
         std::thread::sleep(idle);
@@ -667,6 +969,7 @@ mod lifeline_tests {
                 issued_at: 1,
                 sandbox: sandbox.as_ref(),
                 thread: "a",
+                wake: None,
             })
             .unwrap();
 

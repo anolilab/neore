@@ -69,6 +69,25 @@ afterEach(() => {
 });
 
 describe(CopyPromptLinkItem, () => {
+    it("offers no link for a command's report", () => {
+        const report = { ...message, parts: [{ providerMetadata: { neore: { commandOutput: true } }, text: "Output: secret", type: "text" }] } as UIMessage;
+        const { rerender } = render(
+            <InMenu>
+                <CopyPromptLinkItem message={message} />
+            </InMenu>,
+        );
+
+        expect(screen.getByRole("menuitem", { name: "Copy prompt link" })).toBeTruthy();
+
+        rerender(
+            <InMenu>
+                <CopyPromptLinkItem message={report} />
+            </InMenu>,
+        );
+
+        expect(screen.queryByRole("menuitem", { name: "Copy prompt link" })).toBeNull();
+    });
+
     it.each([
         [
             "refuses the write",

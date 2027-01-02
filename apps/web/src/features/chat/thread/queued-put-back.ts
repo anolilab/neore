@@ -13,6 +13,7 @@ export const putBackQueued = (threadId: string, prompt: QueuedChatPrompt, { byEr
         attachments: prompt.attachments,
         ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }),
         id: prompt.id,
+        ...(prompt.linesOf !== undefined && { linesOf: prompt.linesOf }),
         ...(prompt.model !== undefined && { model: prompt.model }),
         ...(prompt.references !== undefined && { references: prompt.references }),
         ...(prompt.searchMode !== undefined && { searchMode: prompt.searchMode }),

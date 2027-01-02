@@ -46,10 +46,13 @@
  *   the caller's quota and reserves its declared size there
  *   (`knowledge/uploads.ts#reserveKnowledgeUpload`), so uploads nobody
  *   finalizes are bounded like files.
- * - **Termination.** A `DELETE` of a `knowledge` upload still reserved, finished or
- *   not, drops it: the reservation is freed and the object deleted
- *   (`knowledge/uploads.ts#terminateKnowledgeUpload`), and the answer is 204. Any
- *   other `DELETE` gets the handler's own answer.
+ * - **Termination.** A `DELETE` of a `knowledge` upload still reserved drops it
+ *   where the handler terminated it, or refused because it is finished: the
+ *   reservation is freed, the object deleted
+ *   (`knowledge/uploads.ts#terminateKnowledgeUpload`), and the answer is 204.
+ *   Under any other refusal, a chunk still being written above all, the
+ *   reservation stays, since the parts stay in the bucket; the client asks again.
+ *   Any other `DELETE` gets the handler's own answer.
  * - **The public API takes no purpose.** `/api/v1/uploads` is chat only, and a
  *   `purpose` there is refused (400) by `refuseDeclaredPurpose`.
  * - **Size caps from the declared type.** A create declaring more than its
@@ -259,6 +262,27 @@ export interface ServeUploadOptions {
     userId: string;
 }
 
+/** What the handler answers a `DELETE` of a finished upload with (`@visulima/storage`'s TUS base). */
+const FINISHED_UPLOAD_REFUSAL = "Termination of finished uploads is disabled";
+
+/**
+ * Whether the handler's answer to a `DELETE` leaves nothing half-written: it deleted the upload, which aborts the multipart upload,
+ * or refused because the upload is finished. A chunk still holding the lease is neither, and its parts must go on counting.
+ */
+const leftNothingHalfWritten = async (response: Response): Promise<boolean> => {
+    if (response.status === 204) {
+        return true;
+    }
+
+    if (response.status !== 400) {
+        return false;
+    }
+
+    const body = await response.clone().text();
+
+    return body.includes(FINISHED_UPLOAD_REFUSAL);
+};
+
 /**
  * Whether the upload `request` addresses was a `knowledge` one still reserved, and is now dropped. A failure answers `false`: the
  * handler's answer stands and the upload's reap drops it.
@@ -384,9 +408,10 @@ export const serveUserUpload = async ({
 
     const response = await handler.fetch(request);
 
-    // The handler has no hook that covers a termination it refuses (a finished upload) or one that meets a chunk still being written,
-    // so the reservation is dropped here, whatever it answered. After it, so it could abort the multipart upload first.
-    if (request.method === "DELETE" && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
+    // The handler has no hook for a termination it refuses, so the reservation is dropped here, after it.
+    const terminated = request.method === "DELETE" && (await leftNothingHalfWritten(response));
+
+    if (terminated && (await dropTerminatedKnowledgeUpload(shardCtx, request, userId))) {
         return new Response(null, { headers: { "Tus-Resumable": "1.0.0" }, status: 204 });
     }
 

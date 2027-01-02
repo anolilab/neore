@@ -5271,6 +5271,7 @@ mod tests {
                 input: json!({ "agentKey": "claude" }),
                 issued_at: 0,
                 shell_jobs: false,
+                shell_wake: false,
                 kind: "call".into(),
                 nonce: "n".into(),
                 origin: None,

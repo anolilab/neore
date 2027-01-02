@@ -13,6 +13,7 @@ const HEADLINES: Record<string, Partial<Record<NotificationOutcome, string>> & {
     ask_user: { success: "A question is waiting for you" },
     chat_import: { failure: "Chat import failed", success: "Chat import finished" },
     coding_agent: { failure: "Coding agent run failed", success: "Coding agent run finished" },
+    command_ended: { success: "A command on your computer ended" },
     connector_sign_in: { success: "A connector needs you to sign in again" },
     daily_brief: { success: "Your daily brief" },
     data_export: { failure: "Data export failed", success: "Your data export is ready" },

@@ -8,7 +8,7 @@ const shell = vi.hoisted(() => {
     return { listeners: [] as (() => void)[], unsubscribed: 0 };
 });
 const client = vi.hoisted(() => {
-    return { wakeConnections: vi.fn() };
+    return { wake: vi.fn() };
 });
 const queryClient = vi.hoisted(() => {
     return { refetchQueries: vi.fn(async () => {}) };
@@ -57,7 +57,7 @@ describe("WakeCheck", () => {
         shell.listeners[0]?.();
         shell.listeners[0]?.();
 
-        expect(client.wakeConnections).toHaveBeenCalledTimes(1);
+        expect(client.wake).toHaveBeenCalledTimes(1);
         expect(queryClient.refetchQueries).toHaveBeenCalledExactlyOnceWith(
             { predicate: expect.any(Function), stale: true, type: "active" },
             { cancelRefetch: false },

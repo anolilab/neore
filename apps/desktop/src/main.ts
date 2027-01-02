@@ -385,6 +385,12 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
 };
 
 /**
+ * Notes on places of a page in the browser panel go to the main window alone. Whether or not the panel is on: capabilities are fixed when the
+ * window is made, and the panel offers pointing only once the page subscribed.
+ */
+const pageNoteCapabilities = (isMain: boolean): string[] => (isMain && existsSync(path.join(__dirname, "browser-window", "picker.html")) ? ["page-notes"] : []);
+
+/**
  * What this build can do, as the site must read it. `device` is listed only when the
  * core loaded AND the local device page is in the build; otherwise the relay would
  * answer "unavailable" to every call. Only the main window advertises `device`: a thread window
@@ -423,7 +429,7 @@ const siteCapabilities = (isMain: boolean): string[] => {
         capabilities.push("system-accent");
     }
 
-    capabilities.push("wake");
+    capabilities.push("wake", ...pageNoteCapabilities(isMain));
 
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
@@ -690,6 +696,13 @@ const siteWebPreferences = (isMain: boolean): WebPreferences => {
     };
 };
 
+/** The page of the main window that took notes is gone, or is not there any more. */
+const forgetNotesListener = (win: BrowserWindow): void => {
+    if (win === state.mainWindow) {
+        state.browser?.listenForPageNotes(false);
+    }
+};
+
 /** Popups, navigation and webviews of a site window: same-origin stays in the app, sign-in goes to the system browser, the rest is refused. */
 const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void): void => {
     const contents = win.webContents;
@@ -698,6 +711,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
     win.on("closed", () => {
         siteWindows.delete(win);
         menuDelivery.forget(win);
+        forgetNotesListener(win);
     });
 
     contents.setWindowOpenHandler(({ url }) => {
@@ -804,6 +818,8 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         // A committed document ends the theme watch of the one before it.
         nextSiteDocument(contents);
         menuDelivery.navigated(win, isTrustedUrl(origin, url));
+        // A new document has not subscribed yet.
+        forgetNotesListener(win);
     });
     // A stop while still loading is a replaced navigation's: the newer one keeps what is held for its page.
     contents.on("did-stop-loading", () => menuDelivery.loaded(win, contents.isLoading()));
@@ -840,6 +856,8 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         void recover(recoveryPageUrl("unreachable", newChatUrl(origin).href, `${description} (${errorCode})`));
     });
     contents.on("render-process-gone", (_event, details: { reason: string }) => {
+        forgetNotesListener(win);
+
         if (!shouldRecoverFromRendererGone(details.reason)) {
             return;
         }
@@ -1745,6 +1763,27 @@ const registerIpc = (): void => {
         return files;
     });
 
+    // Notes on places of a page (`browser/pointing`): the main window alone, as for every hand-over.
+    ipcMain.on(CHANNEL.pageNotesReady, (event): void => {
+        if (isMainWindow(event)) {
+            state.browser?.listenForPageNotes(true);
+        }
+    });
+
+    ipcMain.on(CHANNEL.pageNotesUnready, (event): void => {
+        if (isMainWindow(event)) {
+            state.browser?.listenForPageNotes(false);
+        }
+    });
+
+    ipcMain.handle(CHANNEL.takePageNotes, (event) => (isMainWindow(event) ? state.browser?.takePageNotes() : undefined));
+
+    ipcMain.handle(CHANNEL.settlePageNotes, (event, payload: unknown): void => {
+        if (isMainWindow(event)) {
+            state.browser?.settlePageNotes(payload);
+        }
+    });
+
     ipcMain.handle(CHANNEL.startBrowserSignIn, (event): void => {
         if (!isTrusted(event)) {
             throw new Error("sign-in: untrusted sender");
@@ -1999,6 +2038,11 @@ const start = (): void => {
         log,
         mainWindow: () => state.mainWindow,
         onEnabledChange: installAppMenu,
+        onPageNotes: () => {
+            focusMain();
+            state.mainWindow?.webContents.focus();
+            state.mainWindow?.webContents.send(CHANNEL.pageNotes);
+        },
         openExternally: openWebLinkExternally,
     });
 

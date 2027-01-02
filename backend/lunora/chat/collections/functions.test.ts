@@ -479,10 +479,10 @@ describe("Archive all", () => {
 
         const { cost, result: answer } = await measureDb(async () => await archiveAll(collectionId));
 
-        // A transaction on the owner's shard: about 17 statements a member (the row, the three checks, the write, the merges and guest
-        // links it settles), every one on a shard-local table. None is a D1 round trip, which is what the Worker's statement budget counts.
+        // A transaction on the owner's shard: about 18 statements a member (the row, the checks, the two wake leases, the write, the merges
+        // and guest links it settles), every one on a shard-local table. None is a D1 round trip, which is what the Worker's statement budget counts.
         expect(cost.global, JSON.stringify(cost.byTable)).toBe(0);
-        expect(cost.statements, JSON.stringify(cost.byTable)).toBeLessThanOrEqual(450);
+        expect(cost.statements, JSON.stringify(cost.byTable)).toBeLessThanOrEqual(475);
         expect(answer.skipped).toEqual([]);
         expect([...answer.archived].toSorted(byId)).toEqual([...ids].toSorted(byId));
         expect(charges()).toBe(1);
