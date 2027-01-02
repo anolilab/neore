@@ -67,13 +67,17 @@ const distrusted = vi.fn(async (_profile: string, _origin: string) => {
     await Promise.resolve();
 });
 const closedTabs = vi.fn();
+const sent = vi.fn();
+const pointedAt = new Set<string>();
 const order: string[] = [];
 const createPanel = () =>
     new BrowserPanel({
         distrust: distrusted,
+        isPointedAt: (id) => pointedAt.has(id),
         now: () => clock.now,
         onChange: () => {},
         onPoint: () => {},
+        onSent: sent,
         onTabClosed: closedTabs,
         openPage: (profile) => {
             profiles.push(profile);
@@ -95,6 +99,7 @@ beforeEach(() => {
     profiles.length = 0;
     clock.now = 0;
     stored.width = 500;
+    pointedAt.clear();
     vi.clearAllMocks();
 });
 
@@ -291,6 +296,36 @@ describe("the browser panel", () => {
         expect(panel.newTab()).toBeUndefined();
         panel.activate(panel.view().tabs[1]?.id ?? "");
         expect(popup.events.mayOpen()).toBe(false);
+    });
+
+    it("opens no window of its own for a tab that is pointed at, whoever it belongs to", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        pointedAt.add(panel.view().tabs[0]?.id ?? "");
+
+        expect(pages[0]?.events.mayOpen()).toBe(false);
+
+        const agent = panel.agentTab(undefined, "agent-a1");
+
+        pointedAt.add(agent?.id ?? "");
+
+        expect(pages[1]?.events.mayOpen()).toBe(false);
+    });
+
+    it("says when the person sends a tab somewhere, reloads it or goes back, by button or shortcut", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+
+        const id = panel.view().tabs[0]?.id ?? "";
+
+        panel.navigate(id, new URL("https://two.example/"));
+        panel.go(id, "back");
+        pages[0]?.events.onShortcut("reload");
+
+        expect(sent.mock.calls).toEqual([[id], [id], [id]]);
+        expect(pages[0]?.go).toHaveBeenLastCalledWith("reload");
     });
 
     it("shows the neighbour before a closed tab's page goes, and hides with the last one", () => {

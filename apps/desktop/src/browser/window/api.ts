@@ -41,6 +41,7 @@ export interface BrowserControlsApi {
     /** Puts the waiting notes in the message box. */
     notesHandOver: () => Promise<void>;
     onChanged: (handler: () => void) => void;
+    onDropKeyboard: (handler: () => void) => void;
     onFind: (handler: () => void) => void;
     onFocusAddress: (handler: () => void) => void;
     openExternally: (id: string) => Promise<void>;

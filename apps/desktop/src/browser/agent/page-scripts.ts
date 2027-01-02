@@ -185,14 +185,17 @@ export const DESCRIBE = String.raw`function (x, y, width, height) {
                 return other && !isInside(other);
             }));
         }) || [...(node.labels ?? [])].some((label) => !isInside(label) && label.querySelector("input, select, textarea, [contenteditable]"));
+    const holdsField = (node) => isField(node) || node.querySelector("input, select, textarea, [contenteditable]");
     let isNamedFromOutside = false;
     const open = [element, ...labels];
     for (let count = 0; !isPrivate && open.length > 0; count += 1) {
         const node = open.pop();
         // Too much to look through is taken as private.
         isPrivate = count > 3000 || isDotted(node);
-        isNamedFromOutside ||= isInside(node) && borrows(node);
-        open.push(...node.children, ...(node.shadowRoot?.children ?? []));
+        // What is put into a slot is named here and stands elsewhere.
+        const slotted = node.localName === "slot" ? node.assignedElements({ flatten: true }) : [];
+        isNamedFromOutside ||= slotted.some(holdsField) || (isInside(node) && borrows(node));
+        open.push(...node.children, ...slotted, ...(node.shadowRoot?.children ?? []));
     }
     const steps = [];
     for (let node = element; node && steps.length < 6; node = parentOf(node)) {

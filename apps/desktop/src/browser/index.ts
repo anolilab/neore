@@ -35,14 +35,16 @@ import { CookieImporter, readImportRequest } from "./import/import-cookies.js";
 import { clearCookieCopies, readCookies } from "./import/read-cookies.js";
 import { readSafeStorage } from "./import/safe-storage.js";
 import { cookieSources } from "./import/sources.js";
+import { isCommand, isPointKey } from "./keys.js";
 import type { Box, Size } from "./layout.js";
 import type { PageView } from "./page-view.js";
-import { isCommand, isPointKey, openPage } from "./page-view.js";
+import { openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
 import type { PageNoteBatch } from "./pointing/notes.js";
+import { handBackKeyboard, readPickerPlace, takeKeyboardBack, wirePicker } from "./pointing/picker-view.js";
 import type { PointTarget } from "./pointing/pointing.js";
-import { Pointing, readPlace } from "./pointing/pointing.js";
+import { Pointing } from "./pointing/pointing.js";
 import { labelOf } from "./pointing/spot.js";
 import { isProfileId } from "./profile.js";
 import type { ProfileView } from "./profiles.js";
@@ -167,7 +169,7 @@ interface PanelKeys {
 }
 
 type MainPanelWindow = PanelWindow & {
-    closePicker: () => void;
+    closePicker: (isChosen: boolean) => void;
     controls: WebContentsView;
     openPicker: () => void;
     /** The picker's page and its size, while it is there. */
@@ -284,7 +286,7 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
 
         picker.setBounds(pageBox);
     };
-    const closePicker = (): void => {
+    const closePicker = (isChosen: boolean): void => {
         const view = picker;
 
         picker = undefined;
@@ -293,6 +295,8 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
             return;
         }
 
+        handBackKeyboard(win, view.webContents, webContents, isChosen);
+
         if (!win.isDestroyed()) {
             win.contentView.removeChildView(view);
         }
@@ -300,40 +304,20 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
         view.webContents.close();
     };
     const openPicker = (): void => {
-        closePicker();
+        closePicker(true);
 
         const view = localView(PICKER_PRELOAD);
 
         picker = view;
         view.setBackgroundColor("#00000000");
-        view.webContents.on("before-input-event", (event, input) => {
-            if (input.type !== "keyDown") {
-                return;
-            }
-
-            const key = isCommand(input) ? input.key.toLowerCase() : "";
-
-            if (isPointKey(input)) {
-                event.preventDefault();
-                onPointKey();
-            } else if (key === "w") {
-                event.preventDefault();
-                onCloseTab();
-            } else if (["0", "+", "-", "=", "r"].includes(key)) {
-                // Not a reload of our own view, and no zoom: places on it are counted as the page's.
-                event.preventDefault();
-            }
-        });
-        view.webContents.once("did-finish-load", () => {
-            // Giving the keyboard to a view brings its window forward, and a start that waited for an agent can end with the person elsewhere.
-            if (win.isFocused()) {
-                view.webContents.focus();
-            }
-        });
-        view.webContents.on("render-process-gone", () => {
-            if (picker === view) {
-                onPickerGone();
-            }
+        wirePicker(view.webContents, win, {
+            onCloseTab,
+            onGone: () => {
+                if (picker === view) {
+                    onPickerGone();
+                }
+            },
+            onPointKey,
         });
         reportLoadFailure(view.webContents.loadFile(PICKER_PAGE), "the picker");
         raisePicker();
@@ -442,12 +426,16 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             // A connection that is open would go on serving pages, unasked.
             await Promise.all([ses.clearAuthCache(), ses.closeAllConnections()]);
         },
+        isPointedAt: (id): boolean => pointing.isPointedAt(id),
         now: Date.now,
         onChange: () => {
             endPointingIfGone();
+            // After it: going to another tab ends pointing, and lets the page that was pointed at have its keys again.
+            pointing.shows(panel.view().tabs.find((tab) => tab.active)?.id);
             tellControls();
         },
         onPoint: () => togglePointing(),
+        onSent: (id) => pointing.release(id),
         onTabClosed: (id) => {
             agents.forget(id);
             void recorder.end(id);
@@ -552,7 +540,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             tellPicker(PICKER_EVENT.changed);
         },
         onOutline: (outline) => tellPicker(PICKER_EVENT.outline, outline),
-        picker: { close: () => current?.panel.closePicker(), open: () => current?.panel.openPicker() },
+        picker: { close: (isChosen) => current?.panel.closePicker(isChosen), open: () => current?.panel.openPicker() },
     });
     /** The page that is pointed at, to tell another one put in its place from it. */
     let pointed: PageView | undefined;
@@ -560,12 +548,12 @@ export const createBrowser = (options: BrowserOptions): Browser => {
 
     /** A page that loads, or is gone to from the address row, takes the keyboard: it goes back to our view, with what is half written there. */
     const keepKeyboard = (page: PageView): void => {
-        // Once the page has the focus: taken from inside its own event, the page would have it after all.
-        setImmediate(() => {
-            // Only in the window in front: a page that reloads on every save must not bring the app over the person's editor.
-            if (pointed === page && pointing.tab !== undefined && current?.win.isFocused() === true) {
-                current.panel.picker()?.contents.focus();
-            }
+        takeKeyboardBack(() => {
+            const picker = current?.panel.picker();
+
+            return picker !== undefined && current !== undefined && pointed === page && pointing.tab !== undefined
+                ? { picker: picker.contents, window: current.win }
+                : undefined;
         });
     };
 
@@ -637,8 +625,9 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         options.log(`[browser] pointing ${pointing.tab === tabId ? "started" : "did not start"}`);
     };
 
+    /** By Done, Escape, the button or the shortcut: every other end is not the person's, and holds the page's keys back (`Pointing.stop`). */
     const endPointing = (): void => {
-        pointing.stop();
+        pointing.stop({ isChosen: true });
         current?.panel.controls.webContents.focus();
     };
 
@@ -882,18 +871,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     const placeOf = (value: unknown): Box | undefined => {
         const picker = current?.panel.picker();
 
-        if (picker === undefined) {
-            return undefined;
-        }
-
-        // The menu can zoom our view too, and it then counts places larger than the page lies under it: it goes back to its own size.
-        const zoom = picker.contents.getZoomFactor();
-
-        if (zoom !== 1) {
-            picker.contents.setZoomFactor(1);
-        }
-
-        return readPlace(value, picker.size, zoom);
+        return picker === undefined ? undefined : readPickerPlace(picker.contents, picker.size, value);
     };
 
     handlePicker(PICKER_CHANNEL.state, pickerState);

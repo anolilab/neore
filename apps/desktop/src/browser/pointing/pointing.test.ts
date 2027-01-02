@@ -20,6 +20,7 @@ const images: Images = { createFromBitmap: () => image, createFromBuffer: () => 
 
 const page = { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true };
 const done: string[] = [];
+const keys = { isHeld: false };
 const driver: PointDriver = {
     boxOf: async () => page.box,
     describe: async () => FACTS,
@@ -27,6 +28,9 @@ const driver: PointDriver = {
         return page.document;
     },
     glance: async () => { return { name: "Place order", role: "button", tag: "button" }; },
+    get holdsKeys() {
+        return keys.isHeld;
+    },
     picture: async (options) => {
         done.push(`picture ${String(options?.everyField)}`);
 
@@ -40,6 +44,9 @@ const driver: PointDriver = {
 
         return page.shown ? { covers: [], height: 600, png: Buffer.alloc(1), width: 800 } : undefined;
     },
+    releaseKeys: () => {
+        keys.isHeld = false;
+    },
     spotAt: async (point) => {
         done.push(`spot ${String(point.x)},${String(point.y)}`);
 
@@ -48,7 +55,8 @@ const driver: PointDriver = {
     startPointing: async () => {
         done.push("start");
     },
-    stopPointing: () => {
+    stopPointing: ({ holdKeys = false } = {}) => {
+        keys.isHeld = holdKeys;
         done.push("stop");
     },
     wheel: async (dx, dy) => {
@@ -60,7 +68,7 @@ const target = (tabId = "tab-1"): PointTarget => {
 };
 
 const outlines: (Outline | undefined)[] = [];
-const view = { isOpen: false };
+const view = { closedByChoice: [] as boolean[], isOpen: false };
 const agents = vi.fn(async (_tab: string, _isOn: boolean) => true);
 const deliver = vi.fn();
 
@@ -74,7 +82,8 @@ const create = (): Pointing => {
             outlines.push(outline);
         },
         picker: {
-            close: () => {
+            close: (isChosen) => {
+                view.closedByChoice.push(isChosen);
                 view.isOpen = false;
             },
             open: () => {
@@ -105,6 +114,8 @@ beforeEach(() => {
     done.length = 0;
     outlines.length = 0;
     view.isOpen = false;
+    view.closedByChoice.length = 0;
+    keys.isHeld = false;
     picture.bytes = 1000;
     Object.assign(page, { box: SPOT.box, document: 1, leaves: false, moves: false, shown: true });
     vi.clearAllMocks();
@@ -347,6 +358,68 @@ describe("pointing at a page", () => {
 
         expect(made.state()).toMatchObject({ isActive: false, isSending: false, notes: [] });
         expect(made.take()).toBeUndefined();
+    });
+});
+
+describe("the page's keys after pointing ends", () => {
+    it("are held back after an end the person did not choose", async () => {
+        const made = await pointing();
+
+        made.stop();
+
+        expect(view.closedByChoice).toEqual([false]);
+        expect(keys.isHeld).toBe(true);
+        expect(made.isPointedAt("tab-1")).toBe(true);
+        expect(made.isPointedAt("tab-2")).toBe(false);
+    });
+
+    it("are the page's after Done or a hand-over", async () => {
+        const made = await pointing();
+
+        made.stop({ isChosen: true });
+
+        expect(keys.isHeld).toBe(false);
+        expect(view.closedByChoice).toEqual([true]);
+        expect(made.isPointedAt("tab-1")).toBe(false);
+
+        await made.start(target());
+        await noted(made);
+        made.handOver();
+
+        expect(keys.isHeld).toBe(false);
+        expect(made.isPointedAt("tab-1")).toBe(false);
+    });
+
+    it("are released by the panel's reload or address row of that tab alone", async () => {
+        const made = await pointing();
+
+        made.stop();
+        made.release("tab-2");
+        expect(keys.isHeld).toBe(true);
+
+        made.release("tab-1");
+        expect(keys.isHeld).toBe(false);
+    });
+
+    it("are released by going to another tab, not by the panel staying where it is", async () => {
+        const made = await pointing();
+
+        made.stop();
+        made.shows("tab-1");
+        expect(keys.isHeld).toBe(true);
+
+        made.shows("tab-2");
+        expect(keys.isHeld).toBe(false);
+        expect(made.isPointedAt("tab-1")).toBe(false);
+    });
+
+    it("no longer count the tab as pointed at once a press in the page released them", async () => {
+        const made = await pointing();
+
+        made.stop();
+        keys.isHeld = false;
+
+        expect(made.isPointedAt("tab-1")).toBe(false);
     });
 });
 

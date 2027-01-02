@@ -26,7 +26,10 @@ const TOO_LARGE = "The picture of this place is too large.";
 const NOT_READ = "Nothing could be read at that place. Try again.";
 const FULL = `At most ${String(PAGE_NOTE_LIMITS.notes)} notes. Put them in the message first.`;
 
-export type PointDriver = Pick<PageDriver, "boxOf" | "describe" | "document" | "glance" | "picture" | "spotAt" | "startPointing" | "stopPointing" | "wheel">;
+export type PointDriver = Pick<
+    PageDriver,
+    "boxOf" | "describe" | "document" | "glance" | "holdsKeys" | "picture" | "releaseKeys" | "spotAt" | "startPointing" | "stopPointing" | "wheel"
+>;
 
 /** The tab that is pointed at. */
 export interface PointTarget {
@@ -81,7 +84,7 @@ export interface PointingOptions {
     onChange: () => void;
     onOutline: (outline: Outline | undefined) => void;
     /** Our view over the page: there while pointing. */
-    picker: { close: () => void; open: () => void };
+    picker: { close: (isChosen: boolean) => void; open: () => void };
 }
 
 interface Session {
@@ -126,6 +129,9 @@ export class Pointing {
     /** A start on its way: waiting for an agent's call, then attaching. */
     private starting: { isAttaching: boolean; target: PointTarget } | undefined;
 
+    /** The page pointing ended on without the person choosing it: its keys are held back (`PageDriver.holdsKeys`). */
+    private held: PointTarget | undefined;
+
     /** Moves with every start and end: what was under way for another one is dropped. */
     private turn = 0;
 
@@ -157,6 +163,25 @@ export class Pointing {
     /** The tab that is pointed at, or about to be. */
     public get tab(): string | undefined {
         return (this.session ?? this.starting)?.target.tabId;
+    }
+
+    /** Whether the person points at the tab, or its keys are still held back: it must not bring another page to the front then. */
+    public isPointedAt(tabId: string): boolean {
+        return this.tab === tabId || (this.held?.tabId === tabId && this.held.driver.holdsKeys);
+    }
+
+    /** The person used the panel's reload or address row for the tab: its keys are its own again. */
+    public release(tabId: string): void {
+        if (this.held?.tabId === tabId) {
+            this.dropHold();
+        }
+    }
+
+    /** The tab on screen: going to another one releases a held page. */
+    public shows(tabId: string | undefined): void {
+        if (this.held !== undefined && this.held.tabId !== tabId) {
+            this.dropHold();
+        }
     }
 
     public state(): PointingState {
@@ -230,8 +255,11 @@ export class Pointing {
         this.options.onChange();
     }
 
-    /** Pointing ends. The notes stay. */
-    public stop(): void {
+    /**
+     * Pointing ends. The notes stay. Unless the person chose it, the page's keys are held back: the person may still be typing what was for our
+     * view, and the page reloads or takes the keyboard as it likes.
+     */
+    public stop({ isChosen = false } = {}): void {
         const { session, starting } = this;
         const target = (session ?? starting)?.target;
 
@@ -247,12 +275,13 @@ export class Pointing {
         this.message = "";
 
         if (session !== undefined) {
-            this.options.picker.close();
+            this.options.picker.close(isChosen);
         }
 
         // A start that still waits for an agent's call has not attached: letting go would cut that call.
         if (session !== undefined || starting?.isAttaching === true) {
-            target.driver.stopPointing();
+            target.driver.stopPointing({ holdKeys: !isChosen });
+            this.held = isChosen ? undefined : target;
         }
 
         // After the page is let go of, so no agent's call begins before.
@@ -403,7 +432,7 @@ export class Pointing {
             return;
         }
 
-        this.stop();
+        this.stop({ isChosen: true });
 
         const notes: PageNote[] = this.notes.map(({ note, page, picture, spot }) => {
             return { note, page, picture, spot };
@@ -453,6 +482,11 @@ export class Pointing {
     public clear(): void {
         this.stop();
         this.discard();
+    }
+
+    private dropHold(): void {
+        this.held?.driver.releaseKeys();
+        this.held = undefined;
     }
 
     private dropPending(): void {

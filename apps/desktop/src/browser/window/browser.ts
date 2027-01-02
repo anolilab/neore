@@ -514,6 +514,8 @@ api.onFind(() => {
     findText.focus();
     findText.select();
 });
+// The keyboard came from the picker without the person choosing it: what they are still typing must not work a button or the address row.
+api.onDropKeyboard(() => (document.activeElement as HTMLElement | null)?.blur());
 api.onFocusAddress(() => address.focus());
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 update();

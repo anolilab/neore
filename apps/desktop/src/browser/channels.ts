@@ -26,6 +26,8 @@ export const BROWSER_CHANNEL = {
 
 export const BROWSER_EVENT = {
     changed: "neore:browser:changed",
+    /** Take the keyboard off whatever has it in the controls. */
+    dropKeyboard: "neore:browser:drop-keyboard",
     /** Open the find bar with the keyboard in it. */
     find: "neore:browser:find-bar",
     /** Put the keyboard in the address field. */

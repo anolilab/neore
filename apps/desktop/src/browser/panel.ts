@@ -34,10 +34,14 @@ export interface PanelWindow {
 export interface PanelOptions {
     /** Takes back that an address may be opened in spite of its certificate, and closes the connections to it. */
     distrust: (profile: string, origin: string) => Promise<void>;
+    /** A person points at the tab, or its keys are still held back since: it opens no window of its own then. */
+    isPointedAt: (tabId: string) => boolean;
     now: () => number;
     onChange: () => void;
     /** The person pressed the shortcut for pointing in a tab's page. */
     onPoint: () => void;
+    /** The person sent the tab somewhere by the address row, or used a button or the shortcut that reloads or goes back. */
+    onSent: (tabId: string) => void;
     /** A tab is gone, and nothing will be there under its id again. */
     onTabClosed: (id: string) => void;
     openPage: (profile: string) => PageView;
@@ -252,6 +256,7 @@ export class BrowserPanel {
         const tab = this.find(id);
 
         if (tab !== undefined) {
+            this.options.onSent(id);
             this.load(tab, url);
             this.refresh();
             // The address is given: the keyboard goes on in the page.
@@ -260,6 +265,7 @@ export class BrowserPanel {
     }
 
     public go(id: string, action: Parameters<PageView["go"]>[0]): void {
+        this.options.onSent(id);
         this.find(id)?.page?.go(action);
     }
 
@@ -470,6 +476,11 @@ export class BrowserPanel {
         tab.page = page;
         page.listen({
             mayOpen: () => {
+                // A window of its own would take the front from the picker, and the keys the person is typing would be its.
+                if (this.options.isPointedAt(tab.id)) {
+                    return false;
+                }
+
                 // While the agent has the tab, a link that wants a window of its own opens in the one tab it works in.
                 if (tab.agent !== undefined && !tab.agent.held) {
                     return "here";
@@ -515,7 +526,7 @@ export class BrowserPanel {
                 break;
             }
             default: {
-                tab.page?.go("reload");
+                this.go(tab.id, "reload");
                 break;
             }
         }

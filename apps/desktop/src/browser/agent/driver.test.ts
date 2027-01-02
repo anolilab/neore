@@ -183,6 +183,51 @@ describe("a page a person points at", () => {
         expect(keyboard(contents, "keyDown")).toBe(false);
     });
 
+    it("goes on cancelling keys after an end the person did not choose, until their press reaches the page", async () => {
+        vi.useFakeTimers();
+
+        const { contents, driver } = createDriver();
+
+        await driver.startPointing(() => false);
+        driver.stopPointing({ holdKeys: true });
+
+        // A press in the half second the page still drops is not one in the page.
+        expect(mouse(contents, "mouseDown")).toBe(true);
+        expect(keyboard(contents, "keyDown")).toBe(true);
+
+        vi.advanceTimersByTime(600);
+        mouse(contents, "mouseMove");
+        expect(keyboard(contents, "keyDown")).toBe(true);
+        expect(driver.holdsKeys).toBe(true);
+
+        expect(mouse(contents, "mouseDown")).toBe(false);
+        expect(keyboard(contents, "keyDown")).toBe(false);
+        expect(driver.holdsKeys).toBe(false);
+    });
+
+    it("gives a held page its keys back when told to", async () => {
+        const { contents, driver } = createDriver();
+
+        await driver.startPointing(() => false);
+        driver.stopPointing({ holdKeys: true });
+        driver.releaseKeys();
+
+        expect(keyboard(contents, "keyDown")).toBe(false);
+    });
+
+    it("keeps a hold from before through a start that fails", async () => {
+        const { contents, driver } = createDriver();
+
+        await driver.startPointing(() => false);
+        driver.stopPointing({ holdKeys: true });
+        contents.debugger.sendCommand = async () => {
+            throw new Error("the page went");
+        };
+        await expect(driver.startPointing(() => false)).rejects.toThrow("The page changed");
+
+        expect(keyboard(contents, "keyDown")).toBe(true);
+    });
+
     it("lets our own turn of the wheel through", async () => {
         const { contents, driver } = createDriver();
         const dropped: boolean[] = [];

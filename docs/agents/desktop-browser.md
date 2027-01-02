@@ -191,6 +191,16 @@ A person clicks a thing on a page, writes a note, and puts the notes in the mess
   page, and text inserted without a key still arrived.
 - **Only in the window in front** is the keyboard given to the picker: focusing a view brings its window forward, and a dev page that reloads on
   every save would pull the app over the person's editor. The keys are cancelled either way.
+- **An end the person did not choose** is any but Done, Escape, the button, the shortcut and the hand-over: a login a fetch asks for, a download, a
+  dialog, a crashed picker. The person may still be typing what was for our view, and the page can reload and take the keyboard. So the keyboard
+  goes to the controls if the picker had it (a crashed one cannot say, and counts unless the app beside it has it), and the page's keys stay
+  cancelled until a mouse press that reaches the page, the panel's reload, back, forward, stop or address row (`Ctrl`+`R` in the page is that
+  reload) or another tab. Answering the question does not release them. An agent's own keys go in. Not stopped: a touch tap releases nothing,
+  and text that arrives without a key (an input method, dictation) is not held back.
+- **In the controls it lands on nothing** (`dropKeyboard`): they keep their last focused thing, and with the address row or Reload there, the
+  rest of a note and `Enter` would go out as an address or release the hold.
+- **No window of its own** for a tab that is pointed at or held (`mayOpen`): `window.open` needs no gesture, and the new tab would take the front,
+  end pointing and put the keys in its own field. The page's request is refused, not queued.
 - **Half a second more** of dropped mouse events after pointing ends: "Put notes in message" takes our view away within 3 ms, and the second
   click of a double click would press what lies there. An agent's own input is let through.
 - **Why `everyField` and not "the person worked here".** A driver forgets that at every navigation (to `contents.isFocused()`, which is false
@@ -221,7 +231,8 @@ while the person holds the tab. The core's side of it (signature, prompt, switch
 `e2e/certificate.spec.ts`: the warning, its safe default and the mark in the address row; the page with its script, socket and worker; none of them for another untrusted server, for the
 site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question; a page that keeps sending a tab there; a blank window filled by such a page.
 
-`e2e/pointing.spec.ts` (at 100 % and 150 %): the label under the pointer, a picture over filled and password fields and a frame of another site with
+`e2e/pointing.spec.ts` (the Linux desktop job runs it): no window of its own and no key for the page through a reload, an asked password and
+a lost picker, and what releases the keys; then, at 100 % and 150 %, the label under the pointer, a picture over filled and password fields and a frame of another site with
 no trace of them, that frame's element named, the wheel, no mouse event in the page, also one sent straight to it, and a batch a stand-in site
 refused coming back.
 

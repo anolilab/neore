@@ -163,6 +163,9 @@ export class PageDriver {
 
     private droppedUntil = 0;
 
+    /** Set when pointing ended without the person choosing it: no key is the page's until they are back in it. */
+    private isHeld = false;
+
     /** How many mouse inputs of our own are on their way, which the page's drop lets through. Turns of the wheel are sent without waiting. */
     private sendingMouse = 0;
 
@@ -198,8 +201,9 @@ export class PageDriver {
         });
         contents.on("before-input-event", (event, { type }) => {
             // While a person points, no key is the page's: a page that reloads takes the keyboard from our view, with a note half written. The
-            // panel's own shortcuts are taken by a listener that runs first (`page-view.ts`).
-            if (this.pointed !== undefined) {
+            // same while its keys are held, but for the agent's own. The panel's shortcuts are taken by a listener that runs first
+            // (`page-view.ts`).
+            if (this.pointed !== undefined || (this.isHeld && !this.isPressing)) {
                 event.preventDefault();
 
                 return;
@@ -223,10 +227,20 @@ export class PageDriver {
             }
 
             if (type === "mouseDown" && !this.isPressing) {
+                this.isHeld = false;
                 this.personWorked();
             }
         });
         contents.on("focus", () => this.personWorked());
+    }
+
+    /** Whether the page's keys are cancelled since pointing ended without the person choosing it. A press of theirs in the page ends it. */
+    public get holdsKeys(): boolean {
+        return this.isHeld;
+    }
+
+    public releaseKeys(): void {
+        this.isHeld = false;
     }
 
     /** The number of the document that is shown: it changes when the page does. */
@@ -298,15 +312,17 @@ export class PageDriver {
             await this.begin(() => {}, isAsking);
         } catch (error) {
             if (this.pointed === mark) {
-                this.stopPointing();
+                // A hold from before a start that failed stays.
+                this.stopPointing({ holdKeys: this.isHeld });
             }
 
             throw error;
         }
     }
 
-    public stopPointing(): void {
+    public stopPointing({ holdKeys = false } = {}): void {
         this.pointed = undefined;
+        this.isHeld = holdKeys;
         this.droppedUntil = Date.now() + LINGER_MS;
         this.detach();
     }

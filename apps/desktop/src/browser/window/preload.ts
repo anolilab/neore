@@ -20,6 +20,9 @@ const api: BrowserControlsApi = {
     onChanged: (handler) => {
         ipcRenderer.on(BROWSER_EVENT.changed, () => handler());
     },
+    onDropKeyboard: (handler) => {
+        ipcRenderer.on(BROWSER_EVENT.dropKeyboard, () => handler());
+    },
     onFind: (handler) => {
         ipcRenderer.on(BROWSER_EVENT.find, () => handler());
     },

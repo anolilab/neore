@@ -21,21 +21,40 @@ const SITE = `http://127.0.0.1:${String(SITE_PORT)}`;
 
 const servers: http.Server[] = [];
 
-const serve = (port: number, answer: (url: string) => string, delayMs = 0): Promise<string> =>
+/** `undefined` answers that a name and a password are needed. */
+const serve = (port: number, answer: (url: string) => string | undefined, delayMs = 0): Promise<string> =>
     new Promise((resolve) => {
         const server = http.createServer((request, response) => {
             const url = request.url ?? "/";
             const isScript = url.endsWith(".js");
 
             setTimeout(() => {
+                const body = answer(url);
+
+                if (body === undefined) {
+                    response.writeHead(401, { "www-authenticate": 'Basic realm="e2e"' });
+                    response.end();
+
+                    return;
+                }
+
                 response.setHeader("content-type", isScript ? "text/javascript" : "text/html");
-                response.end(`${isScript ? "" : '<!doctype html><meta charset="utf-8">'}${answer(url)}`);
+                response.end(`${isScript ? "" : '<!doctype html><meta charset="utf-8">'}${body}`);
             }, delayMs);
         });
 
         servers.push(server);
         server.listen(port, "127.0.0.1", () => resolve(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}`));
     });
+
+/** For an action that takes our view away, which can be gone before the action is answered. What follows it carries the proof. */
+const evenIfUnanswered = async (action: Promise<unknown>): Promise<void> => {
+    try {
+        await action;
+    } catch {
+        // Expected: the page that was acted on is closed.
+    }
+};
 
 /** The stand-in site: takes each batch and answers with `window.answer`. */
 const SITE_PAGE = `<title>site</title><textarea></textarea><script src="/reader.js"></script><script>
@@ -76,19 +95,23 @@ test.beforeAll(async () => {
 
     await serve(SITE_PORT, (url) => (url === "/reader.js" ? reader : SITE_PAGE));
 
-    form = await serve(0, () => `<title>Form</title>
+    form = await serve(0, (url) => (url === "/secret"
+? undefined
+: `<title>Form</title>
         <input id="auto" autofocus ${placed(20, 20)}>
         <button id="order" ${placed(20, 80, 120)}>Place order</button>
         <div role="button" aria-owns="town" ${placed(20, 140)}>Send</div>
         <button ${placed(20, 190)}><span aria-labelledby="other">Go</span></button>
         <input id="town" value="SecretTown" ${placed(300, 140, 100)}>
         <input id="other" value="SecretTown" ${placed(300, 190, 100)}>
+        <div id="host" ${placed(20, 240, 300)}><input value="SecretTown" style="width: 80px"></div>
         <script>
+            document.querySelector("#host").attachShadow({ mode: "open" }).innerHTML = "<button>Send it <slot></slot></button>";
             window.seen = [];
             for (const type of ["mousedown", "click", "keydown", "keypress", "beforeinput"]) {
                 addEventListener(type, () => seen.push(type), true);
             }
-        </script>`);
+        </script>`));
     // A page that takes a while, for an agent's call that is still under way.
     slowPage = `${await serve(0, () => "<title>Slow</title>", 3000)}/`;
 
@@ -258,10 +281,11 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
         const note = picker.locator("#note");
         const card = picker.locator("#card");
 
-        // Names put together from a filled field elsewhere, through an element that owns it or a child that is labelled by it.
+        // Names put together from a filled field elsewhere, through an element that owns it, a child that is labelled by it, or a slot.
         for (const [top, text] of [
             [155, "Send"],
             [205, "Go"],
+            [250, "Send it"],
         ] as const) {
             // eslint-disable-next-line no-await-in-loop -- one card after the other
             await picker.mouse.click(30, top);
@@ -399,6 +423,140 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
     }
 });
 
+const controlsHaveKeyboard = (app: ElectronApplication): Promise<boolean> =>
+    app.evaluate(({ webContents }) => webContents.getAllWebContents().find((candidate) => candidate.getURL().endsWith("/browser-window/browser.html"))?.isFocused() === true);
+
+const pause = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+        setTimeout(resolve, ms);
+    });
+
+test("a page gets no window of its own while pointed at, and no key after an end the person did not choose", async () => {
+    const { app, controls, done } = await launch();
+    const url = `${form}/`;
+    const typed = "[document.querySelector('#auto').value, window.seen.includes('keydown')]";
+
+    const pointAt = async (): Promise<Page> => {
+        await controls.locator("#point").click();
+
+        const picker = await find(app, (candidate) => candidate.endsWith("/browser-window/picker.html"));
+
+        await expect.poll(() => pickerHasKeyboard(app)).toBe(true);
+
+        return picker;
+    };
+    const loaded = async (): Promise<void> => {
+        await expect.poll(() => inPage(app, url, "window.before === undefined && document.readyState === 'complete'")).toBe(true);
+    };
+    const reload = async (): Promise<void> => {
+        await inPage(app, url, "window.before = 1");
+        await inPage(app, url, "location.reload()");
+        await loaded();
+    };
+    /** Our view's process ends, which is an end nobody chose. */
+    const loseThePicker = async (): Promise<void> => {
+        await pointAt();
+        await app.evaluate(({ webContents }) => {
+            webContents
+                .getAllWebContents()
+                .find((candidate) => candidate.getURL().endsWith("/picker.html"))
+                ?.forcefullyCrashRenderer();
+        });
+        await expect(controls.locator("#pointing")).toBeHidden();
+    };
+    /** The keyboard is the controls', and on nothing there: Enter would press a button or go to what stands in the address row. */
+    const controlsHoldNothing = async (how: string): Promise<void> => {
+        await expect.poll(() => controlsHaveKeyboard(app), { message: how }).toBe(true);
+        await expect.poll(() => controls.evaluate(() => document.activeElement === document.body)).toBe(true);
+    };
+    const keysReachThePage = async (reaches: boolean, how: string): Promise<void> => {
+        await typeInTab(app, url);
+        await expect(inPage(app, url, typed), how).resolves.toEqual(reaches ? ["x", true] : ["", false]);
+    };
+
+    try {
+        await go(controls, url);
+        await find(app, (candidate) => candidate === url);
+
+        const picker = await pointAt();
+
+        // A window of its own would take the front, and the keys would be its field's.
+        await inPage(app, url, "window.open('/popup'); 1");
+        await pause(500);
+        await expect(controls.locator("#tabs [role=tab]")).toHaveCount(1);
+        await expect(controls.locator("#pointing")).toBeVisible();
+        await expect(pickerHasKeyboard(app)).resolves.toBe(true);
+
+        await picker.mouse.click(70, 100);
+        await picker.locator("#note").fill("Half a ");
+
+        // The page's server asks for a name and a password: the panel asks, and pointing ends with a note half written.
+        await inPage(app, url, "fetch('/secret'); 1");
+        await expect(controls.locator("#question")).toBeVisible();
+        await expect(controls.locator("#pointing")).toBeHidden();
+        await controlsHoldNothing("after the page asked");
+        await reload();
+        await keysReachThePage(false, "after the page asked and loaded again");
+        // Still the pointed page: no window of its own either.
+        await inPage(app, url, "window.open('/popup'); 1");
+        await pause(500);
+        await expect(controls.locator("#tabs [role=tab]")).toHaveCount(1);
+
+        // A press of the person's in the page.
+        await pressInTab(app, url);
+        await inPage(app, url, "document.querySelector('#auto').focus()");
+        await keysReachThePage(true, "after a press in the page");
+
+        const releases: [string, () => Promise<unknown>][] = [
+            ["the reload button", () => controls.locator("#reload").click()],
+            ["the address row", () => go(controls, url)],
+        ];
+
+        for (const [how, release] of releases) {
+            // eslint-disable-next-line no-await-in-loop -- one release after the other
+            await reload();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await loseThePicker();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await keysReachThePage(false, `before ${how}`);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await inPage(app, url, "window.before = 1");
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await release();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await loaded();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await keysReachThePage(true, how);
+        }
+
+        await reload();
+        await loseThePicker();
+        await controlsHoldNothing("after the picker was lost");
+        await controls.locator("#new-tab").click();
+        await controls.locator("#tabs [role=tab]").first().click();
+        await keysReachThePage(true, "after another tab");
+
+        // By the person's own choice the page has its keys back at once.
+        const ends: [string, (picker: Page) => Promise<void>][] = [
+            ["the point button", () => controls.locator("#point").click()],
+            ["Escape", (picker) => evenIfUnanswered(picker.locator("#surface").press("Escape"))],
+        ];
+
+        for (const [how, end] of ends) {
+            // eslint-disable-next-line no-await-in-loop -- one end after the other
+            await reload();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await end(await pointAt());
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(controls.locator("#pointing")).toBeHidden();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await keysReachThePage(true, how);
+        }
+    } finally {
+        await done();
+    }
+});
+
 test("says it waits while an agent's call runs, and that the page gets no clicks only once it does not", async () => {
     const { app, controls, done } = await launch();
     const ask = (question: object): Promise<{ ok?: { token: string } }> =>
@@ -521,7 +679,7 @@ for (const zoom of [1, 1.5]) {
 
             // Refused: the notes come back to the panel.
             await answerWith(site, "wrong-mode");
-            await picker.locator("#hand-over").click();
+            await evenIfUnanswered(picker.locator("#hand-over").click());
             await expect(controls.locator("#notes-message")).toContainText("images or videos");
             await expect(controls.locator("#notes-count")).toHaveText("3 notes wait");
             await expect(controls.locator("#pointing")).toBeHidden();
@@ -597,7 +755,7 @@ for (const zoom of [1, 1.5]) {
             await expect(keys.locator("#card")).toBeHidden();
             // Down only: it ends pointing, and our view is gone before the key comes up.
             await surface.focus();
-            await keys.keyboard.down("Escape");
+            await evenIfUnanswered(keys.keyboard.down("Escape"));
             await expect(controls.locator("#pointing")).toBeHidden();
 
             // Another tab ends pointing, and so does a page that asks the person something.
