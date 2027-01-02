@@ -43857,6 +43857,11 @@ msgstr "扎实的通用能力"
 msgid "Solid performance across most task types"
 msgstr "在大多数任务类型上表现扎实"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all."
+msgstr "有些命令无需询问即可运行。Claude Code 会运行一些只读取内容的命令。Codex 会运行任何不做更改且无需网络的命令，而这样的命令可以读取你的账户能读取的一切；在这类运行中，Codex 不使用网络搜索。命中 Codex“allow”规则的命令会在没有任何沙盒的情况下运行。"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "部分评论未读取"
@@ -50268,6 +50273,14 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "此聊天没有可等待的打开的{requestNoun}。"
 
 #: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请在那台电脑上选择其他代理。"
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "此聊天可能包含一条由 API 密钥发送的消息，因此无法交给 Codex：它会不经询问读取电脑上的文件。请使用其他代理，或用 Codex 开始一个新聊天。"
+
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "此聊天已归档。请先恢复，然后重试。"
@@ -50873,6 +50886,10 @@ msgstr "自你打开后，此目标已被更改"
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "This goal was deleted since you opened it"
 msgstr "自你打开后，此目标已被删除"
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent. If your own words are refused too, start a new chat with Codex."
+msgstr "这是在继续一条由 API 密钥发送的消息，而 Codex 不接受此类消息：它会不经询问读取电脑上的文件。请用你自己的话写明要做什么，或切换到其他代理。如果你自己写的话也被拒绝，请用 Codex 开始一个新聊天。"
 
 #: src/features/develop/components/guide-tab.tsx
 #~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

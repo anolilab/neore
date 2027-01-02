@@ -1,7 +1,7 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
 import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
-import { notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
+import { keyWordsKeptBack, notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
 import { unaccepted, wordsAfter } from "./untrusted-project";
@@ -20,6 +20,8 @@ export interface GuardedSession {
     failTurn: (turn: Turn, reason: string) => void;
     /** Where the agent works. */
     folder: string;
+    /** The agent is Codex, which takes nothing an API key sent: it reads files without asking, and the key gets the reply. */
+    isCodex: () => boolean;
     /** Whether the prompt of this turn is the first thing the agent hears, in a session opened for it (`run-turn.ts`). */
     isFirst: (turn: Turn) => boolean;
     /** Whether the running turn is being stopped already. */
@@ -31,6 +33,8 @@ export interface GuardedSession {
     /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
     lastAtWork: () => Turn | undefined;
     log: (message: string) => void;
+    /** The agent could search the web, which it must not for a prompt nobody typed (`web-search-off.ts`). */
+    maySearchTheWeb: () => boolean;
     /** What the agent offers to choose from now. */
     offered: () => RawOptions;
     /** Tells the agent to stop what it does, while the running turn, which it has not heard of yet, goes on. */
@@ -123,6 +127,21 @@ export class OriginGuard {
     }
 
     /**
+     * Whether a prompt of the person's brings a key's words to Codex, and its turn ended for it. The backend knows the words and this computer the agent, whatever
+     * the person registered it as.
+     */
+    public keepsKeyWordsBack(turn: Turn): boolean {
+        if (!turn.holdsKeyWords || !this.session.isCodex()) {
+            return false;
+        }
+
+        turn.refuse("key_codex_refused");
+        this.session.failTurn(turn, keyWordsKeptBack(this.session.agentLabel));
+
+        return true;
+    }
+
+    /**
      * Whether a prompt of the person's goes on with work nobody typed: the backend says so, which knows the chat (`isSaid`), or it is the app's "Continue" and the agent
      * worked on such a thing last. Either is enough, since a backend from before it says nothing.
      */
@@ -147,14 +166,16 @@ export class OriginGuard {
 
     /** Whether such a prompt is refused as things stand, and its turn ended for it. Asked by itself before the session is changed for the prompt, as {@link keepsBack} is. */
     public keepsContinuedBack(turn: Turn): boolean {
-        if (this.mode.asks) {
+        const searches = this.session.maySearchTheWeb();
+
+        if (!searches && this.mode.asks) {
             return false;
         }
 
         const { label } = this.mode;
 
-        turn.refuse("agent_mode", label);
-        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label }));
+        turn.refuse(searches ? "web_search_on" : "agent_mode", searches ? undefined : label);
+        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label, searches }));
 
         return true;
     }
@@ -257,7 +278,11 @@ export class OriginGuard {
             const isCommand = this.mode.namesCommand(turn.user, given);
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
-            return prompt.refusal(this.place) ?? (this.session.isTooOld() ? "agent_outdated" : undefined) ?? (this.mode.asks ? found : "agent_mode") ?? last();
+            const searches = this.session.maySearchTheWeb() ? "web_search_on" : undefined;
+            // Before anything of the agent's own: no version, mode or setting lets a key's prompt through.
+            const codex = prompt.kind === "api_key" && this.session.isCodex() ? "key_codex_refused" : undefined;
+
+            return prompt.refusal(this.place) ?? codex ?? (this.session.isTooOld() ? "agent_outdated" : searches) ?? (this.mode.asks ? found : "agent_mode") ?? last();
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);

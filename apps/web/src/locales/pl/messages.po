@@ -43857,6 +43857,11 @@ msgstr "Solidne możliwości ogólnego zastosowania"
 msgid "Solid performance across most task types"
 msgstr "Solidna wydajność w większości typów zadań"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all."
+msgstr "Niektóre polecenia działają bez pytania. Claude Code uruchamia niektóre, które tylko czytają. Codex uruchamia każde, które niczego nie zmienia i nie potrzebuje sieci, a takie polecenie może przeczytać wszystko, co może przeczytać Twoje konto; w takim przebiegu Codex działa bez wyszukiwania w sieci. Reguła „allow” Codexa uruchamia swoje polecenie bez żadnej piaskownicy."
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "część komentarzy nieodczytana"
@@ -50268,6 +50273,14 @@ msgid "This chat has no open {requestNoun} to wait for."
 msgstr "Z tym czatem nie jest połączony żaden otwarty {requestNoun}, na który można czekać."
 
 #: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Choose another agent on that computer."
+msgstr "Ten czat może zawierać wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Wybierz na tym komputerze innego agenta."
+
+#: src/features/chat/host/switch-refusal.ts
+msgid "This chat may hold a message an API key sent, so it cannot go to Codex, which reads files on the computer without asking. Use another agent, or start a new chat with Codex."
+msgstr "Ten czat może zawierać wiadomość wysłaną kluczem API, więc nie może trafić do Codexa, który czyta pliki na komputerze bez pytania. Użyj innego agenta albo zacznij nowy czat z Codexem."
+
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "Ten czat jest zarchiwizowany. Przywróć go i spróbuj ponownie."
@@ -50873,6 +50886,10 @@ msgstr "Ten cel zmienił się od czasu otwarcia"
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "This goal was deleted since you opened it"
 msgstr "Ten cel został usunięty od czasu otwarcia"
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This goes on with a message an API key sent, and Codex takes none: it reads files on the computer without asking. Write what it is to do in your own words, or switch to another agent. If your own words are refused too, start a new chat with Codex."
+msgstr "To ciąg dalszy wiadomości wysłanej kluczem API, a Codex takich nie przyjmuje: czyta pliki na komputerze bez pytania. Napisz własnymi słowami, co ma zrobić, albo przełącz na innego agenta. Jeśli Twoje słowa też zostaną odrzucone, zacznij nowy czat z Codexem."
 
 #: src/features/develop/components/guide-tab.tsx
 #~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

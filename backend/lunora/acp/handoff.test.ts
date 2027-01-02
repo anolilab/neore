@@ -819,6 +819,36 @@ describe("who and what is refused", () => {
         expect((await rows("devices", { name: "desk" }))[0]?.folderRepoKeys).toEqual([{ folderId: "f-desk", key: REPO }]);
     });
 
+    it.each([
+        ["api_key", { reason: "key_codex_refused" }, 0],
+        ["unattended", { callId: expect.any(String) }, 1],
+    ])("takes a chat to Codex unless an API key's prompt is in it: a prompt of %s", async (kind, told, queued) => {
+        const { desk, threadId } = await two();
+
+        await run(async (ctx) => {
+            const device = await ctx.db.get("devices", desk.deviceId as never);
+
+            await ctx.db.patch("devices", desk.deviceId as never, {
+                acpOffers: [
+                    ...(device?.acpOffers ?? []),
+                    { agentKey: "codex", agentLabel: "Codex", folderId: "f-desk", folderLabel: "neore", repoKey: REPO, worktrees: true },
+                ],
+            });
+        });
+
+        const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
+
+        await patchRow("messages", prompt._id as string, {
+            message: {
+                content: [{ providerOptions: { neore: { origin: { id: "o1", kind, name: "CI" } } }, text: "fix the build", type: "text" }],
+                role: "user",
+            },
+        });
+
+        await expect(plan(threadId, { ...targetOf(desk), agentKey: "codex" })).resolves.toStrictEqual(told);
+        await expect(callsOf("acp_handoff")).resolves.toHaveLength(queued);
+    });
+
     it("refuses the same computer, a computer that is not the caller's, a locked chat, a busy one, another person and an admin acting as the owner", async () => {
         const { desk, laptop, threadId } = await two();
         const patchThread = async (fields: Row) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, fields));

@@ -30,8 +30,18 @@ const SESSIONS_READ = 20;
  * What the first prompt after a divider carries: the note of why the session was started again, then the conversation the agent lacks. A `native` divider
  * stores the handoff for a reattach that fails; until then the agent has its own session, and lacks only what happened while it was away (`catchUp`).
  */
-const owedBy = ({ catchUp, handoff, mode, stoppedBy }: AgentSwitchPart): string | undefined =>
-    [stoppedBy && STOPPED_NOTICES[stoppedBy], mode === "native" ? catchUp : handoff].filter(Boolean).join("\n\n") || undefined;
+const owedBy = ({ catchUp, handoff, mode, stoppedBy }: AgentSwitchPart): OwedHandoff | undefined => {
+    const turns = mode === "native" ? catchUp : handoff;
+    const text = [stoppedBy && STOPPED_NOTICES[stoppedBy], turns].filter(Boolean).join("\n\n");
+
+    return text === "" ? undefined : { hasTurns: Boolean(turns), text };
+};
+
+export interface OwedHandoff {
+    /** Turns of the conversation are in it, not only the note of why the session was started again. */
+    hasTurns: boolean;
+    text: string;
+}
 
 /**
  * The handoff a coding agent has not been sent yet: the newest divider on the thread's path that carries one, when no
@@ -45,7 +55,7 @@ const owedBy = ({ catchUp, handoff, mode, stoppedBy }: AgentSwitchPart): string 
  * handoff any more: the computer asks first (`fork-hold.ts` answers it as `pendingHandoff`) and puts it in front of that prompt,
  * and the post that starts its turn says so (`carriesHandoff`, `ingest.ts`).
  */
-export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<string | undefined> => {
+export const owedHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<OwedHandoff | undefined> => {
     const leaf = await leafRowOf(ctx, thread);
 
     if (!leaf) {
@@ -132,6 +142,13 @@ const carriedUnreceivedHandoff = async (ctx: QueryCtx, row: Doc<"messages">, ses
     const stream = await ctx.db.persistentStreams.findFirst({ where: { messageId: row._id, threadId: row.threadId } });
 
     return stream?.carriesHandoff === true && stream.hostState === "ended";
+};
+
+/** The text of {@link owedHandoffOf}. */
+export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<string | undefined> => {
+    const owed = await owedHandoffOf(ctx, thread);
+
+    return owed?.text;
 };
 
 /**

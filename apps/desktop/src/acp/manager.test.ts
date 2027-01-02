@@ -186,9 +186,14 @@ describe("a chat that nobody typed the start of", () => {
     const CODEX = ["/x/node_modules/@agentclientprotocol/codex-acp/dist/index.js"];
     const remote = { folderId: "f1", sessionId: "s1", threadId: "t1", unwatched: true };
     /** What the agent was started with, or undefined when none was: the project is not what the person accepted. */
-    const startWith = async (options: { alone?: ProjectAlone; isNoted?: boolean; start: Partial<Parameters<AcpManager["startSession"]>[3]> }) => {
+    const startWith = async (options: {
+        alone?: ProjectAlone;
+        isNoted?: boolean;
+        standing?: () => Promise<"changed" | "same">;
+        start: Partial<Parameters<AcpManager["startSession"]>[3]>;
+    }) => {
         const started: SpawnPlan[] = [];
-        const projectStanding = vi.fn(async () => "changed" as const);
+        const projectStanding = vi.fn(options.standing ?? (async () => "changed" as const));
 
         manager.killAll();
         manager = new AcpManager({
@@ -222,7 +227,7 @@ describe("a chat that nobody typed the start of", () => {
             // eslint-disable-next-line no-await-in-loop -- one manager after the other
             const { config, env, projectStanding } = await startWith({ alone, isNoted: true, start: asked });
 
-            expect(config).toBe('{"projects":{"/work":{"trust_level":"untrusted"}}}');
+            expect(JSON.parse(config ?? "")).toMatchObject({ projects: { "/work": { trust_level: "untrusted" } }, web_search: "disabled" });
             expect(env).toMatchObject({ KEEP: "1" });
             expect(projectStanding).not.toHaveBeenCalled();
         }
@@ -238,6 +243,17 @@ describe("a chat that nobody typed the start of", () => {
         ]) {
             // eslint-disable-next-line no-await-in-loop -- one manager after the other
             await expect(startWith(options)).resolves.toMatchObject({ env: undefined, isRefused: true });
+        }
+    });
+
+    it("starts with web search off whatever nobody typed is to reach, also in a chat of the person's", async () => {
+        const standing = async () => "same" as const;
+
+        for (const asked of [{ startedByOrigin: true }, { nativeSessionId: "saved" }, { forkSessionId: "saved", startedByOrigin: true }]) {
+            // eslint-disable-next-line no-await-in-loop -- one manager after the other
+            const { config } = await startWith({ alone, standing, start: asked });
+
+            expect(JSON.parse(config ?? "")).toMatchObject({ web_search: "disabled" });
         }
     });
 

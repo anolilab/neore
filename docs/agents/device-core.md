@@ -540,7 +540,9 @@ trusted the project, once, in the local window. It is one check in the one place
 ([unattended-runs.md](unattended-runs.md), "What a run may do without asking"). Of the three, only the one for files can be ticked today.
 
 **Why commands are not matched.** A request describes a command, and the agent then runs it itself. `claude-agent-acp` 0.120.1 and `codex-acp` 2.18.0 use no
-terminal of ours, so what they run has the person's full access, and the text of `pnpm test` says nothing of what the project's files make of it. Only Neore's own
+terminal of ours, so what a request of theirs asks to run has the person's full access, and the text of `pnpm test` says nothing of what the project's files make of it. Not every
+command is asked about: Claude Code runs some that only read, and Codex in `read-only` runs any that fits its own sandbox, which holds writes and the network and lets all the
+account reads be read. So a Codex request is one that wants to leave that sandbox, and does not say so ([acp-key-chats.md](acp-key-chats.md), "Web search"). Only Neore's own
 agent runs its commands in our sandbox. There the sandbox is the limit, so any command will do, but only when the start left nothing open:
 `Place::with_commands_of` wants a required sandbox, no network, a hidden home folder, the worktree as the one writable folder, and `isolate_ipc`, because a service
 that starts programs starts them outside the sandbox. No start of the agent sets `isolate_ipc` today, so the answer is no for each.

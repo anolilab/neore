@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
-import { type OriginRefusal, ORIGINS } from "../acp/lib/origin";
+import { lacksSearchOff, type OriginRefusal, ORIGINS } from "../acp/lib/origin";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
@@ -589,6 +589,8 @@ export const storeSignedManifest = async (
         acpOffers: offers,
         // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
         acpRemoteSignIn: remoteSignIn,
+        // `undefined` clears it: an app that stops saying so is not still taken to do it.
+        codexSearchOff: facts.codexSearchOff === true ? true : undefined,
         // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
         contextPush,
         // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
@@ -913,6 +915,26 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> =>
     call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, origin: call.origin, userId: call.userId }));
 
+/**
+ * Why a message that goes on with work nobody typed (`holdToAsking`) is not handed out now: it is Codex's, and the app no longer says it starts Codex with web
+ * search off. A call with an origin of its own is judged by that ({@link originRefusalNow}).
+ */
+const continuedRefusalNow = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_send" || call.origin !== undefined || call.input === undefined) {
+        return undefined;
+    }
+
+    const { holdToAsking, sessionId } = JSON.parse(call.input) as { holdToAsking?: unknown; sessionId?: unknown };
+
+    if (holdToAsking !== true || typeof sessionId !== "string") {
+        return undefined;
+    }
+
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: sessionId } });
+
+    return session && lacksSearchOff(device, session.agentKey, session.agentLabel) ? OUTDATED_NOTICE : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -971,7 +993,8 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
+            const retryRefusal =
+                (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder)) ?? (await continuedRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -1009,7 +1032,8 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
+        const refusal =
+            (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device)) ?? (await continuedRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
