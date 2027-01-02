@@ -1,7 +1,7 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
 import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
-import { notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
+import { keyWordsKeptBack, notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
 import { unaccepted, wordsAfter } from "./untrusted-project";
@@ -122,6 +122,21 @@ export class OriginGuard {
 
         turn.refuse(refusal, refusal === "agent_mode" ? this.mode.label : undefined);
         this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
+
+        return true;
+    }
+
+    /**
+     * Whether a prompt of the person's brings a key's words to Codex, and its turn ended for it. The backend knows the words and this computer the agent, whatever
+     * the person registered it as.
+     */
+    public keepsKeyWordsBack(turn: Turn): boolean {
+        if (!turn.holdsKeyWords || !this.session.isCodex()) {
+            return false;
+        }
+
+        turn.refuse("key_codex_refused");
+        this.session.failTurn(turn, keyWordsKeptBack(this.session.agentLabel));
 
         return true;
     }

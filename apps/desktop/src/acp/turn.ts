@@ -46,6 +46,9 @@ export class Turn implements TurnState {
     /** The person sent the prompt to go on with work nobody typed, so the agent gets it only in a mode in which it asks (`origin-guard.ts`). */
     public goesOnWithUntyped = false;
 
+    /** The prompt brings words an API key wrote, as the backend signs it (`keyWords`): Codex is handed none of them. */
+    public holdsKeyWords = false;
+
     /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
     public readonly begun = new Set<string>();
 

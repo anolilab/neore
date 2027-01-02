@@ -27,6 +27,8 @@ import { patchById, patchRow } from "../lib/patch";
 import type { TimeZoneMode } from "../lib/schedule-zone";
 import { resolveScheduleZone, vTimeZoneMode } from "../lib/schedule-zone";
 import { noteShardDue } from "../lib/shard-housekeeping";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
+import { readApiKeyIdentity } from "../public-api/identity";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
@@ -605,12 +607,15 @@ export const insertTask = async (
     ctx: MutationCtx,
     {
         agentOrigin,
+        byKey,
         now,
         organizationId,
         ownSignIn,
         userId,
     }: {
         agentOrigin?: AgentOrigin;
+        /** Whether an API key asks for it; left out where another way makes the task. */
+        byKey?: boolean;
         now: number;
         organizationId?: string;
         /** The caller has checked that the person's own sign-in asks (`worker.ts#requireMayStart`): without it no task for an agent on their computer is made, whoever asks. */
@@ -640,6 +645,7 @@ export const insertTask = async (
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         ...(agentOrigin?.fromComputer && { fromComputer: true as const }),
+        ...(byKey !== undefined && { byKey }),
         createdAt: now,
         nextRunAt,
         status: "todo",
@@ -943,6 +949,15 @@ export const deleteGoal = authMutation
 
 // ─── Tasks ───────────────────────────────────────────────────────────────────
 
+/** `tasks.byKey` of a task this request makes: unset for a sign-in that is not the person's own, such as an admin's acting as them. */
+const byKeyOf = async (ctx: Parameters<typeof callerSessionNotOwn>[0]): Promise<boolean | undefined> => {
+    if (readApiKeyIdentity(await ctx.auth.getIdentity(), ctx.user.userId) !== null) {
+        return true;
+    }
+
+    return (await callerSessionNotOwn(ctx)) ? undefined : false;
+};
+
 export const createTask = authMutation
     .use(rateLimit("tasks/create"))
     .input({
@@ -976,9 +991,10 @@ export const createTask = authMutation
         await requireMayStart(ctx, args);
 
         const organizationId = await taskOrganizationOf(ctx, ctx.user.userId);
+        const byKey = await byKeyOf(ctx);
         const { recurring, taskId } = await insertTask(
             ctx,
-            { now: ctx.now, organizationId, ...(args.computerAgent && { ownSignIn: true as const }), userId: ctx.user.userId },
+            { byKey, now: ctx.now, organizationId, ...(args.computerAgent && { ownSignIn: true as const }), userId: ctx.user.userId },
             args,
         );
 
@@ -1087,6 +1103,8 @@ export const updateTask = authMutation
             recurring: definition.recurring,
             runDestination: definition.runDestination,
             runStreak: undefined,
+            // An edit from a sign-in that is not the person's own: the task's words are no longer surely theirs.
+            ...(task.byKey === false && (await byKeyOf(ctx)) !== false && { byKey: undefined }),
             // Saving starts a paused schedule again (`nextRunAt` above), so what kept it from starting is counted and told afresh.
             schedulePaused: undefined,
             scope: definition.scope,

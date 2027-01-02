@@ -400,6 +400,35 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
     return (message.content as ReadonlyArray<ContentPart>).some((part) => isOutsideAgentPart(part));
 };
 
+/** `message` with its text marked as an outside agent's ({@link outsideAgentTextPart}), beside whatever marks its parts have. */
+export const asOutsideAgentText = <M extends { content?: unknown }>(message: M): M => {
+    const parts = (typeof message.content === "string" ? [{ text: message.content, type: "text" }] : message.content) as ReadonlyArray<ContentPart>;
+
+    return {
+        ...message,
+        content: parts.map((part) => {
+            if (part.type !== "text") {
+                return part;
+            }
+
+            const options = part.providerOptions as { neore?: object } | undefined;
+
+            return { ...part, providerOptions: { ...options, neore: { ...options?.neore, outsideAgent: true } } };
+        }),
+    };
+};
+
+/**
+ * Who wrote the task whose run a prompt is: `key`, an API key (`tasks:write`), so its words are a key's; `owner`, the person, with nothing of others beside
+ * them. Unset for every other prompt the app writes, and for a task from before this was kept.
+ */
+export type TaskAuthor = "key" | "owner";
+
+const taskAuthorOf = (message: MessageLike | undefined): TaskAuthor | undefined =>
+    (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
+        .map((part) => (part.providerOptions as { neore?: { taskBy?: TaskAuthor } } | undefined)?.neore?.taskBy)
+        .find((author) => author !== undefined);
+
 /**
  * Whether a stored prompt holds a stranger's words, for a chat that goes on with an agent on a computer: what nobody typed there ({@link promptOriginOf}), what an
  * API key sent in the cloud, which names no key ({@link outsideAgentTextPart}), and any prompt of a copied chat, since a copy does not say which of them a key wrote.
@@ -407,14 +436,21 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
 export const isStrangersPrompt = (message: MessageLike | undefined): boolean =>
     promptOriginOf(message) !== undefined || messageCarriesOutsideAgentText(message) || notTypedMarksOfMessage(message).draft === "collaborator";
 
-/** Whether a stored prompt is one an API key sent: on a computer its origin says so, on a cloud model the outside agent's mark alone. */
+/**
+ * Whether a stored prompt holds what an API key sent: on a computer its origin says so, on a cloud model the outside agent's mark, in a run the mark of a task a key
+ * made. A copy of a shared chat does not say which of its prompts a key wrote, so each of them counts.
+ */
 export const isKeyPrompt = (message: MessageLike | undefined): boolean => {
     const origin = promptOriginOf(message);
 
-    return origin === undefined ? messageCarriesOutsideAgentText(message) : origin.kind === "api_key";
+    if (origin !== undefined) {
+        return origin.kind === "api_key";
+    }
+
+    return messageCarriesOutsideAgentText(message) || taskAuthorOf(message) === "key" || notTypedMarksOfMessage(message).draft === "collaborator";
 };
 
-type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; text: string; type: "text" };
+type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true; taskBy?: TaskAuthor } }; text: string; type: "text" };
 
 /**
  * A prompt the app wrote and saves as a user row though no person typed it in the composer: a task's instructions, a
@@ -422,12 +458,14 @@ type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; te
  * chat's opening message. Stored on the part (`providerOptions.neore.appWritten`), so `typedTextOf` leaves it out: the row
  * has no `typedText`, no prompt search lists it, and no memory quotes it ({@link promptCannotBeQuoted}).
  */
-export const appWrittenTextPart = (text: string): AppWrittenTextPart => {
-    return { providerOptions: { neore: { appWritten: true } }, text, type: "text" };
+export const appWrittenTextPart = (text: string, taskBy?: TaskAuthor): AppWrittenTextPart => {
+    return { providerOptions: { neore: { appWritten: true, ...(taskBy !== undefined && { taskBy }) } }, text, type: "text" };
 };
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
-export const appWrittenPrompt = (text: string): [{ content: [AppWrittenTextPart]; role: "user" }] => [{ content: [appWrittenTextPart(text)], role: "user" }];
+export const appWrittenPrompt = (text: string, taskBy?: TaskAuthor): [{ content: [AppWrittenTextPart]; role: "user" }] => [
+    { content: [appWrittenTextPart(text, taskBy)], role: "user" },
+];
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {
@@ -437,6 +475,9 @@ export const messageCarriesAppWrittenText = (message: MessageLike | undefined): 
 
     return (message.content as ReadonlyArray<ContentPart>).some((part) => isAppWrittenPart(part));
 };
+
+/** Whether the app wrote this prompt from something other than a task the person wrote themselves, so its words may be anybody's. */
+export const carriesOthersAppText = (message: MessageLike | undefined): boolean => messageCarriesAppWrittenText(message) && taskAuthorOf(message) !== "owner";
 
 /**
  * Whether an `askUser` answer in these messages carried a file the model was shown. The answer's files are read for the one continuation

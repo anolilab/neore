@@ -126,14 +126,15 @@ reply, so a stolen key could have any file read back to it; no setting of the se
 | --- | --- |
 | A key's new chat, its message into a chat (running, stopped, loaded) | The backend, before anything is written or started, by the agent's key and label (`isCodex`) |
 | The same at the computer, also a held or replayed call | The desktop, by the agent's own name, in every mode: `key_codex_refused`, and the core hears of nothing (`origin-guard.ts`) |
-| "Continue" after a key's prompt; that prompt run again, sent again or edited, on a computer or from a cloud chat | The backend (`lib/codex-keys.ts`). The computer cannot tell whose work the person goes on with |
-| A switch or a move to Codex of a chat that holds a key's prompt an agent took | The backend (`switch.ts#handoffFor`, `handoff.ts`), cloud prompts of a key's and the chat this one was moved or branched from included (`source-chat.ts`). A chat that is Codex's already keeps what it had |
+| "Continue" after a key's prompt; that prompt run again, sent again or edited, on a computer or from a cloud chat | The backend (`lib/codex-keys.ts`), which also signs `keyWords` with the send and on the fork-hold's handoff, for any agent: the desktop refuses it for Codex by the agent's own name, also one registered as something else. The computer alone cannot tell whose work the person goes on with |
+| A switch or a move to Codex of a chat that holds a key's prompt an agent took | The backend (`switch.ts#handoffFor`, `handoff.ts`), and the first prompt after it says `keyWords`. Cloud prompts of a key's (an edit keeps the mark, `branches.ts`), the run of a task a key made (`tasks.byKey`, `attached-text.ts#TaskAuthor`), a copy of a shared chat and the chat this one was moved or branched from count (`source-chat.ts`). A chat that is Codex's already keeps what it had |
 
 An API key's run reaches no sub-agent and no worker: a cloud run a key started has no such tool (`apiKeyOrigin`), and an agent on the computer gets none in a turn a key began.
 
 **Left open.** A key that may read threads reads the messages of any chat, the replies of Codex chats the person or a run produced among them; a key with
-`computer_chats:read` reads the runs any key of theirs started, ones from before this too. The backend knows an agent by the names the person gave it, so until the
-desktop app is updated a Codex registered under another name is not seen. "Continue where you left off." typed by hand in the computer's own window, in a session just
+`computer_chats:read` reads the runs any key of theirs started, ones from before this too. The backend knows an agent by the names the person gave it, so a Codex
+registered under another name on an app from before `keyWords` and `codexSearchOff` is not seen. A task from before `byKey` does not count as a key's. A task a key made
+that the person then gives to an agent on their computer is their run, with web search off. What a key hands a workflow as input is not traced into a chat. "Continue where you left off." typed by hand in the computer's own window, in a session just
 opened, goes on as it did. A chat that was exported and imported says nothing of a key.
 
 ## Web search
@@ -161,8 +162,12 @@ Measured with codex-acp 2.18.0 and Codex 0.180.0 against a stand-in for the mode
   their MCP servers, `allow` rules, and an organization's managed configuration. The desktop takes the adapter's own Codex, or the one `CODEX_PATH` names; another version
   is another measurement.
 
-Claude Code has no such step. Its read-only commands (`cat`, `grep`, `git log` and the like) run unasked on paths in its folder, and by its vendor's documentation most
-of them ask for a path outside it; it asks before a web search and before a fetch, except of a page on its own list of documentation sites (documentation, not measured here).
+The backend gives a run of Codex only to an app whose signed manifest says `codexSearchOff`, judged where the run is placed and again at every hand-out, a claim taken
+again included (`origin.ts#isCodexHeldBack`). It is a fact of the manifest and no protocol number: numbers are taken by changes that may merge in another order.
+
+Claude Code has no such step. Its read-only commands (`cat`, `grep`, `git log` and the like) run unasked on paths in its folder. The contents of a file outside it
+always ask; names, sizes and whether something exists there, and `ps aux`, `ss` and `id`, run unasked (measured with Claude Code 2.1.358), and the command lines of
+processes can hold secrets. It asks before a web search and before a fetch, except of a page on its own list of documentation sites (documentation, not measured here).
 
 ## What a message may name
 

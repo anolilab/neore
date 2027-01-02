@@ -9,34 +9,19 @@ import type { QueryCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
 import { collectHandoffSource, type HandoffSource } from "../../agent/handoff-source";
 import { isKeyPrompt } from "../../chat/lib/attached-text";
-import { isCodex, type TurnOrigin } from "./origin";
+import { isCodex } from "./origin";
 import { comesFromUntypedChat } from "./source-chat";
 import { goesOnWithUntypedWork } from "./untyped-work";
 
 /**
- * Whether a message for this session would bring Codex a key's prompt: the key's own send, a key's prompt the person sends again or edits (`sentAgain`), or
- * "Continue" after one.
+ * Whether the person's own message brings a key's prompt back: one they send again or edit (`sentAgain`), or "Continue" after one. The agent it is for may be Codex
+ * under a name that does not say so, so this is also signed with the call (`keyWords`) for the computer, which knows.
  */
-export const bringsCodexAKeysPrompt = async (
+export const goesOnWithKeysPrompt = async (
     ctx: QueryCtx,
-    args: {
-        origin: TurnOrigin | undefined;
-        parentMessageId?: string;
-        sentAgain: Doc<"messages"> | null | undefined;
-        session: Doc<"acpSessions">;
-        text: string;
-        threadId: Id<"threads">;
-    },
+    args: { parentMessageId?: string; sentAgain: Doc<"messages"> | null | undefined; session: Doc<"acpSessions">; text: string; threadId: Id<"threads"> },
 ): Promise<boolean> => {
-    const { origin, parentMessageId, sentAgain, session, text, threadId } = args;
-
-    if (!isCodex(session.agentKey, session.agentLabel)) {
-        return false;
-    }
-
-    if (origin !== undefined) {
-        return origin.kind === "api_key";
-    }
+    const { parentMessageId, sentAgain, session, text, threadId } = args;
 
     if (sentAgain && isKeyPrompt(sentAgain.message as Parameters<typeof isKeyPrompt>[0])) {
         return true;
@@ -53,17 +38,17 @@ export const isNewToCodex = (agent: { agentKey: string; agentLabel: string }, fr
 export const holdsKeyPrompt = async (ctx: QueryCtx, threadId: Id<"threads">, source: Pick<HandoffSource, "keyPrompted">): Promise<boolean> =>
     source.keyPrompted || (await comesFromUntypedChat(ctx, threadId, { isKeysAlone: true }));
 
-/** Whether taking this chat's work to `agent` would bring Codex a key's prompt. Asked before anything is pushed (`handoff.ts`). */
-export const wouldBringCodexAKeysPrompt = async (
-    ctx: QueryCtx,
-    { agent, from, thread }: { agent: { agentKey: string; agentLabel: string }; from: Doc<"acpSessions">; thread: Doc<"threads"> },
-): Promise<boolean> => {
-    // The conversation is read only where the answer hangs on it.
-    if (!isNewToCodex(agent, from)) {
-        return false;
-    }
-
+/** Whether what a handoff of this chat is made of holds a key's prompt ({@link holdsKeyPrompt}). */
+export const handsOverKeysPrompt = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<boolean> => {
     const leaf = await leafRowOf(ctx, thread);
 
     return leaf !== null && (await holdsKeyPrompt(ctx, thread._id, await collectHandoffSource(ctx, thread._id, leaf)));
 };
+
+/** Whether taking this chat's work to `agent` would bring Codex a key's prompt. Asked before anything is pushed (`handoff.ts`). */
+export const wouldBringCodexAKeysPrompt = async (
+    ctx: QueryCtx,
+    { agent, from, thread }: { agent: { agentKey: string; agentLabel: string }; from: Doc<"acpSessions">; thread: Doc<"threads"> },
+): Promise<boolean> =>
+    // The conversation is read only where the answer hangs on it.
+    isNewToCodex(agent, from) && (await handsOverKeysPrompt(ctx, thread));

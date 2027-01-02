@@ -12525,6 +12525,12 @@
           "optional": true,
           "unique": false
         },
+        "codexSearchOff": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "contextPush": {
           "kind": "boolean",
           "nullable": false,
@@ -41247,6 +41253,12 @@
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "byKey": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "checksFirst": {

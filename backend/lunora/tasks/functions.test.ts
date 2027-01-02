@@ -161,6 +161,47 @@ describe("the space a task is created in", () => {
     });
 });
 
+describe("who a task's words are", () => {
+    const signIn = async (): Promise<string> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("session", { createdAt: 0, expiresAt: Date.now() + 60 * 60 * 1000, token: "token-1", updatedAt: 0, userId: USER }),
+        );
+    const row = async () => await harness.run(async (ctx: any) => await ctx.db.tasks.findFirst({ where: { userId: USER } }));
+    const createAs = async (identity: Record<string, unknown>) =>
+        (await harness.withIdentity({ userId: USER, ...identity } as never).mutation(createTask as never, definition() as never)) as { taskId: string };
+
+    it("are a key's where a key made it", async () => {
+        await as(USER).mutation(createTask as never, definition() as never);
+
+        await expect(row()).resolves.toMatchObject({ byKey: true });
+    });
+
+    it("are the person's where they made it in the app", async () => {
+        await createAs({ sessionId: await signIn() });
+
+        await expect(row()).resolves.toMatchObject({ byKey: false });
+    });
+
+    it("are nobody's to say where the sign-in is not the person's own, at the start or later", async () => {
+        const grantSessionId = await signIn();
+
+        await createAs({ grantSessionId });
+
+        await expect(row()).resolves.not.toHaveProperty("byKey");
+
+        const first = await row();
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("tasks", first._id));
+
+        const { taskId } = await createAs({ sessionId: await signIn() });
+
+        await harness.withIdentity({ grantSessionId, userId: USER } as never).mutation(updateTask as never, { ...definition(), taskId } as never);
+
+        await expect(row()).resolves.not.toHaveProperty("byKey");
+    });
+});
+
 describe("anonymous accounts", () => {
     it("cannot create a task", async () => {
         await expect(as(GUEST).mutation(createTask as never, definition() as never)).rejects.toThrow(ANONYMOUS_TASKS_MESSAGE);

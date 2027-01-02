@@ -589,6 +589,8 @@ export const storeSignedManifest = async (
         acpOffers: offers,
         // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
         acpRemoteSignIn: remoteSignIn,
+        // `undefined` clears it: an app that stops saying so is not still taken to do it.
+        codexSearchOff: facts.codexSearchOff === true ? true : undefined,
         // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
         contextPush,
         // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.

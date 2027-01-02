@@ -227,6 +227,8 @@ interface QueuedPrompt {
     holdToAsking?: boolean;
     /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
     keepStanding?: boolean;
+    /** The prompt brings words an API key wrote, as the backend signs it: Codex does not get it (`origin-guard.ts`). */
+    keyWords?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -2188,12 +2190,13 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, holdToAsking, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, holdToAsking, keepStanding, keyWords, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
+        turn.holdsKeyWords = keyWords === true;
         turn.goesOnWithUntyped = origin === undefined && this.guard.goesOnWithUntyped({ isContinue: keepStanding === true || isContinuePrompt(prompt), isSaid: holdToAsking === true });
 
         this.ownTurnsInARow = 0;
@@ -2754,6 +2757,11 @@ export class AgentSession {
 
     /** What the guard says of the prompt as it is about to go out: of one nobody typed, of one that goes on with the work of such a prompt, and of any other. */
     private mayLeave(turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        // First: no mode and no trust lets a key's words through to Codex.
+        if (this.guard.keepsKeyWordsBack(turn)) {
+            return false;
+        }
+
         if (turn.origin !== undefined) {
             return this.guard.takesPrompt(turn, turn.origin, prompt);
         }
@@ -2769,7 +2777,9 @@ export class AgentSession {
 
     /** Whether the prompt can go once the agent made the change it needs. One the agent does not get anyway is refused before that. */
     private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
-        const isKeptBack = turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt);
+        const isKeptBack =
+            this.guard.keepsKeyWordsBack(turn) ||
+            (turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt));
 
         return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
     }

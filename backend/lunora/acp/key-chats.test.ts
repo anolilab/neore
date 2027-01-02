@@ -1315,6 +1315,36 @@ describe("Codex and what an API key sent", () => {
         await expect(callsFor()).resolves.toBe(0);
     });
 
+    it.each<[string, (messageId: string) => Row]>([
+        [
+            "sends it again",
+            (messageId) => {
+                return { fromMessageId: messageId, text: "Fix the build" };
+            },
+        ],
+        [
+            "edits it",
+            (messageId) => {
+                return { fromMessageId: messageId, text: "Fix it" };
+            },
+        ],
+        [
+            "goes on with it",
+            () => {
+                return { own: true, text: "Continue where you left off." };
+            },
+        ],
+    ])("tells the computer that the words are a key's where the person %s to an agent whose name says nothing", async (_how, message) => {
+        const threadId = await keyChat({ agentKey: "mine", agentLabel: "Helper" });
+        const { _id } = await messageOf(threadId, "user");
+
+        await expect(typed(threadId, message(_id as string))).resolves.toMatchObject({ outcome: "sent" });
+
+        const [call] = await callsOf("acp_send");
+
+        expect(envelopeOf(call!).input).toMatchObject({ keyWords: true });
+    });
+
     it("lets the person go on with what a run began, as before", async () => {
         const threadId = await keyChat();
         const { _id, message } = await messageOf(threadId, "user");

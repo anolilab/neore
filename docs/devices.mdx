@@ -1048,8 +1048,9 @@ treats the message as one you did not type:
   would get them back in the reply. A key's message does not reach it
   another way either: **Continue** and running such a message again are
   refused in a Codex chat (write what it should do in your own words), and
-  a chat that holds a key's message, a cloud chat included, cannot be
-  switched or moved to Codex (choose another agent, or start a new chat).
+  a chat that holds a key's message, a cloud chat or the run of a task a
+  key created included, cannot be switched or moved to Codex (choose
+  another agent, or start a new chat).
 - **The agent must be in a mode that asks you.** Claude Code gets such
   a message only in its mode **Manual**. Other agents get none, because
   Neore cannot be sure that they ask. For a chat you already have, choose
@@ -1113,8 +1114,13 @@ A coding agent does not ask about everything, also for a message you did
 not type:
 
 - **Claude Code** reads the files of its folder, and runs some commands
-  that only read, without a question. It also fetches pages from its
-  vendor's own list of documentation sites without one.
+  that only read, without a question. It asks before it reads what is in a
+  file outside that folder. It does not ask to see the names and sizes of
+  files there or whether one exists, or to list the running programs, the
+  network connections and your account (`ps aux`, `ss`, `id`). The command
+  line of a running program can hold a password or a key, and what the agent
+  reads goes to the model provider. It also fetches pages from its vendor's
+  own list of documentation sites without a question.
 - **Codex**, in **Read-only**, runs any command that changes nothing and
   needs no network without a question. Such a command can read whatever
   your account can read, your home folder included, and what it reads
@@ -1129,7 +1135,11 @@ Neore also turns off its settings for apps, plugins, browser and computer
 use and image generation there:
 
 - This holds where Neore started the agent for such a run, and each later
-  time a chat that a run began is opened, also by you.
+  time the agent's saved session of that chat is opened again, also by you.
+  After a move to a worktree, a switch of agent, `/clear` or another fresh
+  session, web search is on again.
+- It needs a current desktop app. A task, a webhook or an event does not
+  run Codex on an older one, and says that the app is too old.
 - **Continue** after a run's work reaches Codex only without web search.
   In a chat where its agent is running with search on, write what it should
   do instead.

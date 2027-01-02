@@ -44,6 +44,7 @@ const { saveCopy } = await import("../chat/copy-shared-chat");
 const { appWrittenTextPart, outsideAgentTextPart } = await import("../chat/lib/attached-text");
 const { patchRow } = await import("../lib/patch");
 const { dropBranchLinks, settleForkFallback } = await import("./lib/fork-fallback");
+const { checkForkHold } = await import("./fork-hold");
 
 const CONTINUE = { own: true, text: "Continue where you left off." };
 const KEY_PROMPT = [outsideAgentTextPart("Fix the build")];
@@ -501,11 +502,132 @@ describe("Codex and a cloud chat a key wrote to", () => {
         await expect(switchTo(onClaude, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
     });
 
+    it("is not moved to Codex once the person edited the key's prompt in the cloud", async () => {
+        const cloud = await cloudChat(KEY_PROMPT);
+
+        await editFirst(cloud);
+        // The edit's reply, which the switch waits for.
+        await run(
+            async (ctx) =>
+                await addMessagesHandler(ctx, {
+                    messages: [{ message: { content: "Done again.", role: "assistant" }, status: "success" }],
+                    threadId: cloud,
+                    userId: state.ownerId,
+                } as never),
+        );
+
+        await expect(switchTo(cloud, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+    });
+
+    it("is not moved to Codex where a task a key made began it, nor where nothing says who wrote the run's prompt", async () => {
+        await expect(switchTo(await cloudChat([appWrittenTextPart("Update the packages", "key")]), agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+
+        // From before it was kept: Continue is held, as for any prompt the app wrote.
+        await expect(isHeld(await moved(await cloudChat([appWrittenTextPart("Update the packages")])))).resolves.toBe(true);
+    });
+
+    it("goes on in a chat that the person's own task began, with Codex too", async () => {
+        const OWN_TASK = [appWrittenTextPart("Update the packages", "owner")];
+
+        await expect(isHeld(await moved(await cloudChat(OWN_TASK)))).resolves.toBe(false);
+
+        const onClaude = await moved(await cloudChat(OWN_TASK));
+
+        await patchNewest(onClaude, { status: "idle" });
+        await expect(switchTo(onClaude, agent(CODEX))).resolves.toBeDefined();
+    });
+
+    it("is not moved to Codex from a copy of a shared chat, which does not say what a key wrote", async () => {
+        const { threadId } = (await internally(saveCopy, {
+            model: MODEL.model,
+            sourceThreadId: await cloudChat(),
+            title: "Copy",
+            turns: [
+                { createdAt: 1, role: "user", text: "Fix the build" },
+                { createdAt: 2, role: "assistant", text: "Done." },
+            ],
+            userId: state.ownerId,
+        })) as { threadId: string };
+
+        await expect(switchTo(threadId, agent(CODEX))).rejects.toMatchObject(REFUSED_FOR_KEY);
+    });
+
     it("is not held for a chat of the person's own, moved to Codex", async () => {
         const onClaude = await moved(await cloudChat("Look around"));
 
         await patchNewest(onClaude, { status: "idle" });
         await expect(switchTo(onClaude, agent(CODEX))).resolves.toBeDefined();
         await expect(newestSession(onClaude)).resolves.toMatchObject({ agentKey: "codex" });
+    });
+});
+
+describe("Codex registered under a name that does not say so", () => {
+    /** The backend cannot tell what it is: the computer does, and is told what the words are. */
+    const HELPER = { agentKey: "mine", agentLabel: "Helper", folderId: "f1", folderLabel: "neore" };
+    const saidOfKeys = async (threadId: string, fields: Row = {}): Promise<unknown> => {
+        const sent = await typed(threadId, fields);
+
+        expect(sent.outcome).toBe("sent");
+
+        const calls = await callsOf("acp_send");
+        const { input } = envelopeOf(calls.at(-1) as Row);
+
+        await answered(sent);
+
+        return input.keyWords;
+    };
+    const handedOver = async (...prompts: unknown[]): Promise<string> => {
+        const threadId = await switchTo(await cloudChat(...prompts), agent(HELPER));
+
+        await settle();
+
+        return threadId;
+    };
+
+    beforeEach(async () => {
+        await report({ acpOffers: [...OFFERS, HELPER] });
+    });
+
+    it("has its first prompt say that it brings a key's words, and Continue after them", async () => {
+        const threadId = await handedOver(KEY_PROMPT);
+
+        // The handoff holds them, whatever the person writes with it.
+        await expect(saidOfKeys(threadId)).resolves.toBe(true);
+        await expect(saidOfKeys(threadId)).resolves.toBeUndefined();
+    });
+
+    it("has Continue say so, which goes on with what a key began", async () => {
+        const threadId = await handedOver(KEY_PROMPT);
+
+        await expect(saidOfKeys(threadId, CONTINUE)).resolves.toBe(true);
+        await expect(saidOfKeys(threadId, CONTINUE)).resolves.toBe(true);
+    });
+
+    it("hears nothing of it in a chat of the person's own", async () => {
+        const threadId = await handedOver("Look around");
+
+        await expect(saidOfKeys(threadId)).resolves.toBeUndefined();
+        await expect(saidOfKeys(threadId, CONTINUE)).resolves.toBeUndefined();
+    });
+
+    it("is told so beside the handoff a prompt typed on the computer takes along", async () => {
+        /** The answer for a chat that went from one agent on the computer to this one, which a prompt typed there takes the handoff with. */
+        const held = async (...prompts: unknown[]): Promise<Row> => {
+            const onClaude = await moved(await cloudChat(...prompts));
+
+            await patchNewest(onClaude, { status: "idle" });
+
+            const threadId = await switchTo(onClaude, agent(HELPER));
+
+            await settle();
+
+            const { hostSessionId } = await newestSession(threadId);
+            const answer = (await internally(checkForkHold, { deviceId: state.deviceId, sessionId: hostSessionId })) as Row;
+
+            return answer.pendingHandoff as Row;
+        };
+
+        await expect(held(KEY_PROMPT)).resolves.toMatchObject({ keyWords: true });
+        await expect(held("Look around")).resolves.not.toHaveProperty("keyWords");
     });
 });

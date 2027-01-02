@@ -290,6 +290,7 @@ export const vOriginRefusal = v.union(
     v.literal("unattended_not_here"),
     v.literal("unattended_off"),
     v.literal("unattended_others_full"),
+    v.literal("unattended_outdated"),
     v.literal("unattended_turns_full"),
     v.literal("unattended_unanswered"),
     v.literal("web_search_on"),

@@ -234,6 +234,10 @@ pub enum AcpCommand {
         /// (`apps/desktop/src/acp/origin-guard.ts`).
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         hold_to_asking: bool,
+        /// The prompt brings words an API key wrote, under the person's name (their resend, their "Continue", a handoff of the chat): an agent that takes none of a
+        /// key's takes none of this either, and only the computer knows which agent it is (`apps/desktop/src/acp/origin-guard.ts`).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        key_words: bool,
         /// The text is the app's own "Continue" and names nothing: it is taken as the prompt before it was, so the agent is not started again for it.
         /// Never with `as_written`, which wins.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -865,9 +869,15 @@ impl DeviceState {
             return Err(reason.into());
         }
 
-        if ["context", "holdToAsking", "keepStanding", "steer"]
-            .iter()
-            .any(|key| call.input.get(key).is_some())
+        if [
+            "context",
+            "holdToAsking",
+            "keepStanding",
+            "keyWords",
+            "steer",
+        ]
+        .iter()
+        .any(|key| call.input.get(key).is_some())
         {
             return Err("what nobody typed is a prompt and nothing beside it".into());
         }
@@ -948,6 +958,7 @@ impl DeviceState {
                                 == Some(true),
                             keep_standing: !as_written
                                 && input.get("keepStanding").and_then(Value::as_bool) == Some(true),
+                            key_words: input.get("keyWords").and_then(Value::as_bool) == Some(true),
                             session_id,
                             steer_report,
                             steer_turn_id,
@@ -2701,6 +2712,7 @@ mod tests {
                 as_written: false,
                 context: Some(context),
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2723,6 +2735,7 @@ mod tests {
                 as_written: false,
                 context: Some(longest),
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2796,6 +2809,7 @@ mod tests {
                         as_written: false,
                         context: None,
                         hold_to_asking: false,
+                        key_words: false,
                         keep_standing: false,
                         session_id: "s1".into(),
                         steer_report: false,
@@ -2813,6 +2827,7 @@ mod tests {
                 as_written: false,
                 context: None,
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2897,6 +2912,30 @@ mod tests {
     }
 
     #[test]
+    fn a_send_says_that_it_brings_a_keys_words() {
+        let (state, _dir, _) = state("key-words");
+
+        for (given, expected) in [
+            (json!(true), true),
+            (json!("true"), false),
+            (json!(null), false),
+        ] {
+            let input =
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "keyWords": given });
+            let command = state
+                .acp_prepare(&call("acp_send", input))
+                .unwrap()
+                .command
+                .unwrap();
+
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("keyWords"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
     fn what_a_send_keeps_is_signed_with_its_text_and_its_chat() {
         let (state, _dir, _) = state("keep-signed");
         let signed = call(
@@ -2939,6 +2978,7 @@ mod tests {
                 as_written: false,
                 context: None,
                 hold_to_asking: false,
+                key_words: false,
                 keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -3056,6 +3096,7 @@ mod tests {
             crate::envelope::BACKEND_PROTOCOL_VERSION
         );
         assert_eq!(manifest["acpContext"], false);
+        assert_eq!(manifest["codexSearchOff"], true);
         assert!(!state.settings_view().acp_context);
 
         state
@@ -3736,8 +3777,11 @@ mod tests {
         keeping["keepStanding"] = json!(true);
         let mut held = send_to("s1");
         held["holdToAsking"] = json!(true);
+        let mut words = send_to("s1");
+        words["keyWords"] = json!(true);
 
         assert!(refusal("acp_send", held).is_some());
+        assert!(refusal("acp_send", words).is_some());
         assert!(refusal("acp_send", keeping).is_some());
         assert!(refusal("acp_send", steer).is_some());
         assert!(refusal("acp_send", guided).is_some());

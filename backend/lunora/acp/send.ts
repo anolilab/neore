@@ -39,7 +39,7 @@ import { readCappedBody } from "./http";
 import { isGivenUpNow } from "./lib/retire-marker";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
-import { ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
+import { isCodex, ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
 import { hostContextForTurn } from "./lib/host-context-send";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
@@ -48,7 +48,7 @@ import { editTargetOf } from "./lib/edit-target";
 import { rerunPromptOf } from "./lib/stopped-turn";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
-import { bringsCodexAKeysPrompt } from "./lib/codex-keys";
+import { goesOnWithKeysPrompt, handsOverKeysPrompt } from "./lib/codex-keys";
 import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
@@ -381,8 +381,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The prompt an edit, a resend or a "Run it again" begins from.
     const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
 
+    // The person's own message with a key's words in it. Codex takes none (`lib/codex-keys.ts`), and a key's own message neither.
+    const repeatsKeys =
+        args.origin === undefined && (await goesOnWithKeysPrompt(ctx, { parentMessageId: target?.parentId, sentAgain, session, text, threadId }));
+
     // Before the rate limit and any reopen: such a message starts no agent.
-    if (await bringsCodexAKeysPrompt(ctx, { origin: args.origin, parentMessageId: target?.parentId, sentAgain, session, text, threadId })) {
+    if ((args.origin?.kind === "api_key" || repeatsKeys) && isCodex(session.agentKey, session.agentLabel)) {
         return { outcome: "key_codex_refused" as const };
     }
 
@@ -445,6 +449,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             handoff,
             impersonated: args.impersonated,
             isUnwatched: args.isUnwatched,
+            // Signed for the computer, which may know the agent as Codex where its name here does not.
+            keyWords: repeatsKeys || (args.origin === undefined && handoff !== undefined && (await handsOverKeysPrompt(ctx, thread))),
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},

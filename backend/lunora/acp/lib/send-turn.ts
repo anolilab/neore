@@ -56,6 +56,8 @@ export const queueHostTurn = async (
         impersonated?: boolean;
         /** A job sends it, with nobody there. */
         isUnwatched?: boolean;
+        /** The text brings words an API key wrote, under the person's name (`codex-keys.ts`): the computer gives Codex none of them. */
+        keyWords?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
@@ -79,7 +81,7 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, keyWords, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
     // What nobody typed stays so, also when the person sends it again.
@@ -116,6 +118,7 @@ export const queueHostTurn = async (
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
                     ...(origin === undefined && takesAsWritten && { asWritten: true }),
                     ...(isHeldToAsking && { holdToAsking: true }),
+                    ...(keyWords === true && { keyWords: true }),
                     // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
                     ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),

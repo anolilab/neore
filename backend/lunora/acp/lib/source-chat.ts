@@ -4,7 +4,7 @@ import { agentSwitchOf } from "../../agent/agent-switch-logic";
 import { type ByteMeter, pathPageBefore } from "../../agent/branch-rows";
 import { getMaxMessage } from "../../agent/messages";
 import { holdsOnlyOwnersWords } from "../../agent/others-words";
-import { isKeyPrompt, isStrangersPrompt, messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
+import { carriesOthersAppText, isKeyPrompt, isStrangersPrompt } from "../../chat/lib/attached-text";
 import { isUnreceivedOriginPrompt } from "./unreceived-prompt";
 
 /** Chats looked through, one made from the other. */
@@ -15,8 +15,8 @@ const MAX_PAGES = 20;
 /** Rows weigh up to 2 MB, and the same mutation reads more than these. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** A prompt nobody typed: a stranger's, or one the app wrote, such as a task's or a webhook's, which an API key can have made. */
-const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean => isStrangersPrompt(message) || messageCarriesAppWrittenText(message);
+/** A prompt nobody typed: a stranger's, or one the app wrote, such as a webhook's or the run of a task an API key made. A task the person wrote is theirs. */
+const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean => isStrangersPrompt(message) || carriesOthersAppText(message);
 
 /**
  * Whether a chat that this one was moved or branched from held a prompt nobody typed when it was. The divider of a move says so itself

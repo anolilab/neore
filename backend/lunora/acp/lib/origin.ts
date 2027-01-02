@@ -88,6 +88,10 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
                 return "unattended_called_off";
             }
 
+            if (isCodexHeldBack(device, place)) {
+                return "unattended_outdated";
+            }
+
             return runSwitchOf(device, origin.source, place) === undefined ? "unattended_off" : undefined;
         },
         switchOf: (device, { run, source }) => run && source && runSwitchOf(device, source, run.at),
@@ -145,6 +149,10 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: false,
         text: () => "As many runs from webhooks as may start on this computer within 24 hours have started, so this one was left out.",
     },
+    unattended_outdated: {
+        reachedAgent: false,
+        text: () => "The Neore app on the computer is too old to run Codex while nobody is there, so the message was not sent. Update it there.",
+    },
     unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
     unattended_unanswered: {
         reachedAgent: true,
@@ -166,6 +174,14 @@ export const isCodex = (...names: (string | undefined)[]): boolean => names.some
 
 /** Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get. */
 export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (isCodex(agentKey) && namesCodexSkill(text));
+
+/**
+ * Whether a run of this agent may not go to this computer: Codex reads files without asking, and only an app that says it starts Codex with web search off
+ * (`codexSearchOff` in its signed manifest) gets such a run. Asked where a run is placed and again at every hand-out of its calls.
+ */
+export const isCodexHeldBack = (device: Pick<Doc<"devices">, "acpOffers" | "codexSearchOff">, { agentKey, folderId }: AgentPlace): boolean =>
+    device.codexSearchOff !== true &&
+    isCodex(agentKey, device.acpOffers?.find((offer) => offer.agentKey === agentKey && offer.folderId === folderId)?.agentLabel);
 
 /** Why Codex takes nothing an API key sent, and what to do instead. The computer words it for itself (`origin-prompts.ts`). */
 export const NO_KEYS_FOR_CODEX =

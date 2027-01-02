@@ -186,9 +186,11 @@ export interface RunningTurn {
 /** The most characters of a pending handoff taken from the backend's answer: the same bound as a prompt, which it is put in front of. */
 const MAX_HANDOFF_CHARS = 100_000;
 
-/** The text of the answer's `pendingHandoff`, or `undefined` when it is not `{ text }` with 1 to {@link MAX_HANDOFF_CHARS} characters. */
-const handoffText = (value: unknown): string | undefined =>
-    isRecord(value) && typeof value.text === "string" && value.text !== "" && value.text.length <= MAX_HANDOFF_CHARS ? value.text : undefined;
+/** The answer's `pendingHandoff` as it is taken, or `undefined` when it has no `text` of 1 to {@link MAX_HANDOFF_CHARS} characters. */
+const handoffOf = (value: unknown): ForkHoldReserved["pendingHandoff"] =>
+    isRecord(value) && typeof value.text === "string" && value.text !== "" && value.text.length <= MAX_HANDOFF_CHARS
+        ? { text: value.text, ...(value.keyWords === true && { keyWords: true }) }
+        : undefined;
 
 /** The field texts of a report, for the fields it carries: a report whose texts a session already has is not posted again. */
 const valuesOf = (report: PendingState): Map<string, string> => {
@@ -421,7 +423,7 @@ export class HostPoster implements SessionObserver {
 
                 // A clear answer is a snapshot: the backend also holds the chat against a fork until the prompt is handed over and released.
                 const { pendingHandoff, reservationId } = body;
-                const handoff = handoffText(pendingHandoff);
+                const handoff = handoffOf(pendingHandoff);
 
                 // A handoff that is present but not text, or that comes with no reservation, is not an answer to act on: the prompt would reach the agent without it.
                 if (pendingHandoff !== undefined && (handoff === undefined || typeof reservationId !== "string" || reservationId === "")) {
@@ -431,7 +433,7 @@ export class HostPoster implements SessionObserver {
                 return typeof reservationId === "string" && reservationId !== ""
                     ? {
                           hold: "clear",
-                          ...(handoff !== undefined && { pendingHandoff: { text: handoff } }),
+                          ...(handoff !== undefined && { pendingHandoff: handoff }),
                           release: async () => await this.forkRelease(sessionId, deviceId, reservationId),
                           renew: async () => await this.forkRenew(sessionId, deviceId, reservationId),
                       }

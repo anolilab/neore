@@ -18,6 +18,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { handsOverKeysPrompt } from "./lib/codex-keys";
 import { releaseForkHoldReservation, renewForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 import { activeMove } from "./lib/move-marker";
 import { pendingHandoffOf } from "./lib/pending-handoff";
@@ -28,7 +29,7 @@ const vForkHoldResult = v.union(
     v.object({
         outcome: v.literal("answered"),
         pending: v.boolean(),
-        pendingHandoff: v.optional(v.object({ text: v.string() })),
+        pendingHandoff: v.optional(v.object({ keyWords: v.optional(v.boolean()), text: v.string() })),
         reservationId: v.optional(v.string()),
     }),
     v.object({ outcome: v.literal("limited") }),
@@ -41,7 +42,11 @@ const vForkHoldResult = v.union(
  * that was ever handed over (`hasHandoff`) and of the thread's newest session, so an ordinary chat pays for no row walk. The prompt that carries
  * it is what ends the wait (`ingest.ts`), not this answer, so a question that is not followed by a prompt leaves it pending.
  */
-const pendingHandoffFor = async (ctx: QueryCtx, thread: Doc<"threads">, session: Doc<"acpSessions">): Promise<string | undefined> => {
+const pendingHandoffFor = async (
+    ctx: QueryCtx,
+    thread: Doc<"threads">,
+    session: Doc<"acpSessions">,
+): Promise<{ keyWords?: true; text: string } | undefined> => {
     if (thread.hasHandoff !== true) {
         return undefined;
     }
@@ -55,7 +60,12 @@ const pendingHandoffFor = async (ctx: QueryCtx, thread: Doc<"threads">, session:
     const handoff = await pendingHandoffOf(ctx, thread);
     const text = handoff === undefined ? "" : stripHiddenText(handoff).text;
 
-    return text === "" ? undefined : text;
+    if (text === "") {
+        return undefined;
+    }
+
+    // As a prompt sent from the app says it (`keyWords`, `send.ts`): the computer gives Codex none of a key's words.
+    return { text, ...((await handsOverKeysPrompt(ctx, thread)) && { keyWords: true as const }) };
 };
 
 /**
@@ -104,9 +114,9 @@ export const checkForkHold = internalMutation
 
         // In the same transaction as the check, so a fork queued after it finds the reservation and one queued before it was seen above.
         const reservationId = await reserveForkHold(ctx, thread._id, device.userId);
-        const handoff = await pendingHandoffFor(ctx, thread, session);
+        const pendingHandoff = await pendingHandoffFor(ctx, thread, session);
 
-        return { outcome: "answered" as const, pending: false, ...(handoff !== undefined && { pendingHandoff: { text: handoff } }), reservationId };
+        return { outcome: "answered" as const, pending: false, ...(pendingHandoff !== undefined && { pendingHandoff }), reservationId };
     });
 
 /**

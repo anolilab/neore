@@ -1926,6 +1926,29 @@ describe("a message nobody typed to Codex", () => {
         expect(rig.prompts()).toBe(2);
     });
 
+    it("gets no prompt of the person's that brings a key's words, also where web search is off, and takes their own", async () => {
+        const rig = await start();
+
+        rig.session.send("Fix it", { keyWords: true, origin: undefined, turnId: "u1" });
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ error: expect.stringContaining("takes nothing an API key wrote"), neverSent: true, originRefusal: "key_codex_refused" }]);
+        expect(rig.prompts()).toBe(0);
+
+        send(rig.session, "u2");
+        await settle();
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it("is the only agent a key's words are kept from: another takes the person's prompt that brings them", async () => {
+        const rig = await opened({ agent: "claude-code", isOriginChat: () => true, open: ASKS });
+
+        rig.session.send("Fix it", { keyWords: true, origin: undefined, turnId: "u1" });
+        await settle();
+
+        expect(rig.prompts()).toBe(1);
+    });
+
     it("holds what goes on with such work to web search off too, and takes the person's own words", async () => {
         const rig = await start({ searchOff: false });
 

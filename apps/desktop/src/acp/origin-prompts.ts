@@ -252,6 +252,10 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
 };
 
 /** Why the agent does not go on with work nobody typed: the person sent the prompt themselves, so it says what they can do about it. */
+/** What the person reads when their own prompt brought Codex what a key wrote (`OriginGuard.keepsKeyWordsBack`). */
+export const keyWordsKeptBack = (agentLabel: string): string =>
+    `${agentLabel} takes nothing an API key wrote: it reads files on this computer without asking. This prompt brings such words, so it was not sent. Use another agent, or start a new chat with ${agentLabel}.`;
+
 export const notContinuedWords = ({ agentLabel, askingMode, searches }: Pick<RefusalContext, "agentLabel" | "askingMode"> & { searches: boolean }): string => {
     // First, since no choice of a mode gets past it.
     if (searches) {
