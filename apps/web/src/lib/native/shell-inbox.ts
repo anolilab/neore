@@ -1,6 +1,7 @@
 /**
  * What the desktop shell hands the page: application-menu commands, Quick Composer text, `neore://` drafts, files
- * dropped on the dock icon, the path a clicked notification opens, and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
+ * dropped on the dock icon, notes on places of a page in its browser panel, the path a clicked notification opens,
+ * and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
  * carries it: only `native-bridge.tsx`, which the root loads lazily inside the shell, imports it. Every export is a
  * no-op outside the shell.
  */
@@ -149,6 +150,45 @@ export const onNativeFiles = (
         },
         ({ accountId, files }) => handler(files, accountId),
     );
+
+/**
+ * Calls `handler` with each batch of page notes the person put in the message, as the shell gave it (unread: the handler checks it), with the
+ * account signed in when it was taken. Subscribing is what tells the shell this page takes them. Returns the unsubscribe function; a no-op
+ * without `page-notes`.
+ */
+export const onNativePageNotes = (
+    handler: (batch: unknown, accountId: string | undefined) => void,
+    accountAtStart: () => string | undefined,
+): UnlistenFunction => {
+    if (!hasNativeCapability("page-notes")) {
+        return () => {};
+    }
+
+    return onNativePending(
+        (listener) => getNative()?.onPageNotes?.(listener),
+        async () => {
+            const accountId = accountAtStart();
+
+            try {
+                const batch = await getNative()?.takePageNotes?.();
+
+                return batch === undefined || batch === null ? undefined : { accountId, batch };
+            } catch {
+                return undefined;
+            }
+        },
+        ({ accountId, batch }) => handler(batch, accountId),
+    );
+};
+
+/** Says what became of a batch: a fixed word, never free text and never a chat's name. */
+export const settleNativePageNotes = async (answer: { id: string; result: string }): Promise<void> => {
+    try {
+        await getNative()?.settlePageNotes?.(answer);
+    } catch {
+        // The shell counts no answer as not added.
+    }
+};
 
 /**
  * Calls `handler` with every text the shell hands over (Quick Composer, a

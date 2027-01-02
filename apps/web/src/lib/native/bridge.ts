@@ -48,6 +48,12 @@ export interface NativeBridge {
     onMenuCommand?: (handler: (command: NativeMenuCommand) => void) => UnlistenFunction;
     /** A clicked notification named an in-app path; pair with `takePendingNavigate`. Optional: older shells lack it. */
     onNavigate?: (handler: () => void) => UnlistenFunction;
+
+    /**
+     * Notes on places of a page are waiting (`shell-inbox.ts`); subscribing says the page takes them, and only then does the desktop app offer
+     * to make them. Only with the `page-notes` capability.
+     */
+    onPageNotes?: (handler: () => void) => UnlistenFunction;
     onSignIn: (handler: () => void) => UnlistenFunction;
     /** Each change of the OS accent colour. Only with the `system-accent` capability. */
     onSystemAccentColor?: (handler: (hex: string | null) => void) => UnlistenFunction;
@@ -61,7 +67,11 @@ export interface NativeBridge {
     openThreadWindow: (threadId: string) => Promise<void>;
     /** The dock / launcher badge: the number of chats waiting for the person. Optional: older shells lack it. */
     setBadge?: (count: number) => Promise<void>;
+    /** What became of a batch of page notes: its id and one fixed word. Only with the `page-notes` capability. */
+    settlePageNotes?: (answer: { id: string; result: string }) => Promise<void>;
     startBrowserSignIn: () => Promise<void>;
+    /** The batch of page notes that waits, once. Read back as untrusted (`features/chat/core/utils/page-note-intake.ts`). */
+    takePageNotes?: () => Promise<unknown>;
     takePendingCompose: () => Promise<string | undefined>;
     takePendingDraft?: () => Promise<string | undefined>;
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;

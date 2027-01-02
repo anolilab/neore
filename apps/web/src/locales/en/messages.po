@@ -21427,6 +21427,14 @@ msgstr "From {title}"
 msgid "From my computer"
 msgstr "From my computer"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "From the page"
+msgstr "From the page"
+
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "From the page {address}"
+msgstr "From the page {address}"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -32465,6 +32473,10 @@ msgstr "Note"
 msgid "Note (optional)"
 msgstr "Note (optional)"
 
+#: src/features/chat/thread/page-note-chip.tsx
+msgid "Note {number}: {label}"
+msgstr "Note {number}: {label}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Note for the next run (optional)"
 msgstr "Note for the next run (optional)"
@@ -32497,6 +32509,11 @@ msgstr "Notes and decisions"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
 msgstr "Notes and decisions for everyone who works on this project. Chats in this project read them."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
+msgstr "Notes on a page go only with a text message to a cloud model, in a chat that keeps its history. Remove them to send this."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"
@@ -48967,6 +48984,10 @@ msgstr "The PDF could not be downloaded."
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "The picture is a drawn example."
 msgstr "The picture is a drawn example."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The pictures of your notes were left out: a coding agent takes text only."
+msgstr "The pictures of your notes were left out: a coding agent takes text only."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."

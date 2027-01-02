@@ -49,14 +49,38 @@ const renewedBearerHeaders = (): (() => Promise<Record<string, string>>) => {
 /** How long a termination may take. */
 const TERMINATE_TIMEOUT_MS = 15_000;
 
-/** TUS termination of an upload given up on. A failure is ignored: the server's reap drops the upload then. */
-const terminateUpload = async (url: string, headers: () => Promise<Record<string, string>>): Promise<void> => {
+/** How long `@lunora/storage` leases an upload to the chunk being written: its own 60 s, which it does not export. */
+const UPLOAD_LEASE_MS = 60_000;
+
+/**
+ * When a refused termination is sent again. Soon, as the server lets go once it sees the cut-off chunk fail; then once the lease has
+ * run out, which is all that frees it where the runtime cancelled that request instead.
+ */
+const TERMINATE_RETRY_DELAYS_MS = [3000, UPLOAD_LEASE_MS + 1000];
+
+/** Where an upload URL's query or fragment starts. */
+const URL_SUFFIX = /[?#]/u;
+
+/**
+ * TUS termination of an upload given up on, sent again while the server is still writing a chunk of it (409, or 423). A failure is
+ * ignored: the server's reap drops the upload then.
+ */
+const terminateUpload = async (url: string, headers: () => Promise<Record<string, string>>, delays = TERMINATE_RETRY_DELAYS_MS): Promise<void> => {
     try {
-        await fetch(url, {
+        const { status } = await fetch(url, {
             headers: { ...(await headers()), "Tus-Resumable": "1.0.0" },
             method: "DELETE",
             signal: AbortSignal.timeout(TERMINATE_TIMEOUT_MS),
         });
+
+        const [delay, ...later] = delays;
+
+        if (delay !== undefined && (status === 409 || status === 423)) {
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, delay);
+            });
+            await terminateUpload(url, headers, later);
+        }
     } catch {
         // Nothing to tell the person: the upload has already ended for them.
     }
@@ -96,6 +120,7 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
         headers,
         // `mimeType` wins over the client's own `filetype` (= `file.type`) on the server.
         metadata: { mimeType: contentType },
+        // Not the adapter's `terminateOnAbort`: it drops the answer, and a refused `DELETE` is sent again.
         ...(renewed && {
             onBeforeRequest: ({ method, url }) => {
                 // Every request but the create names the upload.
@@ -105,8 +130,6 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
 
                 return {};
             },
-            // An abort mid-upload is terminated by the adapter itself.
-            terminateOnAbort: true,
         }),
     });
     const giveUp = (): void => {
@@ -125,22 +148,22 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
     try {
         const { id } = await adapter.upload(file);
 
-        // The last byte can beat a cancel, when the adapter no longer holds the upload to terminate.
-        if (signal?.aborted) {
-            giveUp();
-
-            throw new DOMException("The upload was aborted", "AbortError");
-        }
-
+        // The last byte can beat a cancel.
+        signal?.throwIfAborted();
         onProgress?.(100);
 
-        return id;
+        // The TUS client (`@visulima/storage-client`, behind `@lunora/client/upload`) takes the id as the upload URL's last segment,
+        // query and all, and the server's `Location` keeps the create's `?purpose=`.
+        const [uploadId = ""] = id.split(URL_SUFFIX, 1);
+
+        return uploadId;
     } catch (error) {
+        // Cancelled or failed, nothing will finalize this upload.
+        giveUp();
+
         if (signal?.aborted) {
             throw new DOMException("The upload was aborted", "AbortError");
         }
-
-        giveUp();
 
         const status = statusOf(error);
 
