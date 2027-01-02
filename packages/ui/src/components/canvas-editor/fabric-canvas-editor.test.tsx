@@ -14,6 +14,7 @@ type Listener = () => void;
 
 const fake = vi.hoisted(() => {
     return {
+        canvas: undefined as { enableRetinaScaling: boolean; getRetinaScaling: () => number } | undefined,
         /** The size of the exported picture against the design's own, the zoom included. */
         exportedAt: undefined as number | undefined,
         failExport: false,
@@ -55,13 +56,15 @@ vi.mock("./canvas-property-panel", () => {
 vi.mock("fabric", () => {
     // eslint-disable-next-line prefer-arrow-callback -- `new` needs a function, not an arrow
     const FakeCanvas = vi.fn(function createCanvas() {
-        return {
+        const canvas = {
             add: vi.fn(),
             discardActiveObject: vi.fn(),
             dispose: vi.fn(),
+            enableRetinaScaling: true,
             getActiveObject: () => undefined,
             getActiveObjects: () => ["a selected shape"],
             getObjects: () => [],
+            getRetinaScaling: () => 3,
             getZoom: () => fake.zoom,
             loadFromJSON: (json: unknown) => {
                 fake.loadCalls += 1;
@@ -92,6 +95,10 @@ vi.mock("fabric", () => {
             },
             toJSON: () => fake.json,
         };
+
+        fake.canvas = canvas;
+
+        return canvas;
     });
     const Shape = vi.fn();
 
@@ -112,12 +119,12 @@ const clickUndo = (container: HTMLElement) => {
     });
 };
 
-const renderEditor = (onSave: (json: Record<string, unknown>, preview: string) => void) => {
+const renderEditor = (onSave: (json: Record<string, unknown>, preview: string) => void, side = 100) => {
     const container = document.createElement("div");
     const root = createRoot(container);
 
     act(() => {
-        root.render(<FabricCanvasEditor canvasJson={{ objects: [] }} height={100} onSave={onSave} width={100} />);
+        root.render(<FabricCanvasEditor canvasJson={{ objects: [] }} height={side} onSave={onSave} width={side} />);
     });
 
     return {
@@ -431,5 +438,32 @@ describe("FabricCanvasEditor keys and zoom", () => {
         expect(fake.exportedAt).toBeCloseTo(0.5);
 
         editor.unmount();
+    });
+
+    it("draws a design that is zoomed in with no more pixels than a phone's browser can hold", async () => {
+        vi.stubGlobal("devicePixelRatio", 3);
+
+        const editor = renderEditor(vi.fn(), 1080);
+
+        await settle(true);
+
+        expect(fake.canvas?.getRetinaScaling()).toBe(3);
+
+        for (let step = 0; step < 40; step += 1) {
+            act(() => {
+                editor.container.querySelector<HTMLButtonElement>('button[aria-label="Zoom In"]')?.click();
+            });
+        }
+
+        expect(fake.zoom).toBeCloseTo(5);
+        expect(1080 * 5 * (fake.canvas?.getRetinaScaling() ?? 0)).toBeLessThanOrEqual(4096.5);
+
+        // A picture to save is drawn at its own size.
+        Object.assign(fake.canvas ?? {}, { enableRetinaScaling: false });
+
+        expect(fake.canvas?.getRetinaScaling()).toBe(1);
+
+        editor.unmount();
+        vi.unstubAllGlobals();
     });
 });

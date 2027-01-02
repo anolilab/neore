@@ -703,6 +703,7 @@ describe("signing in from another device", { timeout: 30_000 }, () => {
         // The agent still finishes its handshake; it is then stopped without being asked to log in.
         await expect.poll(() => scratch.methods().includes("initialize"), POLL).toBe(true);
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- `authenticate` must not be called, and only a wait can show that a call does not come
             setTimeout(resolve, 200);
         });
         expect(scratch.methods()).not.toContain("authenticate");
@@ -775,6 +776,7 @@ describe("signing in from another device", { timeout: 30_000 }, () => {
         await expect.poll(stateOf(signIn), POLL).toBe("waiting");
         signIn.cancelRemote();
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the attempt must still be waiting after a cancel of the remote: only a wait shows that nothing changed
             setTimeout(resolve, 150);
         });
         expect(attemptOf(signIn)?.state).toBe("waiting");

@@ -3,6 +3,7 @@
  * newest lines and keeps the reader's place once they scroll up.
  */
 
+import { MAX_ACTIVITY_TOOLS } from "@neore/backend/acp/activity";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,10 @@ const reader = vi.hoisted(() => {
     return { locale: "en" };
 });
 
+vi.mock("@lingui/core/macro", () => {
+    return { plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).split("#").join(String(count)) };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         Trans: ({ children }: { children: unknown }) => children,
@@ -27,7 +32,8 @@ vi.mock("@lingui/react/macro", () => {
                         return reader.locale;
                     },
                 },
-                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
             };
         },
     };
@@ -298,5 +304,95 @@ describe("a coding agent's tool calls", () => {
         rerender(<HostToolCalls tools={[running("line 1\nline 2")]} />);
 
         expect(box.scrollTop).toBe(500);
+    });
+});
+
+const STEP_TITLE = /^step \w+$/u;
+const EARLIER_STEPS = /earlier steps$/iu;
+const THREE_EARLIER_STEPS = /^3 earlier steps$/u;
+
+describe("the fold of a running turn's finished calls", () => {
+    const call = (id: string, status: HostToolRow["status"] = "completed"): HostToolRow => {
+        return { id, status, title: `step ${id}`, toolKind: "read" };
+    };
+    const calls = (...ids: string[]): HostToolRow[] => ids.map((id) => call(id));
+    const titles = (): string[] => screen.queryAllByText(STEP_TITLE).map((node) => node.textContent);
+    const fold = (name = EARLIER_STEPS): HTMLElement => screen.getByRole("button", { name });
+
+    it("keeps the newest two and every call that waits, failed or was declined, and opens to all of them", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <HostToolCalls
+                tools={[
+                    call("a"),
+                    call("b", "failed"),
+                    call("c", "cancelled"),
+                    call("d", "declined"),
+                    call("e", "pending"),
+                    call("f"),
+                    call("g"),
+                    call("h", "in_progress"),
+                ]}
+            />,
+        );
+
+        expect(titles()).toEqual(["step b", "step d", "step e", "step g", "step h"]);
+        expect(fold(THREE_EARLIER_STEPS).getAttribute("aria-expanded")).toBe("false");
+
+        await user.click(fold());
+
+        expect(fold().getAttribute("aria-expanded")).toBe("true");
+        expect(titles()).toEqual(["step a", "step b", "step c", "step d", "step e", "step f", "step g", "step h"]);
+    });
+
+    it("folds nothing while one row would only replace one row", () => {
+        render(<HostToolCalls tools={calls("a", "b", "c")} />);
+
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(titles()).toEqual(["step a", "step b", "step c"]);
+    });
+
+    it("never folds the row that holds focus, until the reader closes the fold", async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<HostToolCalls tools={calls("a", "b", "c")} />);
+
+        const row = screen.getAllByRole("listitem")[1] as HTMLElement;
+
+        await user.click(row);
+        rerender(<HostToolCalls tools={calls("a", "b", "c", "d", "e", "f")} />);
+
+        expect(titles()).toEqual(["step b", "step e", "step f"]);
+        expect(row.matches(":focus")).toBe(true);
+
+        await user.click(fold());
+        await user.click(fold());
+
+        expect(titles()).toEqual(["step e", "step f"]);
+    });
+
+    it("keeps the row whose output the reader scrolled up in, which takes no focus", () => {
+        const tools = [{ ...call("a"), output: "many lines" }, call("b"), call("c")];
+        const { rerender } = render(<HostToolCalls tools={tools} />);
+
+        fireEvent.scroll(screen.getByRole("region", { name: "Output of step a" }), { target: { scrollTop: 20 } });
+        rerender(<HostToolCalls tools={[...tools, call("d"), call("e")]} />);
+
+        expect(titles()).toEqual(["step a", "step d", "step e"]);
+    });
+
+    it("gives no number once earlier calls may have been left out of what was sent", () => {
+        render(<HostToolCalls tools={Array.from({ length: MAX_ACTIVITY_TOOLS }, (_, index) => call(String(index)))} />);
+
+        expect(screen.getByRole("button", { name: "Earlier steps" })).toBeDefined();
+    });
+
+    it("announces a call that finishes while it is folded away", () => {
+        const { rerender } = render(<HostToolCalls tools={[call("a", "in_progress"), call("b"), call("c"), call("d")]} />);
+
+        rerender(<HostToolCalls tools={[call("a"), call("b"), call("c"), call("d")]} />);
+
+        expect(screen.getByRole("status").textContent).toContain("step a: Done");
+        expect(titles()).toEqual(["step c", "step d"]);
     });
 });

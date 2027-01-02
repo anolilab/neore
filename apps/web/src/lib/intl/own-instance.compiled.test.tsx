@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { buildCompiled } from "./compiled-test-kit";
 
 type Built = Record<
-    "HeldRuns" | "MemoryImportDialog" | "ReadinessCard" | "TaskScopeSummary" | "TaskUnavailableTools" | "Toaster",
+    "HeldRuns" | "MemoryImportDialog" | "TaskScopeSummary" | "TaskUnavailableTools" | "Toaster" | "TurnCard",
     ComponentType<Record<string, unknown>>
 > & {
     messages: Parameters<I18n["load"]>[0];
@@ -26,7 +26,7 @@ type Built = Record<
 
 const PROBE = `
     export { default as HeldRuns } from "@/features/develop/components/held-runs";
-    export { default as ReadinessCard } from "@/features/develop/components/readiness-card";
+    export { default as TurnCard } from "@/features/develop/components/turn-card";
     export { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
     export { default as MemoryImportDialog } from "@/features/settings/components/personalization/memory-import-dialog";
     export { default as TaskScopeSummary } from "@/features/tasks/components/task-scope-summary";
@@ -39,7 +39,20 @@ const PROBE = `
 /** What the host and the backend answer. */
 const STUBS = {
     "@neore/backend/api": `export const api = { memory: { import: {} } };`,
+    "features/chat/thread/composer-prefill": `export const prefillComposer = () => {};`,
+    "features/develop/components/approve-action": `export default () => null;`,
     "features/develop/components/merge-panel": `export default () => null;`,
+    "features/develop/components/review-panel": `export default () => null;`,
+    "features/develop/components/work-on-pull-request": `export default () => null;`,
+    "features/develop/lib/findings-context": `
+        export const useFoundFindings = () => ({
+            open: { count: 0, mustFix: 0, state: "known" },
+            reading: null,
+            sources: { discussions: "off", store: "off", threads: "ready" },
+        });
+    `,
+    "features/develop/lib/use-guide": `export const useGuide = () => ({ data: null });`,
+    "features/develop/lib/use-start-work": `export const useStartWork = () => ({ error: null, isPending: false, run: async () => {} });`,
     "features/develop/lib/use-conversation": `
         export const useDiscussions = () => ({ data: undefined, isError: false, isPending: false });
         export const useHeldRuns = () => ({ approve: { isPending: false }, runs: { data: { runs: [{ id: 1, name: "CI" }, { id: 2, name: "Lint" }], status: "ok" } } });
@@ -47,6 +60,7 @@ const STUBS = {
     "features/develop/lib/use-develop": `
         const rollup = { complete: true, failing: 2, optionalFailing: 1, pending: 0, state: "failing", waiting: [] };
         export const useBranchComparison = () => ({ data: { behindBy: 0, status: "ok" }, isError: false, isPending: false });
+        export const usePullRequestStatus = () => ({ refetch: async () => ({ data: undefined }) });
         export const usePullRequestChecks = () => ({ data: { checks: [{ required: true }], rollup, status: "ok" }, isError: false, isPending: false });
     `,
     "features/develop/lib/use-merge": `export const useMergeStatus = () => ({ data: { state: "clean", status: "ok" }, isError: false, isPending: false });`,
@@ -54,7 +68,7 @@ const STUBS = {
     "features/develop/lib/use-review": `
         const standing = { approvals: 2, changesRequested: 1, complete: true, earlierApprovals: 0, status: "ok", undatedApprovals: 0 };
         export const useReviewStanding = () => ({ data: standing, isError: false, isPending: false });
-        export const useReviewThreads = () => ({ data: { pages: [{ hasMore: false, status: "ok", threads: [] }] }, hasNextPage: false, isError: false, isPending: false });
+        export const useReviewDraft = () => ({ data: null });
     `,
     "lib/lunora/crpc": `
         const facts = [{ memory: "The user likes tea", type: "preference" }, { memory: "The user is a nurse", type: "identity" }];
@@ -66,9 +80,10 @@ const STUBS = {
 
 const built = {} as { module: Built; remove: () => Promise<void> };
 
+// A real build of five components and a catalog: seconds on an idle machine, more than the default limit on a busy one.
 beforeAll(async () => {
     Object.assign(built, await buildCompiled<Built>("compiled-own-instance", PROBE, STUBS));
-});
+}, 60_000);
 
 afterAll(async () => {
     await built.remove();
@@ -104,18 +119,20 @@ describe("a text with a count, compiled, with an instance of the app's own", () 
     });
 
     it("shows what holds a pull request", () => {
-        const { HeldRuns, ReadinessCard } = built.module;
+        const { HeldRuns, TurnCard } = built.module;
         const native = { degradation: "none", supported: true };
         const capabilities = {
             groups: { checks: { requiredState: native }, merge: { now: native }, pullRequest: { checks: native }, review: { read: native } },
         };
 
         show(
-            <ReadinessCard
+            <TurnCard
                 address={{ number: 7, repository: "octo/hello" }}
+                authorLogin="octo"
                 baseBranch="main"
                 baseSha="base1"
                 capabilities={capabilities}
+                draft={false}
                 headBranch="feat/cache"
                 headSha={"a".repeat(40)}
                 hostLabel="Host"
@@ -123,6 +140,10 @@ describe("a text with a count, compiled, with an instance of the app's own", () 
                 onOpenTab={() => undefined}
                 pullUrl="https://host.example/octo/hello/pull/7"
                 requestNoun="pull request"
+                stale={false}
+                state="open"
+                summary={[null, () => undefined]}
+                unconfirmed={false}
             />,
         );
         expect(screen.getByText("2 erforderliche Checks schlagen fehl · 1 optionaler Check ist fehlgeschlagen.")).toBeTruthy();

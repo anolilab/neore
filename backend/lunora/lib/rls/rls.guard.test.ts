@@ -148,6 +148,8 @@ const SYSTEM_DB_IMPORTERS = [
     "shared-items/sources.ts",
     // The steps of a workflow run, whose rows only the engine writes: read after the caller was found to own the run.
     "workflow/functions.ts",
+    // A workflow's graph is saved here: the caller is proved to own the row on the primary in the same function, then it is read and written past the policy, which would cost a read around each write.
+    "workflow/write-graph.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */

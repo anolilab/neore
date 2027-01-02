@@ -299,6 +299,10 @@ describe("ensureVerified", () => {
         const swapped = Buffer.from(PAYLOAD);
 
         swapped[0] = swapped[0] === 0 ? 1 : 0;
+        await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the file's ctime must differ, and on Linux it moves only with the clock tick
+            setTimeout(resolve, 20);
+        });
         await writeFile(file, swapped);
         await utimes(file, new Date(), new Date(Date.now() + 5000));
 
@@ -319,9 +323,6 @@ describe("ensureVerified", () => {
         const swapped = Buffer.from(PAYLOAD);
 
         swapped[0] = swapped[0] === 0 ? 1 : 0;
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
         await writeFile(file, swapped);
         await utimes(file, pinned, pinned);
 
@@ -363,6 +364,7 @@ describe("remove", () => {
         const rejection = rejectionOf(running);
 
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the download must be running when it is removed; it stalls on purpose, so a short beat lets it start
             setTimeout(resolve, 20);
         });
         await store.remove(spec);
@@ -413,6 +415,7 @@ describe("cancelDownloads", () => {
         const rejection = rejectionOf(running);
 
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the download must be running when the downloads are cancelled; it stalls on purpose, so a short beat lets it start
             setTimeout(resolve, 20);
         });
         await store.cancelDownloads();

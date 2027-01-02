@@ -73,6 +73,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 note: "What GitLab calls mergeable. One it has not checked lately is missing until it has.",
                 supported: true,
             },
+            reasons: NOT_OFFERED,
         },
         issues: {
             read: {

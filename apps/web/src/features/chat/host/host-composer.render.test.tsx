@@ -57,6 +57,13 @@ const harness = vi.hoisted(() => {
 });
 
 // Whose queue it is: signed in as one account throughout.
+vi.mock("@/features/chat/core/context/chat-context", () => {
+    return {
+        useChatThread: () => {
+            return {};
+        },
+    };
+});
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
@@ -294,7 +301,6 @@ const sendCalls = () => harness.calls.filter(([name]: [string, unknown]) => name
  */
 const gate = (): { promise: Promise<void>; release: () => void } => {
     let release: () => void = () => undefined;
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
     const promise = new Promise<void>((resolve) => {
         release = resolve;
     });

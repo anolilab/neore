@@ -21,7 +21,6 @@ describe("copyTextWhenReady", () => {
         vi.stubGlobal("navigator", { clipboard: { write } });
 
         let resolve: (value: string) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's lib target
         const promise = new Promise<string>((_resolve) => {
             resolve = _resolve;
         });

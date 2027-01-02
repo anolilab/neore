@@ -49,6 +49,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
 
 import CanvasElementPalette from "./canvas-element-palette";
+import { pixelRatioFor } from "./canvas-pixels";
 import CanvasPropertyPanel from "./canvas-property-panel";
 
 // ---------------------------------------------------------------------------
@@ -197,6 +198,9 @@ const touchCornerSize = (side: number): number => Math.round(Math.min(44, Math.m
 // Component
 // ---------------------------------------------------------------------------
 
+/** Pixels to the point of the screen. Fabric takes no less than one, which a page zoomed out in the browser reports. */
+const screenRatio = (): number => Math.max(1, window.devicePixelRatio);
+
 /** Whether a key pressed on `target` belongs to a box being typed in: one of the editor's fields, or the chat's message box beside it. */
 const isTypedInto = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement && (target.isContentEditable || target.matches("input, select, textarea"));
@@ -227,6 +231,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const [canUndo, setCanUndo] = useState(false);
         const [canRedo, setCanRedo] = useState(false);
         const [zoom, setZoom] = useState(1);
+        // How finely the canvas is drawn at its present size.
+        const pixelRatioRef = useRef(1);
         const [showPalette, setShowPalette] = useState(true);
         const [showProperties, setShowProperties] = useState(true);
         // On a phone the panels lie under the canvas, one at a time, and the canvas has the room to itself at first.
@@ -314,6 +320,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     selection: !readOnly,
                     width,
                 });
+
+                // Fabric asks this wherever it goes between the screen and the pixels. Off while it draws a picture to save, which has its own size.
+                canvas.getRetinaScaling = () => (canvas.enableRetinaScaling ? pixelRatioRef.current : 1);
+                pixelRatioRef.current = pixelRatioFor({ height, width }, screenRatio());
+                canvas.setDimensions({ height, width });
 
                 fabricRef.current = canvas;
                 setPanelCanvas(canvas);
@@ -642,8 +653,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         // Fabric draws at the zoom and the canvas takes its size, so the handles of a selection keep theirs on the screen.
         const applyZoom = useCallback(
             (canvas: Canvas, newZoom: number) => {
+                const size = { height: height * newZoom, width: width * newZoom };
+
                 setZoom(newZoom);
-                canvas.setDimensions({ height: height * newZoom, width: width * newZoom });
+                pixelRatioRef.current = pixelRatioFor(size, screenRatio());
+                canvas.setDimensions(size);
                 canvas.setZoom(newZoom);
                 canvas.renderAll();
                 showCentre();

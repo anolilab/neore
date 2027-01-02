@@ -402,6 +402,23 @@ describe("github driver: inbox", () => {
         expect(page.items[0]).toMatchObject({ authorLogin: "someone", labels: ["bug"], repository: "octo/hello", title: "PR 1" });
     });
 
+    it("reads the queue's facts over the same pull requests the list shows: the list sorts by update, so the facts search says so", async () => {
+        const searched: unknown[] = [];
+        const request: HostRequest = async (path, options) => {
+            if (path === "/user") {
+                return Response.json({ login: "me" });
+            }
+
+            searched.push((options?.json as { variables: { query: string } }).variables.query);
+
+            return Response.json({ data: { search: { nodes: [] } } });
+        };
+
+        await githubDriver.listQueueFacts?.(request, "needsMyReview");
+
+        expect(searched).toEqual([`${inboxQuery("needsMyReview", "me")} sort:updated-desc`]);
+    });
+
     it("reports more pages until the search's own ceiling", async () => {
         const { request } = fakeHost({
             "/search/issues": () => {

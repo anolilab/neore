@@ -483,6 +483,7 @@ describe("readTarget in a page", () => {
         // A submission the listener did not cancel would start within the same task; a short beat lets a navigation show itself.
         await page.evaluate(async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- a navigation that was cancelled never starts, and a short beat is how its absence shows
                 setTimeout(resolve, 300);
             });
         });
@@ -550,6 +551,7 @@ describe("readTarget in a page", () => {
         // A navigation would start within the same task; a short beat lets it show itself.
         await page.evaluate(async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the click was refused, so no navigation may start, and a short beat is how its absence shows
                 setTimeout(resolve, 300);
             });
         });

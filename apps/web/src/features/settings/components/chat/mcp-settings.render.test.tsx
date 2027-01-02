@@ -341,7 +341,6 @@ describe("a server that needs the person's own OAuth client", () => {
     it("starts a fresh form when another server's sign-in answers while one is open", async () => {
         const user = userEvent.setup();
         let answer: ((value: object) => void) | undefined;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this package has no Promise.withResolvers
         const pending = new Promise<object>((resolve) => {
             answer = resolve;
         });

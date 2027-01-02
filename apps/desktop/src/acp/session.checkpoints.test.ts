@@ -95,6 +95,7 @@ const gated = () => {
 
             return before("ckpt_a");
         },
+        turnFiles: async () => undefined,
     };
 
     return { checkpoints, release, seen };
@@ -130,6 +131,7 @@ describe("a session that records the folder around its turns", () => {
 
                 return before(`ckpt_${String(ids.length)}`);
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -152,6 +154,7 @@ describe("a session that records the folder around its turns", () => {
         await expect.poll(() => seen.length).toBe(1);
         session.cancel();
         await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the session must stay busy longer than the grace period after a Stop: only time shows that no grace timer ended it
             setTimeout(resolve, 150);
         });
 
@@ -211,6 +214,7 @@ describe("a session that records the folder around its turns", () => {
                 return undefined;
             },
             beforeTurn: async () => before("ckpt_off", { reason: "disabled", status: "not_recorded" }),
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -226,6 +230,7 @@ describe("a session that records the folder around its turns", () => {
         const checkpoints: SessionCheckpoints = {
             afterTurn: async () => after("ckpt_big"),
             beforeTurn: async () => before("ckpt_big", { reason: "too_large", status: "not_recorded" }),
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -244,6 +249,7 @@ describe("a session that records the folder around its turns", () => {
             beforeTurn: async () => {
                 throw new Error("disk full");
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints });
 
@@ -267,6 +273,7 @@ describe("a session that records the folder around its turns", () => {
 
                 return before("ckpt_remote");
             },
+            turnFiles: async () => undefined,
         };
         const { calls, player, session, steps } = await open({ checkpoints, folderIsRemote: true });
 

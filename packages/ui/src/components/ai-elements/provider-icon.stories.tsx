@@ -1,19 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { IconSpriteSheet, ProviderIcon } from "./provider-icon";
+import { ProviderIcon } from "./provider-icon";
 
 const meta: Meta<typeof ProviderIcon> = {
     args: { provider: "Anthropic", providerIcon: "anthropic" },
     component: ProviderIcon,
-    decorators: [
-        (Story) => (
-            <>
-                <IconSpriteSheet />
-                <Story />
-            </>
-        ),
-    ],
     title: "Chat/ProviderIcon",
 };
 
@@ -21,7 +13,15 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+/** The logo brings the sheet it is drawn from. */
+export const Default: Story = {
+    play: async ({ canvasElement }) => {
+        const logo = canvasElement.querySelector<SVGUseElement>("use");
+
+        await expect(document.querySelector(logo?.getAttribute("href") ?? "none")?.tagName).toBe("symbol");
+        await expect(logo?.getBoundingClientRect().width).toBeGreaterThan(0);
+    },
+};
 
 export const Large: Story = { args: { className: "size-12" } };
 

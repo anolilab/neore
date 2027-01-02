@@ -400,6 +400,13 @@ export const messageCarriesOutsideAgentText = (message: MessageLike | undefined)
     return (message.content as ReadonlyArray<ContentPart>).some((part) => isOutsideAgentPart(part));
 };
 
+/**
+ * Whether a stored prompt holds a stranger's words, for a chat that goes on with an agent on a computer: what nobody typed there ({@link promptOriginOf}), what an
+ * API key sent in the cloud, which names no key ({@link outsideAgentTextPart}), and any prompt of a copied chat, since a copy does not say which of them a key wrote.
+ */
+export const isStrangersPrompt = (message: MessageLike | undefined): boolean =>
+    promptOriginOf(message) !== undefined || messageCarriesOutsideAgentText(message) || notTypedMarksOfMessage(message).draft === "collaborator";
+
 type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; text: string; type: "text" };
 
 /**

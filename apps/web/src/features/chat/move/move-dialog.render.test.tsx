@@ -472,7 +472,6 @@ describe("Move", () => {
     it("sends one move for two quick clicks, never queued for a reconnect, and shows copying while it is pending", async () => {
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no `Promise.withResolvers`
         harness.applyHold = new Promise<void>((resolve) => {
             release = resolve;
         });

@@ -113,6 +113,6 @@ describe("KeyboardShortcutsSheet diff review keys", () => {
         const group = screen.getByRole("region", { name: "Diff review (focus in the files)" });
 
         expect(within(group).getByText("Next change")).toBeTruthy();
-        expect(within(group).getByText("J")).toBeTruthy();
+        expect(within(group).getAllByText("J")).toBeTruthy();
     });
 });

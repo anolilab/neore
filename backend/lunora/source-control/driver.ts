@@ -40,6 +40,7 @@ import type {
     PullRequestRef,
     PullRequestReview,
     PullRequestStack,
+    QueueFact,
     RepoPoll,
     RunAwaitingApproval,
     ReviewSubmission,
@@ -155,6 +156,8 @@ export interface HostDriver {
     listDiscussions?: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<Discussion>>;
     listFiles: (request: HostRequest, ref: PullRequestRef, page: number) => Promise<FilePage>;
     listInbox: (request: HostRequest, section: InboxSection, page: number) => Promise<InboxPage>;
+    /** The facts the review queue orders the first 50 pull requests of a section by, in ONE call. Optional, with `inbox.reasons`. */
+    listQueueFacts?: (request: HostRequest, section: InboxSection) => Promise<QueueFact[]>;
     /**
      * The newest submitted reviews (verdict and top-level text), newest first, and how many there are in all. With `seenId`,
      * the read goes back until that review is listed, within a bound.

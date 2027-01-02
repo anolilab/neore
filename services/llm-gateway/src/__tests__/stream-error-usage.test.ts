@@ -502,6 +502,7 @@ describe("usage of a cancelled stream is registered with waitUntil before the re
         // A slow pricing read keeps the relay's tail running after the client has gone.
         vi.spyOn(PricingService.prototype, "getPricing").mockImplementation(async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- a slow pricing read keeps the relay's tail running after the client has gone
                 setTimeout(resolve, 25);
             });
 

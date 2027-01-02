@@ -6,6 +6,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonObject } from "../lib/validators";
+import { withoutRevs } from "./graph-patch";
 
 /**
  * The caller may use this workflow's room and history. Owner-only, the same
@@ -274,7 +275,8 @@ export const saveVersion = authMutation
         const inserted = await context.db.insert("workflowVersions", {
             // Storage URLs in node data are kept as references — only storage the
             // caller owns (`lib/stored-url-fields.ts`).
-            content: await ownedStorageRefsInUrlFields(context, userId, content),
+            // A version keeps no `rev`: a graph restored from it is a new start, not a step's own history (`graph-patch.ts`).
+            content: withoutRevs(await ownedStorageRefsInUrlFields(context, userId, content)),
             label,
             projectId: projectId as Id<"projects">,
             userId,

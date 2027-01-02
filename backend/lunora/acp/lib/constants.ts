@@ -44,6 +44,12 @@ export const INGEST_FLOOD_LIMIT_PER_MINUTE = 1200;
 export const SESSION_TOUCH_MS = 30_000;
 
 /**
+ * A computer that reaches the server is never quiet this long while a turn runs: it posts every 30 s (`KEEPALIVE_MS`), a try can back off 30 s, and
+ * `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}. An end that arrives after a longer quiet may have waited on the computer.
+ */
+export const HOST_END_LATE_MS = 2 * 60_000;
+
+/**
  * How long a chat has been in the trash before its computer is told to end the agent (`lib/session-over.ts`): the time an Undo has to find the
  * agent as it was.
  */

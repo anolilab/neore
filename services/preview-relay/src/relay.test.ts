@@ -453,6 +453,7 @@ describe("the relay", () => {
 
             await expect.poll(() => held.length).toBe(MAX_REQUESTS);
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the held requests must stay at the limit, and only a wait shows that no more are taken
                 setTimeout(resolve, 100);
             });
             expect(held).toHaveLength(MAX_REQUESTS);

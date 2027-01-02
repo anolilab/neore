@@ -86,6 +86,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AuthTwoFactorIndexRouteImport } from './routes/auth/two-factor/index'
 import { Route as AuthTwoFactorOtpRouteImport } from './routes/auth/two-factor/otp'
 import { Route as DashboardSettingsSplatRouteImport } from './routes/dashboard/settings/$'
+import { Route as chatWorkflowPublishedWorkflowIdRouteImport } from './routes/(chat)/workflow/published/$workflowId'
 import { Route as chatWorkflowSharedTokenRouteImport } from './routes/(chat)/workflow/shared/$token'
 import { Route as ShortcutPagesInviteTokenRouteImport } from './routes/_shortcut/pages/invite.$token'
 import { Route as AuthAcceptInvitationInvitationIdIndexRouteImport } from './routes/auth/accept-invitation/$invitationId/index'
@@ -477,6 +478,12 @@ const DashboardSettingsSplatRoute = DashboardSettingsSplatRouteImport.update({
   path: '/settings/$',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const chatWorkflowPublishedWorkflowIdRoute =
+  chatWorkflowPublishedWorkflowIdRouteImport.update({
+    id: '/published/$workflowId',
+    path: '/published/$workflowId',
+    getParentRoute: () => chatWorkflowRouteRoute,
+  } as any)
 const chatWorkflowSharedTokenRoute = chatWorkflowSharedTokenRouteImport.update({
   id: '/shared/$token',
   path: '/shared/$token',
@@ -583,6 +590,7 @@ export interface FileRoutesByFullPath {
   '/pages/': typeof ShortcutPagesIndexRoute
   '/admin/gateway/': typeof AdminGatewayIndexRoute
   '/auth/two-factor/': typeof AuthTwoFactorIndexRoute
+  '/workflow/published/$workflowId': typeof chatWorkflowPublishedWorkflowIdRoute
   '/workflow/shared/$token': typeof chatWorkflowSharedTokenRoute
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
@@ -659,6 +667,7 @@ export interface FileRoutesByTo {
   '/pages': typeof ShortcutPagesIndexRoute
   '/admin/gateway': typeof AdminGatewayIndexRoute
   '/auth/two-factor': typeof AuthTwoFactorIndexRoute
+  '/workflow/published/$workflowId': typeof chatWorkflowPublishedWorkflowIdRoute
   '/workflow/shared/$token': typeof chatWorkflowSharedTokenRoute
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
@@ -744,6 +753,7 @@ export interface FileRoutesById {
   '/_shortcut/pages/': typeof ShortcutPagesIndexRoute
   '/admin/gateway/': typeof AdminGatewayIndexRoute
   '/auth/two-factor/': typeof AuthTwoFactorIndexRoute
+  '/(chat)/workflow/published/$workflowId': typeof chatWorkflowPublishedWorkflowIdRoute
   '/(chat)/workflow/shared/$token': typeof chatWorkflowSharedTokenRoute
   '/_shortcut/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
@@ -828,6 +838,7 @@ export interface FileRouteTypes {
     | '/pages/'
     | '/admin/gateway/'
     | '/auth/two-factor/'
+    | '/workflow/published/$workflowId'
     | '/workflow/shared/$token'
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
@@ -904,6 +915,7 @@ export interface FileRouteTypes {
     | '/pages'
     | '/admin/gateway'
     | '/auth/two-factor'
+    | '/workflow/published/$workflowId'
     | '/workflow/shared/$token'
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
@@ -988,6 +1000,7 @@ export interface FileRouteTypes {
     | '/_shortcut/pages/'
     | '/admin/gateway/'
     | '/auth/two-factor/'
+    | '/(chat)/workflow/published/$workflowId'
     | '/(chat)/workflow/shared/$token'
     | '/_shortcut/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
@@ -1572,6 +1585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsSplatRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/(chat)/workflow/published/$workflowId': {
+      id: '/(chat)/workflow/published/$workflowId'
+      path: '/published/$workflowId'
+      fullPath: '/workflow/published/$workflowId'
+      preLoaderRoute: typeof chatWorkflowPublishedWorkflowIdRouteImport
+      parentRoute: typeof chatWorkflowRouteRoute
+    }
     '/(chat)/workflow/shared/$token': {
       id: '/(chat)/workflow/shared/$token'
       path: '/shared/$token'
@@ -1614,6 +1634,7 @@ interface chatWorkflowRouteRouteChildren {
   chatWorkflowWorkflowIdRoute: typeof chatWorkflowWorkflowIdRoute
   chatWorkflowGalleryRoute: typeof chatWorkflowGalleryRoute
   chatWorkflowIndexRoute: typeof chatWorkflowIndexRoute
+  chatWorkflowPublishedWorkflowIdRoute: typeof chatWorkflowPublishedWorkflowIdRoute
   chatWorkflowSharedTokenRoute: typeof chatWorkflowSharedTokenRoute
   chatWorkflowWorkflowIdRunsRunIdRoute: typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
@@ -1622,6 +1643,7 @@ const chatWorkflowRouteRouteChildren: chatWorkflowRouteRouteChildren = {
   chatWorkflowWorkflowIdRoute: chatWorkflowWorkflowIdRoute,
   chatWorkflowGalleryRoute: chatWorkflowGalleryRoute,
   chatWorkflowIndexRoute: chatWorkflowIndexRoute,
+  chatWorkflowPublishedWorkflowIdRoute: chatWorkflowPublishedWorkflowIdRoute,
   chatWorkflowSharedTokenRoute: chatWorkflowSharedTokenRoute,
   chatWorkflowWorkflowIdRunsRunIdRoute: chatWorkflowWorkflowIdRunsRunIdRoute,
 }

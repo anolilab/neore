@@ -25,10 +25,9 @@ import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/
 import { scheduleFileLinkBackfill } from "./file-link-backfill";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { fileAttachInFlight, fileAttachInThread } from "./file-attach-claim";
-import { followupDispatchInFlight } from "./followup-suggestions";
-import { rememberDispatchInFlight } from "../memory/remember-dispatch";
+import { refuseWhileModelRequestInFlight } from "./model-requests";
 import { wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
-import { clearRecordedTitleAnswers, titleDispatchInFlight } from "./thread-title";
+import { clearRecordedTitleAnswers } from "./thread-title";
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
 import { requireOwnedThreadIgnoringLock } from "./thread-read-access";
 import { threadIsShared } from "./live-grant";
@@ -119,23 +118,9 @@ export const enableThreadLock = authMutation
             throw new LunoraError("CONFLICT", "This chat is already locked.");
         }
 
-        // A title model request for this chat is being sent while it is still unlocked: the lock waits for it, so no prompt of a locked
-        // chat ever reaches a title model (`agent/thread-title.ts`). The request is answered within seconds.
-        if (await titleDispatchInFlight(context, threadId)) {
-            throw new LunoraError("CONFLICT", "A title is being generated for this chat. Try again in a moment.");
-        }
-
-        // A follow-up model request for this chat is being sent: the lock waits for it, so no message of a locked chat reaches a model
-        // (`agent/followup-suggestions.ts`). The request is answered within seconds.
-        if (await followupDispatchInFlight(context, threadId)) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
-
-        // A remember request's extractor call for this chat is being sent: the lock waits for it, so no prompt of a locked chat reaches
-        // the extractor (`memory/remember-dispatch.ts`). The call is answered within seconds.
-        if (await rememberDispatchInFlight(context, threadId)) {
-            throw new LunoraError("CONFLICT", "A memory is being saved from this chat. Try again in a moment.");
-        }
+        // A title, a suggestion or a remember request for this chat is being sent while it is still unlocked: the lock waits for it, so no
+        // text of a locked chat ever reaches a model (`agent/model-requests.ts`). Each request is answered within seconds.
+        await refuseWhileModelRequestInFlight(context, threadId);
 
         // A pull request watch's wake turn is claimed for this chat: the lock waits for it, so no message of a locked chat reaches a
         // model (`source-control/pr-watch-wake-lease.ts`). It is held from the claim until the turn ends, or lapses if the job dies.
@@ -182,6 +167,7 @@ export const enableThreadLock = authMutation
         // the links of this stretch stay dead (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run. Taken
         // after the passcode hash (about 0.6 s, with the shard free to run other requests), not at the mutation's start: a link whose
         // review passed in that gap is made at a time after `now` and must still fall at or before the stamp.
+        // repo-rule-disable-next-line date-now-in-transaction -- read after the passcode hash on purpose, so it is later than `ctx.now`: a link whose review passed in that gap must fall at or before the stamp
         const endedAt = snapshotsEndedAtFor(thread, Math.max(now, Date.now()));
 
         await patchRow(context.db, "threads", thread, { lockedAt: now, snapshotsEndedAt: endedAt, updatedAt: now });

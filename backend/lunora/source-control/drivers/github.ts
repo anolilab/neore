@@ -13,6 +13,7 @@ import { requirementOf } from "../checks-logic";
 import type { CreatePullRequestInput, CreatedPullRequest, HostDriver, ListReviewsOptions } from "../driver";
 import type { ChangedFileReader } from "../file-at-head";
 import { graphqlRequest } from "../graphql";
+import { readQueueFacts } from "./github-queue";
 import { FETCH_TIMEOUT_LONG_MS, FETCH_TIMEOUT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
@@ -47,6 +48,7 @@ import type {
     PullRequestRef,
     PullRequestReview,
     PullRequestSummary,
+    QueueFact,
     RepoPoll,
     RequiredChecks,
     ReviewState,
@@ -113,6 +115,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             needsMyReview: NATIVE,
             // Branch protection and required checks are not evaluated: this is "approved and not a draft".
             readyToMerge: { degradation: "synthetic", note: "Approved and not a draft. Branch protection is not checked.", supported: true },
+            reasons: NATIVE,
         },
         issues: { read: NATIVE },
         labels: { edit: NATIVE },
@@ -255,6 +258,13 @@ const listInbox = async (request: HostRequest, section: InboxSection, page: numb
         page: current,
         total: search.total_count,
     };
+};
+
+const listQueueFacts = async (request: HostRequest, section: InboxSection): Promise<QueueFact[]> => {
+    const login = await signedInLogin(request);
+
+    // The list sorts by last update and a search with no sort ranks by best match: the same order, so both cover the same first pull requests.
+    return await readQueueFacts(request, `${inboxQuery(section, login)} sort:updated-desc`, login);
 };
 
 // ─── Polling one repository ─────────────────────────────────────────────────
@@ -2206,6 +2216,7 @@ export const githubDriver: HostDriver = {
     listDiscussions,
     listFiles,
     listInbox,
+    listQueueFacts,
     listReviews,
     listRunsAwaitingApproval: async (request, ref, headSha) => await listRunsAwaitingApproval(request, repoPath(ref), headSha),
     listThreads,

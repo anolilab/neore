@@ -110,6 +110,7 @@ describe.skipIf(process.platform === "win32")("an agent whose starts are followe
         const pending = Symbol("pending");
         const settled = [agent.exited, agent.stop()];
 
+        // repo-rule-disable-next-line real-delay-in-test -- the stop must still be pending after a short beat: only time shows that it has not settled
         await expect(Promise.race([...settled, delay(50, pending)])).resolves.toBe(pending);
         // The agent itself is gone all the same.
         await expect(agent.gone).resolves.toEqual({ code: 0, signal: null });

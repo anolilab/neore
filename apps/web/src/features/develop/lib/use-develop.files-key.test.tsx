@@ -45,7 +45,6 @@ const address = { number: 7, repository: "octo/hello" };
 const deferred = <Value,>() => {
     let finish: (value: Value) => void = () => {};
     let fail: (reason: unknown) => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
     const promise = new Promise<Value>((resolve, reject) => {
         finish = resolve;
         fail = reject;
@@ -706,7 +705,6 @@ describe("usePullRequestFiles", () => {
             // Head A's first page, answered only after head B has been asked for and answered.
             .mockImplementationOnce(
                 async () =>
-                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the settle function is kept for the test to call late
                     await new Promise((resolve) => {
                         lateFirst = resolve;
                     }),

@@ -9,7 +9,7 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
-import { readHostCheck, withoutHostCheck } from "../acp/lib/reply-check-read";
+import { OWNER_NOTE_KEYS, withoutNeoreKeys } from "./owner-notes";
 
 /** The PostHog flag the sign-in card (the note, the line to the model, the card above the composer) rolls out behind. The web reads it from the server (`devices/relay-flags.ts`), not from PostHog. */
 export const CONNECTOR_SIGN_IN_FLAG = "connector-sign-in-card";
@@ -94,32 +94,21 @@ export const withConnectorStates = (providerMetadata: unknown, parts: ReadonlyAr
 };
 
 /** `providerMetadata` without the note: for the parts of a message (it has its own field) and for a reader who is not the person it is about. */
-export const withoutConnectorStates = <T>(providerMetadata: T): T => {
-    const neore = (providerMetadata as { neore?: Record<string, unknown> } | null | undefined)?.neore;
-
-    if (typeof neore !== "object" || neore === null || !(CONNECTOR_STATE_KEY in neore)) {
-        return providerMetadata;
-    }
-
-    const rest = Object.fromEntries(Object.entries(neore).filter(([key]) => key !== CONNECTOR_STATE_KEY));
-
-    return { ...providerMetadata, neore: rest };
-};
+export const withoutConnectorStates = <T>(providerMetadata: T): T => withoutNeoreKeys(providerMetadata, [CONNECTOR_STATE_KEY]);
 
 /**
- * Rows as `viewerId` reads them. Two notes of a reply are for the person it was written for: the connectors to sign in to, and what a coding agent's
- * checks were (its commands, `acp/lib/reply-check.ts`). Every other reader gets the row without them; a row that carries neither is returned as it is.
+ * Rows as `viewerId` reads them. Some notes of a reply are for the person it was written for (`owner-notes.ts`): every other reader gets the row
+ * without them, and a row that carries none is returned as it is.
  */
 export const rowsForViewer = <ROW extends { providerMetadata?: unknown; userId?: string }>(rows: ReadonlyArray<ROW>, viewerId: string | null): ROW[] =>
     rows.map((row) => {
-        if (
-            (row.userId !== undefined && row.userId === viewerId) ||
-            (readConnectorStates(row.providerMetadata).length === 0 && readHostCheck(row.providerMetadata) === undefined)
-        ) {
+        if (row.userId !== undefined && row.userId === viewerId) {
             return row;
         }
 
-        return { ...row, providerMetadata: withoutHostCheck(withoutConnectorStates(row.providerMetadata)) };
+        const providerMetadata = withoutNeoreKeys(row.providerMetadata, OWNER_NOTE_KEYS);
+
+        return providerMetadata === row.providerMetadata ? row : { ...row, providerMetadata };
     });
 
 /**

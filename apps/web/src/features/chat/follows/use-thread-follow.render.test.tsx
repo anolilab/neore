@@ -103,7 +103,6 @@ describe("useThreadFollow", () => {
         let releaseFirst: () => void = () => {};
 
         server.gates = [
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise<void>((resolve) => {
                 releaseFirst = resolve;
             }),
@@ -132,7 +131,6 @@ describe("useThreadFollow", () => {
         let releaseFirst: () => void = () => {};
 
         server.gates = [
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             new Promise<void>((resolve) => {
                 releaseFirst = resolve;
             }),
