@@ -5,7 +5,7 @@
 import type { Box, DomNode } from "./covers.js";
 import { holdsField, isUpright } from "./covers.js";
 import type { FrameDocument, Point } from "./driver.js";
-import { DriverError } from "./driver-error.js";
+import { CHANGED, DriverError } from "./driver-error.js";
 import { DESCRIBE } from "./page-scripts.js";
 import type { AxNode } from "./snapshot.js";
 
@@ -51,8 +51,6 @@ export interface SpotAccess {
 
 /** Frames of other sites are gone into this deep. */
 const MAX_FRAMES = 5;
-
-const CHANGED = "The page changed, so nothing more was done. Read it again.";
 
 const boxOfQuads = (quads: number[][]): Box | undefined => {
     if (quads.length === 0) {

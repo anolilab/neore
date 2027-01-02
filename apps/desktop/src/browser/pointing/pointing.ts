@@ -66,7 +66,7 @@ export interface PointingState {
     card?: Card;
     isActive: boolean;
     isSending: boolean;
-    /** A start waits for an agent's call: the page still gets clicks. */
+    /** A start is not there yet, and may wait for an agent's call: our view is not over the page. */
     isWaiting: boolean;
     message: string;
     notes: WaitingNote[];
@@ -164,7 +164,7 @@ export class Pointing {
             ...(this.session?.card !== undefined && { card: this.session.card }),
             isActive: this.session !== undefined,
             isSending: this.pending !== undefined,
-            isWaiting: this.starting?.isAttaching === false,
+            isWaiting: this.starting !== undefined,
             message: this.message,
             notes: this.notes,
         };
@@ -209,7 +209,6 @@ export class Pointing {
         }
 
         starting.isAttaching = true;
-        this.options.onChange();
 
         try {
             await target.driver.startPointing(target.isAsking);

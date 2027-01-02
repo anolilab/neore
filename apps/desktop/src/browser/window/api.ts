@@ -11,7 +11,7 @@ export interface PointingView {
     isSending: boolean;
     /** The button is there at all: the site takes notes. */
     isSupported: boolean;
-    /** On its way, and waiting for an agent's call to end: the page still gets clicks. */
+    /** On its way: it may wait for an agent's call to end, and our view is not over the page yet. */
     isWaiting: boolean;
     message: string;
     /** How many notes wait. */

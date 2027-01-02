@@ -21,14 +21,16 @@ const SITE = `http://127.0.0.1:${String(SITE_PORT)}`;
 
 const servers: http.Server[] = [];
 
-const serve = (port: number, answer: (url: string) => string): Promise<string> =>
+const serve = (port: number, answer: (url: string) => string, delayMs = 0): Promise<string> =>
     new Promise((resolve) => {
         const server = http.createServer((request, response) => {
             const url = request.url ?? "/";
             const isScript = url.endsWith(".js");
 
-            response.setHeader("content-type", isScript ? "text/javascript" : "text/html");
-            response.end(`${isScript ? "" : '<!doctype html><meta charset="utf-8">'}${answer(url)}`);
+            setTimeout(() => {
+                response.setHeader("content-type", isScript ? "text/javascript" : "text/html");
+                response.end(`${isScript ? "" : '<!doctype html><meta charset="utf-8">'}${answer(url)}`);
+            }, delayMs);
         });
 
         servers.push(server);
@@ -89,18 +91,7 @@ test.beforeAll(async () => {
             }
         </script>`);
     // A page that takes a while, for an agent's call that is still under way.
-    const slow = http.createServer((_request, response) => {
-        setTimeout(() => {
-            response.setHeader("content-type", "text/html");
-            response.end("<title>Slow</title>");
-        }, 3000);
-    });
-
-    servers.push(slow);
-    await new Promise<void>((resolve) => {
-        slow.listen(0, "127.0.0.1", resolve);
-    });
-    slowPage = `http://127.0.0.1:${String((slow.address() as AddressInfo).port)}/`;
+    slowPage = `${await serve(0, () => "<title>Slow</title>", 3000)}/`;
 
     const frame = await serve(0, () => `${STYLE}<input style="top: 10px" autocomplete="cc-number" value="4242"><button style="top: 60px; height: 30px">Pay now</button>`);
     const other = frame.replace("127.0.0.1", "localhost");
@@ -324,6 +315,27 @@ test("a reload, a double click, a zoomed view and a lost one do not give the pag
             // eslint-disable-next-line no-await-in-loop -- as above
             await expect(note, how).toHaveValue("Half a ");
         }
+
+        // With the app's window behind another, a reload takes nothing forward: the keys stay cancelled all the same.
+        await app.evaluate(({ BrowserWindow }) => {
+            const [window] = BrowserWindow.getAllWindows();
+
+            Object.assign(window as object, { isFocused: () => false });
+        });
+        await inPage(app, url, "window.before = 1");
+        await inPage(app, url, "location.reload()");
+        await expect.poll(() => inPage(app, url, "window.before === undefined && document.readyState === 'complete'")).toBe(true);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+        });
+        await expect(pickerHasKeyboard(app)).resolves.toBe(false);
+        await typeInTab(app, url);
+        await expect(inPage(app, url, "[document.querySelector('#auto').value, window.seen]")).resolves.toEqual(["", []]);
+        await app.evaluate(({ BrowserWindow }) => {
+            const [window] = BrowserWindow.getAllWindows();
+
+            Reflect.deleteProperty(window as object, "isFocused");
+        });
 
         await picker.locator("#cancel").click();
         await expect(card).toBeHidden();

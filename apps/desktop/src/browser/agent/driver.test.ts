@@ -204,6 +204,39 @@ describe("a page a person points at", () => {
         expect(mouse(contents, "mouseWheel")).toBe(true);
     });
 
+    it("goes on letting the wheel through while a second turn is still on its way", async () => {
+        const { contents, driver } = createDriver();
+        const ends: (() => void)[] = [];
+
+        await driver.startPointing(() => false);
+
+        const send = contents.debugger.sendCommand;
+
+        contents.debugger.sendCommand = async (method: string) => {
+            if (method === "Input.dispatchMouseEvent") {
+                await new Promise<void>((resolve) => {
+                    ends.push(resolve);
+                });
+            }
+
+            return await send(method);
+        };
+
+        const first = driver.wheel(0, 100, undefined);
+        const second = driver.wheel(0, 100, undefined);
+
+        await vi.waitFor(() => expect(ends).toHaveLength(2));
+        ends[0]?.();
+        await first;
+
+        expect(mouse(contents, "mouseWheel")).toBe(false);
+
+        ends[1]?.();
+        await second;
+
+        expect(mouse(contents, "mouseWheel")).toBe(true);
+    });
+
     it("stays attached when an agent's call ends or the person takes the tab, until pointing ends", async () => {
         vi.useFakeTimers();
 

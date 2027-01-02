@@ -12,7 +12,7 @@ import type { WebContents } from "electron";
 
 import type { Box } from "./covers.js";
 import { attributeOf, findCovers } from "./covers.js";
-import { DriverError } from "./driver-error.js";
+import { CHANGED, DriverError } from "./driver-error.js";
 import { errorsOf } from "./page-errors.js";
 import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
@@ -140,8 +140,6 @@ const LINGER_MS = 500;
 
 const ASKED = Symbol("the page asks the person");
 
-const CHANGED = "The page changed, so nothing more was done. Read it again.";
-
 export class PageDriver {
     /** Moves with every document of the main frame: elements read before it are gone. */
     private documents = 0;
@@ -165,8 +163,8 @@ export class PageDriver {
 
     private droppedUntil = 0;
 
-    /** Mouse input of our own is on its way, which the page's drop lets through. */
-    private isSendingMouse = false;
+    /** How many mouse inputs of our own are on their way, which the page's drop lets through. Turns of the wheel are sent without waiting. */
+    private sendingMouse = 0;
 
     /** The element that holds each frame, and where that element is. */
     private readonly owners = new Map<string, { document: string; node: number; process: string | undefined }>();
@@ -216,7 +214,7 @@ export class PageDriver {
         contents.on("before-mouse-event", (event, { type }) => {
             // While a person points, our view lies over the page and takes the mouse. Should it let something through, the page drops it here. Of
             // our own input only the wheel goes in meanwhile.
-            const isOurs = this.isSendingMouse && (this.pointed === undefined || type === "mouseWheel");
+            const isOurs = this.sendingMouse > 0 && (this.pointed === undefined || type === "mouseWheel");
 
             if (!isOurs && (this.pointed !== undefined || Date.now() < this.droppedUntil)) {
                 event.preventDefault();
@@ -1139,14 +1137,14 @@ export class PageDriver {
 
     /** Sends one input. A page that answers it with a dialog says it is done only once the dialog is closed, which is the person's to do. */
     private async sendInput(method: string, parameters: object, session: string | undefined): Promise<void> {
-        const isMouse = method === "Input.dispatchMouseEvent";
+        const mouse = method === "Input.dispatchMouseEvent" ? 1 : 0;
 
-        this.isSendingMouse ||= isMouse;
+        this.sendingMouse += mouse;
 
         try {
             await this.unlessAsking(this.send(method, parameters, session));
         } finally {
-            this.isSendingMouse &&= !isMouse;
+            this.sendingMouse -= mouse;
         }
     }
 

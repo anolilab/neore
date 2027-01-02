@@ -21,7 +21,7 @@ const framed = (quad: number[]): SpotAccess => {
                 : { id: "inner", origin: "https://pay.example", parent: undefined },
         ],
         isProcess: (frame) => frame === "pay",
-        send: async (method, parameters, process) => {
+        send: async (method, _parameters, process) => {
             const answers: Record<string, unknown> = {
                 "DOM.describeNode": { node: process === undefined ? { frameId: "pay" } : {} },
                 "DOM.getBoxModel": { model: { content: quad } },
@@ -33,7 +33,7 @@ const framed = (quad: number[]): SpotAccess => {
                 "Runtime.evaluate": { result: { value: { height: 100, width: 200 } } },
             };
 
-            return answers[method] ?? parameters;
+            return answers[method];
         },
         worldOf: async () => async () => "object",
     };

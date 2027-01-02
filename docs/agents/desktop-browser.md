@@ -187,6 +187,10 @@ A person clicks a thing on a page, writes a note, and puts the notes in the mess
   mid-note would have had the rest of the note and `Enter` typed into a signed-in site, and a hostile page can time that. The keys are
   cancelled, and the focus goes back to the picker on the next tick (from inside the `focus` event the tab would keep it). Text that arrives
   without a key (an input method, dictation) is covered by the focus going back only.
+- **Why not the protocol's `Input.setIgnoreInputEvents`** (tried in Electron 45.8.2): with it on, our own wheel turn no longer scrolled the
+  page, and text inserted without a key still arrived.
+- **Only in the window in front** is the keyboard given to the picker: focusing a view brings its window forward, and a dev page that reloads on
+  every save would pull the app over the person's editor. The keys are cancelled either way.
 - **Half a second more** of dropped mouse events after pointing ends: "Put notes in message" takes our view away within 3 ms, and the second
   click of a double click would press what lies there. An agent's own input is let through.
 - **Why `everyField` and not "the person worked here".** A driver forgets that at every navigation (to `contents.isFocused()`, which is false

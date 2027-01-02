@@ -324,7 +324,12 @@ const createPanelWindow = (win: BrowserWindow, { onCloseTab, onPickerGone, onPoi
                 event.preventDefault();
             }
         });
-        view.webContents.once("did-finish-load", () => view.webContents.focus());
+        view.webContents.once("did-finish-load", () => {
+            // Giving the keyboard to a view brings its window forward, and a start that waited for an agent can end with the person elsewhere.
+            if (win.isFocused()) {
+                view.webContents.focus();
+            }
+        });
         view.webContents.on("render-process-gone", () => {
             if (picker === view) {
                 onPickerGone();
@@ -557,8 +562,9 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     const keepKeyboard = (page: PageView): void => {
         // Once the page has the focus: taken from inside its own event, the page would have it after all.
         setImmediate(() => {
-            if (pointed === page && pointing.tab !== undefined) {
-                current?.panel.picker()?.contents.focus();
+            // Only in the window in front: a page that reloads on every save must not bring the app over the person's editor.
+            if (pointed === page && pointing.tab !== undefined && current?.win.isFocused() === true) {
+                current.panel.picker()?.contents.focus();
             }
         });
     };
@@ -751,7 +757,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         const sweeper = setInterval(() => panel.sweep(), SWEEP_MS);
 
         sweeper.unref();
-        current = { panel: createPanelWindow(win, { onCloseTab: closeActiveTab, onPickerGone: () => endPointing(), onPointKey: togglePointing }), win };
+        current = { panel: createPanelWindow(win, { onCloseTab: closeActiveTab, onPickerGone: () => pointing.stop(), onPointKey: togglePointing }), win };
         win.on("resize", refresh);
         // A new document starts with the window's full width again.
         win.webContents.on("did-navigate", refresh);

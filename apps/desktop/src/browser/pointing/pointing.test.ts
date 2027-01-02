@@ -244,7 +244,7 @@ describe("pointing at a page", () => {
         expect(made.state().message).toBe("The page keeps moving. Try again.");
     });
 
-    it("says it waits while an agent's call runs, and no longer once it attaches", async () => {
+    it("says it waits from the start until there is a session, through the wait for an agent's call and the attach", async () => {
         let free = (_value: boolean): void => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
         const waiting = new Promise<boolean>((resolve) => {
@@ -253,12 +253,23 @@ describe("pointing at a page", () => {
 
         agents.mockImplementationOnce(async () => await waiting);
 
+        let attached = (): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- as above
+        const attaching = new Promise<void>((resolve) => {
+            attached = resolve;
+        });
+        const slow = { ...target(), driver: { ...driver, startPointing: async () => await attaching } };
         const made = create();
-        const starting = made.start(target());
+        const starting = made.start(slow);
 
         expect(made.state()).toMatchObject({ isActive: false, isWaiting: true });
 
         free(true);
+        await vi.waitFor(() => expect(agents).toHaveResolved());
+
+        expect(made.state()).toMatchObject({ isActive: false, isWaiting: true });
+
+        attached();
         await starting;
 
         expect(made.state()).toMatchObject({ isActive: true, isWaiting: false });
