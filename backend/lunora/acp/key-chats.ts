@@ -174,7 +174,7 @@ export const startWithKey = internalMutation
         }
 
         // Before a chat, a session and a call are made for it; a message into a chat that is there is judged by the send.
-        if (isCodex(agentKey, device ? offerOf(device, agentKey, folderId)?.agentLabel : undefined)) {
+        if (isCodex(agentKey, offerOf(device, agentKey, folderId)?.agentLabel)) {
             throw keyStartError("key_codex_refused", refusalText("key_codex_refused", "api_key"));
         }
 

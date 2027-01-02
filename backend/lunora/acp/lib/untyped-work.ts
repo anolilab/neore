@@ -112,8 +112,8 @@ const memoryOf = async (
  * which is what it remembers when the person went back to an earlier prompt or to it from another agent; and the path the prompt joins, which is the chat they see, when it
  * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does, and above the chat's first row the chat it was made from
  * ({@link comesFromUntypedChat}). An agent is handed work with the first prompt after a switch: one that begins none is judged by the path then, and says so itself
- * from there on ({@link UNTYPED_WORK}). With `isKeysAlone` the work is asked for only where
- * an API key began it: Codex goes on with none of that (`codex-keys.ts`).
+ * from there on ({@link UNTYPED_WORK}).
+ * With `isKeysAlone` the work is asked for only where an API key began it: Codex goes on with none of that (`codex-keys.ts`).
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
