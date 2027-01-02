@@ -1185,15 +1185,8 @@ export class AgentSession {
             this.dropQueue();
         }
 
-        // No answer follows a Stop of a turn of the agent's own, so its length is fixed here, before the open calls are marked.
-        if (this.current.own) {
-            if (this.worksOn(this.current) || this.isWaiting()) {
-                this.current.clock?.stop();
-            } else {
-                this.current.clock?.stopAtLastHeard();
-            }
-        }
-
+        // Before the open calls are marked below, which would read as an agent that does nothing.
+        this.stopOwnClock(this.current);
         this.cancelRequested = true;
         this.rememberStopped(this.current.id);
 
@@ -2387,6 +2380,19 @@ export class AgentSession {
         // Set last: the end above frees the session, which forgets a turn that nothing came to take over.
         if (turn.isHandedOver) {
             this.takenOver = turn;
+        }
+    }
+
+    /** No answer follows a Stop of a turn of the agent's own: its length ends at the Stop, or at its last word where it only waits out its quiet. */
+    private stopOwnClock(turn: Turn): void {
+        if (!turn.own) {
+            return;
+        }
+
+        if (this.worksOn(turn) || this.isWaiting()) {
+            turn.clock?.stop();
+        } else {
+            turn.clock?.stopAtLastHeard();
         }
     }
 
