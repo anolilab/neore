@@ -251,11 +251,11 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
         `${agentLabel} could search the web in this chat, so ${message} was not sent. Search is off where Neore starts the agent for such a message: quit Neore on this computer, open it again and send once more, or use a new chat. If a new chat says this too, update ${agentLabel}.`,
 };
 
-/** Why the agent does not go on with work nobody typed: the person sent the prompt themselves, so it says what they can do about it. */
 /** What the person reads when their own prompt brought Codex what a key wrote (`OriginGuard.keepsKeyWordsBack`). */
 export const keyWordsKeptBack = (agentLabel: string): string =>
     `${agentLabel} takes nothing an API key wrote: it reads files on this computer without asking. This prompt brings such words, so it was not sent. Use another agent, or start a new chat with ${agentLabel}.`;
 
+/** Why the agent does not go on with work nobody typed: the person sent the prompt themselves, so it says what they can do about it. */
 export const notContinuedWords = ({ agentLabel, askingMode, searches }: Pick<RefusalContext, "agentLabel" | "askingMode"> & { searches: boolean }): string => {
     // First, since no choice of a mode gets past it.
     if (searches) {

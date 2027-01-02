@@ -381,7 +381,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The prompt an edit, a resend or a "Run it again" begins from.
     const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
 
-    // The person's own message with a key's words in it. Codex takes none (`lib/codex-keys.ts`), and a key's own message neither.
+    // Codex takes neither a key's own message nor the person's that brings a key's words back (`lib/codex-keys.ts`).
     const repeatsKeys =
         args.origin === undefined && (await goesOnWithKeysPrompt(ctx, { parentMessageId: target?.parentId, sentAgain, session, text, threadId }));
 
