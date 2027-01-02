@@ -14,18 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/core/context/chat-context.tsx
-msgid "Local models cannot be asked about these lines. Choose another model to send them."
-msgstr "Modeli lokalnych nie można zapytać o te wiersze. Wybierz inny model, aby je wysłać."
-
-#: src/features/develop/components/ask-about-file-dialog.tsx
-msgid "Ask about lines"
-msgstr "Zapytaj o wiersze"
-
-#: src/features/chat/thread/composer-input.tsx
-msgid "A message cannot hold more quoted lines. Send the ones in it first."
-msgstr "Wiadomość nie pomieści więcej cytowanych wierszy. Najpierw wyślij te, które już zawiera."
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -3931,6 +3919,10 @@ msgstr "Trwa tam scalanie, rebase lub coś podobnego."
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Wiadomość przychodzi z aplikacji czatu, kropka przesuwa się w dół do agenta, a odpowiedź pojawia się w tym samym czacie."
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "Wiadomość nie pomieści więcej cytowanych wierszy. Najpierw wyślij te, które już zawiera."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "A message needs a title."
 msgstr "Wiadomość musi mieć tytuł."
@@ -7320,6 +7312,7 @@ msgstr "zapytaj"
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Ask"
 msgstr "Pytaj"
@@ -7343,11 +7336,15 @@ msgstr "Zadaj pytanie poboczne"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "Zadaj pytanie poboczne bez przerywania odpowiedzi"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "Zapytaj o wiersze"
+
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "Zapytaj o wiersze {lines}"
 
-#: src/features/develop/components/ask-about-file.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 msgid "Ask about lines of {path}"
 msgstr "Zapytaj o wiersze pliku {path}"
 
@@ -9228,6 +9225,7 @@ msgstr "Kanada"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
@@ -9256,7 +9254,6 @@ msgstr "Kanada"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9325,7 +9322,7 @@ msgstr "Anuluj zaznaczenie"
 msgid "Cancel the clone"
 msgstr "Anuluj klonowanie"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Cancel upload of {name}"
 msgstr "Anuluj przesyłanie pliku {name}"
 
@@ -27347,6 +27344,10 @@ msgid "Local"
 msgstr "Lokalnie"
 
 #: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "Modeli lokalnych nie można zapytać o te wiersze. Wybierz inny model, aby je wysłać."
+
+#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "Modele lokalne przyjmują tylko tekst i obrazy. Usuń pozostałe pliki, aby wysłać."
@@ -30551,6 +30552,7 @@ msgstr "Nowy przypadek"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/ask-about-file.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
@@ -34298,6 +34300,7 @@ msgstr "Otwieranie {requestNoun} — postęp jest w dzienniku"
 msgid "Opening a blank chat"
 msgstr "Otwieranie pustego czatu"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
@@ -44912,8 +44915,8 @@ msgid "Status"
 msgstr "Status"
 
 #: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
-msgstr "Nie opuszczaj tej strony ustawień, dopóki przesyłanie się nie zakończy. Zamknięcie ustawień lub otwarcie innej strony je anuluje."
+#~ msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgstr "Nie opuszczaj tej strony ustawień, dopóki przesyłanie się nie zakończy. Zamknięcie ustawień lub otwarcie innej strony je anuluje."
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
@@ -54031,7 +54034,7 @@ msgstr "Przesłane wideo"
 msgid "Uploading {attachmentName}"
 msgstr "Przesyłanie {attachmentName}"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Uploading {name}"
 msgstr "Przesyłanie pliku {name}"
 
@@ -54043,6 +54046,10 @@ msgstr "Przesyłanie: {percent}%"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Uploading data for import from {0}..."
 msgstr "Przesyłanie danych do importu z {0}..."
+
+#: src/features/knowledge/stores/large-knowledge-upload-store.tsx
+msgid "Uploading to your knowledge base"
+msgstr "Przesyłanie do Twojej bazy wiedzy"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

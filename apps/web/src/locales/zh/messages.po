@@ -14,18 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/core/context/chat-context.tsx
-msgid "Local models cannot be asked about these lines. Choose another model to send them."
-msgstr "无法向本地模型询问这些行。请选择其他模型来发送。"
-
-#: src/features/develop/components/ask-about-file-dialog.tsx
-msgid "Ask about lines"
-msgstr "询问这些行"
-
-#: src/features/chat/thread/composer-input.tsx
-msgid "A message cannot hold more quoted lines. Send the ones in it first."
-msgstr "一条消息无法容纳更多引用行。请先发送其中已有的行。"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -3931,6 +3919,10 @@ msgstr "那里正在进行合并、变基或类似操作。"
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "消息从聊天应用发出，一个小圆点传递给智能体，回复随即出现在同一个聊天中。"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "一条消息无法容纳更多引用行。请先发送其中已有的行。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "A message needs a title."
 msgstr "填写说明时必须有标题。"
@@ -7320,6 +7312,7 @@ msgstr "询问"
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Ask"
 msgstr "询问"
@@ -7343,11 +7336,15 @@ msgstr "提出旁支问题"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "在不打断回复的情况下提出旁支问题"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "询问这些行"
+
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "询问第 {lines} 行"
 
-#: src/features/develop/components/ask-about-file.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 msgid "Ask about lines of {path}"
 msgstr "询问 {path} 中的行"
 
@@ -9228,6 +9225,7 @@ msgstr "加拿大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
@@ -9256,7 +9254,6 @@ msgstr "加拿大"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9325,7 +9322,7 @@ msgstr "取消选择"
 msgid "Cancel the clone"
 msgstr "取消克隆"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Cancel upload of {name}"
 msgstr "取消上传 {name}"
 
@@ -27347,6 +27344,10 @@ msgid "Local"
 msgstr "本地"
 
 #: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "无法向本地模型询问这些行。请选择其他模型来发送。"
+
+#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "本地模型仅支持文本和图片。请移除其他文件后再发送。"
@@ -30551,6 +30552,7 @@ msgstr "新建用例"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/ask-about-file.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
@@ -34298,6 +34300,7 @@ msgstr "正在创建{requestNoun}——进度见日志"
 msgid "Opening a blank chat"
 msgstr "正在打开空白对话"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
@@ -44912,8 +44915,8 @@ msgid "Status"
 msgstr "状态"
 
 #: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
-msgstr "上传完成前，请停留在设置的此页面。关闭设置或打开其他页面会取消上传。"
+#~ msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgstr "上传完成前，请停留在设置的此页面。关闭设置或打开其他页面会取消上传。"
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
@@ -54031,7 +54034,7 @@ msgstr "上传的视频"
 msgid "Uploading {attachmentName}"
 msgstr "正在上传 {attachmentName}"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Uploading {name}"
 msgstr "正在上传 {name}"
 
@@ -54043,6 +54046,10 @@ msgstr "正在上传 {percent}%"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Uploading data for import from {0}..."
 msgstr "正在上传来自 {0} 的数据以便导入..."
+
+#: src/features/knowledge/stores/large-knowledge-upload-store.tsx
+msgid "Uploading to your knowledge base"
+msgstr "正在上传到你的知识库"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

@@ -14,18 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/core/context/chat-context.tsx
-msgid "Local models cannot be asked about these lines. Choose another model to send them."
-msgstr "ローカルモデルにはこれらの行について質問できません。送信するには別のモデルを選んでください。"
-
-#: src/features/develop/components/ask-about-file-dialog.tsx
-msgid "Ask about lines"
-msgstr "行について質問"
-
-#: src/features/chat/thread/composer-input.tsx
-msgid "A message cannot hold more quoted lines. Send the ones in it first."
-msgstr "1 件のメッセージにこれ以上の引用行は入りません。先に今ある行を送信してください。"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -3931,6 +3919,10 @@ msgstr "そこでマージやリベースなどが進行中です。"
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "チャットアプリからメッセージが届くと、点がエージェントまで移動し、返信が同じチャットに表示されます。"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "A message cannot hold more quoted lines. Send the ones in it first."
+msgstr "1 件のメッセージにこれ以上の引用行は入りません。先に今ある行を送信してください。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "A message needs a title."
 msgstr "メッセージにはタイトルが必要です。"
@@ -7320,6 +7312,7 @@ msgstr "質問"
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Ask"
 msgstr "確認"
@@ -7343,11 +7336,15 @@ msgstr "サイドクエスチョンをする"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "返信を中断せずにサイドクエスチョンをする"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
+msgid "Ask about lines"
+msgstr "行について質問"
+
 #: src/features/chat/thread/ask-about-lines.tsx
 msgid "Ask about lines {lines}"
 msgstr "{lines} 行について質問"
 
-#: src/features/develop/components/ask-about-file.tsx
+#: src/features/develop/components/ask-about-file-button.tsx
 msgid "Ask about lines of {path}"
 msgstr "{path} の行について質問"
 
@@ -9228,6 +9225,7 @@ msgstr "カナダ"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
@@ -9256,7 +9254,6 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9325,7 +9322,7 @@ msgstr "選択をキャンセル"
 msgid "Cancel the clone"
 msgstr "クローンをキャンセル"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Cancel upload of {name}"
 msgstr "{name} のアップロードをキャンセル"
 
@@ -27347,6 +27344,10 @@ msgid "Local"
 msgstr "ローカル"
 
 #: src/features/chat/core/context/chat-context.tsx
+msgid "Local models cannot be asked about these lines. Choose another model to send them."
+msgstr "ローカルモデルにはこれらの行について質問できません。送信するには別のモデルを選んでください。"
+
+#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "ローカルモデルはテキストと画像のみ対応しています。送信するには他のファイルを削除してください。"
@@ -30551,6 +30552,7 @@ msgstr "新しいケース"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/ask-about-file.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
@@ -34298,6 +34300,7 @@ msgstr "{requestNoun}を作成しています — 進捗はログで確認でき
 msgid "Opening a blank chat"
 msgstr "空のチャットを開いています"
 
+#: src/features/develop/components/ask-about-file-dialog.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
@@ -44912,8 +44915,8 @@ msgid "Status"
 msgstr "ステータス"
 
 #: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
-msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
-msgstr "アップロードが終わるまで、設定のこのページを開いたままにしてください。設定を閉じるか別のページを開くとキャンセルされます。"
+#~ msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+#~ msgstr "アップロードが終わるまで、設定のこのページを開いたままにしてください。設定を閉じるか別のページを開くとキャンセルされます。"
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
@@ -54031,7 +54034,7 @@ msgstr "アップロードされた動画"
 msgid "Uploading {attachmentName}"
 msgstr "{attachmentName} をアップロードしています"
 
-#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+#: src/features/knowledge/components/knowledge-upload-list.tsx
 msgid "Uploading {name}"
 msgstr "{name} をアップロードしています"
 
@@ -54043,6 +54046,10 @@ msgstr "アップロード中 {percent}%"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Uploading data for import from {0}..."
 msgstr "{0} からのインポート用データをアップロードしています..."
+
+#: src/features/knowledge/stores/large-knowledge-upload-store.tsx
+msgid "Uploading to your knowledge base"
+msgstr "ナレッジベースにアップロードしています"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx

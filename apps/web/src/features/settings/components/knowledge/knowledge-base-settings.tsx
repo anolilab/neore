@@ -78,7 +78,9 @@ const KnowledgeBaseSettings: FC = () => {
     const largeFilesFlag = useFeatureFlagEnabled(KNOWLEDGE_JOBS_FLAG);
     const readsLargeFiles = largeFilesFlag === true;
     const { send: sendLargeFile, uploads: largeUploads } = useLargeKnowledgeUploads();
-    const [isUploading, setIsUploading] = useState(false);
+    const [isDropUploading, setIsUploading] = useState(false);
+    // A page opened again while a large file is still being sent takes no new drop either, so none is sent twice by mistake.
+    const isUploading = isDropUploading || largeUploads.length > 0;
     const [isRemovingAll, setIsRemovingAll] = useState(false);
     const [scope, setScope] = useState<CollectionScope>("all");
     const [dialog, setDialog] = useState<"create" | "edit" | null>(null);

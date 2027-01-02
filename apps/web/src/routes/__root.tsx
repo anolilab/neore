@@ -44,6 +44,7 @@ import OfflineBanner from "@/features/connection/components/offline-banner";
 import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import FeedbackHost from "@/features/feedback/components/feedback-host";
 import HidingGate from "@/features/hiding/components/hiding-gate";
+import { cancelLargeKnowledgeUploads } from "@/features/knowledge/lib/large-upload-session";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import AccessGate from "@/features/organization-security/components/access-gate";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -216,6 +217,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             clearPromptQueues(signedInUser.id);
             clearClones();
             useDraftTaskStore.getState().reset();
+            cancelLargeKnowledgeUploads();
             // An expired session skips both sign-out handlers, so the dock badge is cleared here.
             void setNativeBadge(0);
         };
@@ -292,6 +294,11 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
 
         // Kept once the session ends: an expired session's drafts are its user's.
         if (userId) {
+            // Another account in this tab, by whatever way it got here: nothing of the one before goes on being sent.
+            if (signedInUser.id !== undefined && signedInUser.id !== userId) {
+                cancelLargeKnowledgeUploads();
+            }
+
             signedInUser.id = userId;
         }
 
@@ -415,6 +422,8 @@ const RootComponent = () => {
     // starts; a document, whose editor may hold unsaved edits, only once the switch has gone through, so a failed one keeps them.
     // The departing account's drafts go too (`clearDraftsForSessionSwitch`).
     const closeSidePanel = useCallback((phase: "after" | "before", departingUserId: string | undefined) => {
+        // As the switch starts, so that nothing of the departing account is sent under the next one.
+        cancelLargeKnowledgeUploads();
         closeSidePanelForSessionSwitch(phase);
         clearDraftsForSessionSwitch(phase, departingUserId);
 
