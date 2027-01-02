@@ -1,7 +1,7 @@
 /**
  * Reads and works one page through Chromium's debugging protocol, as real input: the page sees a click and keystrokes, not a script.
- * Attached only while an agent's call runs, and a few seconds after, or while a person points at the page (`pointing/`). Frames of other sites are sessions of their own (`Target.setAutoAttach`),
- * so typing reaches the frame the field is in. Input is taken only by a page whose view is in a shown window, which is the caller's to see to.
+ * Attached only while an agent's call runs, and a few seconds after, or while a person points at the page (`pointing/`). Frames of other
+ * sites are sessions of their own (`Target.setAutoAttach`), so typing reaches the frame the field is in. Input is taken only by a page whose view is in a shown window, which is the caller's to see to.
  *
  * The page may move anything under the mouse or the keyboard at any time, so a click goes only where the element is what is hit, in every
  * frame around it, and a key only to the element that was named.

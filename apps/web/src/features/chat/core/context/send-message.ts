@@ -464,9 +464,6 @@ const runSendMessageBody = async (
             return;
         }
 
-        // A local model takes no page context, and the words of the notes would be left behind without a sign.
-        const hasPageNotes = pageContextOf(attachments) !== undefined;
-
         // A local turn never carries a goal: clear one that is armed, so it cannot ride the next gateway send.
         useGoalComposer.getState().setEnabled(false);
 
@@ -488,7 +485,8 @@ const runSendMessageBody = async (
             return;
         }
 
-        if (hasPageNotes) {
+        // A local model takes no page context, and the words of the notes would be left behind without a sign.
+        if (pageContextOf(attachments) !== undefined) {
             restoreComposer(texts.pageNotesRefused());
 
             return;

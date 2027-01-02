@@ -21,14 +21,7 @@ import type { ComposerInputAreaRef } from "./composer-input-area";
 const harness = vi.hoisted(() => {
     return {
         sendMessage: vi.fn(async () => undefined),
-        /** What the extraction poll answers for every attachment; `undefined` is a chip still unread. */
-        extraction: undefined as { cancellable?: boolean; progress?: { pagesDone: number; pagesTotal: number }; reason?: string; status: string } | undefined,
-        isRetrying: false,
-        isStopping: false,
         isStreaming: false,
-        retryReading: vi.fn(),
-        stopFailed: false,
-        stopReading: vi.fn(),
         showError: vi.fn(),
         session: { data: { user: { id: "user-1" } } as { user: { id: string } } | null, isPending: false },
         showInfo: vi.fn(),
@@ -166,12 +159,12 @@ vi.mock("@/lib/lunora/crpc", () => {
 vi.mock("./use-attachment-extraction", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./use-attachment-extraction")>()),
-        useAttachmentExtraction: () => harness.extraction,
+        useAttachmentExtraction: () => undefined,
         useRetryExtraction: () => {
-            return { isPending: harness.isRetrying, retry: harness.retryReading };
+            return { isPending: false, retry: vi.fn() };
         },
         useStopExtraction: () => {
-            return { isError: harness.stopFailed, isPending: harness.isStopping, stop: harness.stopReading };
+            return { isError: false, isPending: false, stop: vi.fn() };
         },
     };
 });
@@ -180,20 +173,8 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
     return { default: () => undefined };
 });
 
-// The input row stands in with its contract: a send control, and whether a send is waiting on uploads.
-const InputArea = ({
-    beforeInput,
-    isSendWaiting,
-    onCancel,
-    onSubmit,
-    ref,
-}: {
-    beforeInput?: ReactNode;
-    isSendWaiting?: boolean;
-    onCancel?: () => void;
-    onSubmit: () => void;
-    ref?: Ref<ComposerInputAreaRef>;
-}) => {
+// The input row stands in with its send control.
+const InputArea = ({ beforeInput, onSubmit, ref }: { beforeInput?: ReactNode; onSubmit: () => void; ref?: Ref<ComposerInputAreaRef> }) => {
     useImperativeHandle(ref, () => {
         return { blur: () => undefined, focus: () => undefined, getEditor: () => null };
     });
@@ -201,12 +182,8 @@ const InputArea = ({
     return (
         <div>
             {beforeInput}
-            <output aria-label="Send state">{isSendWaiting ? "waiting" : "ready"}</output>
             <button onClick={onSubmit} type="button">
                 Send
-            </button>
-            <button onClick={onCancel} type="button">
-                Stop
             </button>
         </div>
     );
@@ -232,17 +209,6 @@ for (const path of [
         return { default: () => null };
     });
 }
-
-// The long-text prompt stands in with its contract: a button that converts the draft to a file.
-vi.doMock("./composer-long-text-prompt", () => {
-    return {
-        default: ({ onConvert }: { onConvert: () => void }) => (
-            <button onClick={onConvert} type="button">
-                Convert
-            </button>
-        ),
-    };
-});
 
 const { default: ComposerInput } = await import("./composer-input");
 

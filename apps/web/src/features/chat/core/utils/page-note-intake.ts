@@ -14,17 +14,17 @@ const CHAT_PATH = /^\/chat\/([^/]+)\/?$/u;
 const NEW_CHAT_PATH = /^\/chat\/?$/u;
 
 /** The chat the notes go to: the focused pane's, else the one in the address; the new chat elsewhere. */
-export const pageNoteTarget = (pathname: string): { isElsewhere: boolean; isNewChat: boolean; threadId: string | undefined } => {
+export const pageNoteTarget = (pathname: string): { isElsewhere: boolean; threadId: string | undefined } => {
     const inAddress = CHAT_PATH.exec(pathname)?.[1];
 
     if (inAddress !== undefined) {
         const { layout } = useSplitLayoutStore.getState();
         const focused = openThreadIds(layout).includes(inAddress) ? focusedThreadIdOf(layout) : undefined;
 
-        return { isElsewhere: false, isNewChat: false, threadId: focused ?? inAddress };
+        return { isElsewhere: false, threadId: focused ?? inAddress };
     }
 
-    return { isElsewhere: !NEW_CHAT_PATH.test(pathname), isNewChat: true, threadId: undefined };
+    return { isElsewhere: !NEW_CHAT_PATH.test(pathname), threadId: undefined };
 };
 
 export interface PageNoteIntake {

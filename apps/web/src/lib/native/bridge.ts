@@ -44,7 +44,6 @@ export interface NativeBridge {
     onDraft?: (handler: () => void) => UnlistenFunction;
     /** Files dropped on the dock icon (macOS). Optional: older shells lack it. */
     onFiles?: (handler: () => void) => UnlistenFunction;
-
     /** Commands from the shell's application menu. Only with the `menu-commands` capability. */
     onMenuCommand?: (handler: (command: NativeMenuCommand) => void) => UnlistenFunction;
     /** A clicked notification named an in-app path; pair with `takePendingNavigate`. Optional: older shells lack it. */

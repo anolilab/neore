@@ -10,6 +10,7 @@ const MAX_NOTE = 2000;
 const MAX_PICTURE = 1024 * 1024;
 const MAX_ALL_PICTURES = 10 * 1024 * 1024;
 const JPEG_START = [0xff, 0xd8, 0xff];
+
 const readNote = (value: unknown): IncomingPageNote | undefined => {
     const { note, page, picture, spot } = (value ?? {}) as Partial<Record<"note" | "page" | "picture" | "spot", unknown>>;
     const { data } = (picture ?? {}) as { data?: unknown };
@@ -35,11 +36,11 @@ export const readPageNoteBatch = (value: unknown): { id: string; notes: Incoming
         return undefined;
     }
 
-    const read = notes.map((note) => readNote(note));
+    const read = notes.flatMap((note) => readNote(note) ?? []);
 
-    if (read.includes(undefined) || (read as IncomingPageNote[]).reduce((sum, { picture }) => sum + picture.length, 0) > MAX_ALL_PICTURES) {
+    if (read.length !== notes.length || read.reduce((sum, { picture }) => sum + picture.length, 0) > MAX_ALL_PICTURES) {
         return undefined;
     }
 
-    return { id, notes: read as IncomingPageNote[] };
+    return { id, notes: read };
 };

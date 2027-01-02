@@ -88,10 +88,6 @@ const createPanel = () =>
         window: () => window,
     });
 
-/** What an agent is given of the panel, as the app wires it (`index.ts`). */
-const agentsView = (panel: BrowserPanel, tabOf: (id: string) => AgentTab) =>
-    agentPanel(panel, { mayShow: () => true, tabOf: (id) => tabOf(id) });
-
 const onScreen = (): FakePage | undefined => window.show.mock.calls.at(-1)?.[1] as FakePage | undefined;
 
 beforeEach(() => {
@@ -329,7 +325,10 @@ describe("the person's tab and an agent", () => {
         const panel = createPanel();
         const mine = panel.newTab(new URL("https://bank.example/")) ?? "";
         const given: string[] = [];
-        const view = agentsView(panel, (id) => {
+        // As the app wires it (`index.ts`).
+        const view = agentPanel(panel, {
+            mayShow: () => true,
+            tabOf: (id) => {
             given.push(id);
 
             return {
@@ -340,6 +339,7 @@ describe("the person's tab and an agent", () => {
                 load: async () => {},
                 url: () => "https://bank.example/",
             };
+            },
         });
         const browser = new AgentBrowser(view, { now: () => 0, onProfile: () => {} });
 

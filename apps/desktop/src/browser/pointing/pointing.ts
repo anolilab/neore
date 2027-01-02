@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { PageDriver, Spot } from "../agent/driver.js";
+import type { PageDriver } from "../agent/driver.js";
 import type { Box, Size } from "../layout.js";
 import type { Images, Shot } from "./crop.js";
 import { pictureOf } from "./crop.js";
@@ -181,7 +181,6 @@ export class Pointing {
         this.turn += 1;
 
         const { turn } = this;
-
         const starting = { isAttaching: false, target };
 
         this.starting = starting;
@@ -499,7 +498,7 @@ export class Pointing {
         const isArea = width > 0 && height > 0;
         const area = isArea ? { height, width, x, y } : undefined;
         const { document } = driver;
-        const spot: Spot = await driver.spotAt({ x: x + width / 2, y: y + height / 2 });
+        const spot = await driver.spotAt({ x: x + width / 2, y: y + height / 2 });
         const facts = await driver.describe(spot, area);
         const before = await driver.boxOf(spot);
         const shown = await driver.picture({ everyField: true });

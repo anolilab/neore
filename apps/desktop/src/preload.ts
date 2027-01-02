@@ -167,10 +167,8 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
                 title,
             }),
         onCompose: (handler: () => void): () => void => listen(CHANNEL.compose, () => handler()),
-
         /** A deep link's text for the composer, which is not sent. Pair with `takePendingDraft`. */
         onDraft: (handler: () => void): () => void => listen(CHANNEL.draft, () => handler()),
-
         onFiles: (handler: () => void): () => void => listen(CHANNEL.files, () => handler()),
 
         /**
@@ -178,6 +176,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
          * the last unsubscribe that it stopped.
          */
         onMenuCommand: capabilities.includes("menu-commands") ? subscribeToMenuCommands : undefined,
+
         /** A clicked notification named an in-app path. Pair with `takePendingNavigate`. */
         onNavigate: (handler: () => void): () => void => listen(CHANNEL.navigate, () => handler()),
 
@@ -186,13 +185,12 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
          * out once, and `settlePageNotes` says what became of it in one fixed word. Exposed only with the `page-notes` capability.
          */
         onPageNotes: capabilities.includes("page-notes") ? subscribeToPageNotes : undefined,
-
         onSignIn: (handler: () => void): () => void => listen(CHANNEL.signIn, () => handler()),
-
         /** The system accent colour changed. Exposed only with the `system-accent` capability. */
         onSystemAccentColor: capabilities.includes("system-accent")
             ? (handler: (hex: string | null) => void): () => void => listen(CHANNEL.systemAccentColor, handler)
             : undefined,
+
         /** The computer woke from sleep; the event carries nothing. Exposed only with the `wake` capability. */
         onWake: capabilities.includes("wake") ? (handler: () => void): () => void => listen(CHANNEL.wake, () => handler()) : undefined,
 
@@ -216,10 +214,8 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             ? (request: { action: string; direct?: { key: string; places: { address: string; port: number }[] }; port: number; ticket: string }): Promise<boolean> =>
                 ipcRenderer.invoke(CHANNEL.openSharedPreview, { action: request.action, direct: request.direct, port: request.port, ticket: request.ticket })
             : undefined,
-
         /** Opens a thread in its own window. The site checks the `thread-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openThreadWindow: (threadId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openThreadWindow, threadId),
-
         /** Number of chats waiting for the person, for the dock / launcher badge; the main process clamps it to 0..999. */
         setBadge: (count: number): Promise<void> => ipcRenderer.invoke(CHANNEL.setBadge, count),
         settlePageNotes: capabilities.includes("page-notes")

@@ -95,7 +95,7 @@ const NativeBridge = (): JSX.Element | null => {
         discardedMessageRef.current = discardedMessage;
     }, [discardedMessage]);
 
-    const isSignedIn = session?.user !== undefined && session.user !== null && session.user.isAnonymous !== true;
+    const isSignedIn = Boolean(session?.user) && session?.user.isAnonymous !== true;
     const isSignedInRef = useRef(isSignedIn);
 
     useEffect(() => {

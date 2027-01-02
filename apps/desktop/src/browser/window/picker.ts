@@ -7,7 +7,7 @@ import type { PickerApi, PickerNote, PickerOutline, PickerState } from "./picker
 
 const api = (globalThis as unknown as { neorePicker: PickerApi }).neorePicker;
 
-const $ = <Found extends Element = HTMLElement>(id: string): Found => {
+const $ = <Found extends HTMLElement>(id: string): Found => {
     const element = document.querySelector<Found>(`#${id}`);
 
     if (element === null) {
@@ -19,11 +19,11 @@ const $ = <Found extends Element = HTMLElement>(id: string): Found => {
 
 /** Our view, as large as the page it lies over. */
 const view = document.documentElement;
-const surface = $<HTMLElement>("surface");
-const outlineBox = $<HTMLElement>("outline");
-const label = $<HTMLElement>("label");
-const cross = $<HTMLElement>("cross");
-const announce = $<HTMLElement>("announce");
+const surface = $("surface");
+const outlineBox = $("outline");
+const label = $("label");
+const cross = $("cross");
+const announce = $("announce");
 const card = $<HTMLFormElement>("card");
 const note = $<HTMLTextAreaElement>("note");
 const add = $<HTMLButtonElement>("add");

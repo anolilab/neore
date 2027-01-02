@@ -1,6 +1,7 @@
 /**
  * What the desktop shell hands the page: application-menu commands, Quick Composer text, `neore://` drafts, files
- * dropped on the dock icon, notes on places of a page in its browser panel, the path a clicked notification opens, and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
+ * dropped on the dock icon, notes on places of a page in its browser panel, the path a clicked notification opens,
+ * and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
  * carries it: only `native-bridge.tsx`, which the root loads lazily inside the shell, imports it. Every export is a
  * no-op outside the shell.
  */

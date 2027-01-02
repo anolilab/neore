@@ -1,6 +1,6 @@
 /**
  * Notes on places of a page, on their way from the desktop app into one composer (`page-note-intake.ts`). The composer of the chat they are
- * for takes them and says what became of them; only types here, so nothing of it weighs on a page that never sees a note.
+ * for takes them and says what became of them.
  */
 import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
 
