@@ -2,7 +2,7 @@
  * Notes on places of a page, on their way from the desktop app into one composer (`page-note-intake.ts`). The composer of the chat they are
  * for takes them and says what became of them.
  */
-import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
+import { createRequestChannel } from "@/lib/request-channel";
 
 import type { PageNote } from "./page-note";
 
