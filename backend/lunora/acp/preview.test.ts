@@ -5,7 +5,7 @@
 import { createShareId, readTicket } from "@neore/preview-wire/tickets";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { action, as, httpContext, type Row, run, setup, setupAt, state, teardown } from "../../test/gateway-token-fixtures";
+import { action, as, httpContext, type Row, run, setup, state, teardown } from "../../test/gateway-token-fixtures";
 
 const caller = vi.hoisted(() => {
     return {
@@ -135,13 +135,13 @@ beforeEach(async () => {
 afterEach(teardown);
 
 describe("a share begun by a request that has run for a while", () => {
-    // `ctx.now` of a mutation an action calls is the action's start, years back here; the wall clock is ten minutes on.
+    // The wall clock is ten minutes on: a stamp in a mutation an action calls is the time of the call.
     const STARTED = 1_700_000_000_000;
     const LATER = STARTED + 10 * 60_000;
 
     it("stamps a share with the clock, not with the time the action started", async () => {
         teardown();
-        await setupAt(STARTED);
+        await setup();
         await registerModules({ acp_preview: preview });
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 

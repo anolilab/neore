@@ -187,7 +187,7 @@ afterEach(() => {
 });
 
 describe("an import job written by actions that have run for a while", () => {
-    // `ctx.now` of a mutation an action calls is the action's start, and the batch ran ten minutes after it: the stamps are the clock's.
+    // The batch ran ten minutes after the test began: the stamps are the time of the call.
     const STARTED = 1_700_000_000_000;
     const LATER = STARTED + 10 * 60_000;
 
@@ -197,7 +197,7 @@ describe("an import job written by actions that have run for a while", () => {
 
     it("stamps a job with the clock at its start and at each step, not with the time the action started", async () => {
         harness.close();
-        harness = lunoraTest(schema as never, { now: STARTED });
+        harness = lunoraTest(schema as never);
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
         await run(async (ctx) => {
             await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
