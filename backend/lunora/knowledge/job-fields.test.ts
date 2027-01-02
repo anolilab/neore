@@ -1,6 +1,6 @@
 /**
- * A document job's file as the queries that return whole rows hand it to a client: its progress, and none of what the job keeps for
- * itself.
+ * A document job's file as the queries that return whole rows hand it to a client: its progress, that it is a job's (`documentJob`), and
+ * none of what the job keeps for itself.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -15,6 +15,8 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 const PROGRESS = { chunksDone: 128, pagesDone: 400, pagesTotal: 400, phase: "indexing" };
 const KEPT = new Set(["ingestCursor", "ingestFileRef", "ingestJobId", "ingestPinned"]);
+/** What a client is told that is no column of the row. */
+const DERIVED = new Set(["documentJob"]);
 
 let harness: Harness;
 let USER: string;
@@ -23,11 +25,11 @@ let fileId: string;
 const insert = async (table: string, row: Record<string, unknown>): Promise<string> =>
     (await harness.run(async (ctx: any) => await ctx.db.insert(table, row))) as string;
 
-/** The stored row without what the job keeps for itself. */
+/** The stored row without what the job keeps for itself, and with what it is said to be. */
 const shown = async (): Promise<Record<string, unknown>> => {
     const row = (await harness.run(async (ctx: any) => await ctx.db.get("knowledgeFiles", fileId))) as Record<string, unknown>;
 
-    return Object.fromEntries(Object.entries(row).filter(([column]) => !KEPT.has(column)));
+    return { ...Object.fromEntries(Object.entries(row).filter(([column]) => !KEPT.has(column))), documentJob: true };
 };
 
 beforeEach(async () => {
@@ -60,6 +62,16 @@ describe("a document job's file", () => {
         expect(row.ingestProgress).toStrictEqual(PROGRESS);
     });
 
+    it("is listed as stopped once it is", async () => {
+        await harness.run(
+            async (ctx: any) => await ctx.db.patch("knowledgeFiles", fileId, { ingestProgress: { ...PROGRESS, stopped: true }, status: "failed" }),
+        );
+
+        await expect(signedIn(harness, USER).query(listFiles as never, {} as never)).resolves.toMatchObject([
+            { documentJob: true, ingestProgress: { stopped: true }, status: "failed" },
+        ]);
+    });
+
     it("is attached to a chat without the job's fields", async () => {
         const threadId = await insert("threads", { status: "active", userId: USER });
 
@@ -86,6 +98,8 @@ describe("listFiles' declared output", () => {
         const byName = (a: string, b: string): number => a.localeCompare(b);
         const columns = Object.keys((schema.tables as Record<string, { shape: object }>).knowledgeFiles!.shape);
 
-        expect([...Object.keys(listedKnowledgeFileFields), ...KEPT].toSorted(byName)).toStrictEqual([...columns, "_creationTime", "_id"].toSorted(byName));
+        expect([...Object.keys(listedKnowledgeFileFields), ...KEPT].toSorted(byName)).toStrictEqual(
+            [...columns, ...DERIVED, "_creationTime", "_id"].toSorted(byName),
+        );
     });
 });

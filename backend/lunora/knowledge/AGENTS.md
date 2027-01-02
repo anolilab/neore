@@ -29,6 +29,9 @@
   A writer that only sets `failed` (the reaper) leaves output behind: the job's check deletes it. Rules or a policy that cannot be read fail
   the file at once, as an ingest does. Every query that hands rows to a client passes them through `withoutJobFields`. `listFiles`
   declares its `.output()` from `schema.ts#listedKnowledgeFileFields`: a new column goes there or is kept back in `job-fields.test.ts`.
+- **Stop and Try again** (`extraction-jobs.ts`) — the owner stops a `reading`/`indexing` file and tries a `failed` one again. A try is a new job
+  id, so every step, message and check of the old one drops. One job, one check chain. Purging one job's output is `purge: "job"`, never
+  `file`: a late retry of `file` deletes the next job's slices.
 - **Files added by others** — every writer (`addFile`, `addUrl`, `addDocuments`, `finalizeKnowledgeUpload`) sets `knowledgeFiles.addedByOthersAt`
   from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`; an API key names none, so it counts); never cleared, and
   `searchKnowledgeBase` marks the run's chat on a hit from one, as on a hit from a shared collection.

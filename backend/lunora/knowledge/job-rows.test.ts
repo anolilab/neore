@@ -1,6 +1,6 @@
 /**
  * The row write rules of a file a document job reads (the table above `updateFileStatus` in `functions.ts`): the parser's writers, the
- * reaper, removal, collection delete, a move, erasure and every writer of the job's own. One test per cell.
+ * reaper, removal, collection delete, a move, erasure, the owner's Stop and Try again and every writer of the job's own. One test per cell.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signedIn } from "../../test/signed-in";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import { RATE_LIMIT_CONFIGS } from "../lib/rate-limiter";
 import schema from "../schema";
 import { deleteCollection, listFilesInCollection, setFileCollection } from "./collections";
 import {
@@ -19,18 +20,26 @@ import {
     completeKnowledgeIndex,
     failKnowledgeJob,
     knowledgeJobLiveness,
+    NOT_A_JOB_FILE_MESSAGE,
+    NOT_BEING_READ_MESSAGE,
+    NOT_FAILED_MESSAGE,
     purgeFailedKnowledgeJob,
+    retryKnowledgeFile,
     startKnowledgeIndexing,
+    STOPPED_MESSAGE,
+    stopKnowledgeFile,
 } from "./extraction-jobs";
 import { DELETING_STATUS } from "./file-removal";
 import { claimFileIngest, clearFileChunks, removeFile, saveChunks, updateFileStatus } from "./functions";
 import { eraseKnowledgeForUser } from "./gdpr";
 import { drainDeletingFiles, STUCK_INGEST_MS, sweepKnowledgeFiles } from "./housekeeping";
+import { INGEST_PARSER_VERSION } from "./ingest";
 import { type KnowledgeJobState, knowledgeJobState } from "./job-state";
 
 type Harness = ReturnType<typeof lunoraTest>;
 
 const JOB = "job-1";
+const RATE_LIMITED = /limit/iu;
 
 type RowState = Exclude<KnowledgeJobState, "gone" | "none" | "other">;
 
@@ -292,6 +301,192 @@ describe("erasing an account with a job's file", () => {
 
         await expect(rowOf(fileId)).resolves.toBeNull();
         expect(await chunkCount()).toBe(0);
+    });
+});
+
+const stop = async (fileId: string, userId = USER): Promise<unknown> =>
+    await signedIn(harness, userId).mutation(stopKnowledgeFile as never, { fileId } as never);
+const retry = async (fileId: string, userId = USER): Promise<unknown> =>
+    await signedIn(harness, userId).mutation(retryKnowledgeFile as never, { fileId } as never);
+
+/** A row the parser reads: no job, whatever its status. */
+const plainRow = async (status: string): Promise<string> =>
+    (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("knowledgeFiles", {
+                createdAt: Date.now(),
+                error: status === "failed" ? "no" : undefined,
+                mimeType: "application/pdf",
+                name: "small.pdf",
+                size: 10,
+                status,
+                storageKey: `knowledge/${USER}/upload`,
+                updatedAt: 1,
+                userId: USER,
+            }),
+    )) as string;
+
+const stranger = async (): Promise<string> =>
+    (await harness.run(
+        async (ctx: any) => await ctx.db.insert("user", { createdAt: 0, email: "other@example.com", emailVerified: true, name: "other", updatedAt: 0 }),
+    )) as string;
+
+const stoppedJob = (jobId = JOB) => {
+    return { args: { fileRef: `knowledge:${USER}:row`, jobId, purge: "job" }, path: refOf(internal.knowledge.extraction_jobs.stopKnowledgeJob) };
+};
+
+describe("stopping a job's file", () => {
+    it.each(["reading", "indexing"] as const)("fails a %s row as stopped, keeps its passages and stops its job", async (state) => {
+        const fileId = await jobRow(state);
+
+        await addChunks(fileId, 2);
+
+        await expect(stop(fileId)).resolves.toBeNull();
+        await expect(rowOf(fileId)).resolves.toMatchObject({
+            error: STOPPED_MESSAGE,
+            ingestJobId: JOB,
+            ingestProgress: { ...(STATES[state].ingestProgress as object), stopped: true },
+            status: "failed",
+            updatedAt: Date.now(),
+        });
+        expect(await chunkCount()).toBe(2);
+        // `job`, not `file`: a late retry of this stop must not delete what a Try again's job writes.
+        expect(scheduled()).toStrictEqual([stoppedJob()]);
+    });
+
+    it.each(["born", "clearing", "deleting", "failed", "indexed"] as const)("is refused on a %s row", async (state) => {
+        const fileId = await jobRow(state);
+        const before = await rowOf(fileId);
+
+        await expect(stop(fileId)).rejects.toThrow(NOT_BEING_READ_MESSAGE);
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+
+    it.each(["pending", "processing", "indexed", "failed"])("is refused on a %s row with no job", async (status) => {
+        const fileId = await plainRow(status);
+        const before = await rowOf(fileId);
+
+        await expect(stop(fileId)).rejects.toThrow(NOT_BEING_READ_MESSAGE);
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+
+    it("is refused for a file that is gone, and for someone else's", async () => {
+        const gone = await jobRow("reading");
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("knowledgeFiles", gone));
+
+        await expect(stop(gone)).rejects.toThrow("Knowledge file not found");
+
+        const fileId = await jobRow("reading");
+        const before = await rowOf(fileId);
+
+        await expect(stop(fileId, await stranger())).rejects.toThrow("Knowledge file not found");
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+});
+
+describe("trying a job's file again", () => {
+    /** A failed row as a long run leaves it: indexed part way, stopped, and hours old. */
+    const leftovers = () => {
+        return {
+            error: STOPPED_MESSAGE,
+            ingestCursor: { chunkCount: 7, chunkInSlice: 7, slice: 1, sliceCount: 3, tablesBefore: 1 },
+            ingestPinned: { headings: false, pages: false, parserVersion: 0 },
+            ingestProgress: { chunksDone: 7, pagesDone: 5, pagesTotal: 9, phase: "indexing", stopped: true, submits: 2 },
+            updatedAt: Date.now() - STUCK_INGEST_MS - 1000,
+        };
+    };
+
+    it("gives a failed row a new job at the clear, stops the old one and schedules the clear and the check", async () => {
+        const fileId = await jobRow("failed", leftovers());
+
+        await expect(retry(fileId)).resolves.toBeNull();
+
+        const row = (await rowOf(fileId))!;
+        const jobId = row.ingestJobId as string;
+
+        expect(jobId).not.toBe(JOB);
+        expect(row).toMatchObject({
+            error: "",
+            ingestFileRef: `knowledge:${USER}:row`,
+            ingestPinned: { headings: true, pages: true, parserVersion: INGEST_PARSER_VERSION },
+            status: "processing",
+            updatedAt: Date.now(),
+        });
+        expect(row.ingestProgress).toStrictEqual({ chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: "clearing" });
+        expect(row.ingestCursor ?? null).toBeNull();
+        expect(knowledgeJobState(row as never, jobId)).toBe("clearing");
+        expect(scheduled()).toStrictEqual([
+            stoppedJob(),
+            { args: { fileId, jobId }, path: refOf(internal.knowledge.extraction_jobs.checkKnowledgeJob) },
+            {
+                args: {
+                    message: {
+                        args: { fileId, jobId },
+                        functionPath: refOf(internal.knowledge.extraction_jobs.clearKnowledgeFile),
+                        shardKey: USER,
+                    },
+                },
+                path: refOf(internal.lib.job_after_commit.sendCommittedJob),
+            },
+        ]);
+
+        // The reaper counts from the try, not from the failure.
+        await harness.run(async (ctx: any) => await ctx.runMutation(sweepKnowledgeFiles, {}));
+
+        await expect(rowOf(fileId)).resolves.toMatchObject({ status: "processing" });
+    });
+
+    it.each(["born", "clearing", "deleting", "indexed", "indexing", "reading"] as const)("is refused on a %s row", async (state) => {
+        const fileId = await jobRow(state);
+        const before = await rowOf(fileId);
+
+        await expect(retry(fileId)).rejects.toThrow(NOT_FAILED_MESSAGE);
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+
+    it.each(["pending", "processing", "indexed", "failed"])("is refused on a %s row with no job", async (status) => {
+        const fileId = await plainRow(status);
+        const before = await rowOf(fileId);
+
+        await expect(retry(fileId)).rejects.toThrow(NOT_A_JOB_FILE_MESSAGE);
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+
+    it("is refused for a file that is gone, and for someone else's", async () => {
+        const gone = await jobRow("failed");
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("knowledgeFiles", gone));
+
+        await expect(retry(gone)).rejects.toThrow("Knowledge file not found");
+
+        const fileId = await jobRow("failed");
+        const before = await rowOf(fileId);
+
+        await expect(retry(fileId, await stranger())).rejects.toThrow("Knowledge file not found");
+        expect(await rowOf(fileId)).toStrictEqual(before);
+        expect(scheduled()).toStrictEqual([]);
+    });
+
+    it("is limited as an add is", async () => {
+        const fileId = await jobRow("failed");
+        const again = async (): Promise<unknown> => {
+            await harness.run(async (ctx: any) => await ctx.db.patch("knowledgeFiles", fileId, { status: "failed" }));
+
+            return await retry(fileId);
+        };
+
+        // The free tier's budget for the minute.
+        for (let call = 0; call < RATE_LIMIT_CONFIGS["knowledge/add:free"].rate; call += 1) {
+            await again();
+        }
+
+        await expect(again()).rejects.toThrow(RATE_LIMITED);
     });
 });
 

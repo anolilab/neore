@@ -14,13 +14,16 @@ export const vKnowledgeIngestProgress = v.object({
     pagesDone: v.number(),
     pagesTotal: v.number(),
     phase: v.union(v.literal("clearing"), v.literal("indexing"), v.literal("reading")),
+    // Its owner stopped it (`stopKnowledgeFile`). A Try again removes it.
+    stopped: v.optional(v.boolean()),
     // Deliveries of the job's start that could not hand it to the Worker.
     submits: v.optional(v.number()),
 });
 
 /**
  * A knowledge file as `listFiles` hands it to the client: every column of the row but what a document job keeps for itself (`ingestJobId`,
- * `ingestFileRef`, `ingestCursor`, `ingestPinned`). `job-fields.test.ts` fails when `schema.ts` gains a column that is in neither list.
+ * `ingestFileRef`, `ingestCursor`, `ingestPinned`), and `documentJob`, which is no column: it says the row has a job, so that it can be
+ * tried again. `job-fields.test.ts` fails when `schema.ts` gains a column that is in neither list.
  */
 export const listedKnowledgeFileFields = {
     _creationTime: v.number(),
@@ -29,6 +32,7 @@ export const listedKnowledgeFileFields = {
     chunkCount: v.optional(v.number()),
     collectionId: v.optional(v.id("knowledgeCollections")),
     createdAt: v.number(),
+    documentJob: v.optional(v.boolean()),
     error: v.optional(v.string()),
     ingestDigest: v.optional(v.string()),
     ingestProgress: v.optional(vKnowledgeIngestProgress),

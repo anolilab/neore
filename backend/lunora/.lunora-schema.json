@@ -17440,6 +17440,12 @@
                 }
               ]
             },
+            "stopped": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "submits": {
               "kind": "number",
               "nullable": false,
