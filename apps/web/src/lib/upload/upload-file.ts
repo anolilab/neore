@@ -8,6 +8,9 @@
  * never the URL. It is read once per upload, since a 25 MB file finishes well
  * inside the token's lifetime; a `knowledge` upload, which may be 2 GiB, reads a
  * new one when the held one runs out.
+ *
+ * A `knowledge` upload reserves its size against the quota from its create, so one
+ * cancelled or failed here is terminated (TUS `DELETE`), which frees it at once.
  */
 import { createTusAdapter } from "@lunora/client/upload";
 import { tokenStillValid } from "@neore/client-runtime";
@@ -43,6 +46,22 @@ const renewedBearerHeaders = (): (() => Promise<Record<string, string>>) => {
     };
 };
 
+/** How long a termination may take. Past it the server's reap drops the upload, as for any other failure. */
+const TERMINATE_TIMEOUT_MS = 15_000;
+
+/** TUS termination of an upload given up on. A failure is ignored: the server's reap drops the upload then. */
+const terminateUpload = async (url: string, headers: () => Promise<Record<string, string>>): Promise<void> => {
+    try {
+        await fetch(url, {
+            headers: { ...(await headers()), "Tus-Resumable": "1.0.0" },
+            method: "DELETE",
+            signal: AbortSignal.timeout(TERMINATE_TIMEOUT_MS),
+        });
+    } catch {
+        // Nothing to tell the person: the upload has already ended for them.
+    }
+};
+
 export interface UploadFileOptions {
     /** The type the file is stored, and checked, as — `file.type` is empty for some extensions. */
     contentType: string;
@@ -61,19 +80,40 @@ export interface UploadFileOptions {
 }
 
 const sendFile = async (file: File, { contentType, onProgress, purpose, signal }: UploadFileOptions): Promise<string> => {
-    const headers = purpose === "knowledge" ? renewedBearerHeaders() : bearerHeaders(await getSessionToken());
+    // Set for a `knowledge` upload only, the one that reserves quota and so is terminated.
+    const renewed = purpose === "knowledge" ? renewedBearerHeaders() : undefined;
+    const headers = renewed ?? bearerHeaders(await getSessionToken());
     const endpoint = new URL("/uploads", env.VITE_LUNORA_URL);
 
     if (purpose) {
         endpoint.searchParams.set("purpose", purpose);
     }
 
+    // The upload's own URL, once the create has answered with it.
+    let uploadUrl: string | undefined;
     const adapter = createTusAdapter({
         endpoint: endpoint.href,
         headers,
         // `mimeType` wins over the client's own `filetype` (= `file.type`) on the server.
         metadata: { mimeType: contentType },
+        ...(renewed && {
+            onBeforeRequest: ({ method, url }) => {
+                // Every request but the create names the upload.
+                if (method !== "POST") {
+                    uploadUrl = url;
+                }
+
+                return {};
+            },
+            // An abort mid-upload is terminated by the adapter itself.
+            terminateOnAbort: true,
+        }),
     });
+    const giveUp = (): void => {
+        if (renewed && uploadUrl !== undefined) {
+            void terminateUpload(uploadUrl, renewed);
+        }
+    };
 
     if (onProgress) {
         // The client rounds, so it says 100 with bytes still to send: 100 waits for the upload to complete.
@@ -85,6 +125,13 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
     try {
         const { id } = await adapter.upload(file);
 
+        // The last byte can beat a cancel, when the adapter no longer holds the upload to terminate.
+        if (signal?.aborted) {
+            giveUp();
+
+            throw new DOMException("The upload was aborted", "AbortError");
+        }
+
         onProgress?.(100);
 
         return id;
@@ -92,6 +139,8 @@ const sendFile = async (file: File, { contentType, onProgress, purpose, signal }
         if (signal?.aborted) {
             throw new DOMException("The upload was aborted", "AbortError");
         }
+
+        giveUp();
 
         const status = statusOf(error);
 

@@ -5,10 +5,19 @@
  */
 import type { R2UploadBucket } from "@lunora/storage/upload";
 import { R2_PART_SIZE } from "@lunora/storage/upload";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
-import { finalizeUploadedDocument } from "../knowledge/uploads";
+import {
+    finalizeUploadedDocument,
+    insertUploadedDocument,
+    knowledgeUploadAllowance,
+    reserveKnowledgeUpload,
+    terminateKnowledgeUpload,
+} from "../knowledge/uploads";
+import { KNOWLEDGE_QUOTA } from "../knowledge/quota";
+import schema from "../schema";
 import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { fakeBucket } from "../../test/fake-upload-bucket";
 import { KNOWLEDGE_UPLOAD_GUEST_MESSAGE, KNOWLEDGE_UPLOAD_IDLE_MS, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
@@ -35,9 +44,18 @@ interface Quota {
 const contextFor = (userId: string | undefined, admitted = true, isAnonymous = false, quota: Partial<Quota> = {}) => {
     const { bytes = 100 * MB, files = 300, reserves = true } = quota;
     const runAfter = vi.fn(async () => "job");
-    const runMutation = vi.fn(async (reference: unknown) =>
-        reference === internal.knowledge.uploads.reserveKnowledgeUpload ? reserves : { ok: admitted, retryAfter: admitted ? undefined : 4500 },
-    );
+    const runMutation = vi.fn(async (reference: unknown) => {
+        if (reference === internal.knowledge.uploads.reserveKnowledgeUpload) {
+            return reserves;
+        }
+
+        // Nothing reserved, so a `DELETE` keeps the handler's answer; "terminating a knowledge upload" runs the real mutation.
+        if (reference === internal.knowledge.uploads.terminateKnowledgeUpload) {
+            return false;
+        }
+
+        return { ok: admitted, retryAfter: admitted ? undefined : 4500 };
+    });
     // The two queries the route makes: the uploading user's own flags, and what their knowledge quota still holds.
     const runQuery = vi.fn(async (reference: unknown, args: { userId: string }) => {
         if (args.userId === userId && reference === internal.knowledge.uploads.knowledgeUploadAllowance) {
@@ -446,7 +464,7 @@ describe(handleUploadRequest, () => {
             expect(objects.get(`knowledge/${ALICE}/${uploadId}`)?.bytes.byteLength).toBe(bytes.byteLength);
         });
 
-        it("leaves a finished knowledge object alone when the upload is patched or cancelled afterwards", async () => {
+        it("leaves a finished knowledge object alone when patched, or cancelled with nothing reserved", async () => {
             const { bucket, objects } = fakeBucket();
             const created = await send(bucket, ALICE, createFor(10, "application/pdf", "knowledge"));
             const location = created.headers.get("Location")!;
@@ -460,7 +478,7 @@ describe(handleUploadRequest, () => {
 
             expect(objects.get(key)!.bytes).toStrictEqual(written);
 
-            // The handler refuses to terminate a finished upload.
+            // The handler refuses to terminate a finished upload. One still reserved the route drops: see "terminating a knowledge upload".
             expect(await statusOf(bucket, ALICE, new Request(location, { headers: { "Tus-Resumable": "1.0.0" }, method: "DELETE" }))).toBe(400);
             expect(objects.get(key)!.bytes).toStrictEqual(written);
         });
@@ -557,6 +575,192 @@ describe(handleUploadRequest, () => {
             expect(objects.get(stagingKeyFor(ALICE, id, "reference-media"))?.contentType).toBe("video/mp4");
             expect(objects.get(stagingKeyFor(ALICE, id, "reference-media"))?.customMetadata).toStrictEqual({ purpose: "reference-media" });
         });
+    });
+});
+
+describe("terminating a knowledge upload", () => {
+    const FREE = KNOWLEDGE_QUOTA.free.maxBytes;
+    const SIZE = 6 * MB;
+    const FUNCTIONS = new Map<unknown, unknown>([
+        [internal.knowledge.uploads.knowledgeUploadAllowance, knowledgeUploadAllowance],
+        [internal.knowledge.uploads.reserveKnowledgeUpload, reserveKnowledgeUpload],
+        [internal.knowledge.uploads.terminateKnowledgeUpload, terminateKnowledgeUpload],
+    ]);
+
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+        flagged.add(`knowledgeParserJobs:${ALICE}`);
+    });
+
+    afterEach(() => {
+        flagged.clear();
+        harness.close();
+    });
+
+    /** The route as {@link userId} reaches it, its knowledge mutations running on the harness. */
+    const serve = async (bucket: R2UploadBucket, userId: string, request: Request): Promise<Response> => {
+        const run = (kind: "runMutation" | "runQuery") => async (reference: unknown, args: Record<string, unknown>) => {
+            if (reference === internal.lib.rate_limiter_mutations.applyRateLimit) {
+                return { ok: true };
+            }
+
+            if (reference === internal.auth.functions.getUserAuthFlagsQuery) {
+                return { isAnonymous: false, plan: null, role: null };
+            }
+
+            return await harness.run(async (ctx: any) => await ctx[kind](FUNCTIONS.get(reference), args));
+        };
+        const context = {
+            auth: { getIdentity: async () => null, userId },
+            forShard: () => {
+                return { runMutation: run("runMutation"), runQuery: run("runQuery") };
+            },
+            scheduler: { runAfter: vi.fn(async () => "job") },
+        };
+
+        return await handleUploadRequest(context as never, request, bucket, undefined, { fetch: () => {} });
+    };
+
+    const terminate = async (bucket: R2UploadBucket, userId: string, location: string): Promise<Response> =>
+        await serve(bucket, userId, new Request(location, { headers: { "Tus-Resumable": "1.0.0" }, method: "DELETE" }));
+
+    /** ALICE's knowledge upload of {@link SIZE} bytes, with `sent` of them written. */
+    const startUpload = async (bucket: R2UploadBucket, sent: number) => {
+        const bytes = pdf(SIZE);
+        const created = await serve(bucket, ALICE, createFor(SIZE, "application/pdf", "knowledge"));
+        const location = created.headers.get("Location")!;
+        const uploadId = location.split("/").pop()!.split("?", 1)[0]!;
+
+        for (let offset = 0; offset < sent; offset += 5 * MB) {
+            await serve(bucket, ALICE, patch(location, offset, bytes.subarray(offset, offset + 5 * MB)));
+        }
+
+        return { key: `knowledge/${ALICE}/${uploadId}`, location, uploadId };
+    };
+
+    const bytesLeft = async (): Promise<number> => {
+        const { bytes } = await harness.run(async (ctx: any) => await ctx.runQuery(knowledgeUploadAllowance, { tier: "free", userId: ALICE }));
+
+        return bytes as number;
+    };
+
+    const deletedKeys = (): string[] =>
+        harness.scheduler
+            .list()
+            .filter((job) => job.functionPath === (internal.lib.storage_cleanup.deleteObjects as { __lunoraRef: string }).__lunoraRef)
+            .flatMap((job) => job.args.keys as string[]);
+
+    it.each([
+        ["part-written", 5 * MB],
+        ["finished and not yet finalized", SIZE],
+    ])("frees the quota of a %s upload at once and schedules its delete", async (_, sent) => {
+        const { bucket } = fakeBucket();
+        const { key, location, uploadId } = await startUpload(bucket, sent);
+
+        await expect(bytesLeft()).resolves.toBe(FREE - SIZE);
+
+        const response = await terminate(bucket, ALICE, location);
+
+        expect(response.status).toBe(204);
+        expect(response.headers.get("Tus-Resumable")).toBe("1.0.0");
+        await expect(bytesLeft()).resolves.toBe(FREE);
+        expect(deletedKeys()).toStrictEqual([key, `${uploadStatePrefixFor(ALICE)}${uploadId}.json`]);
+    });
+
+    it("frees the quota while a chunk is still being written, when the handler itself refuses", async () => {
+        const { bucket, objects } = fakeBucket();
+        const { key, location } = await startUpload(bucket, 0);
+        let body!: ReadableStreamDefaultController<Uint8Array>;
+        const chunk = new Request(location, {
+            body: new ReadableStream<Uint8Array>({
+                start: (controller) => {
+                    body = controller;
+                    controller.enqueue(PDF_HEAD);
+                },
+            }),
+            duplex: "half",
+            headers: { "Content-Type": "application/offset+octet-stream", "Tus-Resumable": "1.0.0", "Upload-Offset": "0" },
+            method: "PATCH",
+        } as RequestInit);
+        const writing = serve(bucket, ALICE, chunk);
+        const stateKey = `${uploadStatePrefixFor(ALICE)}${key.split("/").pop()!}.json`;
+        const isLeased = () => new TextDecoder().decode(objects.get(stateKey)?.bytes).includes('"lock"');
+
+        await vi.waitFor(() => {
+            expect(isLeased()).toBe(true);
+        });
+
+        const response = await terminate(bucket, ALICE, location);
+
+        expect(response.status).toBe(204);
+        // The handler left the state alone: the chunk still holds its lease.
+        expect(isLeased()).toBe(true);
+        await expect(bytesLeft()).resolves.toBe(FREE);
+        expect(deletedKeys()).toStrictEqual([key, stateKey]);
+
+        body.error(new Error("The client went away"));
+        await writing;
+
+        expect(objects.has(key)).toBe(false);
+    });
+
+    it("deletes nothing after the finalize, and keeps the row's object", async () => {
+        const { bucket, objects } = fakeBucket();
+        const { key, location, uploadId } = await startUpload(bucket, SIZE);
+
+        // The insert the finalize ends in: it consumes the reservation.
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(insertUploadedDocument, {
+                    mimeType: "application/pdf",
+                    name: "doc.pdf",
+                    size: SIZE,
+                    storageKey: key,
+                    tier: "free",
+                    uploadId,
+                    userId: ALICE,
+                }),
+        );
+
+        const response = await terminate(bucket, ALICE, location);
+
+        expect(response.status).toBe(400);
+        expect(objects.get(key)?.bytes.byteLength).toBe(SIZE);
+        expect(deletedKeys()).toStrictEqual([]);
+    });
+
+    it("answers another user's terminate with 404 and keeps the reservation", async () => {
+        const { bucket } = fakeBucket();
+        const { location } = await startUpload(bucket, SIZE);
+        const response = await terminate(bucket, BOB, location);
+
+        expect(response.status).toBe(404);
+        await expect(bytesLeft()).resolves.toBe(FREE - SIZE);
+        expect(deletedKeys()).toStrictEqual([]);
+    });
+
+    it("answers a second terminate with 404 and schedules nothing more", async () => {
+        const { bucket } = fakeBucket();
+        const { location } = await startUpload(bucket, 5 * MB);
+
+        await terminate(bucket, ALICE, location);
+
+        const again = await terminate(bucket, ALICE, location);
+
+        expect(again.status).toBe(404);
+        expect(deletedKeys()).toHaveLength(2);
+    });
+
+    it("leaves a chat upload's terminate to the handler", async () => {
+        const { bucket, objects } = fakeBucket();
+        const created = await serve(bucket, ALICE, create(10, "application/pdf"));
+        const response = await terminate(bucket, ALICE, created.headers.get("Location")!);
+
+        expect(response.status).toBe(204);
+        expect([...objects.keys()]).toStrictEqual([]);
+        expect(deletedKeys()).toStrictEqual([]);
     });
 });
 

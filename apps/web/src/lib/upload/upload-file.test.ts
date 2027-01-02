@@ -176,6 +176,147 @@ describe(uploadFile, () => {
         expect(error).toMatchObject({ reason, status });
     });
 
+    describe("terminating an upload given up on", () => {
+        type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+        /** The one `DELETE` of {@link UPLOAD_URL}, as the stub below records it: with the session's bearer. */
+        const SENT_TOKEN = "session-jwt";
+        const TERMINATION = { authorization: `Bearer ${SENT_TOKEN}`, url: UPLOAD_URL };
+
+        /** The TUS server, with `answer` taking the requests it returns a response for. */
+        const stubServer = (answer: (init: RequestInit | undefined, server: Fetch) => Promise<Response> | undefined = () => undefined) => {
+            const server = tusServer();
+            const deletes: { authorization: null | string; url: string }[] = [];
+
+            vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+                if (init?.method === "DELETE") {
+                    deletes.push({ authorization: new Headers(init.headers).get("Authorization"), url: new Request(input).url });
+                }
+
+                return (await answer(init, async () => await server.fetch(input, init))) ?? (await server.fetch(input, init));
+            });
+
+            return deletes;
+        };
+
+        const send = async (purpose?: "knowledge" | "reference-media", signal?: AbortSignal) =>
+            await uploadFile(new File(["%PDF-1.7"], "a.pdf"), { contentType: "application/pdf", purpose, signal });
+
+        /** A server whose first chunk is never answered: the upload is cancelled while it is on the way. */
+        const cancelMidChunk = (controller: AbortController) =>
+            stubServer((init) =>
+                init?.method === "PATCH"
+                    ? new Promise<Response>((_resolve, reject) => {
+                          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                          controller.abort();
+                      })
+                    : undefined,
+            );
+
+        /** A server on which every chunk fails, past the client's retries. */
+        const failedUpload = async (purpose: "knowledge" | "reference-media" | undefined, deleteFails = false) => {
+            const deletes = stubServer((init) => {
+                if (init?.method === "DELETE" && deleteFails) {
+                    return Promise.reject(new TypeError("Failed to fetch"));
+                }
+
+                return init?.method === "PATCH" ? Promise.reject(new TypeError("Failed to fetch")) : undefined;
+            });
+
+            vi.useFakeTimers();
+
+            try {
+                const failed = expect(send(purpose)).rejects.toBeInstanceOf(UploadFailedError);
+
+                await vi.advanceTimersByTimeAsync(30_000);
+                await failed;
+            } finally {
+                vi.useRealTimers();
+            }
+
+            return deletes;
+        };
+
+        it("sends one DELETE with the bearer for a knowledge upload cancelled mid-chunk", async () => {
+            const controller = new AbortController();
+            const deletes = cancelMidChunk(controller);
+
+            await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+            await vi.waitFor(() => {
+                expect(deletes).toStrictEqual([TERMINATION]);
+            });
+        });
+
+        it("sends one DELETE for a knowledge upload cancelled just as its last byte arrived", async () => {
+            const controller = new AbortController();
+            const deletes = stubServer((init, server) =>
+                init?.method === "HEAD"
+                    ? server(UPLOAD_URL, init).then((response) => {
+                          const { headers } = response;
+
+                          // Read as the adapter settles: the abort lands once it has let go of the upload.
+                          Object.defineProperty(response, "headers", {
+                              get: () => {
+                                  queueMicrotask(() => controller.abort());
+
+                                  return headers;
+                              },
+                          });
+
+                          return response;
+                      })
+                    : undefined,
+            );
+
+            await expect(send("knowledge", controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+            await vi.waitFor(() => {
+                expect(deletes).toStrictEqual([TERMINATION]);
+            });
+        });
+
+        it("sends a DELETE for a knowledge upload that failed after its retries", async () => {
+            const deletes = await failedUpload("knowledge");
+
+            expect(deletes).toStrictEqual([TERMINATION]);
+        });
+
+        it("reports the upload's failure, whatever becomes of the DELETE", async () => {
+            const deletes = await failedUpload("knowledge", true);
+
+            expect(deletes).toHaveLength(1);
+        });
+
+        it("sends none when the create was refused, as there is no upload", async () => {
+            const deletes = stubServer((init) => (init?.method === "POST" ? Promise.resolve(new Response(null, { status: 413 })) : undefined));
+
+            await expect(send("knowledge")).rejects.toBeInstanceOf(UploadFailedError);
+            expect(deletes).toStrictEqual([]);
+        });
+
+        it("sends none for a knowledge upload that succeeds, cancelled or not afterwards", async () => {
+            const controller = new AbortController();
+            const deletes = stubServer();
+
+            await send("knowledge", controller.signal);
+            controller.abort();
+
+            expect(deletes).toStrictEqual([]);
+        });
+
+        it.each([undefined, "reference-media" as const])("sends none for an upload with the purpose %s, cancelled or failed", async (purpose) => {
+            const controller = new AbortController();
+            const cancelled = cancelMidChunk(controller);
+
+            await expect(send(purpose, controller.signal)).rejects.toThrow(expect.objectContaining({ name: "AbortError" }));
+
+            expect(cancelled).toStrictEqual([]);
+
+            const failed = await failedUpload(purpose);
+
+            expect(failed).toStrictEqual([]);
+        });
+    });
+
     describe("the close warning", () => {
         const isGuarded = (): boolean => {
             const event = new Event("beforeunload", { cancelable: true });
