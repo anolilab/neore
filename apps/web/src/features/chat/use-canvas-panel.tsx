@@ -16,6 +16,7 @@ import PdfPreviewPanel from "@/features/canvas/pdf-preview-panel";
 import { isDocumentOpen, isHostPreviewFile, useCanvasState, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { showWarning } from "@/lib/toast";
 
+import PhoneCover from "./phone-cover";
 import useBlockedPdfNoticeLifetime, { BLOCKED_PDF_NOTICE_ID } from "./use-blocked-pdf-notice";
 
 // The files viewer is read from the person's computer only in the desktop app: it stays out of the first load.
@@ -143,15 +144,21 @@ const useCanvasPanel = (threadId: string | undefined, { resolveOpenThreadId }: C
     let label = t`Canvas`;
 
     if (hostFile) {
+        label = t`File preview`;
         content = (
             <Suspense fallback={null}>
-                <HostFilePanel file={hostFile} />
+                <PhoneCover label={label}>
+                    <HostFilePanel file={hostFile} />
+                </PhoneCover>
             </Suspense>
         );
-        label = t`File preview`;
     } else if (pdfFile) {
-        content = <PdfPreviewPanel file={pdfFile} />;
         label = t`PDF preview`;
+        content = (
+            <PhoneCover label={label}>
+                <PdfPreviewPanel file={pdfFile} />
+            </PhoneCover>
+        );
     }
 
     if (!host) {
