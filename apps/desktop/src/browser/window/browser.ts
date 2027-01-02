@@ -2,9 +2,9 @@
  * The panel's controls: tabs, address field, width. It reaches the main process only through `window.neoreBrowser`. Titles, addresses
  * and errors come from web pages, so all of it is set as text.
  */
-import type { PanelView, TabView } from "../panel";
+import type { TabView } from "../panel";
 import type { OpenQuestion } from "../questions";
-import type { BrowserControlsApi } from "./api";
+import type { BrowserControlsApi, ControlsView, PointingView } from "./api";
 
 const api = (globalThis as unknown as { neoreBrowser: BrowserControlsApi }).neoreBrowser;
 
@@ -300,7 +300,22 @@ const renderAgent = (tab: TabView | undefined): void => {
     $("agent-hold").textContent = mark.held ? "Give it back" : "Take control";
 };
 
-const render = (view: PanelView): void => {
+const point = $<HTMLButtonElement>("point");
+
+const renderPointing = ({ isActive, isAvailable, isSending, isSupported, message, notes }: PointingView): void => {
+    point.hidden = !isSupported;
+    point.disabled = !isActive && !isAvailable;
+    point.setAttribute("aria-pressed", String(isActive));
+    $("pointing").hidden = !isActive;
+    // While pointing, the picker shows the notes and what went wrong: a line more here would move the page under the outline.
+    $("notes-waiting").hidden = isActive || notes === 0;
+    $("notes-count").textContent = notes === 1 ? "1 note waits" : `${String(notes)} notes wait`;
+    $<HTMLButtonElement>("notes-hand-over").disabled = isSending || !isSupported;
+    $("notes-message").hidden = isActive || message === "";
+    $("notes-message").textContent = message;
+};
+
+const render = (view: ControlsView): void => {
     const active = view.tabs.find((tab) => tab.active);
 
     if (active?.id !== page.active?.id) {
@@ -338,6 +353,7 @@ const render = (view: PanelView): void => {
     renderAccess(active);
     renderCertificate(active);
     renderAgent(active);
+    renderPointing(view.pointing);
     show(active?.error ?? (active === undefined ? "" : statusOf(active)), active?.error !== undefined);
 };
 
@@ -351,6 +367,18 @@ const go = (action: "back" | "forward"): void => {
     }
 };
 
+point.addEventListener("click", () => {
+    api.point(point.getAttribute("aria-pressed") !== "true");
+});
+$("point-done").addEventListener("click", () => {
+    api.point(false);
+});
+$("notes-hand-over").addEventListener("click", () => {
+    api.notesHandOver();
+});
+$("notes-discard").addEventListener("click", () => {
+    api.notesDiscard();
+});
 $("new-tab").addEventListener("click", () => {
     api.newTab();
 });

@@ -331,7 +331,7 @@ export const plainAddress = (raw: string): string => {
 };
 
 /** A page without a title is given its address as one, with everything in it. */
-const titleOf = ({ title, url }: { title: string; url: string }): string => {
+export const titleOf = ({ title, url }: { title: string; url: string }): string => {
     const { hash = "", host = "", searchParams } = URL.parse(url) ?? {};
     const secrets = [hash.slice(1), ...(searchParams?.values() ?? [])].filter((part) => part.length > 3);
 

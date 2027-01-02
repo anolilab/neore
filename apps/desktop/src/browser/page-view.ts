@@ -47,7 +47,7 @@ export interface PageState {
     url: string;
 }
 
-export type PageShortcut = "close-tab" | "find" | "focus-address" | "reload";
+export type PageShortcut = "close-tab" | "find" | "focus-address" | "point" | "reload";
 
 export interface PageEvents {
     /** Whether a page may open another one: as a tab of its own, or `"here"`, in its place (an agent works in one tab). */
@@ -88,6 +88,10 @@ const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { f: "find", l: "focus
 
 /** Whether only the platform's command key (⌘, or Ctrl elsewhere) is held with a key. */
 export const isCommand = (input: Input): boolean => !input.alt && !input.shift && (process.platform === "darwin" ? input.meta : input.control);
+
+/** Turns pointing at the page on and off: the command key, Shift and E. */
+export const isPointKey = (input: Input): boolean =>
+    !input.alt && input.shift && (process.platform === "darwin" ? input.meta : input.control) && input.key.toLowerCase() === "e";
 
 /** The parts of a page's state that are not in its contents. */
 interface Notes {
@@ -260,7 +264,8 @@ const watch = (contents: WebContents, { events, family, profile, questions }: Ta
         events().onClosed();
     });
     contents.on("before-input-event", (event, input) => {
-        const shortcut = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
+        const plain = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
+        const shortcut = isPointKey(input) ? "point" : plain;
 
         // Taken from the page and from the app menu, whose Close would hide the whole window.
         if (shortcut !== undefined && input.type === "keyDown") {

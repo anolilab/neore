@@ -1,0 +1,190 @@
+import { EventEmitter } from "node:events";
+
+import type { WebContents } from "electron";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Box, FieldRule, PageAccess } from "./covers";
+import { PageDriver } from "./driver";
+
+const FIELD_BOX: Box = { height: 10, width: 10, x: 1, y: 1 };
+
+/** The rule is asked about one ordinary field of the page; what it says is what the picture covers. */
+vi.mock("./covers.js", async (original) => {
+    return {
+        ...(await original<typeof import("./covers")>()),
+        findCovers: async (_access: PageAccess, rule: FieldRule) =>
+            rule({ attributes: ["type", "text"], kind: "input", node: 7, process: undefined }) ? [FIELD_BOX] : [],
+    };
+});
+
+class FakeContents extends EventEmitter {
+    focused = false;
+
+    shots = 0;
+
+    /** Runs when a picture is taken, as a page that goes somewhere meanwhile. */
+    onShot: () => void = () => {};
+
+    attached = false;
+
+    commands: string[] = [];
+
+    readonly debugger = {
+        attach: () => {
+            this.attached = true;
+        },
+        detach: () => {
+            this.attached = false;
+        },
+        isAttached: () => this.attached,
+        on: () => {},
+        removeAllListeners: () => {},
+        sendCommand: async (method: string): Promise<unknown> => {
+            this.commands.push(method);
+
+            if (method === "Page.getLayoutMetrics") {
+                return { cssLayoutViewport: { clientHeight: 600, clientWidth: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { clientHeight: 600, clientWidth: 800, scale: 1 } };
+            }
+
+            if (method === "Page.captureScreenshot") {
+                this.shots += 1;
+                this.onShot();
+
+                return { data: "" };
+            }
+
+            return {};
+        },
+    };
+
+    getZoomFactor = (): number => 1;
+
+    isDestroyed = (): boolean => false;
+
+    isFocused = (): boolean => this.focused;
+}
+
+const createDriver = (): { contents: FakeContents; driver: PageDriver } => {
+    const contents = new FakeContents();
+
+    return { contents, driver: new PageDriver(contents as unknown as WebContents) };
+};
+
+const mouse = (contents: FakeContents, type: string): boolean => {
+    const event = { preventDefault: vi.fn() };
+
+    contents.emit("before-mouse-event", event, { type });
+
+    return event.preventDefault.mock.calls.length > 0;
+};
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe("a picture of a page a person points at", () => {
+    it("covers an ordinary field on every try, also after a page that came meanwhile", async () => {
+        const { contents, driver } = createDriver();
+
+        await driver.startPointing(() => false);
+        // The first try is thrown away: our own view has the keyboard, so the new document does not count as the person's.
+        contents.onShot = () => {
+            if (contents.shots === 1) {
+                contents.emit("did-navigate");
+            }
+        };
+
+        const picture = await driver.picture({ everyField: true });
+
+        expect(contents.shots).toBe(2);
+        expect(picture?.covers).toEqual([FIELD_BOX]);
+    });
+
+    it("without `everyField`, an ordinary field of a page nobody worked in stays, as a recording keeps it", async () => {
+        const { driver } = createDriver();
+
+        await driver.begin(() => {}, () => false);
+
+        await expect(driver.picture()).resolves.toMatchObject({ covers: [] });
+        await expect(driver.picture({ everyField: true })).resolves.toMatchObject({ covers: [FIELD_BOX] });
+    });
+});
+
+describe("a page a person points at", () => {
+    it("drops its own mouse events, and takes them again when pointing ends", async () => {
+        const { contents, driver } = createDriver();
+
+        expect(mouse(contents, "mouseDown")).toBe(false);
+
+        await driver.startPointing(() => false);
+
+        for (const type of ["mouseDown", "mouseUp", "mouseMove", "contextMenu", "mouseWheel"]) {
+            expect(mouse(contents, type), type).toBe(true);
+        }
+
+        driver.stopPointing();
+
+        expect(mouse(contents, "mouseDown")).toBe(false);
+    });
+
+    it("lets our own turn of the wheel through", async () => {
+        const { contents, driver } = createDriver();
+        const dropped: boolean[] = [];
+
+        await driver.startPointing(() => false);
+
+        const send = contents.debugger.sendCommand;
+
+        contents.debugger.sendCommand = async (method: string) => {
+            if (method === "Input.dispatchMouseEvent") {
+                dropped.push(mouse(contents, "mouseWheel"), mouse(contents, "mouseDown"));
+            }
+
+            return await send(method);
+        };
+        await driver.wheel(0, 100, undefined);
+
+        expect(dropped).toEqual([false, true]);
+        expect(mouse(contents, "mouseWheel")).toBe(true);
+    });
+
+    it("stays attached when an agent's call ends or the person takes the tab, until pointing ends", async () => {
+        vi.useFakeTimers();
+
+        const { contents, driver } = createDriver();
+
+        await driver.begin(() => {}, () => false);
+        driver.end();
+        await driver.startPointing(() => false);
+        await vi.advanceTimersByTimeAsync(20_000);
+        driver.detach();
+        driver.end();
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(contents.attached).toBe(true);
+
+        driver.stopPointing();
+
+        expect(contents.attached).toBe(false);
+    });
+
+    it("scrolls by at most one screen", async () => {
+        const { contents, driver } = createDriver();
+        const sent: { deltaX: number; deltaY: number }[] = [];
+
+        await driver.startPointing(() => false);
+
+        const send = contents.debugger.sendCommand;
+
+        contents.debugger.sendCommand = async (method: string, parameters?: { deltaX: number; deltaY: number }) => {
+            if (method === "Input.dispatchMouseEvent" && parameters !== undefined) {
+                sent.push(parameters);
+            }
+
+            return await send(method);
+        };
+        await driver.wheel(-9999, 9999, undefined);
+
+        expect(sent).toMatchObject([{ deltaX: -800, deltaY: 600 }]);
+    });
+});

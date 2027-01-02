@@ -32,6 +32,11 @@ export const CHANNEL = {
     openPageWindow: "neore:open-page-window",
     /** Opens a page that another computer of the person's shares, in a window here (`acp/preview/direct`). */
     openSharedPreview: "neore:open-shared-preview",
+    /** Notes on places of a page are waiting (`browser/pointing`): the page then calls `takePageNotes`. */
+    pageNotes: "neore:page-notes",
+    /** The page subscribed to `pageNotes`: only then does the panel offer pointing at a page. */
+    pageNotesReady: "neore:page-notes-ready",
+    pageNotesUnready: "neore:page-notes-unready",
     /** Opens one thread in its own window; the site passes the thread id, the shell builds the URL. */
     openThreadWindow: "neore:open-thread-window",
     /** Quick Composer only: its own page sends these, nothing else. */
@@ -39,12 +44,15 @@ export const CHANNEL = {
     /** The dock / launcher badge: the site reports how many chats wait for the person. */
     setBadge: "neore:set-badge",
     signIn: "neore:sign-in",
+    /** What became of a batch of notes: its id and one fixed word. */
+    settlePageNotes: "neore:settle-page-notes",
     startBrowserSignIn: "neore:start-browser-sign-in",
     /** The accent colour changed: the same payload as `getSystemAccentColor`, sent to every site window. */
     systemAccentColor: "neore:system-accent-color",
     takePendingCompose: "neore:take-pending-compose",
     takePendingDraft: "neore:take-pending-draft",
     takePendingFiles: "neore:take-pending-files",
+    takePageNotes: "neore:take-page-notes",
     takePendingNavigate: "neore:take-pending-navigate",
     takePendingSignIn: "neore:take-pending-sign-in",
     /** Uses one reset of an agent's plan, after a question of the shell; the site passes the agent's id from `agentResets`. */

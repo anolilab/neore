@@ -10,11 +10,11 @@ import { randomInt } from "node:crypto";
 
 import type { WebContents } from "electron";
 
-import type { Box } from "./covers.js";
-import { attributeOf, findCovers } from "./covers.js";
+import type { Box, DomNode } from "./covers.js";
+import { attributeOf, findCovers, holdsField, isUpright } from "./covers.js";
 import { DriverError } from "./driver-error.js";
 import { errorsOf } from "./page-errors.js";
-import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
+import { CHOOSE_OPTION, DESCRIBE, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
 import { COLOR_FIELD, takeSnapshot } from "./snapshot.js";
 
@@ -133,6 +133,50 @@ const PICTURE_WIDTH = 1280;
 /** How long the agent waits for one, at most. An ordinary page takes a tenth of it. */
 const PICTURE_MS = 2000;
 
+/** What a person pointed at, as the page's protocol knows it. */
+export interface Spot {
+    /** Where it is, as the whole page counts places. */
+    box: Box;
+    document: string;
+    /** The site of the frame it is in, when that is not the page's. */
+    frameSite?: string;
+    node: number;
+    /** The elements of the frames it was reached through, from the outside in. */
+    owners: { node: number; process: string | undefined }[];
+    process: string | undefined;
+}
+
+/** What the page says about an element: all of it the page's own text, and to be cleaned before it goes anywhere (`pointing/spot.ts`). */
+export interface SpotFacts {
+    classes: string;
+    id: string;
+    /** A field or an editable part, in one, holding one, or shown as dots: its name and text can hold what was filled in. */
+    isPrivate: boolean;
+    name: string;
+    path: string;
+    role: string;
+    tag: string;
+    testId: string;
+    text: string;
+}
+
+/** Frames of other sites are gone into this deep. */
+const MAX_SPOT_FRAMES = 5;
+
+const boxOfQuads = (quads: number[][]): Box | undefined => {
+    const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0, quad[4] ?? 0, quad[6] ?? 0]);
+    const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[3] ?? 0, quad[5] ?? 0, quad[7] ?? 0]);
+
+    if (xs.length === 0) {
+        return undefined;
+    }
+
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+
+    return { height: Math.max(...ys) - y, width: Math.max(...xs) - x, x, y };
+};
+
 const ASKED = Symbol("the page asks the person");
 
 const CHANGED = "The page changed, so nothing more was done. Read it again.";
@@ -151,6 +195,12 @@ export class PageDriver {
     private isTheirs = false;
 
     private isAttached = false;
+
+    /** A person is pointing at the page: it stays attached, and its own mouse events are dropped. */
+    private isPointed = false;
+
+    /** Our own wheel turn is on its way, which the page's drop lets through. */
+    private isWheeling = false;
 
     /** The element that holds each frame, and where that element is. */
     private readonly owners = new Map<string, { document: string; node: number; process: string | undefined }>();
@@ -189,7 +239,14 @@ export class PageDriver {
         });
         // Text also comes without a key: from the menu, by voice, from a list of symbols. All of it needs the page to have been pressed or to have the
         // keyboard, which an agent never gives it.
-        contents.on("before-mouse-event", (_event, { type }) => {
+        contents.on("before-mouse-event", (event, { type }) => {
+            // While a person points, our view lies over the page and takes the mouse. Should it let something through, the page drops it here.
+            if (this.isPointed && !(this.isWheeling && type === "mouseWheel")) {
+                event.preventDefault();
+
+                return;
+            }
+
             if (type === "mouseDown" && !this.isPressing) {
                 this.personWorked();
             }
@@ -219,9 +276,9 @@ export class PageDriver {
 
     /**
      * What the page shows, with the places of every field that holds a secret or what the person typed. Undefined when it would not hold still: a field
-     * that moved between the look and the picture would be in it uncovered.
+     * that moved between the look and the picture would be in it uncovered. With `everyField` every field and editable part is covered, empty ones too.
      */
-    public async picture(): Promise<Picture | undefined> {
+    public async picture({ everyField = false } = {}): Promise<Picture | undefined> {
         const timer: { id?: NodeJS.Timeout } = {};
         const inTime = new Promise<undefined>((resolve) => {
             timer.id = setTimeout(resolve, PICTURE_MS, undefined);
@@ -229,7 +286,7 @@ export class PageDriver {
 
         try {
             // A page that makes it slow has no picture, and the agent goes on.
-            return await Promise.race([this.takePicture(Date.now() + PICTURE_MS), inTime]);
+            return await Promise.race([this.takePicture(Date.now() + PICTURE_MS, everyField), inTime]);
         } finally {
             clearTimeout(timer.id);
         }
@@ -252,16 +309,47 @@ export class PageDriver {
         await this.attach();
     }
 
+    /**
+     * A person starts pointing at the page: it is attached until `stopPointing`, whatever an agent's call that ran before does when it ends, and its
+     * own mouse events are dropped meanwhile. `isAsking` is the page waiting for the person.
+     */
+    public async startPointing(isAsking: () => boolean): Promise<void> {
+        this.isPointed = true;
+        this.personWorked();
+
+        try {
+            await this.begin(() => {}, isAsking);
+        } catch (error) {
+            this.stopPointing();
+            throw error;
+        }
+    }
+
+    public stopPointing(): void {
+        this.isPointed = false;
+        this.detach();
+    }
+
     /** Ends a call: the page is let go of once it can no longer make use of the agent's last click. */
     public end(): void {
         clearTimeout(this.leaving);
+
+        if (this.isPointed) {
+            return;
+        }
+
         this.leaving = setTimeout(() => this.detach(), ACTIVATION_MS);
         this.leaving.unref();
     }
 
-    /** Lets go of the page at once: nothing of the agent stays in it. */
+    /** Lets go of the page at once: nothing of the agent stays in it. One a person points at stays attached until they are done. */
     public detach(): void {
         clearTimeout(this.leaving);
+
+        if (this.isPointed) {
+            return;
+        }
+
         this.isAttached = false;
         this.sessions.clear();
 
@@ -474,11 +562,253 @@ export class PageDriver {
         this.contents.navigationHistory.goBack();
     }
 
-    private async takePicture(deadline: number): Promise<Picture | undefined> {
+    /** Scrolls by a distance at a place, both as the page counts them, by at most one screen. */
+    public async wheel(dx: number, dy: number, at: Point | undefined): Promise<void> {
+        const { cssVisualViewport: view } = (await this.send("Page.getLayoutMetrics")) as { cssVisualViewport: { clientHeight: number; clientWidth: number } };
+        const within = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
+
+        this.isWheeling = true;
+
+        try {
+            await this.input("Input.dispatchMouseEvent", {
+                deltaX: within(dx, view.clientWidth),
+                deltaY: within(dy, view.clientHeight),
+                type: "mouseWheel",
+                x: at?.x ?? view.clientWidth / 2,
+                y: at?.y ?? view.clientHeight / 2,
+            });
+        } finally {
+            this.isWheeling = false;
+        }
+    }
+
+    /**
+     * The element at a place of the page, in the page's own measure. A frame of another site that stands upright and unscaled is gone into; any other
+     * is the element itself, and its site is named.
+     */
+    public async spotAt(point: Point): Promise<Spot> {
+        const [main] = await this.documentsOf(undefined);
+
+        if (main === undefined) {
+            throw new DriverError(CHANGED);
+        }
+
+        let at = point;
+        const owners: Spot["owners"] = [];
+        let process: string | undefined;
+        let { origin } = main;
+
+        for (let depth = 0; ; depth += 1) {
+            const session = this.sessionOf(process);
+            // This one command counts from the top of the document, every other from the top of what is seen of it.
+            // eslint-disable-next-line no-await-in-loop -- from the outside in
+            const { cssLayoutViewport: view } = (await this.send("Page.getLayoutMetrics", {}, session)) as {
+                cssLayoutViewport: { pageX: number; pageY: number };
+            };
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const hit = (await this.send(
+                "DOM.getNodeForLocation",
+                { x: Math.round(at.x + view.pageX), y: Math.round(at.y + view.pageY) },
+                session,
+            )) as { backendNodeId: number; frameId?: string };
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const documents = await this.documentsOf(session);
+            const document = documents.find(({ id }) => id === hit.frameId) ?? documents[0];
+
+            if (document === undefined) {
+                throw new DriverError(CHANGED);
+            }
+
+            origin = document.origin;
+
+            // A place in a text is a place in the element that holds it.
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const node = await this.elementOf(hit.backendNodeId, { document: document.id, process });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const inner = depth < MAX_SPOT_FRAMES ? await this.frameAt(node, process) : undefined;
+
+            if (inner !== undefined) {
+                owners.push({ node, process });
+                at = { x: at.x - inner.corner.x, y: at.y - inner.corner.y };
+                process = inner.frame;
+                continue;
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- the last round
+            const held = await this.frameSiteOf(node, process);
+            const site = held ?? (origin === main.origin ? undefined : origin);
+
+            const spot = { document: document.id, node, owners, process };
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            return { ...spot, box: await this.boxOf(spot), ...(site !== undefined && { frameSite: site }) };
+        }
+    }
+
+    /** Where the element of a spot is now, as the whole page counts it: moved and gone both say the page changed. */
+    public async boxOf({ node, owners, process }: Pick<Spot, "node" | "owners" | "process">): Promise<Box> {
+        let { height, width, x, y } = await this.boxIn(node, process);
+
+        for (const owner of owners) {
+            // eslint-disable-next-line no-await-in-loop -- one frame after the other
+            const corner = await this.cornerOf(owner);
+
+            x += corner.x;
+            y += corner.y;
+        }
+
+        return { height, width, x, y };
+    }
+
+    /** What the outline over a spot is labelled with while the person moves the mouse: nothing of it goes anywhere. */
+    public async glance(spot: Spot): Promise<{ name: string; role: string; tag: string }> {
+        const session = this.sessionOf(spot.process);
+        const { node } = (await this.send("DOM.describeNode", { backendNodeId: spot.node }, session)) as { node: { localName?: string } };
+        const { nodes } = (await this.send("Accessibility.getPartialAXTree", { backendNodeId: spot.node, fetchRelatives: false }, session)) as {
+            nodes: AxNode[];
+        };
+        const known = nodes.find(({ backendDOMNodeId }) => backendDOMNodeId === spot.node);
+
+        return { name: String(known?.name?.value ?? ""), role: String(known?.role?.value ?? ""), tag: node.localName ?? "" };
+    }
+
+    /**
+     * What the page says about a spot. With `area`, a box the person drew (as the whole page counts it), about the smallest element that holds all
+     * of it.
+     */
+    public async describe(spot: Spot, area?: Box): Promise<SpotFacts> {
+        const relative = area === undefined ? [] : [area.x - spot.box.x, area.y - spot.box.y, area.width, area.height];
+        const objectOf = await this.worldOf(spot);
+        const { result } = (await this.send(
+            "Runtime.callFunctionOn",
+            { arguments: relative.map((value) => { return { value }; }), functionDeclaration: DESCRIBE, objectId: await objectOf(spot.node), returnByValue: false },
+            this.sessionOf(spot.process),
+        )) as { result: { objectId?: string } };
+
+        if (result.objectId === undefined) {
+            throw new DriverError(CHANGED);
+        }
+
+        const session = this.sessionOf(spot.process);
+        const { result: element } = (await this.send(
+            "Runtime.callFunctionOn",
+            { functionDeclaration: "function () { return this.element; }", objectId: result.objectId, returnByValue: false },
+            session,
+        )) as { result: { objectId?: string } };
+        const { result: facts } = (await this.send(
+            "Runtime.callFunctionOn",
+            { functionDeclaration: "function () { return this.facts; }", objectId: result.objectId, returnByValue: true },
+            session,
+        )) as { result: { value?: Omit<SpotFacts, "name" | "role"> } };
+
+        if (element.objectId === undefined || facts.value === undefined) {
+            throw new DriverError(CHANGED);
+        }
+
+        // With all it holds: a field in a closed shadow root is seen this way only.
+        const { node } = (await this.send("DOM.describeNode", { depth: -1, objectId: element.objectId, pierce: true }, session)) as {
+            node: DomNode;
+        };
+        const { nodes } = (await this.send("Accessibility.getPartialAXTree", { backendNodeId: node.backendNodeId, fetchRelatives: false }, session)) as {
+            nodes: AxNode[];
+        };
+        const known = nodes.find(({ backendDOMNodeId }) => backendDOMNodeId === node.backendNodeId);
+
+        const isPrivate = facts.value.isPrivate || holdsField(node);
+
+        return {
+            ...facts.value,
+            isPrivate,
+            name: isPrivate ? "" : String(known?.name?.value ?? ""),
+            role: String(known?.role?.value ?? ""),
+            text: isPrivate ? "" : facts.value.text,
+        };
+    }
+
+    /** The element a node is or is in, as the protocol numbers it. */
+    private async elementOf(node: number, place: { document: string; process: string | undefined }): Promise<number> {
+        const session = this.sessionOf(place.process);
+        const objectOf = await this.worldOf(place);
+        const { result } = (await this.send(
+            "Runtime.callFunctionOn",
+            { functionDeclaration: "function () { return this.nodeType === 1 ? this : this.parentElement; }", objectId: await objectOf(node), returnByValue: false },
+            session,
+        )) as { result: { objectId?: string } };
+
+        if (result.objectId === undefined) {
+            return node;
+        }
+
+        const { node: found } = (await this.send("DOM.describeNode", { objectId: result.objectId }, session)) as { node: { backendNodeId: number } };
+
+        return found.backendNodeId;
+    }
+
+    /** The frame an element holds when it has a process of its own and its content lies as it is drawn: only then does a place say where it is. */
+    private async frameAt(node: number, process: string | undefined): Promise<{ corner: Point; frame: string } | undefined> {
+        const session = this.sessionOf(process);
+
+        try {
+            const { node: described } = (await this.send("DOM.describeNode", { backendNodeId: node }, session)) as { node: { frameId?: string } };
+            const inner = described.frameId === undefined ? undefined : this.sessions.get(described.frameId);
+
+            if (described.frameId === undefined || inner === undefined) {
+                return undefined;
+            }
+
+            const { model } = (await this.send("DOM.getBoxModel", { backendNodeId: node }, session)) as { model: { content: number[] } };
+            const [frame] = await this.documentsOf(inner);
+
+            if (frame === undefined) {
+                return undefined;
+            }
+
+            const { executionContextId } = (await this.send("Page.createIsolatedWorld", { frameId: frame.id }, inner)) as { executionContextId: number };
+            const { result } = (await this.send(
+                "Runtime.evaluate",
+                { contextId: executionContextId, expression: "({ height: innerHeight, width: innerWidth })", returnByValue: true },
+                inner,
+            )) as { result: { value: { height: number; width: number } } };
+
+            return isUpright(model.content, result.value) ? { corner: { x: model.content[0] ?? 0, y: model.content[1] ?? 0 }, frame: described.frameId } : undefined;
+        } catch {
+            // It went away.
+            return undefined;
+        }
+    }
+
+    /** The site of the frame an element holds, when it is one and of another site: it was not gone into. */
+    private async frameSiteOf(node: number, process: string | undefined): Promise<string | undefined> {
+        const session = this.sessionOf(process);
+        const { node: described } = (await this.send("DOM.describeNode", { backendNodeId: node }, session)) as { node: { frameId?: string } };
+        const inner = described.frameId === undefined ? undefined : this.sessions.get(described.frameId);
+
+        if (inner === undefined) {
+            return undefined;
+        }
+
+        const [frame] = await this.documentsOf(inner);
+
+        return frame?.origin;
+    }
+
+    /** An element's border box, as its process counts places. */
+    private async boxIn(node: number, process: string | undefined): Promise<Box> {
+        const { quads } = (await this.send("DOM.getContentQuads", { backendNodeId: node }, this.sessionOf(process))) as { quads: number[][] };
+        const box = boxOfQuads(quads);
+
+        if (box === undefined) {
+            throw new DriverError("That element is not visible.");
+        }
+
+        return box;
+    }
+
+    private async takePicture(deadline: number, everyField: boolean): Promise<Picture | undefined> {
         while (Date.now() < deadline) {
             const { documents } = this;
             // eslint-disable-next-line no-await-in-loop -- one try after the other
-            const before = await this.covers();
+            const before = await this.covers(everyField);
             // eslint-disable-next-line no-await-in-loop -- as above
             const { cssLayoutViewport: view, cssVisualViewport: seen } = (await this.send("Page.getLayoutMetrics")) as {
                 cssLayoutViewport: { clientHeight: number; clientWidth: number; pageX: number; pageY: number };
@@ -502,7 +832,7 @@ export class PageDriver {
             })) as { data: string };
 
             // eslint-disable-next-line no-await-in-loop -- as above
-            const after = await this.covers();
+            const after = await this.covers(everyField);
 
             if (documents === this.documents && zoom === this.contents.getZoomFactor() && JSON.stringify(before) === JSON.stringify(after)) {
                 return { covers: after, height, png: Buffer.from(data, "base64"), width };
@@ -707,7 +1037,7 @@ export class PageDriver {
     }
 
     /** Every place on the page that is not to be seen in a picture. */
-    private async covers(): Promise<Box[]> {
+    private async covers(everyField: boolean): Promise<Box[]> {
         return await findCovers(
             {
                 onEach: async (place, script, nodes) => await this.runEach(place, script, nodes),
@@ -730,7 +1060,7 @@ export class PageDriver {
                     this.secret.add(field);
                 }
 
-                return this.secret.has(field) || (this.isTheirs && !this.typed.has(field));
+                return everyField || this.secret.has(field) || (this.isTheirs && !this.typed.has(field));
             },
         );
     }

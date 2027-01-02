@@ -103,6 +103,28 @@ const subscribeToMenuCommands = (handler: (command: MenuCommand) => void): () =>
     };
 };
 
+/** Live `onPageNotes` subscriptions of this document: the browser panel offers pointing only while there is one. */
+const noteSubscriptions = new Set<() => void>();
+
+const subscribeToPageNotes = (handler: () => void): () => void => {
+    const unsubscribe = listen(CHANNEL.pageNotes, () => handler());
+
+    noteSubscriptions.add(unsubscribe);
+    ipcRenderer.send(CHANNEL.pageNotesReady);
+
+    return () => {
+        if (!noteSubscriptions.delete(unsubscribe)) {
+            return;
+        }
+
+        unsubscribe();
+
+        if (noteSubscriptions.size === 0) {
+            ipcRenderer.send(CHANNEL.pageNotesUnready);
+        }
+    };
+};
+
 if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
         /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
@@ -124,6 +146,16 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             ? (): Promise<string | null> => ipcRenderer.invoke(CHANNEL.getSystemAccentColor)
             : undefined,
         hostLocal: Object.values(hostLocal).some((member) => member !== undefined) ? hostLocal : undefined,
+
+        /**
+         * Notes a person wrote on places of a page in the browser panel. Subscribing says the page takes them; `takePageNotes` hands each batch
+         * out once, and `settlePageNotes` says what became of it in one fixed word. Exposed only with the `page-notes` capability.
+         */
+        onPageNotes: capabilities.includes("page-notes") ? subscribeToPageNotes : undefined,
+        takePageNotes: capabilities.includes("page-notes") ? () => ipcRenderer.invoke(CHANNEL.takePageNotes) : undefined,
+        settlePageNotes: capabilities.includes("page-notes")
+            ? (answer: { id: string; result: string }) => ipcRenderer.invoke(CHANNEL.settlePageNotes, { id: answer.id, result: answer.result })
+            : undefined,
 
         /** Which targets can open a folder of this computer, ids and labels only. Exposed only with the `open-folder` capability. */
         listOpenTargets: capabilities.includes("open-folder")

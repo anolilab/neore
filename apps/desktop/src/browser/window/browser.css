@@ -114,6 +114,10 @@ button:disabled {
     opacity: 0.4;
 }
 
+#point[aria-pressed="true"] {
+    background: color-mix(in srgb, currentcolor 18%, transparent);
+}
+
 #address {
     background: var(--field);
     border: 1px solid var(--border);
@@ -160,6 +164,8 @@ button:disabled {
 }
 
 #find-bar,
+#pointing,
+#notes-waiting,
 #agent,
 #access,
 #exception {
@@ -225,7 +231,14 @@ button:disabled {
     justify-content: flex-end;
 }
 
+#notes-message {
+    margin: 4px 0;
+    overflow-wrap: anywhere;
+}
+
 .actions button,
+#pointing button,
+#notes-waiting button,
 #agent button,
 #access button,
 #exception button {

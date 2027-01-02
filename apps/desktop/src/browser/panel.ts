@@ -36,6 +36,8 @@ export interface PanelOptions {
     distrust: (profile: string, origin: string) => Promise<void>;
     now: () => number;
     onChange: () => void;
+    /** The person pressed the shortcut for pointing in a tab's page. */
+    onPoint: () => void;
     /** A tab is gone, and nothing will be there under its id again. */
     onTabClosed: (id: string) => void;
     openPage: (profile: string) => PageView;
@@ -165,6 +167,10 @@ export class BrowserPanel {
      * person's own tab stays where it is, and the keyboard is not moved. Undefined when there is no room for another tab.
      */
     public agentTab(id: string | undefined, profile: string): { id: string; page: PageView } | undefined {
+        if (profile === PERSON_PROFILE) {
+            return undefined;
+        }
+
         let tab = id === undefined ? undefined : this.tabs.find((candidate) => candidate.id === id && candidate.profile === profile);
 
         if (tab === undefined) {
@@ -204,6 +210,18 @@ export class BrowserPanel {
     /** The page of a tab, if it has one now. Changes nothing. */
     public peek(id: string): PageView | undefined {
         return this.find(id)?.page;
+    }
+
+    /** As `peek`, for an agent's use: never the person's own tab, which no call of an agent may reach. */
+    public peekAgent(id: string): PageView | undefined {
+        const tab = this.find(id);
+
+        return tab === undefined || tab.profile === PERSON_PROFILE ? undefined : tab.page;
+    }
+
+    /** The profile of a tab. */
+    public profileOf(id: string): string | undefined {
+        return this.find(id)?.profile;
     }
 
     /** What an agent does in its tab now. */
@@ -495,6 +513,10 @@ export class BrowserPanel {
             }
             case "focus-address": {
                 this.options.window()?.focusAddress();
+                break;
+            }
+            case "point": {
+                this.options.onPoint();
                 break;
             }
             default: {

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PageEvents, PageState, PageView } from "./page-view";
 import type { PanelWindow } from "./panel";
+import type { AgentTab } from "./agent/agent-browser";
+import { AgentBrowser, agentProfile } from "./agent/agent-browser";
+import { agentPanel } from "./agent/agent-panel";
 import { BrowserPanel, IDLE_TAB_MS, MAX_TABS } from "./panel";
 
 interface FakePage extends PageView {
@@ -70,6 +73,7 @@ const createPanel = () =>
         distrust: distrusted,
         now: () => clock.now,
         onChange: () => {},
+        onPoint: () => {},
         onTabClosed: closedTabs,
         openPage: (profile) => {
             profiles.push(profile);
@@ -83,6 +87,10 @@ const createPanel = () =>
         width: () => stored.width,
         window: () => window,
     });
+
+/** What an agent is given of the panel, as the app wires it (`index.ts`). */
+const agentsView = (panel: BrowserPanel, tabOf: (id: string) => AgentTab) =>
+    agentPanel(panel, { mayShow: () => true, tabOf: (id) => tabOf(id) });
 
 const onScreen = (): FakePage | undefined => window.show.mock.calls.at(-1)?.[1] as FakePage | undefined;
 
@@ -312,5 +320,44 @@ describe("the browser panel", () => {
         panel.closeAll();
         expect(pages.map((page) => page.closed)).toEqual([1, 1]);
         expect(panel.view()).toEqual({ open: false, tabs: [] });
+    });
+});
+
+describe("the person's tab and an agent", () => {
+    /** Every way an agent could name a tab: its own chat's call, a thread that never had one, and the tab's id itself. */
+    it("no agent call resolves that tab or its driver, also while the person points at it", async () => {
+        const panel = createPanel();
+        const mine = panel.newTab(new URL("https://bank.example/")) ?? "";
+        const given: string[] = [];
+        const view = agentsView(panel, (id) => {
+            given.push(id);
+
+            return {
+                driver: { begin: vi.fn(), document: 1, end: vi.fn(), personWorked: vi.fn(), detach: vi.fn() } as unknown as AgentTab["driver"],
+                id,
+                isAsking: () => false,
+                isRefused: () => false,
+                load: async () => {},
+                url: () => "https://bank.example/",
+            };
+        });
+        const browser = new AgentBrowser(view, { now: () => 0, onProfile: () => {} });
+
+        expect(view.peek(mine)).toBeUndefined();
+        // Naming it does not give it: the profile of an agent is never the person's.
+        expect(view.show(mine, "person")).toBeUndefined();
+        expect(view.show(mine, agentProfile("bot1", "me"))?.id).not.toBe(mine);
+
+        await browser.point(mine, true);
+        browser.hold(mine, true);
+
+        for (const tool of ["browser_read", "browser_act"]) {
+            const answer = await browser.answer({ id: 1, input: { steps: [] }, phase: "describe", threadId: mine, tool });
+
+            expect(answer).toEqual({ error: "No page is open. Open one first." });
+        }
+
+        expect(given).not.toContain(mine);
+        expect(panel.profileOf(mine)).toBe("person");
     });
 });

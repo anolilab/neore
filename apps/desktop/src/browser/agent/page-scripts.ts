@@ -144,3 +144,56 @@ export const MEASURE = `(() => {
     }
     return found;
 })()`;
+
+/**
+ * What a person pointed at. `this` is the element under the place; with a box they drew (counted from the corner of `this`), it is the smallest
+ * element around it that holds all of the box. Gives `element` and its `facts`: nothing but what is listed here, and never a value or an address.
+ * `isPrivate`: a field or an editable part, in one, or holding text shown as dots, whose words can be what was filled in.
+ */
+export const DESCRIBE = `function (x, y, width, height) {
+    const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
+    let element = this;
+    if (width !== undefined) {
+        const own = this.getBoundingClientRect();
+        const left = own.x + x;
+        const top = own.y + y;
+        const holds = (box) => box.left <= left + 1 && box.top <= top + 1 && box.right >= left + width - 1 && box.bottom >= top + height - 1;
+        while (!holds(element.getBoundingClientRect()) && parentOf(element)) { element = parentOf(element); }
+    }
+    const isDotted = (node) => !["", "none"].includes(getComputedStyle(node).getPropertyValue("-webkit-text-security"));
+    const isField = (node) => node.matches("input:not([type=button], [type=hidden], [type=image], [type=reset], [type=submit]), select, textarea") || node.isContentEditable === true;
+    // The element, those around it, and those that name it.
+    const labels = (element.getAttribute("aria-labelledby") ?? "").split(/\\s+/).map((id) => element.getRootNode().getElementById?.(id)).filter(Boolean);
+    let isPrivate = element.ownerDocument.designMode === "on" || labels.some((label) => isField(label) || label.querySelector("input, select, textarea, [contenteditable]"));
+    for (let node = element; node && !isPrivate; node = parentOf(node)) {
+        isPrivate = isField(node) || isDotted(node);
+    }
+    const open = [element, ...labels];
+    for (let count = 0; !isPrivate && open.length > 0; count += 1) {
+        const node = open.pop();
+        // Too much to look through is taken as private.
+        isPrivate = count > 3000 || isDotted(node);
+        open.push(...node.children, ...(node.shadowRoot?.children ?? []));
+    }
+    const steps = [];
+    for (let node = element; node && steps.length < 6; node = parentOf(node)) {
+        const id = node.getAttribute("id");
+        const same = [...(node.parentNode?.children ?? [])].filter((other) => other.localName === node.localName);
+        const first = (node.getAttribute("class") ?? "").trim().split(/\\s+/)[0];
+        const place = same.length > 1 ? ":nth-of-type(" + (same.indexOf(node) + 1) + ")" : "";
+        steps.unshift(node.localName + (id ? "#" + id : (first ? "." + first : "") + place));
+        if (id || node.localName === "body") { break; }
+    }
+    return {
+        element,
+        facts: {
+            classes: (element.getAttribute("class") ?? "").trim().split(/\\s+/).join(" ").slice(0, 1000),
+            id: (element.getAttribute("id") ?? "").slice(0, 1000),
+            isPrivate,
+            path: steps.join(" > ").slice(0, 2000),
+            tag: element.localName,
+            testId: (element.getAttribute("data-testid") ?? "").slice(0, 1000),
+            text: isPrivate ? "" : (element.innerText ?? "").slice(0, 2000),
+        },
+    };
+}`;

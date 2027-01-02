@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!-- As strict as the controls page. The words of a page come from the page that is pointed at, and are shown as text. -->
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+        <title>Point at the page</title>
+        <link rel="stylesheet" href="picker.css" />
+        <script src="picker.js" defer></script>
+    </head>
+    <body>
+        <!-- The whole view: it takes every click, key and turn of the wheel, so the page below gets none. -->
+        <div
+            id="surface"
+            tabindex="0"
+            role="application"
+            aria-label="The page, covered while you point. Arrows move a cross, Enter takes what is under it, Space starts a box."
+        ></div>
+        <div id="outline" hidden></div>
+        <p id="label" hidden></p>
+        <div id="cross" hidden></div>
+        <p id="announce" role="status" aria-live="polite"></p>
+        <form id="card" hidden novalidate aria-labelledby="card-heading">
+            <h1 id="card-heading"></h1>
+            <canvas id="card-picture" role="img" aria-label="The picture as it will be sent"></canvas>
+            <p id="card-origin">From the page:</p>
+            <ul id="card-words"></ul>
+            <label for="note">Your note</label>
+            <textarea id="note" rows="3" maxlength="2000"></textarea>
+            <div class="actions">
+                <button type="button" id="cancel">Cancel</button>
+                <button type="submit" id="add" disabled>Add note</button>
+            </div>
+        </form>
+        <div id="bottom">
+            <p id="message" role="status" aria-live="polite" hidden></p>
+            <div id="strip" hidden>
+                <ol id="notes" aria-label="Notes"></ol>
+                <button type="button" id="hand-over"></button>
+            </div>
+        </div>
+    </body>
+</html>
