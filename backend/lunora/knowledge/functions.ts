@@ -20,9 +20,11 @@ import { withoutUndefined } from "../lib/patch";
 import { admitKnowledgeFiles } from "../lib/rls/scope";
 import { vSource } from "../agent/validators";
 import { type KnowledgeSource, mergeKnowledgeSources } from "./citations";
-import { deleteKnowledgeFile, deleteKnowledgeFileChunks, DELETING_STATUS } from "./file-removal";
+import { deleteKnowledgeFileChunks, DELETING_STATUS, removeKnowledgeFile } from "./file-removal";
 import { isStuckIngest } from "./housekeeping";
 import { normalizeRelativePath, requireOwnCollectionId } from "./documents-shared";
+import { withoutJobFields } from "./job-state";
+import { listedKnowledgeFileFields } from "./schema";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -341,6 +343,39 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
 // Internal Mutations
 // ============================================================================
 
+/**
+ * ROW WRITE RULES: `knowledgeFiles`
+ *
+ * WHO MAY WRITE is decided by `ingestJobId`, set at insert and never cleared. A row born without it (every upload the parser reads, every
+ * vault, import and URL row) has the one column `none`: it is written as it was before document jobs existed, and no guard reads anything
+ * else of it. A job row is read through `knowledgeJobState` (`job-state.ts`, status first).
+ *
+ * | Writer                                          | none    | born       | clearing             | reading              | indexing                  | indexed | failed  | deleting | gone    |
+ * | ----------------------------------------------- | ------- | ---------- | -------------------- | -------------------- | ------------------------- | ------- | ------- | -------- | ------- |
+ * | claimFileIngest                                 | applies | refused    | refused              | refused              | refused                   | refused | refused | refused  | refused |
+ * | updateFileStatus, clearFileChunks, saveChunks   | applies | refused    | refused              | refused              | refused                   | refused | refused | refused  | (1)     |
+ * | reaper (30 min on `updatedAt`)                  | applies | applies    | applies              | applies              | applies                   | skip    | skip    | skip     | -       |
+ * | job start                                       | never   | applies    | skip                 | applies (redelivery) | skip                      | skip    | skip    | skip     | skip    |
+ * | job progress, `failed`                          | orphan  | orphan     | orphan               | applies (2)          | dropped (3)               | orphan  | orphan  | orphan   | orphan  |
+ * | job `done`                                      | orphan  | orphan     | orphan               | -> indexing (2)      | dropped (3)               | orphan  | orphan  | orphan   | orphan  |
+ * | batch claim, batch commit                       | -       | dropped    | dropped              | dropped              | applies (4)               | dropped | dropped | dropped  | dropped |
+ * | finish                                          | -       | dropped    | dropped              | dropped              | applies (5)               | dropped | dropped | dropped  | dropped |
+ * | clear step                                      | -       | dropped    | applies (2)          | dropped              | dropped                   | dropped | dropped | dropped  | dropped |
+ * | check                                           | -       | reschedules| resumes, reschedules | settles, reschedules | resumes, reschedules      | stops   | purges  | stops    | stops   |
+ * | removeFile                                      | applies | mark `deleting`, drain, stop and purge (every state)                                      |          | refused |
+ * | collection delete mark, move                    | applies | applies; stop and purge at the drain's end                                                | applies  | -       |
+ * | erasure                                         | applies | applies, and stop and purge                                                               |          | -       |
+ *
+ * (1) a gone row takes nothing from `updateFileStatus` and `saveChunks`; `clearFileChunks` still deletes the chunks it left.
+ * (2) only with the row's job id: any other id is an orphan's (or dropped, for a clear step).
+ * (3) the job's own message, late or delivered twice. It is not an orphan's: an orphan's `done` deletes the slices being indexed.
+ * (4) only with the row's job id and the cursor the message names.
+ * (5) only with the row's job id and the cursor past the last slice.
+ *
+ * The check of a `failed` file deletes what its job wrote, once, and stops: the reaper sets only the status.
+ * An orphan's `done` or `failed` deletes what its job wrote; its progress tells the Worker to stop it. The refusals of the parser writers
+ * on a job row are defence: nothing schedules `ingestFile` for one. The job writers are in `extraction-jobs.ts`.
+ */
 export const updateFileStatus = internalMutation
     .input({
         chunkCount: v.optional(v.number()),
@@ -359,7 +394,7 @@ export const updateFileStatus = internalMutation
     .mutation(async ({ args: { chunkCount, error, fileId, ingestDigest, name, size, status, summary }, ctx }) => {
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
-        if (!file || file.status === DELETING_STATUS) {
+        if (!file || file.status === DELETING_STATUS || file.ingestJobId !== undefined) {
             return false;
         }
 
@@ -386,7 +421,7 @@ export const updateFileStatus = internalMutation
     });
 
 /** A chunk's `metadata`, with only the fields it has: no undefined members, and `undefined` when it has none. */
-const chunkMetadata = ({ pageNumber, sectionHeading }: { pageNumber?: number; sectionHeading?: string }) => {
+export const chunkMetadata = ({ pageNumber, sectionHeading }: { pageNumber?: number; sectionHeading?: string }) => {
     const metadata = {
         ...(sectionHeading && { sectionHeading }),
         ...(pageNumber !== undefined && { pageNumber }),
@@ -407,6 +442,11 @@ export const claimFileIngest = internalMutation
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
         if (!file || file.status === DELETING_STATUS || (file.status === "processing" && !isStuckIngest({ ...file, status: "pending" }, ctx.now))) {
+            return false;
+        }
+
+        // A document job's file: the job's writers own it.
+        if (file.ingestJobId !== undefined) {
             return false;
         }
 
@@ -441,6 +481,11 @@ export const clearFileChunks = internalMutation
     .mutation(async ({ args: { fileId }, ctx }) => {
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
+        // A document job's passages are the job's: a parser run that somehow reached the row clears nothing.
+        if (file?.ingestJobId !== undefined) {
+            return { done: true };
+        }
+
         if (file && (file.ingestDigest || file.chunkCount)) {
             await ctx.db.patch("knowledgeFiles", fileId, { chunkCount: 0, ingestDigest: "" });
         }
@@ -473,7 +518,7 @@ export const saveChunks = internalMutation
     .mutation(async ({ args: { chunks, fileId, userId }, ctx }) => {
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
-        if (!file || file.status === DELETING_STATUS) {
+        if (!file || file.status === DELETING_STATUS || file.ingestJobId !== undefined) {
             return false;
         }
 
@@ -525,13 +570,13 @@ export const recordKnowledgeSources = internalMutation
  * List all knowledge files for the current user — not those being removed
  * in the background (`DELETING_STATUS`).
  */
-export const listFiles = authQuery.query(async ({ ctx }) => {
+export const listFiles = authQuery.output(v.array(v.object(listedKnowledgeFileFields))).query(async ({ ctx }) => {
     const files = await ctx.db
         .query("knowledgeFiles")
         .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId))
         .collect();
 
-    return files.filter((file) => file.status !== DELETING_STATUS);
+    return files.filter((file) => file.status !== DELETING_STATUS).map((file) => withoutJobFields(file));
 });
 
 /**
@@ -609,7 +654,7 @@ export const removeFile = authMutation
             throw new LunoraError("NOT_FOUND", "Knowledge file not found");
         }
 
-        await deleteKnowledgeFile(ctx, file);
+        await removeKnowledgeFile(ctx, file, ctx.now);
 
         ctx.log.event("knowledge.remove_file", { removed: true });
 
@@ -738,6 +783,6 @@ export const getThreadKnowledge = authQuery
         return links.flatMap((link) => {
             const file = files.get(link.knowledgeFileId);
 
-            return file && file.userId === thread.userId ? [{ ...file, addedAt: link.addedAt }] : [];
+            return file && file.userId === thread.userId ? [{ ...withoutJobFields(file), addedAt: link.addedAt }] : [];
         });
     });
