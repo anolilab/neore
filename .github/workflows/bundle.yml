@@ -6,30 +6,7 @@ on: # yamllint disable-line rule:truthy
     # eslint-disable-next-line yml/no-empty-mapping-value
     pull_request: # yamllint disable-line rule:empty-values
         types: ["opened", "synchronize", "reopened"]
-        # Only what can reach the web client's bundle: the app, the workspace packages it
-        # imports (the Rust device core is not one), the backend modules it imports
-        # (`@neore/backend/*`), the dependency set and the budget itself. Tests, stories and
-        # docs never ship. It is not a required check: a workflow-level `paths:` filter cannot
-        # leave a pull request waiting, and the merge queue does not run it (it would ignore
-        # `paths:` and build the web app for a check nothing waits on).
-        paths:
-            - "apps/web/**"
-            - "packages/**"
-            - "backend/**"
-            - "package.json"
-            - "pnpm-lock.yaml"
-            - "pnpm-workspace.yaml"
-            - "tsconfig.base.json"
-            - "vis.config.ts"
-            - ".nvmrc"
-            - "scripts/check-web-bundle.ts"
-            - ".github/workflows/bundle.yml"
-            - "!packages/device-core/**"
-            - "!packages/device-core-node/**"
-            - "!**/*.test.ts"
-            - "!**/*.test.tsx"
-            - "!**/*.stories.tsx"
-            - "!**/*.md"
+    merge_group: # yamllint disable-line rule:empty-values
 
 concurrency:
     group: "${{ github.workflow }}-${{ github.ref }}"
@@ -39,11 +16,54 @@ permissions:
     contents: "read" # to fetch code (actions/checkout)
 
 jobs:
+    # "Web client bundle" is a required check, so the workflow starts for every pull request and for the merge queue: with a
+    # workflow-level `paths:` filter the check never reported, and the pull request or the queue waited for it forever.
+    changes:
+        name: "Detect bundle changes"
+        if: "github.event_name == 'pull_request'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 3
+        permissions:
+            contents: "read"
+            pull-requests: "read" # dorny/paths-filter lists the files through the REST API
+        outputs:
+            bundle: "${{ steps.changes.outputs.bundle }}"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Check for file changes"
+              uses: "dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d" # v4.0.3
+              id: "changes"
+              with:
+                  token: "${{ github.token }}"
+                  # A file counts when it matches every pattern: one of the first, and none of the exclusions.
+                  predicate-quantifier: "every"
+                  # Only what can reach the web client's bundle: the app, the workspace packages it
+                  # imports (the Rust device core is not one), the backend modules it imports
+                  # (`@neore/backend/*`), the dependency set and the budget itself. Tests, stories and
+                  # docs never ship.
+                  filters: |
+                      bundle:
+                          - "{apps/web/**,packages/**,backend/**,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,tsconfig.base.json,vis.config.ts,.nvmrc,scripts/check-web-bundle.ts,.github/workflows/bundle.yml}"
+                          - "!packages/device-core/**"
+                          - "!packages/device-core-node/**"
+                          - "!**/*.test.ts"
+                          - "!**/*.test.tsx"
+                          - "!**/*.stories.tsx"
+                          - "!**/*.md"
+
     # Measures the web client's first-load JavaScript and fails the PR when it
     # grows past the budget in scripts/check-web-bundle.ts. Nothing else on a pull
     # request measured this: the Worker upload cap is checked only at deploy.
     bundle:
         name: "Web client bundle"
+        needs: "changes"
+        # A job skipped by its own `if:` reports success. So it skips only when the changes are known not to matter, and runs
+        # when `changes` failed. The merge queue skips it: the pull request already measured the budget.
+        if: "!cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.bundle == 'true')"
         runs-on: "ubuntu-24.04"
         timeout-minutes: 20
         steps:

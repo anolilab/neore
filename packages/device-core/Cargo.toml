@@ -213,6 +213,12 @@ required-features = ["windows-confinement-tests"]
 [profile.dev]
 debug = "line-tables-only"
 
+# The host is shipped and size-checked as built (`apps/desktop/scripts/host-budgets.json`), and a release build keeps its symbol
+# table unless told otherwise: about 2 MB of the static musl host, which nothing at run time reads. Without it a panic's
+# backtrace has no function names.
+[profile.release]
+strip = "symbols"
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"

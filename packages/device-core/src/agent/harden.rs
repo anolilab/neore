@@ -19,6 +19,9 @@ pub fn harden() -> Vec<String> {
 
     strip_loader_variables();
 
+    #[cfg(unix)]
+    keep_inherited_descriptors_to_itself();
+
     #[cfg(target_os = "linux")]
     // SAFETY: a plain syscall with integer arguments.
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
@@ -95,6 +98,45 @@ fn protection_failures<E: std::fmt::Display>(
                 .map(|reason| format!("could not {what}: {reason}"))
         })
         .collect()
+}
+
+/// Marks every descriptor above the three standard ones that this process was started with close-on-exec, so no tool's command
+/// (or anything else the agent starts) gets one. A parent may hold a pipe of its own open across the agent's start: where a
+/// pipe cannot be made close-on-exec in one step (macOS), a program that starts a child at that moment passes it on. The
+/// descriptors stay open and usable here. Called once, at start, before a thread exists; a descriptor the agent opens later is
+/// its own and the standard library makes it close-on-exec.
+#[cfg(unix)]
+fn keep_inherited_descriptors_to_itself() {
+    for fd in open_descriptors().into_iter().filter(|fd| *fd > 2) {
+        // SAFETY: plain system calls on a descriptor number; one that is not open fails with EBADF and is skipped.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+
+            if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
+}
+
+/// The numbers of the open descriptors as the system lists them, so a high one is not missed. Where it lists none (no `/proc`
+/// mounted), every number a parent is likely to have used.
+#[cfg(unix)]
+fn open_descriptors() -> Vec<libc::c_int> {
+    let listed: Vec<libc::c_int> = std::fs::read_dir("/dev/fd")
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if listed.is_empty() {
+        (0..4096).collect()
+    } else {
+        listed
+    }
 }
 
 /// Removes every `LD_*` and `DYLD_*` variable from this process's environment. Called once, at start, before a thread
