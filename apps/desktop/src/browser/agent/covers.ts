@@ -13,7 +13,7 @@ export interface Box {
 }
 
 /** The parts of a node of `DOM.getDocument` that are read. */
-interface DomNode {
+export interface DomNode {
     attributes?: string[];
     backendNodeId: number;
     children?: DomNode[];
@@ -157,10 +157,29 @@ const search = (root: DomNode, process: string | undefined, rule: FieldRule): Fo
     return found;
 };
 
+/** Whether a node, as the protocol gives it with all it holds (closed shadow roots included), is or holds a field or an editable part. */
+export const holdsField = (root: DomNode): boolean => {
+    const open: DomNode[] = [root];
+
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+        const { children = [], localName: kind = "", shadowRoots = [] } = node;
+
+        if (isCovered(node, undefined, () => true)) {
+            return true;
+        }
+
+        if (!FIELDS.has(kind)) {
+            open.push(...children, ...shadowRoots.filter(({ shadowRootType }) => shadowRootType !== "user-agent"));
+        }
+    }
+
+    return false;
+};
+
 const isBoxes = (value: unknown): value is Box[] => Array.isArray(value);
 
 /** Whether a frame's content is drawn as it lies: not scaled, turned or mirrored. Only then does a place in it say where it is on the page. */
-const isUpright = (quad: number[], { height, width }: { height: number; width: number }): boolean => {
+export const isUpright = (quad: number[], { height, width }: { height: number; width: number }): boolean => {
     const [x1 = 0, y1 = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0, x4 = 0, y4 = 0] = quad;
     const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
 

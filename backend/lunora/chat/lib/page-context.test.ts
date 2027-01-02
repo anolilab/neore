@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { computeTaint } from "../../devices/lib/taint";
 import { formatPageContextPart, PAGE_CONTEXT_LABEL, PAGE_CONTEXT_LIMITS, parsePageContext } from "./page-context";
 
 const valid = { text: "Body text", title: "A page", url: "https://example.com/post" };
@@ -99,5 +100,25 @@ describe("formatPageContextPart", () => {
 
     it("marks a selection-only context as a selection", () => {
         expect(formatPageContextPart({ selection: "s", title: "T", url: "https://example.com" }).providerOptions.neore.pageContext.kind).toBe("selection");
+    });
+});
+
+describe("the page words of notes on a page", () => {
+    // The desktop app's ten notes at every limit (`apps/web/src/features/chat/core/utils/page-note.ts`) come to about 27,500 characters.
+    const context = {
+        text: Array.from({ length: 10 }, (_, index) => `Picture ${String(index + 1)} (page-note-${String(index + 1)}.jpg): ${"a".repeat(2750)}`).join("\n\n"),
+        title: "t".repeat(200),
+        url: `https://example.com/${"a".repeat(1480)}`,
+    };
+
+    it("are accepted whole", () => {
+        expect(context.text.length).toBeLessThanOrEqual(PAGE_CONTEXT_LIMITS.text);
+        expect(parsePageContext(context)?.text).toBe(context.text);
+    });
+
+    it("make the message count as words from the web", () => {
+        const part = formatPageContextPart(parsePageContext(context)!);
+
+        expect(computeTaint([{ content: [part, { text: "1. Wrong colour", type: "text" }], role: "user" }])).toEqual(["web"]);
     });
 });

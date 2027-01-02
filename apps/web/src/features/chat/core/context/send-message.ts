@@ -42,8 +42,9 @@ import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import { pageContextOf, pageNoteRefusal } from "../utils/page-note";
 import type { QueuedOverrides } from "../utils/prompt-queue";
-import { withPullRequestPage } from "../utils/pull-request-page";
+import { withPages, withPullRequestPage } from "../utils/pull-request-page";
 import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
 import { draftKeyOf, keepRecoveredPicks, recoveredPicksGeneration, takeRecoveredPicks } from "../utils/recovered-queue-picks";
@@ -125,6 +126,8 @@ export interface SendMessageTexts {
     messageIdReused: () => string;
     /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
     ownerRequestOpen: () => string;
+    /** Notes on a page that cannot go with this request. */
+    pageNotesRefused: () => string;
     /** Everything, or the chat's bot, is paused (`PAUSED`): the message stays in the composer. */
     paused: () => string;
     /** `/chat/start` answered 409 `CHAT_START_IN_PROGRESS`: an earlier send of this message, whose answer was lost, is still being taken in. */
@@ -482,6 +485,13 @@ const runSendMessageBody = async (
             return;
         }
 
+        // A local model takes no page context, and the words of the notes would be left behind without a sign.
+        if (pageContextOf(attachments) !== undefined) {
+            restoreComposer(texts.pageNotesRefused());
+
+            return;
+        }
+
         let attached: AttachedImages | undefined;
 
         if (attachments && attachments.length > 0) {
@@ -636,6 +646,23 @@ const runSendMessageBody = async (
 
         consumedSettings = pendingSettings ?? changedSettings;
 
+        // Notes on a page go with a text message of a chat that keeps its history only: anywhere else their words would be dropped without a
+        // sign. Checked here too, for a queued message sent after the mode or the chat's history was changed.
+        const notesPage = composerSend ? pageContextOf(attachments) : undefined;
+        const isStateless = (consumedSettings?.statelessMode ?? threadDataRef.current?.statelessMode) === true;
+
+        if (notesPage !== undefined && pageNoteRefusal({ isStateless, isTextMode: currentMode === "text" }) !== undefined) {
+            handBackDraft();
+
+            if (!background) {
+                showWarning(texts.pageNotesRefused());
+            }
+
+            report.refused();
+
+            return;
+        }
+
         let fileIds: string[] | undefined;
 
         if (attachments && composerSend) {
@@ -661,7 +688,7 @@ const runSendMessageBody = async (
         const searchMode = options.searchMode ?? recovered.searchMode ?? modelAtStart.searchMode;
 
         // Only a text run reads a page, and only that has tools to hold back.
-        const { pageContext, prompt } = currentMode === "text" ? withPullRequestPage(text, options.linesOf) : { prompt: text };
+        const { pageContext, prompt } = currentMode === "text" ? withPages(text, options.linesOf, notesPage) : { prompt: text };
 
         const requestBody: Record<string, unknown> = {
             ...(clientMessageId !== undefined && { clientMessageId }),

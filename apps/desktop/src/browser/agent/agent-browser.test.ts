@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { AgentTab, BrowserQuestion } from "./agent-browser";
 import { AgentBrowser, agentProfile } from "./agent-browser";
@@ -418,5 +418,115 @@ describe("working in a page", () => {
         browser.reset();
         await expect(run(browser, third.ok?.token)).resolves.toHaveProperty("error");
         await expect(describeCall(browser, "browser_read", {})).resolves.toHaveProperty("error", expect.stringContaining("No page is open"));
+    });
+});
+
+describe("a person pointing at an agent's tab", () => {
+    const click = { steps: [{ do: "click", ref: 2 }] };
+
+    it("refuses every call on the tab, and takes them again once they are done", async () => {
+        const browser = await opened();
+        const { ok } = await describeCall(browser, "browser_act", click);
+
+        await expect(browser.point("tab-1", true)).resolves.toBe(true);
+
+        expect(driver.personWorked).toHaveBeenCalled();
+        await expect(describeCall(browser, "browser_read", {})).resolves.toMatchObject({ error: expect.stringContaining("pointing") });
+        await expect(run(browser, ok?.token)).resolves.toMatchObject({ error: expect.stringContaining("pointing") });
+        expect(done).toEqual([]);
+
+        await browser.point("tab-1", false);
+
+        await expect(describeCall(browser, "browser_read", {})).resolves.toHaveProperty("ok");
+    });
+
+    it("waits for a call under way, which sends no input once it started", async () => {
+        const browser = await opened();
+        const { ok } = await describeCall(browser, "browser_act", { steps: [{ do: "click", ref: 2 }, { do: "scroll" }] });
+        let release = (): void => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the lib this compiles against has no `withResolvers`
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const settle = driver.afterStep;
+
+        driver.afterStep = async () => {
+            await held;
+
+            return undefined;
+        };
+
+        const running = run(browser, ok?.token);
+
+        await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
+
+        let isPointing = false;
+        const start = async (): Promise<boolean> => {
+            isPointing = await browser.point("tab-1", true);
+
+            return isPointing;
+        };
+        const pointing = start();
+
+        await Promise.resolve();
+        expect(isPointing).toBe(false);
+
+        release();
+        await expect(running).resolves.toMatchObject({ error: expect.stringContaining("pointing") });
+        await expect(pointing).resolves.toBe(true);
+        // The second step never happened.
+        expect(done).toEqual(["click Cancel"]);
+        driver.afterStep = settle;
+    });
+
+    it("stays refused for a newer start when an older one gives up waiting", async () => {
+        const browser = await opened();
+        const { ok } = await describeCall(browser, "browser_act", click);
+        const settle = driver.afterStep;
+
+        driver.afterStep = async () => await new Promise<undefined>(() => {});
+        void run(browser, ok?.token);
+        await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
+
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+
+        const older = browser.point("tab-1", true);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        await browser.point("tab-1", false);
+
+        const newer = browser.point("tab-1", true);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        await expect(older).resolves.toBe(false);
+        // The newer one still waits, and the tab is still refused.
+        await expect(describeCall(browser, "browser_read", {})).resolves.toHaveProperty("error");
+        await vi.advanceTimersByTimeAsync(5000);
+        await expect(newer).resolves.toBe(false);
+        driver.afterStep = settle;
+    });
+
+    it("does not start when a call does not end in time", async () => {
+        const browser = await opened();
+        const { ok } = await describeCall(browser, "browser_act", click);
+        const settle = driver.afterStep;
+
+        driver.afterStep = async () => await new Promise<undefined>(() => {});
+        void run(browser, ok?.token);
+        await vi.waitFor(() => expect(done).toEqual(["click Cancel"]));
+
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+
+        const pointing = browser.point("tab-1", true);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        await expect(pointing).resolves.toBe(false);
+        driver.afterStep = settle;
     });
 });

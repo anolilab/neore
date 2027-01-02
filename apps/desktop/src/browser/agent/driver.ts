@@ -1,7 +1,7 @@
 /**
  * Reads and works one page through Chromium's debugging protocol, as real input: the page sees a click and keystrokes, not a script.
- * Attached only while an agent's call runs, and a few seconds after. Frames of other sites are sessions of their own (`Target.setAutoAttach`),
- * so typing reaches the frame the field is in. Input is taken only by a page whose view is in a shown window, which is the caller's to see to.
+ * Attached only while an agent's call runs, and a few seconds after, or while a person points at the page (`pointing/`). Frames of other
+ * sites are sessions of their own (`Target.setAutoAttach`), so typing reaches the frame the field is in. Input is taken only by a page whose view is in a shown window, which is the caller's to see to.
  *
  * The page may move anything under the mouse or the keyboard at any time, so a click goes only where the element is what is hit, in every
  * frame around it, and a key only to the element that was named.
@@ -12,11 +12,13 @@ import type { WebContents } from "electron";
 
 import type { Box } from "./covers.js";
 import { attributeOf, findCovers } from "./covers.js";
-import { DriverError } from "./driver-error.js";
+import { CHANGED, DriverError } from "./driver-error.js";
 import { errorsOf } from "./page-errors.js";
 import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
 import { COLOR_FIELD, takeSnapshot } from "./snapshot.js";
+import type { Spot, SpotAccess, SpotFacts } from "./spots.js";
+import { boxOfSpot, describeSpot, findSpot, glanceAt } from "./spots.js";
 
 /** One command. Chromium answers in milliseconds, or never for a page that hangs. */
 const COMMAND_MS = 8000;
@@ -107,7 +109,7 @@ const fieldKey = (node: number, process: string | undefined): string => `${proce
 /** Over how many drawn frames a page has to hold still. Never the same number, so a page cannot count on the moment. */
 const rounds = (): number => randomInt(6, 13);
 
-interface FrameDocument {
+export interface FrameDocument {
     id: string;
     origin: string;
     /** The document it is in, in the same process. */
@@ -133,9 +135,10 @@ const PICTURE_WIDTH = 1280;
 /** How long the agent waits for one, at most. An ordinary page takes a tenth of it. */
 const PICTURE_MS = 2000;
 
-const ASKED = Symbol("the page asks the person");
+/** How long the page goes on dropping mouse events once pointing ends: the second click of a double-click is not for it. */
+const LINGER_MS = 500;
 
-const CHANGED = "The page changed, so nothing more was done. Read it again.";
+const ASKED = Symbol("the page asks the person");
 
 export class PageDriver {
     /** Moves with every document of the main frame: elements read before it are gone. */
@@ -151,6 +154,20 @@ export class PageDriver {
     private isTheirs = false;
 
     private isAttached = false;
+
+    /**
+     * Set while a person points at the page, to a mark of the time they began: the page stays attached, and its own mouse events are dropped.
+     * One that failed to attach lets go of its own time only.
+     */
+    private pointed: symbol | undefined;
+
+    private droppedUntil = 0;
+
+    /** Set while the page's keys are held back, to what is told once a press of the person's in the page ends that. */
+    private held: (() => void) | undefined;
+
+    /** How many mouse inputs of our own are on their way, which the page's drop lets through. Turns of the wheel are sent without waiting. */
+    private sendingMouse = 0;
 
     /** The element that holds each frame, and where that element is. */
     private readonly owners = new Map<string, { document: string; node: number; process: string | undefined }>();
@@ -182,19 +199,55 @@ export class PageDriver {
             this.typed.clear();
             this.secret.clear();
         });
-        contents.on("before-input-event", (_event, { type }) => {
+        contents.on("before-input-event", (event, { type }) => {
+            // While a person points, no key is the page's: a page that reloads takes the keyboard from our view, with a note half written. The
+            // same while its keys are held, but for the agent's own. The panel's shortcuts are taken by a listener that runs first
+            // (`page-view.ts`).
+            if (this.pointed !== undefined || (this.held !== undefined && !this.isPressing)) {
+                event.preventDefault();
+
+                return;
+            }
+
             if (type === "keyDown" && !this.isPressing) {
                 this.personWorked();
             }
         });
         // Text also comes without a key: from the menu, by voice, from a list of symbols. All of it needs the page to have been pressed or to have the
         // keyboard, which an agent never gives it.
-        contents.on("before-mouse-event", (_event, { type }) => {
+        contents.on("before-mouse-event", (event, { type }) => {
+            // While a person points, our view lies over the page and takes the mouse. Should it let something through, the page drops it here. Of
+            // our own input only the wheel goes in meanwhile.
+            const isOurs = this.sendingMouse > 0 && (this.pointed === undefined || type === "mouseWheel");
+
+            if (!isOurs && (this.pointed !== undefined || Date.now() < this.droppedUntil)) {
+                event.preventDefault();
+
+                return;
+            }
+
             if (type === "mouseDown" && !this.isPressing) {
+                const pressed = this.held;
+
+                this.held = undefined;
+                pressed?.();
                 this.personWorked();
             }
         });
         contents.on("focus", () => this.personWorked());
+    }
+
+    public get holdsKeys(): boolean {
+        return this.held !== undefined;
+    }
+
+    /** Cancels the page's keys, an agent's aside, until `releaseKeys` or a press of the person's in the page. Attaches nothing. */
+    public holdKeys(onPressed: () => void): void {
+        this.held = onPressed;
+    }
+
+    public releaseKeys(): void {
+        this.held = undefined;
     }
 
     /** The number of the document that is shown: it changes when the page does. */
@@ -219,9 +272,9 @@ export class PageDriver {
 
     /**
      * What the page shows, with the places of every field that holds a secret or what the person typed. Undefined when it would not hold still: a field
-     * that moved between the look and the picture would be in it uncovered.
+     * that moved between the look and the picture would be in it uncovered. With `everyField` every field and editable part is covered, empty ones too.
      */
-    public async picture(): Promise<Picture | undefined> {
+    public async picture({ everyField = false } = {}): Promise<Picture | undefined> {
         const timer: { id?: NodeJS.Timeout } = {};
         const inTime = new Promise<undefined>((resolve) => {
             timer.id = setTimeout(resolve, PICTURE_MS, undefined);
@@ -229,7 +282,7 @@ export class PageDriver {
 
         try {
             // A page that makes it slow has no picture, and the agent goes on.
-            return await Promise.race([this.takePicture(Date.now() + PICTURE_MS), inTime]);
+            return await Promise.race([this.takePicture(Date.now() + PICTURE_MS, everyField), inTime]);
         } finally {
             clearTimeout(timer.id);
         }
@@ -252,6 +305,33 @@ export class PageDriver {
         await this.attach();
     }
 
+    /**
+     * A person starts pointing at the page: it is attached until `stopPointing`, whatever an agent's call that ran before does when it ends, and its
+     * own mouse events are dropped meanwhile. `isAsking` is the page waiting for the person.
+     */
+    public async startPointing(isAsking: () => boolean): Promise<void> {
+        const mark = Symbol("pointing");
+
+        this.pointed = mark;
+        this.personWorked();
+
+        try {
+            await this.begin(() => {}, isAsking);
+        } catch (error) {
+            if (this.pointed === mark) {
+                this.stopPointing();
+            }
+
+            throw error;
+        }
+    }
+
+    public stopPointing(): void {
+        this.pointed = undefined;
+        this.droppedUntil = Date.now() + LINGER_MS;
+        this.detach();
+    }
+
     /** Ends a call: the page is let go of once it can no longer make use of the agent's last click. */
     public end(): void {
         clearTimeout(this.leaving);
@@ -259,9 +339,14 @@ export class PageDriver {
         this.leaving.unref();
     }
 
-    /** Lets go of the page at once: nothing of the agent stays in it. */
+    /** Lets go of the page at once: nothing of the agent stays in it. One a person points at stays attached until they are done. */
     public detach(): void {
         clearTimeout(this.leaving);
+
+        if (this.pointed !== undefined) {
+            return;
+        }
+
         this.isAttached = false;
         this.sessions.clear();
 
@@ -474,11 +559,52 @@ export class PageDriver {
         this.contents.navigationHistory.goBack();
     }
 
-    private async takePicture(deadline: number): Promise<Picture | undefined> {
+    /** Scrolls by a distance at a place, both as the page counts them, by at most one screen. */
+    public async wheel(dx: number, dy: number, at: Point | undefined): Promise<void> {
+        const { cssVisualViewport: view } = (await this.send("Page.getLayoutMetrics")) as { cssVisualViewport: { clientHeight: number; clientWidth: number } };
+        const within = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
+
+        await this.input("Input.dispatchMouseEvent", {
+            deltaX: within(dx, view.clientWidth),
+            deltaY: within(dy, view.clientHeight),
+            type: "mouseWheel",
+            x: at?.x ?? view.clientWidth / 2,
+            y: at?.y ?? view.clientHeight / 2,
+        });
+    }
+
+    /** The element at a place of the page, in the page's own measure (`spots.ts`). */
+    public async spotAt(point: Point): Promise<Spot> {
+        return await findSpot(this.spotAccess(), point);
+    }
+
+    public async boxOf(spot: Spot): Promise<Box> {
+        return await boxOfSpot(this.spotAccess(), spot);
+    }
+
+    public async glance(spot: Spot): Promise<{ name: string; role: string; tag: string }> {
+        return await glanceAt(this.spotAccess(), spot);
+    }
+
+    public async describe(spot: Spot, area?: Box): Promise<SpotFacts> {
+        return await describeSpot(this.spotAccess(), spot, area);
+    }
+
+    private spotAccess(): SpotAccess {
+        return {
+            cornerOf: async (owner) => await this.cornerOf(owner),
+            documentsOf: async (process) => await this.documentsOf(this.sessionOf(process)),
+            isProcess: (frame) => this.sessions.has(frame),
+            send: async (method, parameters, process) => await this.send(method, parameters, this.sessionOf(process)),
+            worldOf: async (place) => await this.worldOf(place),
+        };
+    }
+
+    private async takePicture(deadline: number, everyField: boolean): Promise<Picture | undefined> {
         while (Date.now() < deadline) {
             const { documents } = this;
             // eslint-disable-next-line no-await-in-loop -- one try after the other
-            const before = await this.covers();
+            const before = await this.covers(everyField);
             // eslint-disable-next-line no-await-in-loop -- as above
             const { cssLayoutViewport: view, cssVisualViewport: seen } = (await this.send("Page.getLayoutMetrics")) as {
                 cssLayoutViewport: { clientHeight: number; clientWidth: number; pageX: number; pageY: number };
@@ -502,7 +628,7 @@ export class PageDriver {
             })) as { data: string };
 
             // eslint-disable-next-line no-await-in-loop -- as above
-            const after = await this.covers();
+            const after = await this.covers(everyField);
 
             if (documents === this.documents && zoom === this.contents.getZoomFactor() && JSON.stringify(before) === JSON.stringify(after)) {
                 return { covers: after, height, png: Buffer.from(data, "base64"), width };
@@ -707,7 +833,7 @@ export class PageDriver {
     }
 
     /** Every place on the page that is not to be seen in a picture. */
-    private async covers(): Promise<Box[]> {
+    private async covers(everyField: boolean): Promise<Box[]> {
         return await findCovers(
             {
                 onEach: async (place, script, nodes) => await this.runEach(place, script, nodes),
@@ -730,7 +856,7 @@ export class PageDriver {
                     this.secret.add(field);
                 }
 
-                return this.secret.has(field) || (this.isTheirs && !this.typed.has(field));
+                return everyField || this.secret.has(field) || (this.isTheirs && !this.typed.has(field));
             },
         );
     }
@@ -1032,7 +1158,15 @@ export class PageDriver {
 
     /** Sends one input. A page that answers it with a dialog says it is done only once the dialog is closed, which is the person's to do. */
     private async sendInput(method: string, parameters: object, session: string | undefined): Promise<void> {
-        await this.unlessAsking(this.send(method, parameters, session));
+        const mouse = method === "Input.dispatchMouseEvent" ? 1 : 0;
+
+        this.sendingMouse += mouse;
+
+        try {
+            await this.unlessAsking(this.send(method, parameters, session));
+        } finally {
+            this.sendingMouse -= mouse;
+        }
     }
 
     /** What the page answers, or `ASKED` as soon as it waits for the person: whatever it was doing for us ends only with their answer. */
