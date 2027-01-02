@@ -5,7 +5,9 @@
 import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
+import { isAccountClosedQuery } from "../organization-security/session-proof";
 import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import { ToolName } from "../chat/tools";
@@ -222,10 +224,10 @@ describe("agentInputProblem", () => {
 });
 
 describe("agentCreationOffered", () => {
-    it("offers only a real account in its own private chat", async () => {
-        const offered = async (threadId: string, userId = A) =>
-            await harness.run(async (ctx: any) => await ctx.runQuery(agentCreationOffered, { threadId, userId }));
+    const offered = async (threadId: string, userId = A) =>
+        await harness.run(async (ctx: any) => await ctx.runQuery(agentCreationOffered, { threadId, userId }));
 
+    it("offers only a real account in its own private chat", async () => {
         await expect(offered(await seedThread(A))).resolves.toBe(true);
         await expect(offered(await seedThread(B))).resolves.toBe(false);
         await expect(offered(await seedThread(A, { isPublic: true }))).resolves.toBe(false);
@@ -234,6 +236,73 @@ describe("agentCreationOffered", () => {
         users.set(A, { isAnonymous: true });
 
         await expect(offered(await seedThread(A))).resolves.toBe(false);
+    });
+
+    it("offers a free and a paid account, and neither a guest nor an account that is gone", async () => {
+        const threadId = await seedThread(A);
+
+        users.set(A, { plan: "free" });
+        await expect(offered(threadId)).resolves.toBe(true);
+
+        users.set(A, { plan: "pro" });
+        await expect(offered(threadId)).resolves.toBe(true);
+
+        users.set(A, { isAnonymous: true });
+        await expect(offered(threadId)).resolves.toBe(false);
+
+        users.delete(A);
+        await expect(offered(threadId)).resolves.toBe(false);
+    });
+
+    it("does not offer a chat someone else may read: another person's, a public one or one shared by a live grant", async () => {
+        const shared = await seedThread(A);
+
+        await expect(offered(await seedThread(B), A)).resolves.toBe(false);
+        await expect(offered(await seedThread(A, { isPublic: true }))).resolves.toBe(false);
+        await expect(offered(shared)).resolves.toBe(true);
+
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: A, permission: "read", threadId: shared, userId: B }),
+        );
+
+        await expect(offered(shared)).resolves.toBe(false);
+    });
+
+    it("still offers a suspended account, which the run's own gate refuses", async () => {
+        const threadId = await seedThread(A);
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: A, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "A", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        await expect(offered(threadId)).resolves.toBe(true);
+        await expect(harness.run(async (ctx: any) => await ctx.runQuery(isAccountClosedQuery, { userId: A }))).resolves.toBe(true);
+    });
+
+    it("reads neither the directory, nor the memberships, nor the organizations", async () => {
+        const threadId = await seedThread(A);
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: A, createdAt: 1, email: "a@example.com", emailVerified: true, name: "A", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+        await warmGlobalDb(harness);
+
+        const { cost, result } = await measureDb(async () => await offered(threadId));
+
+        expect(result).toBe(true);
+        expect(cost.byTable.scimUsers).toBeUndefined();
+        expect(cost.byTable.member).toBeUndefined();
+        expect(cost.byTable.organization).toBeUndefined();
     });
 });
 

@@ -426,7 +426,12 @@ const offeredOwnerChatTools = async (
             return [];
         }
     };
-    const sidebarOffered = async (): Promise<boolean> => await ctx.runQuery(internal.chat.sidebar_agent.sidebarToolsOffered, args);
+    let sidebarRead: Promise<boolean> | undefined;
+    const sidebarOffered = async (): Promise<boolean> => {
+        sidebarRead ??= ctx.runQuery(internal.chat.sidebar_agent.sidebarToolsOffered, args);
+
+        return await sidebarRead;
+    };
     const offered = await Promise.all([
         offer(FOLLOW_UP_TOOL, async () => await ctx.runQuery(internal.chat.follow_ups.followUpOffered, args)),
         offer(LIST_CHATS_TOOL_NAME, sidebarOffered),
