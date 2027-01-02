@@ -13,6 +13,29 @@ use std::time::{Duration, Instant};
 use device_core::test_dir::TestDir;
 use serde_json::{json, Value};
 
+/// A home folder for the agent (`HOME`; on Windows `USERPROFILE` and `LOCALAPPDATA` too, since its folder is in the latter), under
+/// the target folder of the tests and not in the system's temp folder: a test may approve the temp folder itself, and a folder that
+/// holds the agent's data folder is refused. Removed with the run.
+struct OwnHome(std::path::PathBuf);
+
+impl OwnHome {
+    fn new(n: u64) -> OwnHome {
+        let home = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("agent-test-home-{n}-{}", std::process::id()));
+
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+
+        OwnHome(home)
+    }
+}
+
+impl Drop for OwnHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 pub struct Run {
     pub child: Child,
     pub stdin: Option<ChildStdin>,
@@ -23,6 +46,9 @@ pub struct Run {
     pub next: u64,
     /// Where the agent keeps its saved sessions unless the test said otherwise; removed with the run.
     _sessions: TestDir,
+    /// The agent's home folder unless the test said otherwise (its scratch folder and its sweep of dead agents' folders are in it, never
+    /// in the person's own); removed with the run.
+    _home: OwnHome,
     readers: Vec<JoinHandle<()>>,
 }
 
@@ -44,6 +70,19 @@ fn windows_environment() -> Vec<(&'static str, std::ffi::OsString)> {
         .iter()
         .filter_map(|name| std::env::var_os(name).map(|value| (*name, value)))
         .collect()
+}
+
+/// Where Windows has a person's folder and, in it, the agent's data folder: the run's own, after the names the process is given above
+/// and before the test's (`start.env` wins). Nothing elsewhere, where `HOME` is enough. Not run here: CI runs the Windows suites.
+fn windows_home(home: &Path) -> Vec<(&'static str, std::path::PathBuf)> {
+    if cfg!(windows) {
+        vec![
+            ("USERPROFILE", home.to_path_buf()),
+            ("LOCALAPPDATA", home.join("AppData").join("Local")),
+        ]
+    } else {
+        Vec::new()
+    }
 }
 
 /// `--policy <json>` when the start has a policy, else nothing.
@@ -100,6 +139,8 @@ impl Run {
             RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         ));
 
+        let home = OwnHome::new(RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+
         command.arg("agent").args(args);
 
         if let Some(dir) = dir {
@@ -109,10 +150,11 @@ impl Run {
         command
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", std::env::var_os("HOME").unwrap_or_default())
+            .env("HOME", &home.0)
             // Windows sockets need the system folder; nothing else of this process's environment is passed on.
             .envs(std::env::var_os("SystemRoot").map(|root| ("SystemRoot", root)))
             .envs(windows_environment())
+            .envs(windows_home(&home.0))
             // The agent saves its sessions in the person's folder unless told another: a test never writes there. A test of the
             // saved sessions names its own folder in `start.env`, which comes next and wins.
             .env("NEORE_AGENT_SESSIONS_DIR", sessions.path())
@@ -176,6 +218,7 @@ impl Run {
             stderr_text,
             next: 0,
             _sessions: sessions,
+            _home: home,
             readers: vec![out_reader, err_reader],
         }
     }

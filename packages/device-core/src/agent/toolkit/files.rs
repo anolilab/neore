@@ -2,6 +2,7 @@
 //! which decides whether it may replace one whole.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{json, Value};
 
@@ -154,6 +155,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         facts: &mut Vec<notes::Fact>,
+        cancel: &AtomicBool,
     ) -> Result<String, String> {
         let cwd = self.working(ctx)?;
         let (path, contents) = self.read_contents(&cwd, text_arg(input, "path")?)?;
@@ -161,12 +163,20 @@ impl Toolkit {
             Contents::Binary(size) => return Ok(format!("[binary file, {size} bytes]")),
             Contents::Text { text, size } => (text, size),
         };
-        let lines: Vec<&str> = text
+        let too_long = size > fs::MAX_FILE_BYTES;
+        // The first MiB of a longer file ends wherever it ends, perhaps inside a held key that no scrub can then see: what is shown
+        // is without it. `text` stays what was read, for the digest of the read.
+        let shown = if too_long {
+            self.scrubber.without_cut_value(&text)
+        } else {
+            &text
+        };
+        let lines: Vec<&str> = shown
             .strip_suffix('\n')
-            .unwrap_or(&text)
+            .unwrap_or(shown)
             .split('\n')
             .collect();
-        let total = line_count(&text);
+        let total = line_count(shown);
         let from = number_arg(input, "offset").unwrap_or(1).max(1);
         let limit = number_arg(input, "limit")
             .unwrap_or(DEFAULT_LINES)
@@ -179,7 +189,8 @@ impl Toolkit {
             .skip(from - 1)
             .take(end.saturating_sub(from - 1))
             .map(|(index, line)| {
-                let line = line.trim_end_matches('\r');
+                // Scrubbed before it is cut, so a key that straddles the cut is not left half in the line.
+                let line = self.scrubber.scrub(line.trim_end_matches('\r'));
 
                 if line.chars().count() > LINE_CHARS {
                     cut_line = true;
@@ -196,7 +207,6 @@ impl Toolkit {
             .collect();
         // The model is shown the scrubbed text, so a file it sees with a secret left out is not one it may write back.
         let hides_secrets = self.scrubber.scrub(&text) != text;
-        let too_long = size > fs::MAX_FILE_BYTES;
         let mut out = body.join("\n");
 
         if too_long {
@@ -221,8 +231,12 @@ impl Toolkit {
         }
 
         // A kept result is read in parts: its own read is cut without a second copy (`spill.rs`).
-        let (shown, cut) =
-            self.cap_result(ctx, out, !path.starts_with(self.active()?.scratch.path()));
+        let (shown, cut) = self.cap_result(
+            ctx,
+            out,
+            !path.starts_with(self.active()?.scratch.path()),
+            cancel,
+        );
 
         // A read the result cap cut (arm `s3a`) shows the model only a head and a tail: it covers nothing and blocks nothing,
         // since the lines can still be read in parts that fit. Reads that together cover the file whole make it known whole,

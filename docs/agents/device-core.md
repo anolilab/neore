@@ -947,10 +947,35 @@ The floor is the most a shell result is (`SHELL_RESULT_MAX`, from `bash`'s own c
 before it is cut and before it is written; the cut is on characters and whole lines and never between a CR and its LF; the file is
 in the agent's scratch folder (private, under the person's home, never in an approved folder, made again if it is gone), which
 `read_file` may read, and its own read is cut without a second copy. `Kept` bounds the files in total (`MAX_TOTAL`, oldest first) with
-the arm on, and `bash` saves through the same `keep_whole` (its files, and its cut, are as they were with the arm off). A read the
-cap cut covers no lines and blocks nothing, so it cannot license `write_file`. At start `sweep_stale_scratch` removes the folders of
-agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
+the arm on, and `bash` saves through the same `keep_whole` (its cut is as it was with the arm off). A read the
+cap cut covers no lines and blocks nothing, so it cannot license `write_file`. A fold note of a kept result
 names the file and the whole size (`fold::kept_whole`).
+
+*What the cap covers.* Every built-in tool's result and error passes `cap_result` (`builtin.rs#run_kind`), so `list`, `search`,
+`find_files`, `outline`, `process` and a read that is cut are kept whole the same way when one is over the cap; the limit is `ContextPolicy::result_cap`
+(10% of the window at three bytes to a token: 38,400 bytes at 128,000 tokens, never under `SHELL_RESULT_MAX` and never over
+160,000), and with `s3a` off nothing is capped or kept beyond what each tool always did (`bash` 30,000 bytes, `search` 16 KiB,
+`read_file` 2,000 lines). `search`, `find_files` and `outline` stop at 16 KiB and a `process` read at 30,000 bytes, all below the
+cap's floor, so they never spill; in practice it is a long `read_file`, a `list` of a folder with many long names (1,000 entries)
+or a long error text that does; the tests give the call a cap of their own size.
+Not covered: a connected MCP tool's result, which `connected.rs` cuts at 64 KiB without a file.
+
+*The file.* Written by `keep_whole` from text the scrubber has already cleaned: a key in the left-out middle or across the cut is not
+in the file or the answer, and nor is half a key at a cut that was made before the scrub, which no scrub can see. Those are the
+2,000-character cut of a long line of `read_file`, which is scrubbed first; the first MiB of a longer file shown by `read_file` or
+`outline`, and the capture limit of a shell command (8 MiB), where what could be the start of a held key at the end goes, and a whole
+key that the cut went into with it (`Scrubber::without_cut_value`: `trailing_start`, then `safe_end`). One case is not covered: the
+note a filtering proxy adds to the output of a command that failed (`refused_note`) is put after the cut, so a half key just before
+it stays (only with the "common dependencies only" network tier, a non-zero exit and a cut inside a key). It goes into
+`<prefix>-<n>.txt.part` (mode 0600, in a 0700 folder, in chunks with the cancel flag read before each) and renamed at the end: a cancel or a failed write removes the part, so the model is never pointed at a partial file, and only a whole
+file counts toward the bound. Who may read it is unchanged: `read_file` alone, through `read_contents` (a path whose real path is in
+the agent's own folder; another agent's folder beside it, a link that leads out and a `..` are refused), never `search`,
+`find_files`, `outline`, `list`, `write_file` or `edit_file`.
+
+*The sweep.* The agent's own folder goes with the agent (`Toolkit::shutdown`). The folders of agents that crashed or were killed
+(`agent-<pid>-…`, no process with the pid, untouched for `STALE_AFTER`, three days) are removed by `sweep_stale_scratch` at **every**
+start: `bash` keeps its cut output there whatever arm is on, so the sweep does not wait for `s3a` (it did until then, and a crash's
+`bash` output stayed for good).
 
 **Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the prompt-cache prices of the models the gateway lists,
 compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (a file marked `seed` holds no prices). Beside the

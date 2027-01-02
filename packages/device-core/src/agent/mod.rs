@@ -494,11 +494,9 @@ pub fn main() -> ExitCode {
 
     apply_standalone(&mut config, &kit, standalone.as_ref());
 
-    if arms.s3a {
-        // Leftovers of agents that ended without cleaning up go by age; a running agent's folder is never one (its process
-        // is alive), this one's included.
-        Toolkit::sweep_stale_scratch();
-    }
+    // Leftovers of agents that ended without cleaning up go by age, whatever arms are on: `bash` keeps its cut output there
+    // too. A running agent's folder is never one (its process is alive), this one's included.
+    Toolkit::sweep_stale_scratch();
 
     // Saved sessions (`acp/saved.rs`): the person's own folder, or the one the starter names. The retention cap is applied here,
     // at every start, whatever else is on.

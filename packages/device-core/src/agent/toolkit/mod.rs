@@ -79,6 +79,8 @@ pub struct Toolkit {
     processes: process::Processes,
     pub(super) scrubber: Scrubber,
     spills: AtomicU64,
+    /// Set by [`Toolkit::shutdown`]: nothing is kept in the scratch folder after it.
+    closed: AtomicBool,
     /// The files that hold the whole of a result the arm `s3a` cut (`spill.rs`).
     kept: Mutex<spill::Kept>,
     /// What the shell tool's text says about `git` in the sandbox: read once, here, not at every model request.
@@ -146,14 +148,16 @@ impl Toolkit {
             processes: process::Processes::default(),
             scrubber,
             spills: AtomicU64::new(0),
+            closed: AtomicBool::new(false),
             kept: Mutex::default(),
             git: crate::powershell::git_in_sandbox(),
         })
     }
 
     /// Removes the scratch folders that agents which ended without cleaning up (a crash, a kill) left behind, by age. Called
-    /// once by a real start with arm `s3a` (`agent::main`), never by building a toolkit, so a test touches nothing of the
-    /// person's own folder.
+    /// once by every real start (`agent::main`), never by building a toolkit; a test that starts the binary gives it a
+    /// home folder of its own (`tests/common/acp_binary.rs`): `HOME`, and on Windows, where the folder is in `%LOCALAPPDATA%`,
+    /// `USERPROFILE` and `LOCALAPPDATA`.
     pub fn sweep_stale_scratch() {
         if let Ok(base) = scratch_base() {
             spill::sweep_stale(&base, std::time::SystemTime::now(), spill::STALE_AFTER);
@@ -295,6 +299,7 @@ impl Toolkit {
 
     /// Ends every shell run and every process and removes the scratch folder.
     pub fn shutdown(&self) {
+        self.closed.store(true, Ordering::SeqCst);
         self.group.kill_all();
         self.processes.shutdown();
         crate::winconfine::end_session();
