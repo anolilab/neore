@@ -70,7 +70,7 @@ describe("CommentItem", () => {
 
         await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
         expect(edit).toHaveBeenCalledWith({ body: "Better words", commentId: "issue-1", original: "First words" });
-        // eslint-disable-next-line testing-library/no-node-access
+        // eslint-disable-next-line testing-library/no-node-access -- no Testing Library query exposes the focused element, so the focus is read from the document
         expect(document.activeElement).toBe(screen.getByRole("button", { name: EDIT }));
     });
 

@@ -689,10 +689,6 @@ export const DraftKeptAcrossFocus: Story = {
     },
 };
 
-/**
- * A document opened from the focused chat belongs to that chat: focus moving to another pane hides the side panel, and focus
- * back to the chat shows the document again, with its content.
- */
 /** A chat locked again takes its document with it: no panel, no hidden copy, and the document's text is nowhere in the page. */
 export const CanvasClosesWhenItsChatLocks: Story = {
     // The editor is a large chunk of its own. Loaded before the play, so that building it does not count against the wait for its text.
@@ -720,6 +716,10 @@ export const CanvasClosesWhenItsChatLocks: Story = {
     },
 };
 
+/**
+ * A document opened from the focused chat belongs to that chat: focus moving to another pane hides the side panel, and focus
+ * back to the chat shows the document again, with its content.
+ */
 export const CanvasStaysWithItsChat: Story = {
     loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.older])],
     render: (args) => <WithCanvasPanel {...args} />,

@@ -16,7 +16,7 @@ vi.mock("@lingui/react/macro", () => {
 
 // The menu positions itself with `ResizeObserver`, which jsdom lacks and the shared setup stubs without a constructor.
 // A constructor mock must be a `function`, not an arrow.
-// eslint-disable-next-line prefer-arrow-callback
+// eslint-disable-next-line prefer-arrow-callback -- the code under test calls it with `new`, which an arrow function cannot take
 const StubResizeObserver = vi.fn(function ResizeObserverStub() {
     return { disconnect: vi.fn(), observe: vi.fn(), unobserve: vi.fn() };
 });

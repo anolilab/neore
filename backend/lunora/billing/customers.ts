@@ -47,7 +47,7 @@ export const seedCustomer = internalMutation
         }
 
         if (!kept) {
-            await ctx.db.insert("payment_customers", { createdAt: Date.now(), provider: "creem", providerCustomerId: customerId, referenceId });
+            await ctx.db.insert("payment_customers", { createdAt: ctx.now, provider: "creem", providerCustomerId: customerId, referenceId });
         } else if (kept.providerCustomerId !== customerId) {
             await ctx.db.patch("payment_customers", kept._id, { providerCustomerId: customerId });
         }

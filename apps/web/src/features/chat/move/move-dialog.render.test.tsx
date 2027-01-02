@@ -30,6 +30,7 @@ const harness = vi.hoisted(() => {
         optionOptions: [] as unknown[],
         optionReads: 0,
         plan: undefined as unknown,
+        planHold: undefined as Promise<void> | undefined,
         planStart: undefined as Record<string, unknown> | undefined,
         session: {} as Record<string, unknown>,
     };
@@ -145,7 +146,14 @@ vi.mock("@/lib/lunora/crpc", async () => {
                             return { queryFn: skipToken, queryKey: ["getMovePlan", "skip"] };
                         }
 
-                        return { queryFn: async () => harness.plan, queryKey: ["getMovePlan", args] };
+                        return {
+                            queryFn: async () => {
+                                await harness.planHold;
+
+                                return harness.plan;
+                            },
+                            queryKey: ["getMovePlan", args],
+                        };
                     },
                 },
                 planHostMove: mutation("plan", () => harness.planStart ?? { callId: `call-${harness.calls.length}` }),
@@ -158,6 +166,9 @@ vi.mock("@/lib/lunora/crpc", async () => {
 
 const { default: MobileHeaderActions } = await import("@/features/layout/components/mobile-header-actions");
 const { default: MoveAction } = await import("./move-action");
+
+// The dialog is a lazy chunk of the action: load it here, so the first test that opens it does not spend its second on the first transform of the module.
+await import("./move-dialog");
 
 const counts = (fields: Record<string, number> = {}) => {
     return { changed: 0, deleted: 0, new: 0, ...fields };
@@ -249,6 +260,7 @@ beforeEach(() => {
     harness.optionError = false;
     harness.optionOptions = [];
     harness.plan = READY_PLAN;
+    harness.planHold = undefined;
     harness.planStart = undefined;
     harness.session = { status: "idle" };
     vi.stubGlobal("matchMedia", (query: string) => {
@@ -328,11 +340,21 @@ describe("the move action", () => {
 
 describe("the list", () => {
     it("asks for the plan once the session is read, drops the list from the cache and the backend", async () => {
+        // The plan answers when the test lets it: "Reading…" is on the screen only until the list comes, which is too short to look for.
+        let answerPlan: () => void = () => {};
+
+        harness.planHold = new Promise<void>((resolve) => {
+            answerPlan = resolve;
+        });
+
         const user = mount();
 
         await user.click(await screen.findByRole("button", { name: "Move to its own worktree…" }));
 
         expect(await screen.findByText("Reading the folder on your computer…")).toBeTruthy();
+
+        answerPlan();
+
         expect(await screen.findByRole("list", { name: "Changes carried over to the worktree" })).toBeTruthy();
         expect(screen.getByText("Changed")).toBeTruthy();
         expect(screen.getByText("Deleted")).toBeTruthy();

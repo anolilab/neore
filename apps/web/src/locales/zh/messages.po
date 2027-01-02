@@ -50804,6 +50804,11 @@ msgstr "这是较新的版本，不含你的更改。现在保存将不包含它
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
 
+#: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
+msgid "This is too short or too easy to guess, so nothing was saved. Besides a word like Bearer or a user name, a secret needs at least 8 characters, not only digits and not a few that repeat."
+msgstr "内容太短或太容易被猜到，因此未保存任何内容。除 Bearer 之类的词或用户名外，密钥至少需要 8 个字符，且不能只有数字，也不能是少数几个重复的字符。"
+
 #: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "太短了：至少 {minLength} 个字符。"

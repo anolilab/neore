@@ -41,8 +41,7 @@ const revealTab = (strip: HTMLElement | null | undefined, tab: HTMLElement | nul
     const { left: from, right: to } = strip.getBoundingClientRect();
     const { left, right } = tab.getBoundingClientRect();
 
-    // The strip is the element to move: scrolling is a property of it.
-    /* eslint-disable no-param-reassign */
+    /* eslint-disable no-param-reassign -- the strip is the element to move: scrolling is a property of it */
     if (left < from) {
         strip.scrollLeft += left - from;
     } else if (right > to) {

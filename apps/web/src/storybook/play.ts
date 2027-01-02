@@ -29,8 +29,8 @@ export const transitionsEnded = async (element: Element): Promise<void> => {
     // A popup mounts with `data-starting-style` and loses it a frame later: its transition starts only then, and before that no
     // transition is running yet, so a look now would take a popup still at `opacity: 0` for one that has finished.
     await waitFor(
-        () => {
-            expect(element.matches("[data-starting-style]") || element.querySelector("[data-starting-style]") !== null).toBe(false);
+        async () => {
+            await expect(element.matches("[data-starting-style]") || element.querySelector("[data-starting-style]") !== null).toBe(false);
         },
         { timeout: 5000 },
     );

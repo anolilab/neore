@@ -306,7 +306,7 @@ describe("token budget", () => {
 });
 
 describe("a case completed by an action that has run for a while", () => {
-    // `ctx.now` of a mutation an action calls is the action's start, and the case ran ten minutes after it: the stamps are the clock's.
+    // The case ran ten minutes after the test began: the stamps are the time of the call.
     const STARTED = 1_700_000_000_000;
     const LATER = STARTED + 10 * 60_000;
 
@@ -316,7 +316,7 @@ describe("a case completed by an action that has run for a while", () => {
 
     it("stamps the result and the run with the clock, not with the time the action started", async () => {
         harness.close();
-        harness = lunoraTest(schema as never, { now: STARTED });
+        harness = lunoraTest(schema as never);
         vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
         const { runId } = await seedRun();

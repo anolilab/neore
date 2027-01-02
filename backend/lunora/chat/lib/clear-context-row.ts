@@ -81,7 +81,7 @@ export const clearContextRowHandler = async (
         ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),
         // A path found too long for summaries is read from the reset now: the next summary job reads it again at once.
         ...(thread.summaryPathTooLongAt !== undefined && { summaryPathTooLongAt: 0 }),
-        updatedAt: Date.now(),
+        updatedAt: ctx.now,
     });
 
     return { messageId };
