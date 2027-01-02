@@ -55,6 +55,16 @@ describe("lines of a pull request in a message", () => {
         expect(wholePullRequestLines(broken)).toEqual({ quotes: [], rest: broken.trim() });
     });
 
+    it("are named however long or odd the line over them is", () => {
+        const labelOf = (path: string) => wholePullRequestLines(quote(["+one"], path)).quotes[0]?.label;
+        const long = ", at commit , a".repeat(20_000);
+
+        expect(labelOf("a, lines 1, b.ts")).toBe("a, lines 1, b.ts:4-5");
+        expect(labelOf(long)).toBe(`${long}:4-5`);
+        // Without its end, the line names no place.
+        expect(wholePullRequestLines(quote(["+one"], long).replace(", lines 4-5:\n", "\n")).quotes[0]?.label).toBe(URL);
+    });
+
     it("are still known when their address was edited", () => {
         expect(pullRequestOfLines(quote().replace(URL, "somewhere"))).toBe("");
     });

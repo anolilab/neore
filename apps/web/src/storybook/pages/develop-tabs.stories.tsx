@@ -96,7 +96,8 @@ const showTabs = async (canvas: Canvas) => {
     tabs.scrollIntoView({ block: "start" });
 };
 
-const FILE_ROW = { name: /src\/lib\/thread-titles\.ts/ } as const;
+/** The row of the file, whose name begins with the path: its "Ask" button holds the path too. */
+const FILE_ROW = { name: /^src\/lib\/thread-titles\.ts/ } as const;
 
 /** Two hosts connected: the page says which one its lists are of, and lets the person change it. */
 export const SeveralHosts: Story = {
@@ -258,7 +259,7 @@ export const FilesReviewKeys: Story = {
         await lunoraIdle();
         row.focus();
         await userEvent.keyboard("nnnnn");
-        await expect(canvas.getByRole("button", { name: /thread-titles\.test\.ts/ })).toHaveFocus();
+        await expect(canvas.getByRole("button", { name: /^src\/lib\/thread-titles\.test\.ts/ })).toHaveFocus();
         await expect(canvas.getByRole("main").scrollTop).toBe(0);
     },
 };
