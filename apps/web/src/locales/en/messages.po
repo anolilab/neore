@@ -365,6 +365,11 @@ msgstr "{0, plural, one {# byte} other {# bytes}}"
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, one {# char} other {# chars}}"
 
+#. placeholder {0}: busyIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat is still being worked on. Try again in a moment.} other {# chats are still being worked on. Try again in a moment.}}"
+msgstr "{0, plural, one {# chat is still being worked on. Try again in a moment.} other {# chats are still being worked on. Try again in a moment.}}"
+
 #. placeholder {0}: threadIds.length
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
@@ -1543,6 +1548,10 @@ msgstr "{count, plural, one {# command run} other {# commands run}}"
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 
+#: src/features/develop/components/review-queue.tsx
+msgid "{count, plural, one {# day} other {# days}}"
+msgstr "{count, plural, one {# day} other {# days}}"
+
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{count, plural, one {# edit} other {# edits}}"
 msgstr "{count, plural, one {# edit} other {# edits}}"
@@ -1558,10 +1567,6 @@ msgstr "{count, plural, one {# file moved} other {# files moved}}"
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{count, plural, one {# file read} other {# files read}}"
 msgstr "{count, plural, one {# file read} other {# files read}}"
-
-#: src/features/develop/components/review-queue.tsx
-msgid "{count, plural, one {# day} other {# days}}"
-msgstr "{count, plural, one {# day} other {# days}}"
 
 #: src/features/develop/components/guide-reader.tsx
 msgid "{count, plural, one {# file} other {# files}}"
@@ -1612,6 +1617,10 @@ msgstr "{count, plural, one {# more item stays: its name cannot be shown.} other
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 
+#: src/features/develop/components/guide-reader.tsx
+msgid "{count, plural, one {# open finding} other {# open findings}}"
+msgstr "{count, plural, one {# open finding} other {# open findings}}"
+
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{count, plural, one {# other step} other {# other steps}}"
 msgstr "{count, plural, one {# other step} other {# other steps}}"
@@ -1619,10 +1628,6 @@ msgstr "{count, plural, one {# other step} other {# other steps}}"
 #: src/features/chat/thread/host-steps-line.tsx
 msgid "{count, plural, one {# page fetched} other {# pages fetched}}"
 msgstr "{count, plural, one {# page fetched} other {# pages fetched}}"
-
-#: src/features/develop/components/guide-reader.tsx
-msgid "{count, plural, one {# open finding} other {# open findings}}"
-msgstr "{count, plural, one {# open finding} other {# open findings}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2596,6 +2601,10 @@ msgstr "{overflowCount, plural, one {# more user} other {# more users}}"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# page} other {# pages}}"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "{passages, plural, one {Indexing — # passage} other {Indexing — # passages}}"
+msgstr "{passages, plural, one {Indexing — # passage} other {Indexing — # passages}}"
 
 #. placeholder {0}: current.line
 #: src/components/diff/diff-search.tsx
@@ -9192,6 +9201,7 @@ msgstr "Canada"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -9256,6 +9266,10 @@ msgstr "Cancel Selection"
 msgid "Cancel the clone"
 msgstr "Cancel the clone"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Cancel upload of {name}"
+msgstr "Cancel upload of {name}"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Cancel voice input"
 msgstr "Cancel voice input"
@@ -9274,6 +9288,10 @@ msgstr "Cancelled"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Cancelled on this computer."
 msgstr "Cancelled on this computer."
+
+#: src/features/knowledge/hooks/use-large-knowledge-uploads.ts
+msgid "Cancelled the upload of {name}"
+msgstr "Cancelled the upload of {name}"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Cancelling..."
@@ -10630,6 +10648,14 @@ msgstr "Clear the queue"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Cleared {count} memories"
 msgstr "Cleared {count} memories"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Clearing the previous passages of {name}"
+msgstr "Clearing the previous passages of {name}"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Clearing the previous passages…"
+msgstr "Clearing the previous passages…"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
@@ -13585,6 +13611,10 @@ msgstr "Could not reach the server. Try again."
 msgid "Could not read {0}. The rest is shown."
 msgstr "Could not read {0}. The rest is shown."
 
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Could not read {name}"
+msgstr "Could not read {name}"
+
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Could not read Neore's findings."
 msgstr "Could not read Neore's findings."
@@ -13954,6 +13984,10 @@ msgstr "Could not update the participants"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Could not upload the voice note"
 msgstr "Could not upload the voice note"
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "Couldn't add \"{name}\": your knowledge base has no room for it, or files over 5 MB can't be read right now."
+msgstr "Couldn't add \"{name}\": your knowledge base has no room for it, or files over 5 MB can't be read right now."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Couldn't load follow state"
@@ -19675,9 +19709,17 @@ msgstr "Failed to start the task"
 msgid "Failed to stop impersonation"
 msgstr "Failed to stop impersonation"
 
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Failed to stop reading the file"
+msgstr "Failed to stop reading the file"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Failed to submit the review"
 msgstr "Failed to submit the review"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Failed to try the file again"
+msgstr "Failed to try the file again"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Failed to turn the schedule back on"
@@ -20318,6 +20360,10 @@ msgid "File size exceeds {maxSize}"
 msgstr "File size exceeds {maxSize}"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "File size too large. Maximum 2GB allowed."
+msgstr "File size too large. Maximum 2GB allowed."
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/vault/components/upload-zone.tsx
 msgid "File size too large. Maximum 5MB allowed."
 msgstr "File size too large. Maximum 5MB allowed."
@@ -20694,6 +20740,10 @@ msgstr "Finished"
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Finished reading {name}"
+msgstr "Finished reading {name}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 #~ msgid "Finished, not checked"
@@ -24171,6 +24221,10 @@ msgstr "Increase number of images"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Increase reasoning effort"
 msgstr "Increase reasoning effort"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Indexing {name}"
+msgstr "Indexing {name}"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "India"
@@ -37600,6 +37654,14 @@ msgstr "Read, write and review"
 msgid "Reading"
 msgstr "Reading"
 
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Reading — page {page}"
+msgstr "Reading — page {page}"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Reading — page {page} of {pages}"
+msgstr "Reading — page {page} of {pages}"
+
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading — page {pagesDone} of {pagesTotal}"
 msgstr "Reading — page {pagesDone} of {pagesTotal}"
@@ -37611,6 +37673,10 @@ msgstr "Reading \"{attachmentName}\": {percent} done"
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "Reading \"{attachmentName}\"…"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Reading {name}"
+msgstr "Reading {name}"
 
 #: src/features/develop/components/guide-reader.tsx
 msgid "Reading order"
@@ -37654,6 +37720,7 @@ msgid "Reading what your {requestNouns} wait for…"
 msgstr "Reading what your {requestNouns} wait for…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "Reading…"
@@ -44611,6 +44678,10 @@ msgstr "Stateless mode"
 msgid "Status"
 msgstr "Status"
 
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+msgstr "Stay on this Settings page until the upload finishes. Closing Settings or opening another page cancels it."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "Steer — the current reply reads this at its next step"
@@ -44673,6 +44744,10 @@ msgstr "Steps read"
 msgid "Steps with the same limit take turns: only so many of them work at once, over all your runs."
 msgstr "Steps with the same limit take turns: only so many of them work at once, over all your runs."
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "Still checking how large a file can be. Try again in a moment."
+msgstr "Still checking how large a file can be. Try again in a moment."
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
 msgstr "Still checking your custom endpoint. Your message stays here; send it again in a moment."
@@ -44720,6 +44795,7 @@ msgstr "Stocks"
 #: src/features/diagnostics/components/usage-now.tsx
 #: src/features/diagnostics/components/usage-table.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -44804,6 +44880,10 @@ msgstr "Stop reading"
 msgid "Stop reading {attachmentName}"
 msgstr "Stop reading {attachmentName}"
 
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Stop reading {name}"
+msgstr "Stop reading {name}"
+
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"
 msgstr "Stop requiring single sign-on?"
@@ -44842,6 +44922,7 @@ msgstr "Stop what “{name}” left running?"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
@@ -44865,6 +44946,10 @@ msgstr "Stopped at the agent's usage limit. It resets {time}."
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "Stopped by you"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Stopped reading {name}"
+msgstr "Stopped reading {name}"
 
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped: cost limit"
@@ -50116,6 +50201,11 @@ msgstr "This chat is not filed under an organization."
 msgid "This chat is not in an organization you belong to."
 msgstr "This chat is not in an organization you belong to."
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "This chat is still being worked on. Try again in a moment."
+msgstr "This chat is still being worked on. Try again in a moment."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "This chat is too long to compact."
@@ -51486,8 +51576,13 @@ msgstr "This will permanently delete the prompt \"{0}\". This action cannot be u
 
 #. placeholder {0}: visibleFiles.length
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
-msgstr "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
+msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+msgstr "This will permanently remove these {0} files from your knowledge base, including their indexed content. Files you added from your vault stay there; other files are deleted."
+
+#. placeholder {0}: visibleFiles.length
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
+#~ msgstr "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
@@ -52490,6 +52585,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -52514,6 +52610,10 @@ msgstr "Try again in {retryMinutes}m"
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Try again to read {name}"
 msgstr "Try again to read {name}"
+
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
+msgid "Try again: {name}"
+msgstr "Try again: {name}"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"
@@ -53346,6 +53446,10 @@ msgstr "Up to 12-second video duration support"
 #~ msgid "Up to 25 iterations"
 #~ msgstr "Up to 25 iterations"
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "Up to 2GB a file"
+msgstr "Up to 2GB a file"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Up-to-date docs for any library or framework"
 msgstr "Up-to-date docs for any library or framework"
@@ -53648,6 +53752,10 @@ msgstr "Uploaded video"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
 msgstr "Uploading {attachmentName}"
+
+#: src/features/settings/components/knowledge/knowledge-upload-progress.tsx
+msgid "Uploading {name}"
+msgstr "Uploading {name}"
 
 #: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Uploading {percent}%"
@@ -56573,6 +56681,7 @@ msgstr "You are acting as this account, so saving changes the text without locki
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "You are adding documents too quickly. Wait a moment and try again."
 
@@ -57437,6 +57546,7 @@ msgstr "Your knowledge base is full. {failed} document(s) were not added."
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#: src/features/settings/components/knowledge/knowledge-file-reading.tsx
 msgid "Your knowledge base is full. Remove files to add more."
 msgstr "Your knowledge base is full. Remove files to add more."
 
