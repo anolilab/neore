@@ -7,7 +7,16 @@ import { createRequestChannel } from "@/lib/request-channel";
 import type { PageNote } from "./page-note";
 
 /** The fixed words the desktop app knows (`apps/desktop/src/browser/pointing/notes.ts`). */
-export type PageNoteResult = "added" | "added-without-pictures" | "editing" | "no-box" | "signed-out" | "text-only" | "too-many-files" | "wrong-mode";
+export type PageNoteResult =
+    | "added"
+    | "added-without-pictures"
+    | "editing"
+    | "no-box"
+    | "signed-out"
+    | "text-only"
+    | "too-long"
+    | "too-many-files"
+    | "wrong-mode";
 
 export interface IncomingPageNote extends Omit<PageNote, "number"> {
     /** The person's own words. */

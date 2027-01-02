@@ -88,6 +88,8 @@ export interface PageNotesState {
     /** Files and references in the draft, counted when asked: after the composer has its stored draft back. */
     attachedCount: () => number;
     hasFanOutPick: boolean;
+    /** Whether the notes, with the lines already in the message and the notes in the draft, fit the one page a message carries. */
+    hasRoom: () => boolean;
     isDisabled: boolean;
     isEditing: boolean;
     isStateless: boolean;
@@ -122,5 +124,9 @@ export const refusePageNotes = (state: PageNotesState, count: number): PageNoteR
 
     state.prepare();
 
-    return state.attachedCount() + count > state.maxFiles ? "too-many-files" : undefined;
+    if (state.attachedCount() + count > state.maxFiles) {
+        return "too-many-files";
+    }
+
+    return state.hasRoom() ? undefined : "too-long";
 };

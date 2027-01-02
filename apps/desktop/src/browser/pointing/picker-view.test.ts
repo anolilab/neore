@@ -185,6 +185,16 @@ describe("the keyboard when a held page closes itself", () => {
         expect(claim(trailOf("page", "site"))).toEqual([1, "neore:browser:drop-keyboard"]);
     });
 
+    it("is the controls' when the site got it with no word of where it came from", () => {
+        const trail = new KeyboardTrail();
+
+        trail.gained("ours");
+        trail.gained("page");
+        trail.gained("site");
+
+        expect(claim(trail)).toEqual([1, "neore:browser:drop-keyboard"]);
+    });
+
     it("is the controls' again once the person's keyboard left the site", () => {
         expect(claim(trailOf("ours", "site", "ours"))).toEqual([1, "neore:browser:drop-keyboard"]);
     });

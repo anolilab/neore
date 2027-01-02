@@ -34,7 +34,7 @@ export interface PageNoteBatch {
 }
 
 /** What the site answers about a batch it took: a fixed word, never free text. Anything else counts as not added. */
-export const NOTE_RESULTS = ["added", "added-without-pictures", "no-box", "wrong-mode", "text-only", "editing", "too-many-files", "signed-out"] as const;
+export const NOTE_RESULTS = ["added", "added-without-pictures", "no-box", "wrong-mode", "text-only", "editing", "too-long", "too-many-files", "signed-out"] as const;
 
 export type NoteResult = (typeof NOTE_RESULTS)[number];
 
@@ -46,6 +46,7 @@ export const RESULT_WORDS: Readonly<Record<NoteResult | "unknown", string>> = {
     "no-box": "There is no message box that can take them. Open a chat you can write in. The notes are still here.",
     "signed-out": "Sign in first. The notes are still here.",
     "text-only": "This chat keeps no history and sends text only. The notes are still here.",
+    "too-long": "These notes and the lines of a pull request in the message are more than one message can hold. Send those first. The notes are still here.",
     "too-many-files": "A message takes at most 20 files. Remove some first. The notes are still here.",
     unknown: "The app could not take the notes. They are still here.",
     "wrong-mode": "This chat makes images or videos. Switch it to text first. The notes are still here.",

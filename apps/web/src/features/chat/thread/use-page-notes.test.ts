@@ -8,6 +8,7 @@ const state = (over: Partial<PageNotesState> = {}): PageNotesState => {
         accountId: undefined,
         attachedCount: () => 0,
         hasFanOutPick: false,
+        hasRoom: () => true,
         isDisabled: false,
         isEditing: false,
         isStateless: false,
@@ -36,6 +37,11 @@ describe("which composer takes notes on places of a page", () => {
         expect(refusePageNotes({ ...everything, isDisabled: false, isEditing: false, isStateless: false, isTextMode: true, mustSignIn: false }, 3)).toBe(
             "too-many-files",
         );
+    });
+
+    it("refuses notes that with the lines in the message are more than one page holds, after the count of files", () => {
+        expect(refusePageNotes(state({ hasRoom: () => false }), 1)).toBe("too-long");
+        expect(refusePageNotes(state({ hasRoom: () => false, maxFiles: 1 }), 3)).toBe("too-many-files");
     });
 
     it("is not for another account's notes, nor while a comparison waits for a pick", () => {

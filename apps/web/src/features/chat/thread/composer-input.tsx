@@ -81,7 +81,7 @@ import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import { pageNoteRefusal } from "@/features/chat/core/utils/page-note";
-import { fitsPullRequestPage } from "@/features/chat/core/utils/pull-request-page";
+import { fitsPage } from "@/features/chat/core/utils/pull-request-page";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
@@ -2780,6 +2780,12 @@ const ComposerInput = ({
                     accountId: takenBy,
                     attachedCount: () => useChatUIStore.getState().composerAttachments.length + useChatUIStore.getState().attachedReferences.length,
                     hasFanOutPick: fanOut.pick !== undefined,
+                    hasRoom: () => {
+                        const { composerAttachments: attached } = useChatUIStore.getState();
+                        const coming = draftPageNotes(notes, attached).pageNotes;
+
+                        return fitsPage(getComposerText(), [...attached, ...coming.map((pageNote) => ({ pageNote }))]);
+                    },
                     isDisabled: disabled,
                     isEditing: useChatUIStore.getState().editingMessageId !== null,
                     isStateless: isStatelessChat(thread),
@@ -2844,7 +2850,7 @@ const ComposerInput = ({
 
             promptHistory.reset();
 
-            if (!current.includes(clean) && !fitsPullRequestPage(`${current}\n${clean}`)) {
+            if (!current.includes(clean) && !fitsPage(`${current}\n${clean}`, useChatUIStore.getState().composerAttachments)) {
                 showError(t`A message cannot hold more quoted lines. Send the ones in it first.`);
 
                 return;
