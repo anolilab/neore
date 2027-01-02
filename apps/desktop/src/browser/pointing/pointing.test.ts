@@ -355,6 +355,31 @@ describe("pointing at a page", () => {
         expect(done.filter((step) => step.startsWith("spot "))).toEqual(["spot 5,15", "spot 15,15"]);
     });
 
+    it("shuts down in order: pointing ends, the tabs close with the keys still held, then the hold goes", async () => {
+        const made = await pointing();
+        const heldWhenClosed: boolean[] = [];
+
+        await noted(made);
+        made.shutDown(() => {
+            heldWhenClosed.push(keys.pressed !== undefined);
+        });
+
+        expect(heldWhenClosed).toEqual([true]);
+        expect(keys.pressed).toBeUndefined();
+        expect(made.tab).toBeUndefined();
+        expect(made.state().notes).toEqual([]);
+    });
+
+    it("keeps the notes through a shut down that is only the window's", async () => {
+        const made = await pointing();
+
+        await noted(made);
+        made.shutDown(() => {}, { isKeepingNotes: true });
+
+        expect(made.state().notes).toHaveLength(1);
+        expect(keys.pressed).toBeUndefined();
+    });
+
     it("forgets everything when it is cleared", async () => {
         const made = await pointing();
 

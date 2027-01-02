@@ -718,8 +718,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             // Before the tabs close, which would keep what was being recorded.
             const recordingsGone = clearRecordings();
 
-            panel.closeAll();
-            pointing.release();
+            pointing.shutDown(() => panel.closeAll(), { isKeepingNotes: true });
 
             await allDone([
                 recordingsGone,
@@ -789,10 +788,14 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             const controls = current?.panel.controls.webContents;
 
             clearInterval(sweeper);
-            pointing.stop();
-            current = undefined;
-            panel.closeAll();
-            pointing.release();
+            pointing.shutDown(
+                () => {
+                    // After the picker is closed through it.
+                    current = undefined;
+                    panel.closeAll();
+                },
+                { isKeepingNotes: true },
+            );
 
             if (controls !== undefined && !controls.isDestroyed()) {
                 controls.close();
@@ -1085,9 +1088,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             settings.update({ enabled });
 
             if (!enabled) {
-                pointing.clear();
-                panel.closeAll();
-                pointing.release();
+                pointing.shutDown(() => panel.closeAll());
             }
 
             options.log(`[browser] the panel was switched ${enabled ? "on" : "off"}`);

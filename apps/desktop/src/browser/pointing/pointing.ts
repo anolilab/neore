@@ -495,6 +495,21 @@ export class Pointing {
         this.discard();
     }
 
+    /**
+     * The panel goes away or its tabs do: pointing ends, the tabs are closed while the page's keys are still held (a held tab that closes itself is
+     * told apart from any other), and then the hold goes too. The notes go unless they are kept for the window coming back.
+     */
+    public shutDown(closeTabs: () => void, { isKeepingNotes = false } = {}): void {
+        if (isKeepingNotes) {
+            this.stop();
+        } else {
+            this.clear();
+        }
+
+        closeTabs();
+        this.release();
+    }
+
     private hold(page: Pick<PointTarget, "driver" | "tabId">): void {
         this.held = page;
         page.driver.holdKeys(() => {

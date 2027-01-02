@@ -18,7 +18,7 @@ import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASU
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
 import { COLOR_FIELD, takeSnapshot } from "./snapshot.js";
 import type { Spot, SpotAccess, SpotFacts } from "./spots.js";
-import { boxOfSpot, describeSpot, findSpot, glanceAt } from "./spots.js";
+import { boxOfSpot, describeSpot, findSpot, glanceAt, nodeAt } from "./spots.js";
 
 /** One command. Chromium answers in milliseconds, or never for a page that hangs. */
 const COMMAND_MS = 8000;
@@ -764,17 +764,8 @@ export class PageDriver {
 
     /** Whether a click at the point reaches the element, in its own process and through every frame it is in. */
     private async isHit(element: ElementRef, point: Point): Promise<boolean> {
-        // This one command counts from the top of the document, every other from the top of what is seen of it.
-        const hitAt = async ({ x, y }: Point, session: string | undefined): Promise<number> => {
-            const { cssLayoutViewport: view } = (await this.send("Page.getLayoutMetrics", {}, session)) as { cssLayoutViewport: { pageX: number; pageY: number } };
-            const { backendNodeId } = (await this.send(
-                "DOM.getNodeForLocation",
-                { x: Math.round(x + view.pageX), y: Math.round(y + view.pageY) },
-                session,
-            )) as { backendNodeId: number };
-
-            return backendNodeId;
-        };
+        const access = { send: async (method: string, parameters: object, session: string | undefined) => await this.send(method, parameters, session) };
+        const hitAt = async (at: Point, session: string | undefined): Promise<number> => (await nodeAt(access, at, session)).backendNodeId;
         const hit = await hitAt(point, this.sessionOf(element.process));
 
         const isOwn = hit === element.node || (await this.run(element, IS_HIT, [{ node: hit }])) === true;
