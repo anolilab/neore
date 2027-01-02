@@ -83,7 +83,7 @@ describe("locking a chat while a wake turn holds it", () => {
     it("refuses while the turn's lease is held, and locks once it is released", async () => {
         const { linkId, threadId } = await seed(Date.now() + 60_000);
 
-        await expect(lock(threadId)).rejects.toMatchObject({ message: expect.stringContaining("pull request watch") });
+        await expect(lock(threadId)).rejects.toMatchObject({ message: expect.stringContaining("being woken") });
 
         await harness.run(async (ctx: any) => {
             await ctx.db.patch("pullRequestThreads", linkId, { watchWakeLeaseUntil: 0 });
@@ -105,8 +105,8 @@ describe("deleting a chat while a wake turn holds it", () => {
     it("refuses both delete paths while the lease is held, and proceeds once it lapses", async () => {
         const { linkId, threadId } = await seed(Date.now() + 60_000);
 
-        await expect(trash(threadId)).rejects.toMatchObject({ message: expect.stringContaining("pull request watch") });
-        await expect(purge(threadId)).rejects.toMatchObject({ message: expect.stringContaining("pull request watch") });
+        await expect(trash(threadId)).rejects.toMatchObject({ message: expect.stringContaining("being woken") });
+        await expect(purge(threadId)).rejects.toMatchObject({ message: expect.stringContaining("being woken") });
 
         // Nothing was written: the chat is not marked deleted or deleting.
         const held = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
@@ -151,7 +151,7 @@ describe("making a chat shared while a wake turn holds it", () => {
             );
         const publish = async () =>
             await harness.run(async (ctx: any) => await ctx.runMutation(updateThreadVisibility, { actorId: "test-actor", isPublic: true, threadId }));
-        const message = { message: expect.stringContaining("pull request watch is writing") };
+        const message = { message: expect.stringContaining("being woken") };
 
         await expect(grant()).rejects.toMatchObject(message);
         await expect(publish()).rejects.toMatchObject(message);
@@ -190,12 +190,12 @@ describe("wakeLeaseHeld", () => {
         await addLinks(threadId, 150, 100, 230);
 
         expect(await held(threadId)).toBe(true);
-        await expect(lock(threadId)).rejects.toMatchObject({ message: expect.stringContaining("pull request watch") });
+        await expect(lock(threadId)).rejects.toMatchObject({ message: expect.stringContaining("being woken") });
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId }))).rejects.toMatchObject({
-            message: expect.stringContaining("pull request watch"),
+            message: expect.stringContaining("being woken"),
         });
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(_deletePageForThreadId, { threadId }))).rejects.toMatchObject({
-            message: expect.stringContaining("pull request watch"),
+            message: expect.stringContaining("being woken"),
         });
     });
 
@@ -216,9 +216,9 @@ describe("wakeLeaseHeld", () => {
         // The live lease is on the 60th (last) link.
         await addLinks(busy.threadId, 60, 300, 359);
         expect(await held(busy.threadId)).toBe(true);
-        await expect(lock(busy.threadId)).rejects.toMatchObject({ message: expect.stringContaining("pull request watch") });
+        await expect(lock(busy.threadId)).rejects.toMatchObject({ message: expect.stringContaining("being woken") });
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId: busy.threadId }))).rejects.toMatchObject({
-            message: expect.stringContaining("pull request watch"),
+            message: expect.stringContaining("being woken"),
         });
     });
 

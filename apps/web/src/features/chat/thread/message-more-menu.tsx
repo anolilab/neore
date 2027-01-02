@@ -106,7 +106,7 @@ const PinEntry: FC<Pick<EntryProps, "message" | "messageText">> = ({ message, me
     return <MessageEntry id="pin" onClick={handlePin} />;
 };
 
-const SelectEntry: FC<Pick<EntryProps, "message">> = ({ message }) => (useIsTextChat() ? <SelectMessagesItem messageId={message.id} /> : null);
+const SelectEntry: FC<Pick<EntryProps, "message">> = ({ message }) => (useIsTextChat() ? <SelectMessagesItem message={message} /> : null);
 
 const ForkEntry: FC<Pick<EntryProps, "onOpen">> = ({ onOpen }) => {
     const { threadId } = useChatThreadIdentity();

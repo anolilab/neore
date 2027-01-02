@@ -180,7 +180,7 @@ describe("editMessageHttpAction while a pull request watch is waking the chat", 
         const refused = await edit("reworded");
 
         expect(refused.status).toBe(409);
-        await expect(refused.json()).resolves.toMatchObject({ error: "A pull request watch is replying to this chat. Try again in a moment." });
+        await expect(refused.json()).resolves.toMatchObject({ error: "This chat is being woken. Try again in a moment." });
         expect(state.saved).toStrictEqual([]);
         expect(state.enqueued).toStrictEqual([]);
         expect(state.charges).toBe(0);

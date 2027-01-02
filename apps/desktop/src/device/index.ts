@@ -2593,6 +2593,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         requireCore().keepShellServers(readServerIds(ids));
     });
 
+    // Signed by the core, which made them; the page only carries them, as it does a call's result.
+    relay(DEVICE_CHANNEL.shellWakeReports, () => JSON.parse(requireCore().shellWakeReports()) as unknown);
+
+    relay(DEVICE_CHANNEL.settleShellWakeReport, (_event, id) => {
+        const ids = readServerIds([id]);
+
+        for (const jobId of ids) {
+            requireCore().settleShellWakeReport(jobId);
+        }
+    });
+
     relay(DEVICE_CHANNEL.openSettings, () => {
         openLocalWindow();
     });

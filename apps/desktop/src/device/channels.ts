@@ -19,7 +19,7 @@ export const DEVICE_CHANNEL = {
     hostFiles: "neore:device:host-files",
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
-    /** The backend said that these servers' chats are still there. */
+    /** The backend said that these commands' chats are still there. */
     keepShellServers: "neore:device:keep-shell-servers",
     listAddProjectMachines: "neore:device:list-add-project-machines",
     loadReport: "neore:device:load-report",
@@ -29,9 +29,13 @@ export const DEVICE_CHANNEL = {
     openSettings: "neore:device:open-settings",
     pair: "neore:device:pair",
     progress: "neore:device:progress",
+    /** The backend took the end of this command: it is not reported again. */
+    settleShellWakeReport: "neore:device:settle-shell-wake-report",
     shareMachineFolder: "neore:device:share-machine-folder",
-    /** The shell commands started as servers that still run, for the page to ask the backend about. */
+    /** The shell commands started as servers that still run, and those that wake their chat, for the page to ask the backend about. */
     shellServers: "neore:device:shell-servers",
+    /** The signed ends of background commands that wake their chat, for the page to hand to the backend. */
+    shellWakeReports: "neore:device:shell-wake-reports",
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",

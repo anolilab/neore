@@ -51,6 +51,7 @@ import {
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
+import { readCommandEnd, takeCommandEnd } from "./lib/wake";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
 import { loadChangeOf, loadView } from "./lib/load-agents";
@@ -1426,9 +1427,51 @@ export const getDeviceCallByToolCall = authQuery
             deviceName: call.deviceName,
             status: call.status,
             toolName: call.toolName,
-            ...(call.jobExpiresAt !== undefined && call.jobExpiresAt > 0 && { jobExpiresAt: call.jobExpiresAt }),
+            // An ended command stays shown only while a reply about it is still owed.
+            ...(call.jobExpiresAt !== undefined &&
+                call.jobExpiresAt > 0 &&
+                (call.jobEndedAt === undefined || call.jobWake === true) && { jobExpiresAt: call.jobExpiresAt }),
+            ...(call.jobWake === true && (call.jobExpiresAt ?? 0) > 0 && { jobWakes: true }),
+            ...(call.jobEndedAt !== undefined && call.jobWake === true && { jobEnded: true }),
             ...(call.phase !== undefined && { phase: call.phase }),
         };
+    });
+
+/**
+ * The computer's SIGNED report that a command which wakes its chat has ended (`lib/wake.ts`). `settled: false` asks for it again with the next beat. Only the
+ * desktop app itself runs background commands, so no server or `viaDeviceId` reports one.
+ */
+export const reportDeviceJobEnd = authMutation
+    .use(rateLimit("devices/relay"))
+    // The payload holds what the command printed: it stays out of request logs.
+    .input({ deviceId: v.id("devices"), payload: v.sensitive(vResultPayload), signature: vSignature })
+    .output(v.object({ settled: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const device = await requireOwnDevice(ctx, args.deviceId, ctx.user.userId, undefined, { primary: true });
+
+        if (!(await verifyDevicePayload(await deviceSecret(device), "job_end", args.payload, args.signature))) {
+            throw new LunoraError("FORBIDDEN", "Report signature is invalid");
+        }
+
+        const report = parseSignedPayload(args.payload, "job_end", device._id as string);
+        const ended = report === null ? null : readCommandEnd(report);
+
+        if (report === null || ended === null) {
+            throw new LunoraError("BAD_REQUEST", "Report is malformed");
+        }
+
+        const { now } = ctx;
+        const { issuedAt } = report;
+
+        if (typeof issuedAt !== "number" || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS)) {
+            throw new LunoraError("BAD_REQUEST", clockSkewMessage(Number(issuedAt), now), { data: clockSkewData(Number(issuedAt), now) });
+        }
+
+        const settled = await takeCommandEnd(ctx, device, ended);
+
+        ctx.log.event("devices.report_device_job_end", { settled });
+
+        return { settled };
     });
 
 /** Which of the servers this computer runs in the background may go on between answers (`serversToKeep`). Asked with a beat while it runs any. */

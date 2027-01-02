@@ -340,7 +340,7 @@ describe("/chat/start while a pull request watch is waking the chat", () => {
         const refused = await start({});
 
         expect(refused.status).toBe(409);
-        await expect(refused.json()).resolves.toMatchObject({ error: "A pull request watch is replying to this chat. Try again in a moment." });
+        await expect(refused.json()).resolves.toMatchObject({ error: "This chat is being woken. Try again in a moment." });
         expect(savedPrompts).toStrictEqual([]);
         expect(mutationCalls).toStrictEqual([]);
         expect(streamingConfigs).toStrictEqual([]);

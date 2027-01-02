@@ -1,6 +1,9 @@
 export interface TextPart {
-    /** Set by the backend; `neore.pageContext` marks an attached web page (see `utils/page-context.ts`). */
-    providerMetadata?: { [provider: string]: unknown; neore?: { pageContext?: unknown } };
+    /**
+     * Set by the backend; `neore.pageContext` marks an attached web page (see `utils/page-context.ts`), `neore.commandOutput`
+     * the report of a command that woke the chat (`utils/command-report.ts`).
+     */
+    providerMetadata?: { [provider: string]: unknown; neore?: { commandOutput?: unknown; pageContext?: unknown } };
     text: string;
     type: "text";
 }

@@ -43,7 +43,7 @@ import { generateText } from "ai";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
@@ -96,6 +96,7 @@ import {
     verifyAsideAnswer,
 } from "./lib/aside";
 import { chargeDailyLimit } from "./lib/daily-limit";
+import { hasStreamingEdit } from "./lib/streaming-edit";
 import { liveTextVisibleTo } from "./lib/shared-thread-live";
 import getAgent from "./lib/get-agent";
 import { throwUnlessGranted, threadGateOutcome } from "./lib/thread-gate";
@@ -142,13 +143,6 @@ const findLiveStream = async (ctx: Reader, threadId: string, now: number, option
 
     return page[0];
 };
-
-/** Whether an edit of the thread is still streaming its reply (edits run on `streamingMessages`, not a persistent stream). */
-const hasStreamingEdit = async (ctx: Reader, threadId: string): Promise<boolean> =>
-    (await ctx.db
-        .query("streamingMessages")
-        .withIndex("threadId_state_order_stepOrder", (q) => q.eq("threadId", threadId as Id<"threads">).eq("stateKind", "streaming"))
-        .first()) !== null;
 
 /** A finished text row of the user or the assistant, as the snapshot carries it; tool traffic and unfinished rows are not. */
 const usableRowOf = (row: Doc<"messages">): AsideRow | undefined => {

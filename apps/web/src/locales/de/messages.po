@@ -3667,6 +3667,11 @@ msgstr "Ein Coding-Agent-Chat läuft auf deinem Computer und kann nicht geteilt 
 msgid "A collection holds at most 25 chats."
 msgstr "Eine Sammlung enthält höchstens 25 Chats."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "Ein Befehl auf deinem Computer ist beendet"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Ein Befehl auf deinem Computer braucht dich"
@@ -9286,6 +9291,10 @@ msgstr "Einladung zurückziehen"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "Abbrechen oder schließen"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Antwort abbrechen"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
@@ -44930,6 +44939,10 @@ msgstr "läuft noch"
 msgid "Still running in the background on {device}"
 msgstr "Läuft noch im Hintergrund auf {device}"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Läuft noch im Hintergrund auf {device}. Der Assistent antwortet hier, wenn der Befehl beendet ist."
+
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"
 msgstr "Läuft noch. Stopp erzwingen?"
@@ -47830,6 +47843,10 @@ msgstr "Die Kommandozeile auf dem Computer unten wird als {email} angemeldet, mi
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "Die Kommandozeile wurde nicht angemeldet. Du kannst diesen Tab schließen."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "Der Befehl auf {device} ist beendet. Der Assistent antwortet hier, sobald der Chat frei ist."
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"

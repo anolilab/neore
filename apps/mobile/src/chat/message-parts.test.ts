@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { displayTextOf, shareTextOf, voiceTranscriptOf } from "./message-parts";
+import { displayTextOf, shareTextOf, shownRoleOf, voiceTranscriptOf } from "./message-parts";
 import { shareableMessageText, shareLabel } from "./share-message";
 
 describe("message parts", () => {
@@ -17,6 +17,15 @@ describe("message parts", () => {
 
         expect(displayTextOf(parts)).toBe("Claude Code continued on its own");
         expect(displayTextOf([{ type: "data-ownTurn" }])).toBe("The agent continued on its own");
+        expect(shareTextOf(parts)).toBe("");
+    });
+
+    it("draws a command's report as a line from nobody, and shows and shares none of its output", () => {
+        const parts = [{ providerMetadata: { neore: { commandOutput: true } }, text: 'Output: "secret"', type: "text" }];
+
+        expect(shownRoleOf({ parts, role: "user" })).toBe("system");
+        expect(shownRoleOf({ parts: [{ text: "hi", type: "text" }], role: "user" })).toBe("user");
+        expect(displayTextOf(parts)).toBe("A command on your computer ended");
         expect(shareTextOf(parts)).toBe("");
     });
 

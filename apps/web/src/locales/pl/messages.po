@@ -3667,6 +3667,11 @@ msgstr "Czat agenta kodującego działa na Twoim komputerze i nie można go udos
 msgid "A collection holds at most 25 chats."
 msgstr "Kolekcja może zawierać co najwyżej 25 czatów."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "Polecenie na twoim komputerze zakończyło się"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Polecenie na twoim komputerze czeka na ciebie"
@@ -9286,6 +9291,10 @@ msgstr "Anuluj zaproszenie"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "Anuluj lub zamknij"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Cancel reply"
+msgstr "Anuluj odpowiedź"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Cancel run"
@@ -44930,6 +44939,10 @@ msgstr "nadal trwa"
 msgid "Still running in the background on {device}"
 msgstr "Nadal działa w tle na {device}"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Nadal działa w tle na {device}. Gdy polecenie się zakończy, asystent odpowie tutaj."
+
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"
 msgstr "Nadal działa. Wymusić zatrzymanie?"
@@ -47830,6 +47843,10 @@ msgstr "Wiersz poleceń na poniższym komputerze zostanie zalogowany jako {email
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
 msgstr "Wiersz poleceń nie został zalogowany. Możesz zamknąć tę kartę."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command on {device} ended. The assistant replies here when the chat is free."
+msgstr "Polecenie na urządzeniu {device} zakończyło się. Asystent odpowie tutaj, gdy czat będzie wolny."
 
 #: src/features/develop/lib/use-finding-words.ts
 msgid "the comments on the whole change"

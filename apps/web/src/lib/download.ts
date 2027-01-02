@@ -24,6 +24,7 @@ interface StoredToolOutput {
 interface StoredPart {
     content?: string;
     output?: StoredToolOutput;
+    providerOptions?: { neore?: { commandOutput?: boolean } };
     text?: string;
 }
 
@@ -136,6 +137,10 @@ const toolResultText = (message: Message, stored: StoredMessagePayload | undefin
 /** A persisted assistant message that holds a tool call carries the tool flag too; only a reply to one is a tool output. */
 const isToolReply = (message: Message, stored: StoredMessagePayload | undefined): boolean => Boolean(message.tool) && stored?.role !== "assistant";
 
+/** A background command's report that woke the chat: a user row nobody typed. */
+const isCommandReport = (stored: StoredMessagePayload | undefined): boolean =>
+    storedParts(stored).some((part) => part.providerOptions?.neore?.commandOutput === true);
+
 /** A message as the exporters print it: who said it, and what. */
 const toEntry = (message: Message): { role: string; text: string } => {
     const note = switchNote(message);
@@ -148,6 +153,10 @@ const toEntry = (message: Message): { role: string; text: string } => {
 
     if (isToolReply(message, stored)) {
         return { role: "Tool Output", text: toolResultText(message, stored) };
+    }
+
+    if (isCommandReport(stored)) {
+        return { role: "Command Report", text: messageText(message, stored) };
     }
 
     const role: string = stored?.role ?? "assistant";
@@ -181,10 +190,11 @@ export const formatAsMarkdown = (thread: Chat, messages: Message[]): string => {
 
         const stored = getStoredMessage(message);
 
-        if (isToolReply(message, stored)) {
-            const toolResult = toolResultText(message, stored).split("\n");
+        // Output, not words: quoted under its own name.
+        if (isToolReply(message, stored) || isCommandReport(stored)) {
+            const output = toEntry(message);
 
-            lines.push(`> **Tool Output**`, ...toolResult.map((line) => `> ${line}`), "");
+            lines.push(`> **${output.role}**`, ...output.text.split("\n").map((line) => `> ${line}`), "");
 
             continue;
         }

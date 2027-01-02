@@ -1544,12 +1544,16 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // When a command that wakes its chat ended, set when its report had to wait for the chat to be free.
+        jobEndedAt: v.optional(v.number()),
         // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
         // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
         jobExpiresAt: v.optional(v.number()),
         jobId: v.optional(v.string()),
         // When somebody asked to stop it, whether or not the computer has heard of it.
         jobStopAskedAt: v.optional(v.number()),
+        // The chat is still owed a woken turn for this command's end (`devices/lib/wake.ts`).
+        jobWake: v.optional(v.boolean()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1575,6 +1579,12 @@ export const schema = defineSchema({
         toolName: v.string(),
         truncated: v.optional(v.boolean()),
         userId: v.string(),
+        // How the command ended, for the woken turn while it is on its way: kept here, never in a job's arguments, which request logs keep.
+        wakeEnd: v.optional(v.object({ exitCode: v.optional(v.number()), output: v.string(), reason: v.optional(v.string()), truncated: v.boolean() })),
+        // Until when a woken turn holds the chat (`devices/lib/wake-lease.ts`).
+        wakeLeaseUntil: v.optional(v.number()),
+        // The round charged for the woken turn and not yet spent: the daily limits it came from and when their windows end.
+        wakeRefund: v.optional(v.object({ keys: v.array(v.string()), windowEnds: v.array(v.number()) })),
     })
         .shardBy("userId")
         .index("by_deviceId_status", ["deviceId", "status"])
@@ -1582,6 +1592,7 @@ export const schema = defineSchema({
         .index("by_userId_createdAt", ["userId", "createdAt"])
         .index("by_threadId_status", ["threadId", "status"])
         .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
+        .index("by_userId_threadId_wakeLease", ["userId", "threadId", "wakeLeaseUntil"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
 

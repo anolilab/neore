@@ -9,6 +9,8 @@ import { v } from "lunorash/server";
 export const vNotificationType = v.union(
     // `title` is how many archived chats will be deleted, a number alone (`chat/archive-retention-sweep.ts`).
     v.literal("archived_chats"),
+    // A background command that should have woken its chat ended, and no reply could be written (`devices/lib/wake.ts`): `title` is the computer's name.
+    v.literal("command_ended"),
     v.literal("task"),
     v.literal("task_stuck"),
     v.literal("tool_approval"),
