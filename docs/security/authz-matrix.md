@@ -689,6 +689,8 @@ for a schema table that is neither policed nor listed:
 | `knowledge_collections.updateCollection` | mutation | authMutation + RL | knowledgeCollections | row.userId == caller; shares only with the ACTIVE org | ok |
 | `knowledge_documents.addDocuments` | action | authAction + RL | knowledgeFiles | caller-scoped (ctx.user); own collection only; batch/size/type capped; one `knowledge/addDocument` token per document; per-user file/byte quota | ok |
 | `knowledge_documents.addUrl` | mutation | authMutation + RL | knowledgeCollections, knowledgeFiles | caller-scoped (ctx.user); own collection only; SSRF guard (`isSafeUrl`, every redirect hop re-checked at ingest), body read under a deadline; per-user file quota | ok |
+| `knowledge_extraction_jobs.retryKnowledgeFile` | mutation | authMutation + RL | knowledgeFiles | row.userId == caller (NOT_FOUND otherwise); only a failed job file; the add's rate limit, since a try is a paid read | ok |
+| `knowledge_extraction_jobs.stopKnowledgeFile` | mutation | authMutation | knowledgeFiles | row.userId == caller (NOT_FOUND otherwise); only a file being read or indexed | ok |
 | `knowledge_functions.addFile` | mutation | authMutation + RL | files, knowledgeFiles | row.userId == caller; per-user file/byte quota (vault row's size) | ok |
 | `knowledge_functions.attachToThread` | mutation | authMutation + RL | knowledgeFiles, threadKnowledge, threads | owner helper; row.userId == caller | **fixed** (medium) — thread must be the caller's; RL |
 | `knowledge_functions.detachFromThread` | mutation | authMutation + RL | knowledgeFiles, threads | owner helper | **fixed** (medium) — had no check at all; RL |
