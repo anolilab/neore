@@ -628,7 +628,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
 
                 {/* Selection Toolbar */}
                 {selectionMode && selectedPromptIds.size > 0 && (
-                    <div className="bg-primary/10 border-primary/20 flex items-center justify-between rounded-xl border p-3 max-md:flex-wrap max-md:gap-2">
+                    <div className="bg-primary/5 border-primary/20 flex items-center justify-between rounded-xl border p-3 max-md:flex-wrap max-md:gap-2">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-medium">
                                 <Plural one="# prompt selected" other="# prompts selected" value={selectedPromptIds.size} />

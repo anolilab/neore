@@ -17,8 +17,9 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import useScrollTabStop from "@ui/hooks/use-scroll-tab-stop";
 import type { FC } from "react";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -202,6 +203,9 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
     const bytes = useMemo(() => (data instanceof Uint8Array ? data : new Uint8Array(data)), [data]);
     const [showAll, setShowAll] = useState(false);
     const [hoveredByte, setHoveredByte] = useState<number | null>(null);
+    const areaRef = useRef<HTMLDivElement>(null);
+
+    useScrollTabStop(areaRef);
 
     const totalRows = Math.ceil(bytes.length / bytesPerRow);
     const MAX_RENDERED_ROWS = 4096; // Cap at ~64KB to prevent browser freeze
@@ -233,7 +237,7 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
     }, [bytes, bytesPerRow, visibleRows]);
 
     return (
-        <div className={`overflow-auto ${className ?? ""}`}>
+        <div className={`overflow-auto ${className ?? ""}`} ref={areaRef}>
             {/* Header */}
             <div className="text-muted-foreground mb-2 flex items-center gap-2 text-xs">
                 <span>
