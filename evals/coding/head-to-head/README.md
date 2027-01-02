@@ -139,3 +139,18 @@ $40 ceiling** (the shares of 11, 16 and 13 leave 12, 26 and 21 percent over each
 `neore-haiku-s3a` is the first-party agent with the cache arm on the small model (`claude-haiku-5-5`, priced `[0.1, 0.5]` and `[0.01, 0.125]` in the agents file and in the proxy's table), for finding out how hard a candidate task
 is before real agents run it: a few dollars buy a hundred runs. The environment of `pilot.sh`'s `invoke` with repeats and one agent is enough (the tasks, `EVAL_ACP_RUNS`, a total cap in `H2H_TOTAL_MAX_USD` and
 `EVAL_ACP_MAX_COST_USD`); the rule and the results of the first screening are in `../real/README.md` ("Screening a candidate set with the small model"). A run's cost is the proxy's, never the agent's own report.
+
+## The live pilot and what came of it (2026-12-27 to 2027-01-02)
+
+The pilot ran six tasks (three of Track A, three of Track C), five runs each, for the three agents on `claude-sonnet-5-6` with a window of 200,000. Stage two (long sessions) stayed off, so gate G4 was not computed. The proxy counted 687 requests for the 90 runs, all answered 200, and no container, network or proxy process was left over. Pass rates after the defect of `c-go-07-namespaces` was repaired (its document did not say whether a refused write of a reserved key counts, which was the only failing test of all 15 runs, 0 of 15 before the repair and 15 of 15 after it): first-party 30/30, Claude Code 28/30, opencode 24/30. The cost of the first 90 runs was $6.31, $8.36 and $7.54 in that order. Only two tasks separated the agents (`a-py-yaml-merge-keys` and `c-ts-05-suppress`), so G3 passed and G2 (headroom for the first-party agent) did not.
+
+Seven harder tasks were then built, screened with the small model and run by the first-party agent (results in `../real/README.md`, "What the second set measured"). The first-party agent passed every judged run (33 of 33). The live eval was closed with about $171 of the owner's $200 spent.
+
+Rules that came out of it, for whoever runs a live eval next:
+
+- **Every live run needs the owner's go and a hard cap on the proxy** (`H2H_TOTAL_MAX_USD`); a run that would reach it stops and reports. A 429 ends the run: no retry loop.
+- **A key file lives about a day.** Check that it exists before a run; read it only inside the proxy start; never copy it to another machine or into a container, never print or store it; scan the scratch folders and `evals/coding` for the shape of a key (`sk-ant-` and 20 more key characters) before and after. A 401 means the key is rejected: stop.
+- **Read the check output before calling a failure hard.** A task that fails every run on one test that its document does not state is a defect of the task, not difficulty (`c-go-07-namespaces`). Failed checks keep the last 60,000 characters of their output (`CHECK_OUTPUT_KEPT` in `apps/desktop/src/acp/eval/workspace.ts`), enough for a test runner's list of failing tests.
+- **A small model cannot place a task.** It passed `c-ts-05-suppress` 5/5 where the other two agents passed 3/5 and 1/5, and it gave no verdict at all on `a-py-constraint-float-rounding` because its replies hit the output cap.
+- **Time-outs are not failures of the code.** The 600 s prompt limit ended two first-party runs and three of the other agents' runs on the Go task, mostly in the agent's own commands. A prompt that names the command the judge runs (and says that the rest is slow) keeps agents from running the whole suite.
+- **Keep the host tools venv outside the home folder, and not under `/tmp`.** macOS removed pytest from a venv under `/tmp` twice during the pilot, and the first attempt of a run then stopped at the tools probe (no model call, $0).
