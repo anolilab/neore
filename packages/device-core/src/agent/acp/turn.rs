@@ -65,6 +65,7 @@ impl Agent {
             guard: self.cfg.loop_guard.then(|| LoopGuard::new(cfg!(windows))),
             steers: Vec::new(),
             steer_chars: 0,
+            repairs: HashMap::new(),
         };
 
         let prompt = text.join("\n");

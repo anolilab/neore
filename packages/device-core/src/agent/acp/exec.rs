@@ -51,6 +51,15 @@ pub fn read_outcome(response: &Value, allow_id: &str) -> Outcome {
     }
 }
 
+/// The names of the offered tools, for an answer that tells the model what it may call.
+fn tool_names(tools: &Tools) -> String {
+    tools
+        .iter()
+        .map(|tool| tool.spec().name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// What a call named, once the tool is found and the arguments read.
 pub(super) enum Lookup {
     /// There is nothing to run: the call's answer.
@@ -85,7 +94,12 @@ impl Agent {
         fate: Fate,
         looped: &mut bool,
     ) -> Block {
-        let (content, is_error, keep) = match fate {
+        // Said once, after the guard has looked at the result, so the note is not part of what the guard compares.
+        let repaired = turn
+            .repairs
+            .remove(&call.id)
+            .filter(|_| matches!(fate, Fate::Answered(_)));
+        let (mut content, is_error, keep) = match fate {
             Fate::Answered(answer) if *looped => (answer.text, answer.is_error, true),
             Fate::Answered(answer) => {
                 let is_error = answer.is_error;
@@ -97,6 +111,11 @@ impl Agent {
             }
             Fate::Cut { text, closed } => (text.to_owned(), true, !closed),
         };
+
+        if let Some(note) = repaired {
+            content.push_str("\n\n");
+            content.push_str(&note);
+        }
 
         if keep {
             // Arm `s3a`, with the record and the `recall` tool: a result worth a note gets a handle, written in its own line.
@@ -270,11 +289,15 @@ impl Agent {
         input: &Result<Value, String>,
     ) -> Lookup {
         let offered = &self.session(turn).tools;
-        let Some(tool) = tools::find(offered, name).cloned() else {
-            let known: Vec<String> = offered.iter().map(|tool| tool.spec().name).collect();
+        let found = repair::resolve(offered, name);
+        let mut fixes = match &found {
+            Some(found) if found.changed => repair::Fixes::of_name(name, &found.tool.spec().name),
+            _ => repair::Fixes::default(),
+        };
+        let Some(tool) = found.map(|found| Arc::clone(found.tool)) else {
             let message = format!(
                 "there is no tool named {name}; the tools are: {}",
-                known.join(", ")
+                tool_names(offered)
             );
 
             self.tool_call(
@@ -300,9 +323,18 @@ impl Agent {
                     None,
                 );
 
-                return Lookup::Answer(Answer::error(message.clone()));
+                let known = tool_names(&self.session(turn).tools);
+
+                return Lookup::Answer(Answer::error(format!("{message}; the tools are: {known}")));
             }
         };
+        // What the schema allows is read as the schema asks, before the person is asked about the call and before it runs,
+        // so what they approve is what runs. Whatever changed is told to the model with the result.
+        let input = repair::coerce(&tool.spec().schema, input, &mut fixes);
+
+        if let Some(note) = fixes.note() {
+            turn.repairs.insert(id.to_owned(), note);
+        }
 
         Lookup::Call(tool, input)
     }
@@ -331,16 +363,21 @@ impl Agent {
         );
 
         if asks {
+            // A call that is refused, or that the person declines, never ran: what was read differently is not said of it.
             let preview = match tool.preview(&ctx, input) {
                 Ok(preview) => preview,
                 // A call that cannot be made is answered with the reasons, not asked about.
                 Err(reason) => {
+                    turn.repairs.remove(id);
+
                     return Ok(Begun::Answer(self.refuse_unasked(turn, id, &reason)));
                 }
             };
             let request = self.request_call(id, &title, tool.kind(), input, preview.as_ref());
 
             if preview.is_some() && details_len(&request) > DETAILS_SHOWN_BYTES {
+                turn.repairs.remove(id);
+
                 return Ok(Begun::Answer(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)")));
             }
 
@@ -348,6 +385,7 @@ impl Agent {
                 // What was said yes to: the plan the person was shown.
                 Outcome::Allow => ctx.approved = preview.map(|preview| preview.digest),
                 Outcome::Reject | Outcome::Cancelled => {
+                    turn.repairs.remove(id);
                     self.tool_update(turn, id, ToolStatus::Failed, Some("declined"));
 
                     return Ok(Begun::Answer(Answer::error(
