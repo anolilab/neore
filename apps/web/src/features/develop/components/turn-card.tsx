@@ -421,7 +421,7 @@ const TurnCard = ({
             }
             case "fix_checks": {
                 return () => {
-                    fixWithAgent("checks");
+                    void fixWithAgent("checks");
                 };
             }
             case "guide_step": {
@@ -446,7 +446,7 @@ const TurnCard = ({
             }
             case "resolve_conflicts": {
                 return () => {
-                    fixWithAgent("conflicts");
+                    void fixWithAgent("conflicts");
                 };
             }
             default: {

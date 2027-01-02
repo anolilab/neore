@@ -525,7 +525,7 @@ export interface HostSwitchArgs extends SwitchArgs {
 
 /** `commitHostSwitch`'s body, with the caller passed in so the harness can drive it. */
 export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitchArgs): Promise<SwitchResult> => {
-    const now = Date.now();
+    const { now } = ctx;
     const { thread } = await requireThreadPermission(ctx, args.threadId, args.userId, "write", args.unlockProof);
 
     if (thread.userId !== args.userId) {
@@ -1089,7 +1089,7 @@ export const clearHostSessionHandler = async (
     ctx: MutationCtx,
     args: { clientId: string; organizationId?: string; threadId: Id<"threads">; unlockProof?: string; userId: string },
 ): Promise<{ messageId: string }> => {
-    const now = Date.now();
+    const { now } = ctx;
     const { thread } = await requireThreadPermission(ctx, args.threadId, args.userId, "write", args.unlockProof);
 
     if (thread.userId !== args.userId) {

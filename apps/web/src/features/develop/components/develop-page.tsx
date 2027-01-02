@@ -144,7 +144,7 @@ const ReviewWorkspace = ({
 
     const skipCurrent = (): void => {
         if (current !== undefined) {
-            review.skip(current);
+            void review.skip(current);
         }
 
         goNext();
